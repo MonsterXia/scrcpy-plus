@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { IAppDeviceScope } from 'common/types'
 import store from '../../store'
 
-export interface DeviceProcess {
+export interface ProcessSnapshotRow {
   name: string
   pid?: string | number
   user?: string
@@ -14,7 +14,7 @@ export interface DeviceProcess {
 const packageRefreshInterval = 30_000
 
 export function useProcessSnapshot(device: string | undefined, generation: number | undefined, android: boolean, active: boolean) {
-  const [rows, setRows] = useState<DeviceProcess[]>([])
+  const [rows, setRows] = useState<ProcessSnapshotRow[]>([])
   const [scope, setScope] = useState<IAppDeviceScope>()
   const [reading, setReading] = useState(false)
   const [failed, setFailed] = useState(false)

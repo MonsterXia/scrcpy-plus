@@ -54,7 +54,7 @@ async function fixture(t, { strict = false } = {}) {
         h('span', { className: `icon-${props.icon}` }))
     },
     'luna-toolbar/react': widgets,
-    '../common/loading': { PannelLoading: () => h('div', { 'data-loading': true }) },
+    '../common/loading': { PanelLoading: () => h('div', { 'data-loading': true }) },
     './PortMappingModal': ({ visible, deviceKey, isCurrentDevice }) => {
       toolVisibility.push(['port', store.overviewTarget?.key, visible, deviceKey, isCurrentDevice?.(deviceKey)])
       return null

@@ -69,7 +69,7 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 `src/share/main/window/terminal.ts` 在接管标准输出和标准错误时处理各自的流错误。启动端关闭管道引起的 `EPIPE` 不再进入全局异常日志循环，其他流错误直接保留在应用日志中。回归用例见 `test/shared-log-window.test.cjs`。
 
-应用工具通过 `getBundles` 返回包名及设备作用域，进程工具通过 `getProcesses` 返回进程行及同类型作用域。应用详情和设备写入沿用发起操作时的作用域。HarmonyOS 使用 HDC 连接代际，并在 Shell 就绪或 HAP 暂存后、实际派发前验证。Android 使用返回清单的 ADB 连接代次与 Package Manager 用户 ID。`acquireAndroidAdb` 允许新的读取按键借用连接，已选操作仅能借用原来的活动连接，写入前再次核对。`android:selectTools` 返回工作区连接代次，回到同一设备键却换了连接时重新读取应用与文件。桌面 HarmonyOS 应用枚举和 Shell 写入以设备退出状态作为完成证据。
+应用工具通过 `getBundles` 返回包名及设备作用域，设备进程工具通过 `getProcesses` 返回 `src/common/types.ts` 定义的 `DeviceProcess` 列表及同类型作用域。应用详情和设备写入沿用发起操作时的作用域。HarmonyOS 使用 HDC 连接代际，并在 Shell 就绪或 HAP 暂存后、实际派发前验证。Android 使用返回清单的 ADB 连接代次与 Package Manager 用户 ID。`acquireAndroidAdb` 允许新的读取按键借用连接，已选操作仅能借用原来的活动连接，写入前再次核对。`android:selectTools` 返回工作区连接代次，回到同一设备键却换了连接时重新读取应用与文件。桌面 HarmonyOS 应用枚举和 Shell 写入以设备退出状态作为完成证据。
 
 同批 APK 共用一个 Android 用户。Android 应用页激活时由该页接管窗口拖放，拖放与文件选择沿用清单的 `connectionGeneration` 和 `androidUserId`。其他主窗口入口通过 `android:beginInstall` 在文件选择前固定连接和用户，用 `android:endInstall` 在结束、取消或失败时释放，窗口重载也会回收。投屏页面用 `nativeMirrorInstallUser` 读取所属后端用户。向 `installBundle` 或 `nativeMirrorInstallApk` 传入固定用户，遇到 `user-changed` 或 `connection-changed` 停止剩余批次。`discoverAndroid()` 返回 `targets`、`partial` 与 `canConfirmAbsence`，仅凭部分来源的枚举结果不能断定另一个来源的投屏已经离线。
 
@@ -89,7 +89,7 @@ Android 视频尺寸或编码配置改变时，`AndroidMirror` 分配新的 `geo
 
 原生右键菜单由 `src/share/main/lib/contextMenu.ts` 接收 `showContextMenu`。普通窗口就地弹出菜单，镜像视图使用当前宿主和视图偏移。选中项的 `clickContextMenu` 只发给原发起页面。调用点、分发范围和 Windows 验收见[桌面菜单 IPC 记录](../../../../docs/maintenance/desktop-context-menu-migration.md)。
 
-本地 Electron 进程管理器只从所属工具窗口主文档接受终止和检查操作。确认时可传进程创建时间，主进程按当前 Electron 指标再次核对；外部采样只供显示与汇总。详见[本机进程管理器](../../../../docs/maintenance/shared-process-migration.md)。
+本地 Electron 进程管理器的 [ProcessManager](../../../../src/share/renderer/process/components/ProcessManager.tsx) 展示 `src/share/common/types.ts` 定义的 `DesktopProcess` 列表。主进程只从所属工具窗口主文档接受终止和检查操作。确认时可传进程创建时间，主进程按当前 Electron 指标再次核对；外部采样只供显示与汇总。详见[本机进程管理器](../../../../docs/maintenance/shared-process-migration.md)。
 
 应用日志由 `src/share/main/window/terminal.ts` 捕获标准流，并通过 `getLogs`、`clearLogs` 和 `addLog` 读取有限历史、清空及追加。日志页面用 `terminalLogBoundary` 对齐快照和实时事件，在渲染器按行筛选纯文本。`saveApplicationLogs` 仅接受日志窗口主文档的请求，由主进程在用户选定路径后写入文本。详情见[应用日志窗口](../../../../docs/maintenance/shared-log-terminal-migration.md)。
 

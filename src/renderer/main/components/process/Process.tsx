@@ -11,7 +11,7 @@ import { useWindowResize } from 'share/renderer/lib/hooks'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
 import ConfirmDialog from '../workspace/ConfirmDialog'
-import { useProcessSnapshot, type DeviceProcess } from './useProcessSnapshot'
+import { useProcessSnapshot, type ProcessSnapshotRow } from './useProcessSnapshot'
 import Style from './Process.module.scss'
 import AndroidPerformance from './AndroidPerformance'
 
@@ -28,7 +28,7 @@ const tableColumns = computed(() => [
   column('user', t('user')),
 ])
 
-function processIdentity(row: DeviceProcess) {
+function processIdentity(row: ProcessSnapshotRow) {
   return JSON.stringify([row.pid == null ? null : String(row.pid), row.name, row.bundleName, row.user ?? null, row.uid ?? null])
 }
 
@@ -73,7 +73,7 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
     const host = surfaceRef.current!
     function labelRows() {
       host.querySelector('.luna-data-grid')?.setAttribute('tabindex', '-1')
-      for (const el of host.querySelectorAll<HTMLElement & { dataGridNode?: { data: DeviceProcess } }>('.luna-data-grid-node')) {
+      for (const el of host.querySelectorAll<HTMLElement & { dataGridNode?: { data: ProcessSnapshotRow } }>('.luna-data-grid-node')) {
         const row = el.dataGridNode?.data
         if (row) {
           el.tabIndex = 0

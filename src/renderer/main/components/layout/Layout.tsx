@@ -1,7 +1,7 @@
 import { Dialog } from 'share/renderer/dialog/Dialog'
 import { notify } from 'share/renderer/lib/util'
 import { observer } from 'mobx-react-lite'
-import { PannelLoading } from '../common/loading'
+import { PanelLoading } from '../common/loading'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
 import Style from './Layout.module.scss'
@@ -347,7 +347,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
           </LunaSplitPane>
           {!hierarchy && !error && (
             <div className={Style.placeholder}>
-              {key && isLoading ? <PannelLoading showLabel /> : (
+              {key && isLoading ? <PanelLoading showLabel /> : (
                 <span role="status">{t(key ? 'layoutEmpty' : 'targetNotConnected')}</span>
               )}
             </div>

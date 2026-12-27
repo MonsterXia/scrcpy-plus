@@ -18,7 +18,7 @@ for (const locale of locales) {
     }
     const View = load('src/renderer/main/components/ios/IosWdaTools.tsx', {
       '../../../components/ScreenshotEditor': ({ source }) => React.createElement('span', { 'data-editor': source }),
-      'common/util': { t }, '../common/loading': { PannelLoading: () => null },
+      'common/util': { t }, '../common/loading': { PanelLoading: () => null },
     }, { main, crypto: { randomUUID } }).default
     const host = document.createElement('div'), root = createRoot(host)
     const render = (deviceKey, panel) => act(() => root.render(React.createElement(View, { deviceKey, panel })))
