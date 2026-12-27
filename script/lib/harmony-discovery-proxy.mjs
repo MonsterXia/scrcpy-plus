@@ -9,13 +9,15 @@ import { closeOwnedApplication, runLiveProbe } from './live-probe-lifecycle.mjs'
 
 const { Hdc } = createRequire(import.meta.url)('@scrcpy-plus/hdc-client')
 const host = '127.0.0.1'
+export const overviewCommands = ['shell param get', 'shell SP_daemon -deviceinfo', 'shell uname -a',
+  'shell cat /proc/meminfo', 'shell hidumper -s RenderService -a screen']
 
 // Pin every read to the same existing loopback server. The proxy never launches
 // HDC. The empty binary also disables executable-based native capture warmup.
-export async function openDiscoveryProxy(profile, report, upstreamPort = Number(process.env.OHOS_HDC_SERVER_PORT || 8710)) {
+export async function openDiscoveryProxy(profile, report, upstreamPort = Number(process.env.OHOS_HDC_SERVER_PORT || 8710), { overview = false } = {}) {
   assert.ok(Number.isInteger(upstreamPort) && upstreamPort > 0 && upstreamPort < 65536)
   await mkdir(path.join(profile, 'data'), { recursive: true })
-  // Install the overview detail stub before opening the device picker.
+  // Install the requested detail routing before opening the device picker.
   await writeFile(path.join(profile, 'data/main.json'), JSON.stringify({ panel: 'settings' }))
   const forbiddenBin = path.join(profile, 'forbidden-hdc.exe')
   // Existing empty file prevents fallback to bundled HDC and cannot start a server.
@@ -27,8 +29,11 @@ export async function openDiscoveryProxy(profile, report, upstreamPort = Number(
   let fault
   report.blockedCommandCount = 0
   const commands = new Set(['alive', 'list targets', 'shell echo ready\n', 'shell param get'])
-  report.commands = Object.fromEntries([...commands].map((command) => [command.trim(), 0]))
-  const server = net.createServer((downstream) => {
+  const detailCommands = new Set(['shell echo ready\n', ...overviewCommands])
+  const overviewRequests = []
+  const allowed = overview ? [...commands, ...detailCommands] : [...commands]
+  report.commands = Object.fromEntries(allowed.map(command => [command.trim(), 0]))
+  function forward(downstream, detail) {
     const upstream = net.connect({ host, port: upstreamPort })
     for (const socket of [downstream, upstream]) {
       sockets.add(socket)
@@ -62,18 +67,29 @@ export async function openDiscoveryProxy(profile, report, upstreamPort = Number(
           continue
         }
         const command = body.toString()
-        if (!commands.has(command)) {
+        if (!(detail ? detailCommands : commands).has(command)) {
           // Never log an unapproved request or its possible private arguments.
           report.blockedCommandCount++
           downstream.destroy(); upstream.destroy(); return
         }
         report.commands[command.trim()]++
         if (command === 'alive') tracker = true
-        if (fault && !tracker && command === (fault === 'enumeration' ? 'list targets' : 'shell param get')) {
+        if (detail && overviewCommands.includes(command)) overviewRequests.push(command)
+        const inject = detail ? fault?.command === command :
+          !tracker && ((fault === 'enumeration' && command === 'list targets') ||
+            (fault === 'parameters' && command === 'shell param get'))
+        if (inject) {
           report.syntheticFault = true
           upstream.unpipe(downstream)
           upstream.destroy()
-          if (fault === 'parameters') {
+          if (detail) {
+            const active = fault
+            active.hits++
+            downstream.once('close', () => { active.closed++ })
+            // Leave this channel open until the production read times out.
+            if (active.mode === 'stall') return
+          }
+          if (detail || fault === 'parameters') {
             const text = Buffer.from('[Fail]Failed to communicate with daemon.\n')
             const size = Buffer.alloc(4)
             size.writeUInt32BE(text.length)
@@ -84,15 +100,28 @@ export async function openDiscoveryProxy(profile, report, upstreamPort = Number(
         upstream.write(frame)
       }
     })
-  })
-  server.listen(0, host)
-  await once(server, 'listening')
-  const port = server.address().port
-  function destroySockets() {
-    for (const socket of sockets) socket.destroy()
   }
+  const server = net.createServer(socket => forward(socket, false))
+  const details = overview ? net.createServer(socket => forward(socket, true)) : undefined
+  const servers = details ? [server, details] : [server]
+  async function close() {
+    for (const socket of sockets) socket.destroy()
+    await Promise.all(servers.map(listener => new Promise(resolve => listener.close(resolve))))
+  }
+  try {
+    for (const listener of servers) {
+      listener.listen(0, host)
+      await once(listener, 'listening')
+      assert.notEqual(listener.address().port, upstreamPort)
+    }
+  } catch (error) {
+    await close()
+    throw error
+  }
+  const port = server.address().port
   return {
     env: { ...process.env, SCRCPY_PLUS_PROFILE: profile, OHOS_HDC_SERVER_PORT: String(port) },
+    overviewPort: details?.address().port, overviewRequests,
     inject(value) { fault = value },
     async parameters(key) {
       // Independent of the application's target parser. The client only needs
@@ -114,10 +143,7 @@ export async function openDiscoveryProxy(profile, report, upstreamPort = Number(
           software: param('const.product.software.version'), api: param('const.ohos.apiversion') }
       } finally { clearTimeout(timer) }
     },
-    async close() {
-      destroySockets()
-      await new Promise(resolve => server.close(resolve))
-    },
+    close,
   }
 }
 
@@ -131,7 +157,7 @@ export async function isolateOverview(application, page) {
   })
 }
 
-export async function runDiscoveryProbe(report, launch, verify, timeoutMs = 60_000) {
+export async function runDiscoveryProbe(report, launch, verify, timeoutMs = 60_000, options) {
   const parent = await realpath(os.tmpdir())
   let safeToRemove = true
   const result = await runLiveProbe({
@@ -147,7 +173,7 @@ export async function runDiscoveryProbe(report, launch, verify, timeoutMs = 60_0
       })
       // Release in reverse order. Account for requests made during shutdown
       // before deciding whether the read-only verification succeeded.
-      const proxy = await acquire(() => openDiscoveryProxy(profile, report), async current => {
+      const proxy = await acquire(() => openDiscoveryProxy(profile, report, undefined, options), async current => {
         await current.close()
         assert.equal(report.blockedCommandCount, 0)
       })
