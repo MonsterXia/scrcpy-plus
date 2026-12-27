@@ -21,4 +21,35 @@ function findConfirmationAction(template, action) {
   return item
 }
 
-module.exports = { applicationToolbarDropSelector, confirmationActions, findConfirmationAction }
+// Pin every read and optional sample cleanup to the connection observed at
+// startup. Only the old 1.0.4 preload lacks getDevices and returns plain lists.
+async function harmonyApplications(page, expectedKey) {
+  const { targets, legacy } = await page.evaluate(async () => {
+    if (!main.getDevices) return { targets: await main.getTargets(), legacy: true }
+    const { targets } = await main.getDevices()
+    return { targets: targets.filter(target => target.platform === 'harmony'), legacy: false }
+  })
+  const [target] = targets
+  if (targets.length !== 1 || !target?.key || (expectedKey !== undefined && target.key !== expectedKey))
+    throw Error('Connect exactly one authorized Harmony device')
+  const { key, connectionGeneration } = target
+  if (!legacy && (target.state !== 'ready' || !Number.isSafeInteger(connectionGeneration) || connectionGeneration < 1))
+    throw Error('Harmony connection unavailable')
+  const scope = legacy ? undefined : { platform: 'harmony', connectionGeneration }
+  return {
+    target, key, scope,
+    async list(system) {
+      const result = await page.evaluate(({ key, system, scope }) => main.getBundles(key, system, scope),
+        { key, system, scope })
+      if (legacy) return result
+      if (result.scope?.platform !== 'harmony' || result.scope.connectionGeneration !== connectionGeneration)
+        throw Error('Harmony application list changed connection')
+      return result.names
+    },
+    info(names) {
+      return page.evaluate(({ key, names, scope }) => main.getBundleInfos(key, names, scope), { key, names, scope })
+    },
+  }
+}
+
+module.exports = { applicationToolbarDropSelector, confirmationActions, findConfirmationAction, harmonyApplications }

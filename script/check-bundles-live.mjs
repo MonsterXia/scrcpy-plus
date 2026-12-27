@@ -1,5 +1,6 @@
 // Build first. Read-only device validation; never installs/uninstalls applications.
 // node script/check-bundles-live.mjs <evidence-directory>
+import { harmonyApplications } from './lib/application-probe-contract.cjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
@@ -36,24 +37,23 @@ try {
   page.setDefaultTimeout(30_000)
   await page.locator('[data-workspace]').waitFor()
   report.runtime = await application.evaluate(({ app }) => ({ packaged: app.isPackaged, version: app.getVersion(), electron: process.versions.electron }))
-  const targets = await page.evaluate(() => main.getTargets())
-  assert.equal(targets.length, 1, 'Connect one authorized Harmony device')
-  const key = targets[0].key
+  const catalog = await harmonyApplications(page)
+  const { key, target } = catalog
   redactions.set(key, 'DEVICE_1')
-  report.device = { name: targets[0].name, version: targets[0].ohosVersion, api: targets[0].sdkVersion }
+  report.device = { name: target.name, version: target.ohosVersion, api: target.sdkVersion }
   const hdc = await page.evaluate(() => main.resolveResources(
     navigator.platform.startsWith('Win') ? 'hdc/hdc.exe' : 'hdc/hdc'))
   const param = (name) => execFileSync(hdc, ['-t', key, 'shell', 'param', 'get', name],
     { encoding: 'utf8', timeout: 15_000 }).trim()
   report.device.model = param('const.product.model')
   report.device.software = param('const.product.software.version')
-  const names = await page.evaluate((key) => main.getBundles(key, true), key)
+  const names = await catalog.list(true)
   const selected = names.filter((name) => name.startsWith('com.huawei.hmos.')).slice(0, 2)
   assert.equal(selected.length, 2, 'Need two system bundles for read-only comparison')
   names.forEach((name, index) => { if (!selected.includes(name)) redactions.set(name, `APP_${index + 1}`) })
   const missing = 'io.github.monsterxia.scrcpyharmony.missing.m1_2'
   assert.ok(!names.includes(missing))
-  const query = (bundleNames) => page.evaluate(({ key, bundleNames }) => main.getBundleInfos(key, bundleNames), { key, bundleNames })
+  const query = bundleNames => catalog.info(bundleNames)
   const before = await query(selected)
   assert.equal(before.length, 2)
   const mixed = await query([selected[0], missing, selected[1]])

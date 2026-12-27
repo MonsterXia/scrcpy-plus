@@ -1,5 +1,6 @@
 // Read-only bilibili label validation. Build first, then:
 // node script/check-bundle-label-live.mjs <evidence-directory> [offline]
+import { harmonyApplications } from './lib/application-probe-contract.cjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
@@ -50,10 +51,9 @@ try {
   page.setDefaultTimeout(30_000)
   await page.locator('[data-workspace]').waitFor()
   report.runtime = await application.evaluate(({ app }) => ({ packaged: app.isPackaged, version: app.getVersion(), electron: process.versions.electron }))
-  const targets = await page.evaluate(() => main.getTargets())
-  assert.equal(targets.length, 1, 'Connect exactly one authorized device')
-  const key = targets[0].key
-  report.device = { version: targets[0].ohosVersion, api: targets[0].sdkVersion }
+  const catalog = await harmonyApplications(page)
+  const { key, target } = catalog
+  report.device = { version: target.ohosVersion, api: target.sdkVersion }
   const hdc = path.resolve('resources/hdc', process.platform === 'win32' ? 'hdc.exe' : 'hdc')
   const shell = (...args) => execFileSync(hdc, ['-t', key, 'shell', ...args], { encoding: 'utf8', timeout: 15_000, maxBuffer: 8 * 1024 * 1024 }).trim()
   report.device.model = shell('param', 'get', 'const.product.model')
@@ -67,7 +67,7 @@ try {
   }
   const expected = shell('bm', 'dump', '-n', bundleName, '-l')
   assert.equal(expected, '哔哩哔哩')
-  const query = () => page.evaluate(({ key, bundleName }) => main.getBundleInfos(key, [bundleName]), { key, bundleName })
+  const query = () => catalog.info([bundleName])
   const [before] = await query()
   assert.equal(before.label, expected)
   report.ipc = { label: before.label, iconPresent: !!before.icon }

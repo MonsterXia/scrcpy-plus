@@ -44,6 +44,20 @@ handlers.list = () => [worker]
 
 declare const bridge: typeof shared
 declare const desktop: typeof main
+const harmonyScope = { platform: 'harmony', connectionGeneration: 7 } as const
+const androidScope = { platform: 'android', connectionGeneration: 8, androidUserId: '0' } as const
+desktop.stopBundle('device', 'org.example', harmonyScope)
+desktop.startBundle('android:usb', 'org.example', 'org.example/.Main', androidScope)
+// @ts-expect-error the application catalog owns each write's connection generation
+desktop.stopBundle('device', 'org.example')
+// @ts-expect-error an Android write cannot omit the catalog user
+desktop.stopBundle('android:usb', 'org.example', { platform: 'android', connectionGeneration: 8 })
+// @ts-expect-error a Harmony operation cannot borrow an Android user
+desktop.uninstallBundle('device', 'org.example', { platform: 'harmony', connectionGeneration: 7, androidUserId: '0' })
+// @ts-expect-error every installation needs a pinned connection
+desktop.installBundle('device', 'example.hap', { platform: 'harmony' })
+// @ts-expect-error pinned metadata reads also require the operation scope
+desktop.getBundleInfos('android:usb', ['org.example'])
 const logs: Promise<string[]> = bridge.getLogs()
 const marked: Promise<string[]> = desktop.getLogs('snapshot')
 const cleared: Promise<number> = desktop.clearLogs('reset')

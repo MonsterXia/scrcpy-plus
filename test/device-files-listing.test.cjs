@@ -227,7 +227,7 @@ test('path-bearing errors remain recoverable after device changes and after leav
     '../../store': store,
     'common/util': { t: (key, values) => values?.path ? `${key} ${values.path}` : key },
     'share/renderer/lib/util': { notify() {} },
-    '../lib/useHapDrop': () => {},
+    '../lib/usePackageDrop': () => {},
   }
   for (const path of [
     'devices/Devices', 'overview/Overview', 'application/Application', 'process/Process', 'shell/Shell',

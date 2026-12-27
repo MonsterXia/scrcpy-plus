@@ -142,7 +142,7 @@ test('App keeps application settings mounted across device changes and no-device
     './components/ios/IosWdaTools': () => null,
     './components/ios/IosWebTools': () => null,
     './components/devices/Devices': () => null,
-    '../lib/useHapDrop': () => {},
+    '../lib/usePackageDrop': () => {},
     './components/workspace/DeviceSwitcher': () => null,
     './components/files/DeviceFiles': { __esModule: true, default: () => null, DeviceFileRecoveryNotices: () => null },
     './components/workspace/Workspace': ({ children }) =>

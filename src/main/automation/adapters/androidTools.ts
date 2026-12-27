@@ -1,4 +1,5 @@
 import { listShellDirectory } from './directoryListing'
+import { automationAppInfo } from './applicationInfo'
 import { withAndroidAdb, getAndroidOverview, installAndroidApk } from '../../lib/devices/android'
 import { androidAttachmentTarget } from '../../lib/devices/androidTarget'
 import { androidTargetError } from './android'
@@ -80,7 +81,7 @@ export const androidTools: TargetTools = {
     const [info] = await waitForRead(c, () => androidGetBundleInfos(target.key, [packageName(p.bundle)], signal, expectedUser(p)))
       .finally(() => reader.abort())
     if (!info) throw new AutomationFault('UNAVAILABLE', 'Application metadata is unavailable')
-    return info
+    return automationAppInfo(info)
   },
   'apps.top': (_p, c, target) => waitForRead(c, () => androidGetTopBundle(target.key)),
   'files.list': (p,c,target) => listShellDirectory(p, command =>

@@ -204,7 +204,7 @@ test('Workspace retains the captured screenshot and its viewer when switching ta
   const mocks = {
     './store': store,
     '../../store': store,
-    '../lib/useHapDrop': () => {},
+    '../lib/usePackageDrop': () => {},
     './components/common/loading': { PannelLoading: () => null },
     'common/util': { t: key => translations[language.current][key] },
     'share/renderer/lib/util': { notify: () => {} },
@@ -275,7 +275,7 @@ test('App routes iPhone tools and releases Android tools only when leaving their
   const mocks = {
     './store': store,
     '../../store': store,
-    '../lib/useHapDrop': () => {},
+    '../lib/usePackageDrop': () => {},
     './components/common/loading': { PannelLoading: () => null },
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify: () => {} },

@@ -1,8 +1,8 @@
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
-import type { IAppDeviceScope, IBundleInfo } from 'common/types'
+import type { AppCatalogQuery, HarmonyAppScope, IBundleInfo, InstallResult } from 'common/types'
 import type { DeviceClient } from './serverPort'
 import { handleEvent } from 'share/main/lib/util'
-import { bindHdcRoute, shell } from './base'
+import { bindHdcRoute, HdcConnectionChanged, shell } from './base'
 import { getBundles } from './bundleList'
 import { isHarmonyBundleName } from './bundleName'
 import { readForegroundBundle } from './foregroundBundle'
@@ -116,8 +116,8 @@ export async function getBundleInfos(
       validateDesktopBundleName(name, context)
       const command = 'bm dump -n ' + name
       const { dump, app } = parseBundleDump(await read(command), name)
-      const mainAbility = dump.mainEntry ? findLaunchAbility(dump) : undefined
-      if (dump.mainEntry && mainAbility === undefined) {
+      const launchEntry = dump.mainEntry ? findLaunchAbility(dump) : undefined
+      if (dump.mainEntry && launchEntry === undefined) {
         logger.warn('Missing main ability for bundle', connectKey, name)
       }
 
@@ -140,7 +140,7 @@ export async function getBundleInfos(
         vendor: typeof app.vendor === 'string' ? app.vendor : '',
         installTime: typeof dump.installTime === 'number' ? dump.installTime : 0,
         releaseType: typeof dump.releaseType === 'string' ? dump.releaseType : '',
-        ...(mainAbility === undefined ? {} : { mainAbility }),
+        ...(launchEntry === undefined ? {} : { launchEntry }),
       })
     } catch (error) {
       logger.warn('Failed to read bundle info', connectKey, name, error)
@@ -217,22 +217,12 @@ export async function cleanBundleCache(
   return runBundleCommand(connectKey, ['bm', 'clean', '-n', bundleName, '-c'], context, route)
 }
 
-async function changeInstalledBundle(
+async function changeAutomationPackage(
   connectKey: string,
   operation: 'install' | 'uninstall',
   operand: string,
-  context?: DeviceOperationContext,
-  route?: AppRoute,
+  context: DeviceOperationContext,
 ) {
-  if (!context) {
-    route?.assertCurrent()
-    const target = await client.getTarget(connectKey)
-    route?.assertCurrent()
-    await target[operation](operand, route?.assertCurrent)
-    route?.assertCurrent()
-    return
-  }
-
   if (context.deviceKey !== connectKey || !context.host) {
     throw new Error('Device context mismatch')
   }
@@ -242,37 +232,62 @@ async function changeInstalledBundle(
     const action = operation === 'install' ? 'Installation' : 'Uninstall'
     throw new Error(action + ' success was not confirmed')
   }
+  notifyApplicationListChanged(connectKey)
 }
 
-// Application and process panels use this existing event to reload the device.
-function notifyBundleChange(connectKey: string) {
+// Refresh the application and process lists only after confirmed changes.
+function notifyApplicationListChanged(connectKey: string) {
   try {
-    sendAll('bundleInstalled', connectKey)
+    sendAll('applicationListChanged', connectKey)
   } catch (error) {
     logger.warn('Failed to notify windows after the application list changed', error)
   }
 }
 
-export async function installBundle(
-  connectKey: string,
-  hap: string,
-  context?: DeviceOperationContext,
-  route?: AppRoute,
-) {
-  await changeInstalledBundle(connectKey, 'install', hap, context, route)
-  notifyBundleChange(connectKey)
+export function installBundle(connectKey: string, hap: string, context: DeviceOperationContext) {
+  return changeAutomationPackage(connectKey, 'install', hap, context)
 }
 
-export async function uninstallBundle(
-  connectKey: string,
-  bundleName: string,
-  context?: DeviceOperationContext,
-  route?: AppRoute,
-) {
-  validateDesktopBundleName(bundleName, context)
-  await changeInstalledBundle(connectKey, 'uninstall', bundleName, context, route)
-  // A desktop uninstall already refreshes its own catalog in Application.tsx.
-  if (context) notifyBundleChange(connectKey)
+export function uninstallBundle(connectKey: string, bundleName: string, context: DeviceOperationContext) {
+  return changeAutomationPackage(connectKey, 'uninstall', bundleName, context)
+}
+
+function appRoute(key: string, scope: HarmonyAppScope) {
+  if (scope?.platform !== 'harmony' || scope.androidUserId !== undefined ||
+      !Number.isSafeInteger(scope.connectionGeneration) || scope.connectionGeneration < 1)
+    throw new Error('HarmonyOS app device scope is unavailable')
+  return bindHdcRoute(key, scope.connectionGeneration)
+}
+
+async function installDesktopPackage(key: string, file: string, scope: HarmonyAppScope): Promise<InstallResult> {
+  let route: AppRoute
+  let dispatched = false
+  try {
+    route = appRoute(key, scope)
+    const target = await client.getTarget(key)
+    route.assertCurrent()
+    await target.install(file, () => {
+      // Mixed-case HAPs may have been copied asynchronously since the last check.
+      route.assertCurrent()
+      dispatched = true
+    })
+  } catch (error) {
+    // After dispatch the device may have installed the package despite disconnecting.
+    if (!dispatched && error instanceof HdcConnectionChanged) return 'connection-changed'
+    throw error
+  }
+  route.assertCurrent()
+  notifyApplicationListChanged(key)
+}
+
+// Application.tsx refreshes its own catalog after a desktop uninstall.
+async function uninstallDesktopPackage(key: string, bundleName: string, scope: HarmonyAppScope) {
+  const route = appRoute(key, scope)
+  validateDesktopBundleName(bundleName)
+  const target = await client.getTarget(key)
+  route.assertCurrent()
+  await target.uninstall(bundleName, route.assertCurrent)
+  route.assertCurrent()
 }
 
 export const getTopBundle = async (connectKey: string, context?: DeviceOperationContext) => {
@@ -284,23 +299,21 @@ export const getTopBundle = async (connectKey: string, context?: DeviceOperation
 export function init(c: DeviceClient) {
   client = c
 
-  const route = (key: string, scope?: IAppDeviceScope) => {
-    if (!Number.isSafeInteger(scope?.connectionGeneration)) throw new Error('HarmonyOS app device scope is unavailable')
-    return bindHdcRoute(key, scope!.connectionGeneration)
-  }
-  handleEvent('getBundles', async (key: string, system?: boolean, scope?: IAppDeviceScope) => {
-    const owner = route(key, scope)
-    return { names: await getBundles(key, system, undefined, owner.shell), scope: { connectionGeneration: owner.generation } }
+  handleEvent('getBundles', async (key: string, system?: boolean, query?: AppCatalogQuery) => {
+    if (query?.connectionGeneration === undefined) throw new Error('HarmonyOS app device scope is unavailable')
+    const scope: HarmonyAppScope = { platform: 'harmony', connectionGeneration: query.connectionGeneration }
+    const owner = appRoute(key, scope)
+    return { names: await getBundles(key, system, undefined, owner.shell), scope }
   })
-  handleEvent('installBundle', async (key: string, file: string, scope?: IAppDeviceScope) =>
-    installBundle(key, file, undefined, route(key, scope)))
-  handleEvent('getBundleInfos', async (key: string, names: string[], scope?: IAppDeviceScope) =>
-    getBundleInfos(key, names, undefined, route(key, scope)))
-  handleEvent('startBundle', async (key: string, name: string, ability: string, scope?: IAppDeviceScope) =>
-    startBundle(key, name, ability, undefined, route(key, scope)))
-  for (const [channel, command] of Object.entries({ stopBundle, cleanBundleData, cleanBundleCache, uninstallBundle })) {
-    handleEvent(channel, async (key: string, name: string, scope?: IAppDeviceScope) =>
-      command(key, name, undefined, route(key, scope)))
+  handleEvent('installBundle', installDesktopPackage)
+  handleEvent('uninstallBundle', uninstallDesktopPackage)
+  handleEvent('getBundleInfos', async (key: string, names: string[], scope: HarmonyAppScope) =>
+    getBundleInfos(key, names, undefined, appRoute(key, scope)))
+  handleEvent('startBundle', async (key: string, name: string, ability: string, scope: HarmonyAppScope) =>
+    startBundle(key, name, ability, undefined, appRoute(key, scope)))
+  for (const [channel, command] of Object.entries({ stopBundle, cleanBundleData, cleanBundleCache })) {
+    handleEvent(channel, async (key: string, name: string, scope: HarmonyAppScope) =>
+      command(key, name, undefined, appRoute(key, scope)))
   }
   handleEvent('getTopBundle', getTopBundle)
 }

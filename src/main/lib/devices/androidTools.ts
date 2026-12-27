@@ -6,7 +6,7 @@ import { sendAll } from 'share/main/lib/window'
 import type { AndroidProcessSample, AndroidProcessTarget } from 'common/androidPerformance'
 import { nativeMirrors } from '../../window/nativeMirror'
 import { readProcessSample } from './androidPerformance'
-import type { IAppDeviceScope } from 'common/types'
+import type { AndroidAppScope, AppCatalogQuery } from 'common/types'
 import { acquireAndroidAdb, AndroidConnectionChanged, AndroidUserChanged, installAndroidApk } from './android'
 import {
   androidCleanBundleCache, androidCleanBundleData, androidGetBundleInfos, androidGetBundleCatalog,
@@ -88,10 +88,10 @@ export async function refreshAndroidWorkspace(key: string) {
   if (key === workspaceKey && disconnected) await selectTools(key)
 }
 
-function appTarget(key: string, scope?: IAppDeviceScope) {
+function appTarget(key: string, scope: AndroidAppScope) {
   const generation = scope?.connectionGeneration
-  if (typeof generation !== 'number' || !Number.isSafeInteger(generation) || generation < 1 ||
-      typeof scope?.androidUserId !== 'string' || !/^\d+$/.test(scope.androidUserId))
+  if (scope?.platform !== 'android' || typeof generation !== 'number' || !Number.isSafeInteger(generation) || generation < 1 ||
+      typeof scope.androidUserId !== 'string' || !/^\d+$/.test(scope.androidUserId))
     throw new Error('Android app scope is unavailable')
   return { key, connectionGeneration: generation }
 }
@@ -111,7 +111,7 @@ async function beginInstall(key: string) {
     const lease = await opening
     const androidUserId = await lease.installUser(signal)
     lease.assertCurrent()
-    return { batch, androidUserId, connectionGeneration: lease.generation }
+    return { platform: 'android' as const, batch, androidUserId, connectionGeneration: lease.generation }
   } catch (error) {
     await endInstall(batch)
     throw error
@@ -125,15 +125,15 @@ async function endInstall(batch: number) {
     .catch(error => console.warn('Android APK batch cleanup unconfirmed', error))
 }
 
-async function installBundle(key: string, filePath: string, scope?: IAppDeviceScope) {
+async function installBundle(key: string, filePath: string, scope: AndroidAppScope) {
   try {
-    await installAndroidApk(appTarget(key, scope), filePath, undefined, undefined, scope?.androidUserId)
+    await installAndroidApk(appTarget(key, scope), filePath, undefined, undefined, scope.androidUserId)
   } catch (error) {
     if (error instanceof AndroidUserChanged) return 'user-changed'
     if (error instanceof AndroidConnectionChanged) return 'connection-changed'
     throw error
   }
-  sendAll('bundleInstalled', key)
+  sendAll('applicationListChanged', key)
 }
 
 export async function disposeAndroidTools() {
@@ -144,25 +144,25 @@ export function initAndroidTools(contents: WebContents) {
   const mainUrl = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   const handlers = {
     selectTools, sampleProcess, installBundle, beginInstall, endInstall,
-    getBundles: async (key: string, system?: boolean, scope?: IAppDeviceScope) => {
+    getBundles: async (key: string, system?: boolean, query?: AppCatalogQuery) => {
       await refreshAndroidWorkspace(key)
-      return androidGetBundleCatalog(key, system, scope?.androidUserId)
+      return androidGetBundleCatalog(key, system, query?.androidUserId)
     },
-    getBundleInfos: (key: string, names: string[], scope?: IAppDeviceScope) =>
-      androidGetBundleInfos(appTarget(key, scope), names, undefined, scope?.androidUserId),
-    startBundle: (key: string, name: string, ability: string, scope?: IAppDeviceScope) =>
-      androidStartBundle(appTarget(key, scope), name, ability, undefined, scope?.androidUserId),
-    stopBundle: (key: string, name: string, scope?: IAppDeviceScope) =>
-      androidStopBundle(appTarget(key, scope), name, undefined, scope?.androidUserId),
-    cleanBundleCache: (key: string, name: string, scope?: IAppDeviceScope) =>
-      androidCleanBundleCache(appTarget(key, scope), name, undefined, scope?.androidUserId),
-    cleanBundleData: (key: string, name: string, scope?: IAppDeviceScope) =>
-      androidCleanBundleData(appTarget(key, scope), name, undefined, scope?.androidUserId),
-    uninstallBundle: (key: string, name: string, scope?: IAppDeviceScope) =>
-      androidUninstallBundle(appTarget(key, scope), name, undefined, scope?.androidUserId),
-    getProcesses: async (key: string, scope?: IAppDeviceScope) => {
+    getBundleInfos: (key: string, names: string[], scope: AndroidAppScope) =>
+      androidGetBundleInfos(appTarget(key, scope), names, undefined, scope.androidUserId),
+    startBundle: (key: string, name: string, activity: string, scope: AndroidAppScope) =>
+      androidStartBundle(appTarget(key, scope), name, activity, undefined, scope.androidUserId),
+    stopBundle: (key: string, name: string, scope: AndroidAppScope) =>
+      androidStopBundle(appTarget(key, scope), name, undefined, scope.androidUserId),
+    cleanBundleCache: (key: string, name: string, scope: AndroidAppScope) =>
+      androidCleanBundleCache(appTarget(key, scope), name, undefined, scope.androidUserId),
+    cleanBundleData: (key: string, name: string, scope: AndroidAppScope) =>
+      androidCleanBundleData(appTarget(key, scope), name, undefined, scope.androidUserId),
+    uninstallBundle: (key: string, name: string, scope: AndroidAppScope) =>
+      androidUninstallBundle(appTarget(key, scope), name, undefined, scope.androidUserId),
+    getProcesses: async (key: string, query?: AppCatalogQuery) => {
       await refreshAndroidWorkspace(key)
-      return androidGetProcessCatalog(key, scope?.androidUserId)
+      return androidGetProcessCatalog(key, query?.androidUserId)
     },
     screencap: androidScreencap, dumpWindowHierarchy: (key: string) => androidDumpLayout(key), getTopBundle: androidGetTopBundle,
     getWebviews: androidGetWebviews, inspectWebview: androidInspectWebview,

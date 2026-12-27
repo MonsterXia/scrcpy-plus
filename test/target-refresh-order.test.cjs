@@ -574,7 +574,7 @@ async function mountDeviceToolsApp(t, f) {
   const mocks = {
     './store': f.store,
     '../../store': f.store,
-    '../lib/useHapDrop': () => {},
+    '../lib/usePackageDrop': () => {},
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify() {} },
     './components/common/loading': { PannelLoading: () => null },

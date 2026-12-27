@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from 'react'
-import type { IAppDeviceScope } from 'common/types'
+import type { AppOperationScope } from 'common/types'
 import store from '../../store'
 
 export interface DeviceProcess {
@@ -15,7 +15,7 @@ const packageRefreshInterval = 30_000
 
 export function useProcessSnapshot(device: string | undefined, generation: number | undefined, android: boolean, active: boolean) {
   const [rows, setRows] = useState<DeviceProcess[]>([])
-  const [scope, setScope] = useState<IAppDeviceScope>()
+  const [scope, setScope] = useState<AppOperationScope>()
   const [reading, setReading] = useState(false)
   const [failed, setFailed] = useState(false)
   const request = useRef<(manual?: boolean) => Promise<void>>(undefined)
@@ -70,7 +70,7 @@ export function useProcessSnapshot(device: string | undefined, generation: numbe
       }
     }
     request.current = read
-    const unsubscribe = main.on('bundleInstalled', (changed: string) => {
+    const unsubscribe = main.on('applicationListChanged', (changed: string) => {
       if (!android && changed === key && current()) {
         packageRevision++
         packageExpiry = 0

@@ -167,7 +167,7 @@ async function fixture(
       ...mocks,
       './store': store,
       'share/renderer/lib/util': { notify() {} },
-      '../lib/useHapDrop': Empty,
+      '../lib/usePackageDrop': Empty,
       './components/common/loading': { PannelLoading: Empty },
       './components/webview/Webview': Webview,
     }
