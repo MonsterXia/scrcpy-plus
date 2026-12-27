@@ -11,6 +11,7 @@ import { assertText, pointerParams, recordedAction, StepFailure } from './phoneS
 import type { StepParams } from './phoneSteps'
 import { elementsFor, layoutMatches, phoneLayout, recordableTarget } from './phoneLayout'
 import type { PhoneElement, PhoneLayout } from './phoneLayout'
+import { projectedTap, type TapFrame } from './phoneHit'
 import type { PhoneParams } from './phoneTools'
 import { childContext, malformed, PhoneSession, resolveApp } from './phoneSession'
 import type { PhoneLease, PhoneRequest } from './phoneSession'
@@ -25,11 +26,9 @@ interface StepOptions {
   returnScreen: boolean
 }
 
-interface Observation {
+interface Observation extends TapFrame {
   lease: PhoneLease
   frame: string
-  width: number
-  height: number
   expires: number
   layout?: PhoneLayout
   elements: PhoneElement[]
@@ -181,6 +180,7 @@ export class PhoneController {
             name === 'phone_tap' && p.id !== undefined && previous?.layout
               ? recordableTarget(
                   previous.layout,
+                  previous,
                   previous.elements.findIndex((item) => item.id === p.id),
                   lease.device,
                 )
@@ -297,17 +297,18 @@ export class PhoneController {
   private async capture(params: { session: string; afterAction?: string }, c: AutomationContext) {
     const capture = await this.call('screen.capture', params, childContext(c, 5000))
     if (!isRecord(capture) || !isRecord(capture.frame) || !(capture.bytes instanceof Uint8Array)) malformed()
-    const { frameId, width, height, stale, sessionId } = capture.frame
+    const { frameId, width, height, rotation, stale, sessionId } = capture.frame
     if (
       sessionId !== params.session ||
       typeof frameId !== 'string' ||
       stale !== false ||
       typeof width !== 'number' ||
       typeof height !== 'number' ||
+      (rotation !== undefined && (typeof rotation !== 'number' || ![0, 90, 180, 270].includes(rotation))) ||
       ![width, height].every((n) => Number.isInteger(n) && n > 0 && n <= 16384)
     )
       malformed()
-    return { frameId, width, height, bytes: capture.bytes }
+    return { frameId, width, height, rotation, bytes: capture.bytes }
   }
 
   private async observe(
@@ -371,6 +372,7 @@ export class PhoneController {
       frame: frameId,
       width,
       height,
+      rotation: capture.rotation,
       expires: issued + 60000,
       elements,
       layout,
@@ -416,8 +418,8 @@ export class PhoneController {
         if (!previous) observeAgain()
         let { x, y } = p
         if (p.id !== undefined) {
-          const target = previous.elements.find((item) => item.id === p.id)
-          if (!target || !previous.layout) observeAgain()
+          const index = previous.elements.findIndex((item) => item.id === p.id)
+          if (index < 0 || !previous.layout) observeAgain()
           const current = await this.layout(lease, c, p.resourceId)
           if (!layoutMatches(previous.layout, current)) observeAgain()
           if (p.resourceId) {
@@ -427,9 +429,11 @@ export class PhoneController {
               observeAgain()
             await this.requireResourceApp(lease, p.resourceId, c)
           }
-          const [l, t, r, b] = target.bounds
-          x = Math.floor((l + r) / 2)
-          y = Math.floor((t + b) / 2)
+          const tap = projectedTap(current, previous, index)
+          if (typeof tap === 'string')
+            throw new AutomationFault('UNAVAILABLE', 'Cannot verify the control at this resolution')
+          x = tap.position.x
+          y = tap.position.y
         }
         if (x === undefined || y === undefined || x >= previous.width || y >= previous.height)
           invalid('Tap must be inside the latest screenshot')

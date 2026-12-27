@@ -164,6 +164,60 @@ test('a primary miss, duplicate, center overlap, synthetic label or sensitive fi
   }
 })
 
+test('control preview and confirmation reject a projected overlap even when the physical center is clear', async () => {
+  for (const stage of ['preview', 'confirm']) {
+    const f = await fixture()
+    const primary = f.screens[0]
+    Object.assign(primary, { scaledWidth: 180, scaledHeight: 360 })
+    const button = '<Button text="Continue" bounds="[40,520][44,584]"/>'
+    // Keep the page text and numbered controls identical at confirmation.
+    const cover = '<Button enabled="false" bounds="[43,520][44,584]"/>'
+    const page = extra => '<hierarchy rotation="0">' + button + extra + '</hierarchy>'
+    primary.layoutBody = page(stage === 'preview' ? cover : '')
+    const r = await f.controls({ x: 20, y: 276 })
+    if (stage === 'preview') {
+      assert.equal(r.token, undefined)
+      assert.equal(r.rows[0].status, 'ambiguous')
+    } else {
+      assert.ok(r.token)
+      primary.layoutBody = page(cover)
+      const reply = await f.confirm(r.token)
+      assert.equal(reply.rows[0].status, 'ambiguous')
+    }
+    assert.deepEqual(f.writes, [])
+  }
+})
+
+test('the control marker and reported touch use the dispatched pixel, with no fallback for an unreachable follower', async () => {
+  const f = await fixture()
+  Object.assign(f.screens[0], {
+    scaledWidth: 180, scaledHeight: 360,
+    layoutBody: '<hierarchy rotation="0"><Button text="Continue" bounds="[40,520][54,584]"/></hierarchy>',
+  })
+  Object.assign(f.screens[1], {
+    scaledWidth: 320, scaledHeight: 180,
+    layoutBody: '<Root><Button text="Continue" bounds="[41,196][42,260]"/></Root>',
+  })
+  const r = await f.controls({ x: 20, y: 276 })
+  assert.deepEqual(statuses(r), ['ready', 'ineligible', 'ready'])
+  assert.deepEqual(r.marker, { x: 23, y: 276 })
+  assert.deepEqual(r.rows[0].point, { x: 46, y: 552 })
+  await f.confirm(r.token)
+  assert.deepEqual(f.writes, [[expected[0][0], 46, 552], expected[2]])
+})
+
+test('a synchronized Android center must still be reachable at its nearest video pixel', async () => {
+  const f = await fixture()
+  Object.assign(f.screens[0], {
+    scaledWidth: 180, scaledHeight: 360,
+    layoutBody: '<hierarchy rotation="0"><Button text="Continue" bounds="[40,520][42,584]"/></hierarchy>',
+  })
+  const r = await f.controls({ x: 20, y: 276 })
+  // The layout center 41 rounds to video pixel 21 and back to 42, exactly outside.
+  assert.equal(r.token, undefined)
+  assert.deepEqual(f.writes, [])
+})
+
 test('confirm rechecks the chosen control and skips changed followers, even without new pixels', async () => {
   for (const patch of [{ y: 72 }, { truncated: true }, { nodes: [button, { ...button, enabled: false }] }]) {
     const f = await fixture()

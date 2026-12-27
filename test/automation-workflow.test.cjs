@@ -346,6 +346,30 @@ test('a unique edge hit cannot recommend a target whose center would tap its chi
   assert.deepEqual(captured.script.steps, [{ action: 'tap', x: 0.2, y: 2 / 3, orientation: 'portrait' }])
 })
 
+test('recording withholds a unique edge hit when replay would land outside or behind another control', async () => {
+  for (const [platform, nodes, x] of [
+    ['harmony', '<Button text="Private" bounds="[41,260][42,340]"/>', 41],
+    ['android', '<Button text="Private" bounds="[40,260][44,340]"/><Button text="Other" bounds="[43,260][44,340]"/>', 40],
+    ['android', '<Button text="Private" bounds="[40,260][440,340]"/><Button enabled="false" bounds="[100,260][360,340]"/>', 40],
+  ]) {
+    const { handle, recorder } = setup(() => source(
+      async () => hierarchy(nodes, { width: 480, height: 800 }), { ...display, platform },
+    ))
+    await handle('record', { device })
+    for (const action of ['down', 'up']) {
+      await recorder.observe(device, async () => {}, (r, time, layout) => {
+        if (platform === 'harmony')
+          r.harmonyTouch(action === 'down' ? 'touchDown' : 'touchUp', x, 300, time, { width: 480, height: 800 }, layout)
+        else r.native({ type: 'touch', action, display, x: x / 480, y: 300 / 800 }, time, layout)
+      })
+    }
+    const { captured } = await handle('finish')
+    assert.equal(captured.suggestions, undefined, nodes)
+    assert.deepEqual(captured.script.steps.map(step => step.action), ['tap'])
+    assert.doesNotMatch(JSON.stringify(captured), /Private|Other|bounds/)
+  }
+})
+
 test('only a complete, unique and non-sensitive hit on the same display may leave the recorder', async () => {
   for (const [name, read, input = canvas] of [
     ['absent', async () => undefined],
