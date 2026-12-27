@@ -14,7 +14,7 @@ export const overviewCommands = ['shell param get', 'shell SP_daemon -deviceinfo
 
 // Pin every read to the same existing loopback server. The proxy never launches
 // HDC. The empty binary also disables executable-based native capture warmup.
-export async function openDiscoveryProxy(profile, report, upstreamPort = Number(process.env.OHOS_HDC_SERVER_PORT || 8710), { overview = false } = {}) {
+export async function openDiscoveryProxy(profile, report, upstreamPort = Number(process.env.OHOS_HDC_SERVER_PORT || 8710), { overview = false, observe } = {}) {
   assert.ok(Number.isInteger(upstreamPort) && upstreamPort > 0 && upstreamPort < 65536)
   await mkdir(path.join(profile, 'data'), { recursive: true })
   // Install the requested detail routing before opening the device picker.
@@ -35,6 +35,7 @@ export async function openDiscoveryProxy(profile, report, upstreamPort = Number(
   report.commands = Object.fromEntries(allowed.map(command => [command.trim(), 0]))
   function forward(downstream, detail) {
     const upstream = net.connect({ host, port: upstreamPort })
+    const onCommand = observe?.({ downstream, upstream, detail })
     for (const socket of [downstream, upstream]) {
       sockets.add(socket)
       socket.on('close', () => sockets.delete(socket))
@@ -74,6 +75,7 @@ export async function openDiscoveryProxy(profile, report, upstreamPort = Number(
         }
         report.commands[command.trim()]++
         if (command === 'alive') tracker = true
+        onCommand?.(command, tracker)
         if (detail && overviewCommands.includes(command)) overviewRequests.push(command)
         const inject = detail ? fault?.command === command :
           !tracker && ((fault === 'enumeration' && command === 'list targets') ||
@@ -105,8 +107,11 @@ export async function openDiscoveryProxy(profile, report, upstreamPort = Number(
   const details = overview ? net.createServer(socket => forward(socket, true)) : undefined
   const servers = details ? [server, details] : [server]
   async function close() {
-    for (const socket of sockets) socket.destroy()
-    await Promise.all(servers.map(listener => new Promise(resolve => listener.close(resolve))))
+    const closed = [...sockets].map(socket => new Promise(resolve => {
+      socket.once('close', resolve)
+      socket.destroy()
+    }))
+    await Promise.all([...closed, ...servers.map(listener => new Promise(resolve => listener.close(resolve)))])
   }
   try {
     for (const listener of servers) {

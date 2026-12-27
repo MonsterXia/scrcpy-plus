@@ -2,68 +2,36 @@
 // node script/check-overview-live.mjs <evidence-directory> [--all-stages]
 // Real preload/IPC/handler/renderer; only an allowlisted transport proxy injects faults.
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { mkdir, readFile, readdir, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { runOverviewProbe, readOverview } from './lib/harmony-overview-session.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
-import { _electron as electron } from 'playwright-core'
 import zh from '../src/common/langs/zh-CN.json' with { type: 'json' }
-import { overviewCommands, runDiscoveryProbe } from './lib/harmony-discovery-proxy.mjs'
+import { overviewCommands } from './lib/harmony-discovery-proxy.mjs'
 import { openDevicePicker } from './lib/harmony-target-probe.cjs'
 import {
-  routeOverviewRequests, readOverviewTarget, validateOverview, assertOverviewUi, overviewRefreshSelector,
+  readOverviewTarget, assertOverviewUi, overviewRefreshSelector,
 } from './lib/harmony-overview-probe.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 assert.ok(process.argv[2], 'Pass an evidence directory')
 assert.ok(!process.argv[3] || process.argv[3] === '--all-stages')
 const output = path.resolve(process.argv[2])
-const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const report = {
   startedAt: new Date().toISOString(),
   sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim(),
-  scope: 'Real phone, full overview preload/IPC and UI; synthetic transport errors/stalls; no physical disconnection or device writes',
+  scope: 'Overview IPC and UI via the configured HDC server with synthetic errors and timeouts. Hardware not attested.',
   passed: false, successes: [], failures: [],
 }
 
-async function verify(application, proxy) {
-  const child = application.process()
-  child.stdout?.resume()
-  child.stderr?.resume()
-  const page = await application.firstWindow({ timeout: 20_000 })
-  page.setDefaultTimeout(25_000)
-  await page.waitForURL('**/renderer/index.html')
-  assert.ok(await realpath(fileURLToPath(page.url())) === await realpath(path.join(root, 'dist/renderer/index.html')))
-  await page.locator('#panel-settings[aria-hidden="false"]').waitFor()
-  const profile = await application.evaluate(({ app }) => app.getPath('userData'))
-  assert.ok(await realpath(profile) === proxy.env.SCRCPY_PLUS_PROFILE)
-  report.runtime = await application.evaluate(({ app }) => ({ packaged: app.isPackaged,
-    electron: process.versions.electron, platform: process.platform, arch: process.arch }))
-  await application.evaluate(routeOverviewRequests, {
-    discoveryPort: Number(proxy.env.OHOS_HDC_SERVER_PORT), overviewPort: proxy.overviewPort,
-  })
-  await page.waitForFunction(async () => {
-    const selected = await main.getMainStore('overviewTarget')
-    const targets = await main.getMemStore('targets')
-    return selected && targets?.some(device => device.key === selected.key && device.state === 'ready')
-  }, null, { polling: 150, timeout: 20_000 })
-  const target = await readOverviewTarget(page)
+async function verify({ page, proxy, target }) {
   const requests = proxy.overviewRequests
   async function validateIpc() {
-    const start = Date.now()
-    const before = requests.length
-    const { direct, combined } = await page.evaluate(async ({ key, connectionGeneration }) => ({
-      direct: await main.getHarmonyOverview(key),
-      combined: await main.getDeviceOverview(key, connectionGeneration),
-    }), target)
-    assert.ok(combined)
-    const checks = validateOverview(direct, combined)
-    assert.deepEqual(requests.slice(before), [...overviewCommands, ...overviewCommands])
-    report.successes.push({ elapsedMs: Date.now() - start, ...checks })
-    return combined
+    const { details, evidence } = await readOverview(page, target, requests)
+    report.successes.push(evidence)
+    return details
   }
   let expected
   for (let i = 0; i < 3; i++) expected = await validateIpc()
@@ -108,30 +76,10 @@ async function verify(application, proxy) {
       report.failures.push({ stage: command.slice(6), mode, elapsedMs, cleared: true, closed: true, recovered: true, requestCount: fault.hits })
     }
   }
-  report.pageErrorCount = (await page.pageErrors()).length
-  assert.equal(report.pageErrorCount, 0)
 }
 
 try {
-  report.hashes = {}
-  for (const file of ['src/main/lib/hdc.ts', 'src/main/lib/hdc/finiteShell.ts',
-    'src/main/lib/hdc/parameters.ts', 'src/renderer/main/components/overview/Overview.tsx',
-    'src/main/lib/devices/index.ts', 'src/renderer/main/components/devices/deviceBrands.ts',
-    'src/renderer/main/store/index.ts', 'src/preload/main.ts', 'script/lib/harmony-overview-probe.mjs',
-    'script/lib/harmony-discovery-proxy.mjs', 'script/lib/harmony-target-probe.cjs', 'script/lib/live-probe-lifecycle.mjs',
-    'dist/main/index.js', 'dist/preload/index.js', 'script/check-overview-live.mjs']) {
-    report.hashes[file] = hash(await readFile(path.join(root, file)))
-  }
-  const rendererRoot = path.join(root, 'dist/renderer')
-  for (const entry of await readdir(rendererRoot, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue
-    const file = path.join(entry.parentPath, entry.name)
-    report.hashes[path.relative(root, file).replaceAll('\\', '/')] = hash(await readFile(file))
-  }
-  await runDiscoveryProbe(report, (profile, env) => electron.launch({
-    executablePath: createRequire(import.meta.url)('electron'), env, timeout: 30_000,
-    args: [path.join(root, 'dist'), `--user-data-dir=${profile}`],
-  }), verify, 180_000, { overview: true })
+  await runOverviewProbe(report, { files: ['script/check-overview-live.mjs'] }, verify)
   report.passed = true
 } catch (error) {
   report.errorClass = ['AssertionError', 'TimeoutError', 'TypeError'].includes(error?.name) ? error.name : 'Error'
