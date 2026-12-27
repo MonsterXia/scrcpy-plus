@@ -7,8 +7,9 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   const frameStates = [], decoderErrors = [], decoderResets = [], videos = [], opens = []
   const installs = [], notices = []
   const main = {
-    nativeMirrorInstallUser: async () => '12',
-    nativeMirrorInstallApk: async file => installs.push(file),
+    beginMirrorApkBatch: async () => 'batch-1',
+    installMirrorApk: async (_batch, file) => { installs.push(file) },
+    endMirrorApkBatch: async () => {},
     automationFrameState: async state => frameStates.push(state),
     automationFrameResult: async () => {},
     on: (name, fn) => { listeners.set(name, fn); return () => listeners.delete(name) },
@@ -435,7 +436,8 @@ test('USB iPhone mode picker sends explicit requests and reflects backend state'
 
 test('dropping local files onto the Android canvas installs only APKs and reports per-file outcomes', async t => {
   const f = await fixture(t)
-  f.main.nativeMirrorInstallApk = async file => {
+  f.main.installMirrorApk = async (batch, file) => {
+    assert.equal(batch, 'batch-1')
     f.installs.push(file)
     if (file.endsWith('bad.apk')) throw new Error('INSTALL_FAILED_INVALID_APK')
   }
@@ -457,22 +459,39 @@ test('dropping local files onto the Android canvas installs only APKs and report
   assert.ok(f.notices.includes('apkDropNotConnected'))
 })
 
-test('Android mirror stops its dropped APK batch at the first user change', async t => {
+for (const [result, expected] of [
+  ['user-changed', 'apkUserChangedtwo.apk, three.apk'],
+  ['connection-changed', 'apkMirrorChanged'],
+  ['unconfirmed-after-disconnect', 'apkInstallUnconfirmedtwo.apk'],
+  ['installed-before-disconnect', 'bundleInstalledtwo.apk'],
+]) test('Android mirror stops and releases its dropped APK batch after ' + result, async t => {
   const f = await fixture(t)
-  const users = []
-  let user = '12'
-  f.main.nativeMirrorInstallUser = async () => user
-  f.main.nativeMirrorInstallApk = async (_file, expected) => {
-    users.push(expected)
-    if (expected !== user) return 'user-changed'
-    user = '24'
+  const calls = []
+  f.main.beginMirrorApkBatch = async () => { calls.push('begin'); return 'batch-2' }
+  f.main.endMirrorApkBatch = async batch => { calls.push(['end', batch]) }
+  f.main.installMirrorApk = async (batch, file) => {
+    calls.push([batch, file])
+    if (file.endsWith('two.apk')) return result
   }
   const files = ['one.apk', 'two.apk', 'three.apk'].map(name => ({ name, path: '/local/' + name }))
   const event = new window.Event('drop', { bubbles: true, cancelable: true })
   Object.assign(event, { dataTransfer: { files } })
   await act(async () => { f.host.querySelector('canvas').dispatchEvent(event) })
-  assert.deepEqual(users, ['12', '12'])
-  assert.ok(f.notices.includes('apkUserChangedtwo.apk, three.apk'))
+  assert.deepEqual(calls, ['begin', ['batch-2', '/local/one.apk'], ['batch-2', '/local/two.apk'], ['end', 'batch-2']])
+  assert.ok(f.notices.includes(expected))
+  assert.equal(f.notices.includes('bundleInstalledtwo.apk'), result === 'installed-before-disconnect')
+  assert.ok(!f.notices.includes('apkInstallFailedtwo.apk'))
+  assert.ok(!f.notices.includes('bundleInstallingthree.apk'))
+})
+
+test('Android mirror does not start a file if reconnecting during batch selection', async t => {
+  const f = await fixture(t)
+  f.main.beginMirrorApkBatch = async () => 'connection-changed'
+  const event = new window.Event('drop', { bubbles: true, cancelable: true })
+  Object.assign(event, { dataTransfer: { files: [{ name: 'one.apk', path: '/local/one.apk' }] } })
+  await act(async () => { f.host.querySelector('canvas').dispatchEvent(event) })
+  assert.deepEqual(f.installs, [])
+  assert.ok(f.notices.includes('apkMirrorChanged'))
 })
 
 test('iOS mirror ignores APK drops', async t => {

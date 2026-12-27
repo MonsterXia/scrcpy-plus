@@ -1214,25 +1214,118 @@ test('unplugging during a ReplayKit retry closes that backend before reconnectin
   await f.nativeMirrors.dispose()
 })
 
+for (const change of ['reconnect', 'quality']) {
+  test('a dropped APK batch cannot follow the Android mirror after ' + change, async t => {
+    const f = fixture(), calls = []
+    t.after(() => f.nativeMirrors.dispose())
+    f.Android.prototype.getInstallUser = async () => '12'
+    f.Android.prototype.installApk = async function (file, user, beforeDispatch) {
+      beforeDispatch?.()
+      calls.push([f.backends.indexOf(this), file, user])
+    }
+    await f.nativeMirrors.start(target())
+    const win = f.windows[0]
+    await f.invoke('nativeMirrorOpen', win)
+    const batch = await f.invoke('beginMirrorApkBatch', win)
+    await f.invoke('installMirrorApk', win, batch, '/one.apk')
+    if (change === 'reconnect') await f.invoke('nativeMirrorOpen', win, true)
+    else await f.invoke('androidQuality', win, 'smooth')
+    assert.equal(f.backends.length, 2)
+    const result = await f.invoke('installMirrorApk', win, batch, '/two.apk')
+    assert.deepEqual(calls, [[0, '/one.apk', '12']])
+    assert.equal(result, 'connection-changed')
+  })
+}
+
 test('APK installation uses only the running Android mirror owned by the sending document', async () => {
   const f = fixture(), calls = []
   f.Android.prototype.getInstallUser = async () => '12'
   f.Android.prototype.installApk = async function (file, user) { calls.push([this.target.key, file, user]) }
   const phones = [target('a'), target('b'), usbIphone('01234567')]
   for (const phone of phones) await f.nativeMirrors.start(phone)
-  await assert.rejects(f.invoke('nativeMirrorInstallApk', f.windows[1], '/good.apk'), /unavailable/)
+  await assert.rejects(f.invoke('beginMirrorApkBatch', f.windows[1]), /unavailable/)
   for (const win of f.windows) await f.invoke('nativeMirrorOpen', win)
-  const user = await f.invoke('nativeMirrorInstallUser', f.windows[1])
-  await assert.rejects(f.invoke('nativeMirrorInstallUser', f.windows[2]), /unavailable/)
-  await assert.rejects(f.invoke('nativeMirrorInstallApk', f.windows[1], '/good.apk'), /scope/)
-  await f.invoke('nativeMirrorInstallApk', f.windows[1], '/good.apk', user)
-  await assert.rejects(f.invoke('nativeMirrorInstallApk', f.windows[2], '/good.apk'), /unavailable/)
+  const batch = await f.invoke('beginMirrorApkBatch', f.windows[1])
+  assert.match(batch, /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/)
+  await assert.rejects(f.invoke('beginMirrorApkBatch', f.windows[2]), /unavailable/)
+  await assert.rejects(f.invoke('installMirrorApk', f.windows[1], undefined, '/good.apk'), /scope/)
+  assert.equal(await f.invoke('installMirrorApk', f.windows[0], batch, '/foreign.apk'), 'connection-changed')
+  await f.invoke('endMirrorApkBatch', f.windows[0], batch)
+  await f.invoke('installMirrorApk', f.windows[1], batch, '/good.apk')
+  await assert.rejects(f.invoke('installMirrorApk', f.windows[2], batch, '/good.apk'), /unavailable/)
   const sender = f.windows[0].mirrorView.webContents
-  assert.throws(() => f.handlers.get('nativeMirrorInstallApk')({ sender, senderFrame: {} }, '/good.apk'), /unavailable/)
+  await assert.rejects(async () => f.handlers.get('installMirrorApk')({ sender, senderFrame: {} }, batch, '/good.apk'), /unavailable/)
+  await f.invoke('endMirrorApkBatch', f.windows[1], batch)
+  assert.equal(await f.invoke('installMirrorApk', f.windows[1], batch, '/expired.apk'), 'connection-changed')
+  const next = await f.invoke('beginMirrorApkBatch', f.windows[1])
   f.backends[1].state('disconnected')
-  await assert.rejects(f.invoke('nativeMirrorInstallApk', f.windows[1], '/good.apk'), /unavailable/)
+  assert.equal(await f.invoke('installMirrorApk', f.windows[1], next, '/offline.apk'), 'connection-changed')
   assert.deepEqual(calls, [['android:b', '/good.apk', '12']])
+  assert.deepEqual(f.notifications, [['main', 'applicationListChanged', 'android:b']])
   await f.nativeMirrors.dispose()
+})
+
+test('an Android mirror replaced while selecting its APK user cannot issue a batch for its successor', async t => {
+  const f = fixture(), selecting = Promise.withResolvers(), user = Promise.withResolvers()
+  t.after(() => f.nativeMirrors.dispose())
+  f.Android.prototype.getInstallUser = () => { selecting.resolve(); return user.promise }
+  await f.nativeMirrors.start(target())
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const batch = f.invoke('beginMirrorApkBatch', win)
+  await selecting.promise
+  await f.invoke('nativeMirrorOpen', win, true)
+  user.resolve('12')
+  assert.equal(await batch, 'connection-changed')
+})
+
+test('Android mirror APK batches keep distinct users and reject a replaced document', async t => {
+  const f = fixture(), users = ['12', '24']
+  t.after(() => f.nativeMirrors.dispose())
+  f.Android.prototype.getInstallUser = async () => users.shift()
+  const calls = []
+  f.Android.prototype.installApk = async (path, user, beforeDispatch) => {
+    if (user !== '24') throw new f.AndroidUserChanged()
+    beforeDispatch()
+    calls.push([path, user])
+  }
+  await f.nativeMirrors.start(target())
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const first = await f.invoke('beginMirrorApkBatch', win)
+  const second = await f.invoke('beginMirrorApkBatch', win)
+  assert.notEqual(first, second)
+  assert.equal(await f.invoke('installMirrorApk', win, first, '/wrong.apk'), 'user-changed')
+  await f.invoke('endMirrorApkBatch', win, first)
+  await f.invoke('installMirrorApk', win, second, '/right.apk')
+  win.mirrorView.webContents.mainFrame = {}
+  assert.equal(await f.invoke('installMirrorApk', win, second, '/stale.apk'), 'connection-changed')
+  assert.deepEqual(calls, [['/right.apk', '24']])
+})
+
+test('Android mirror APK dispatch distinguishes a stale batch, an unknown result and a confirmed install', async t => {
+  const f = fixture(), sent = []
+  t.after(() => f.nativeMirrors.dispose())
+  f.Android.prototype.getInstallUser = async () => '12'
+  f.Android.prototype.installApk = async function (file, user, beforeDispatch) {
+    if (file === 'invalid') throw new Error('Invalid APK')
+    if (file === 'before') this.state('disconnected')
+    beforeDispatch()
+    sent.push(file)
+    this.state('disconnected')
+    if (file === 'uncertain') throw Error('Interrupted package manager response')
+  }
+  await f.nativeMirrors.start(target())
+  const win = f.windows[0]
+  for (const [file, result] of [['before', 'connection-changed'], ['uncertain', 'unconfirmed-after-disconnect'],
+    ['confirmed', 'installed-before-disconnect']]) {
+    await f.invoke('nativeMirrorOpen', win)
+    const batch = await f.invoke('beginMirrorApkBatch', win)
+    await assert.rejects(f.invoke('installMirrorApk', win, batch, 'invalid'), /Invalid APK/)
+    assert.equal(await f.invoke('installMirrorApk', win, batch, file), result)
+  }
+  assert.deepEqual(sent, ['uncertain', 'confirmed'])
+  assert.deepEqual(f.notifications, [['main', 'applicationListChanged', 'android:a']])
 })
 
 test('workspace snapshot releases its temporary session and reuses a running mirror without closing it', async () => {

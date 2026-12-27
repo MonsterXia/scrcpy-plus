@@ -14,7 +14,7 @@ import type { Adb } from '@yume-chan/adb'
 import type { MirrorDraws } from 'common/androidPerformance'
 import type { ReportSource } from './problemReport'
 import { createMirrorTarget } from './mirrorTitle'
-import type { ITarget, MirrorDisplay, MirrorSession, NativeMirrorInfo, NativeMirrorInput } from 'common/types'
+import type { ITarget, MirrorApkBatchId, MirrorApkInstallResult, MirrorDisplay, MirrorSession, NativeMirrorInfo, NativeMirrorInput } from 'common/types'
 import * as windows from 'share/main/lib/window'
 import { androidPresets, type AndroidPreset } from 'common/androidQuality'
 import { AndroidMirror, AndroidUserChanged } from '../lib/devices/android'
@@ -31,6 +31,7 @@ interface Session {
   window: windows.MirrorWindow
   contents: Electron.WebContents
   backend?: AndroidMirror | IosMirror
+  apkBatches?: Map<MirrorApkBatchId, { backend: AndroidMirror; user: string; current: () => boolean }>
   ready: boolean
   automation?: AutomationWindowObserver
   audio?: AndroidAudio
@@ -304,6 +305,7 @@ class NativeMirrors {
   private state(session: Session, value: string) {
     if (!inUse(session) || this.sessions.get(session.info.id) !== session) return
     if (['starting', 'disconnected', 'error'].includes(value)) {
+      session.apkBatches = undefined
       reportActions.stop(session.contents)
       session.iosDisplay = undefined
       void session.recording?.stop(value === 'starting' ? 'changed' : 'disconnected')
@@ -583,6 +585,58 @@ class NativeMirrors {
     if (!session || !session.ready || !inUse(session) || event.senderFrame !== event.sender.mainFrame) throw new Error('Mirror document unavailable')
     return session
   }
+  private registerApkInstallation() {
+    const androidOwner = (event: Electron.IpcMainInvokeEvent) => {
+      const session = this.owner(event)
+      if (session.target.platform !== 'android') throw Error('Android installation unavailable')
+      return session
+    }
+    ipcMain.handle('beginMirrorApkBatch', async (event): Promise<MirrorApkBatchId | 'connection-changed'> => {
+      const session = androidOwner(event)
+      const backend = session.backend
+      if (session.info.state !== 'running' || !(backend instanceof AndroidMirror) || !backend.canInstallApks)
+        throw Error('Android installation unavailable')
+      // Reopening for a quality change can keep the same window, device key and ADB lease.
+      const frame = session.contents.mainFrame
+      const batches = session.apkBatches ??= new Map()
+      const current = () => session.apkBatches === batches && inUse(session) && session.ready &&
+        session.contents.mainFrame === frame && session.info.state === 'running' &&
+        session.backend === backend && backend.canInstallApks
+      let user: string
+      try { user = await backend.getInstallUser() }
+      catch (error) {
+        if (!current()) return 'connection-changed'
+        throw error
+      }
+      if (!current()) return 'connection-changed'
+      const id = randomUUID() as MirrorApkBatchId
+      batches.set(id, { backend, user, current: () => batches.has(id) && current() })
+      return id
+    })
+    ipcMain.handle('installMirrorApk', async (event, id: MirrorApkBatchId, file: string): Promise<MirrorApkInstallResult> => {
+      const session = androidOwner(event)
+      if (typeof id !== 'string' || !id) throw Error('Android APK batch scope unavailable')
+      const batch = session.apkBatches?.get(id)
+      if (!batch?.current()) return 'connection-changed'
+      let dispatched = false
+      try {
+        await batch.backend.installApk(file, batch.user, () => {
+          // Recheck after the upload and user check, just before pm install.
+          if (!batch.current()) throw Error('Android mirror changed')
+          dispatched = true
+        })
+      } catch (error) {
+        if (!batch.current()) return dispatched ? 'unconfirmed-after-disconnect' : 'connection-changed'
+        if (error instanceof AndroidUserChanged) return 'user-changed'
+        throw error
+      }
+      windows.sendTo('main', 'applicationListChanged', session.target.key)
+      if (!batch.current()) return 'installed-before-disconnect'
+    })
+    ipcMain.handle('endMirrorApkBatch', (event, id: MirrorApkBatchId) => {
+      androidOwner(event).apkBatches?.delete(id)
+    })
+  }
   private init() {
     if (this.initialized) return
     this.initialized = true
@@ -701,22 +755,7 @@ class NativeMirrors {
       if (restart && !session.starting) this.state(session, 'disconnected')
       return this.open(session)
     })
-    const installTarget = (event: Electron.IpcMainInvokeEvent) => {
-      const session = this.owner(event)
-      if (session.target.platform !== 'android' || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) {
-        throw new Error('Android installation unavailable')
-      }
-      return { backend: session.backend, key: session.target.key }
-    }
-    ipcMain.handle('nativeMirrorInstallUser', event => installTarget(event).backend.getInstallUser())
-    ipcMain.handle('nativeMirrorInstallApk', (event, filePath: string, user: string) => {
-      const { backend, key } = installTarget(event)
-      if (typeof user !== 'string' || !/^\d+$/.test(user)) throw Error('Android app user scope is unavailable')
-      return backend.installApk(filePath, user).then(() => windows.sendTo('main', 'applicationListChanged', key), error => {
-        if (error instanceof AndroidUserChanged) return 'user-changed'
-        throw error
-      })
-    })
+    this.registerApkInstallation()
     ipcMain.handle('nativeMirrorVideo', (event, enabled: boolean, reason?: 'decode-error') => {
       const session = this.owner(event)
       if (typeof enabled !== 'boolean' || !(session.backend instanceof IosMirror)) throw new Error('Video control unavailable')

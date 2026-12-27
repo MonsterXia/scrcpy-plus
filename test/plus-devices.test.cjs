@@ -1469,10 +1469,22 @@ test('APK uploads are streamed and installed in drop order, with cleanup and rec
   }
   assert.deepEqual(removed, pushed.map(push => push.filename))
   assert.equal(disposed, 2)
+  assert.equal(mirror.canInstallApks, true)
+  let checked = false
+  await assert.rejects(mirror.installApk(good, '12', () => {
+    checked = true
+    assert.equal(pushed.length, 3)
+    assert.equal(commands.length, 2)
+    throw Error('Mirror replaced before install')
+  }), /Mirror replaced before install/)
+  assert.equal(checked, true)
+  assert.equal(removed[2], pushed[2].filename)
   for (const invalid of ['relative.apk', path.join(root, 'server'), path.join(root, 'missing.apk')]) {
     await assert.rejects(mirror.installApk(invalid))
   }
   assert.equal(commands.length, 2)
+  await mirror.close()
+  assert.equal(mirror.canInstallApks, false)
 })
 
 test('cancelled APK phases release the install queue and close only their own channels', async t => {
