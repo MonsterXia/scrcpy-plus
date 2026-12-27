@@ -3,6 +3,7 @@ import type { AutomationContext, ErrorCode } from './protocol'
 import type { ComparisonFrame, FrameMetadata } from './frames'
 import type { Workflow, WorkflowReport } from './workflow'
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
+import type { WorkflowDraft } from './workflowDraft'
 
 export interface SavedWorkflow {
   name: string
@@ -10,6 +11,9 @@ export interface SavedWorkflow {
 }
 export const maxSaved = 30
 export type WorkflowCommand =
+  | { command: 'drafts' }
+  | { command: 'reject-draft'; id: string }
+  | ({ command: 'save-draft'; id: string } & SavedWorkflow)
   | { command: 'import-file' }
   | { command: 'export-file'; script: Workflow }
   | { command: 'history'; script?: Workflow }
@@ -51,6 +55,7 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  drafts?: WorkflowDraft[]
   imported?: Workflow
   history?: WorkflowHistory
   currentVersion?: string

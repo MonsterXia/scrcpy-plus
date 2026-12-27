@@ -325,13 +325,13 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 自动化 Harmony 工具：`automation/adapters/harmonyTools.ts` 固定设备并注入 `DeviceOperationContext`；共享 hdc/{base,bundle,port,uitest,hilog} 业务接收显式 context。`hostCommand.ts` 管理单次 HDC 子进程，`layoutXml.ts` 有界 XML，`oneShotShell.ts` 退出标记与输出截断；日志/布局通过 blob 二进制响应交由客户端写文件。
 
-`src/mcp/index.ts` 经 stdio 暴露完整协议、九个简化工具或多设备自动化模式的十三个工具。`common/automation/mcp.ts` 定义配置、工具与权限映射，`mcp/options.ts` 校验启动参数。`src/automation/phoneSession.ts` 管理选机、临时租约和应用解析，`phoneLayout.ts` 解析 XML 和 XCTest JSON，筛选控件并生成编号列表。`src/mcp/phoneImage.ts` 为 MCP 在 PNG 上绘制编号。`src/automation/phone.ts` 负责动作前复核、一次派发与回执后的再观察。Android 短英文数字使用 scrcpy 直接注入，其余文本沿用粘贴。`main/automation/phoneClients.ts` 管理异常断开后的临时租约回收和内存操作列表。普通 CLI 协议命令与完整 MCP 仍使用持久客户端身份。
+`src/mcp/index.ts` 经 stdio 暴露完整协议、九个简化工具或多设备自动化模式的十四个工具。`common/automation/mcp.ts` 定义配置、工具与权限映射，`mcp/options.ts` 校验启动参数。`src/automation/phoneSession.ts` 管理选机、临时租约和应用解析，`phoneLayout.ts` 解析 XML 和 XCTest JSON，筛选控件并生成编号列表。`src/mcp/phoneImage.ts` 为 MCP 在 PNG 上绘制编号。`src/automation/phone.ts` 负责动作前复核、一次派发与回执后的再观察。Android 短英文数字使用 scrcpy 直接注入，其余文本沿用粘贴。`main/automation/phoneClients.ts` 管理异常断开后的临时租约回收和内存操作列表。普通 CLI 协议命令与完整 MCP 仍使用持久客户端身份。
 
 `src/automation/phoneHit.ts` 统一控件边界投影、中心像素和反向命中校验。编号点击、脚本的文字和资源 ID 点击、录制推荐、同步点击的按控件预览与确认都核对原中心、截图像素和设备取整后的落点。`phoneLayout.ts` 为此保留可见控件的边界，包括禁用控件。Android 的视频宽高只要有一轴不同，两个坐标都沿用服务端的矩阵转换和截断。`ios-layout.ts` 将 WDA 的异常可见性或启用标志记作 `availabilityUnknown`，这份布局仍可查看，但无法确认控件点击。文字可用类型消歧，同步跟随仍要求名称全局唯一。显式坐标和滑动沿用各自的输入路径。
 
 `src/main/index.ts` 为主窗口注册 `mcpDesktop.ts` 中的 `mcpSetup`、`testMcp` 和 `phoneWorkflow`，只接受该窗口主帧和预期 URL。`src/preload/main.ts` 向 `McpSettings.tsx` 提供同名桥接。`mcpConfig.ts` 根据当前可执行文件、profile 和设置生成 TOML 或 JSON，不接受任意命令。`mcpProbe.ts` 以同一命令启动短时子进程，验证握手、工具清单与同实例 doctor。打包版的 AI 客户端设置 `ELECTRON_RUN_AS_NODE=1` 启动 `app.asar/cli/mcp.cjs`，可在需要时通过 `src/automation/start.ts` 拉起桌面进程。`script/build-cli.mjs` 构建独立包和桌面复用的入口及声明。见 [MCP 文档](../../../../docs/scrcpy-plus/automation/mcp.md)。
 
-`common/automation/workflow.ts` 负责版本 1 脚本和每一步的白名单、变量与权限校验。`mcp/workflowTools.ts` 维护每个 stdio 连接的多机观察、录制和并发占用。桌面 `desktopWorkflow.ts` 保留重跑身份复核、进度和检查点读取，`cli/workflow.ts` 负责文件输入、JUnit 和退出码。三者调用 `src/automation/workflowRunner.ts` 的 `runWorkflow`，每台设备有独立脚本控制器。执行器在取消和超时后停止排队步骤，按请求顺序返回结果，统一限制每次运行的画面总量为 32 MiB，并在诊断结束后释放本次租约。`phone_parallel` 通过 `runParallelStep` 借用交互控制器，脚本结束不会释放既有交互租约。
+`common/automation/workflow.ts` 负责版本 1 脚本和每一步的白名单、变量与权限校验。`mcp/workflowTools.ts` 维护每个 stdio 连接的多机观察、录制和并发占用。`phone_draft` 只通过已鉴权的内部 `workflow.draft` 投递。主进程 `workflowDraft.ts` 按连接暂存并复核权限，主窗口 `WorkflowDrafts.tsx` 经 `phoneWorkflow` 的 `drafts`、`reject-draft` 和 `save-draft` 复核、拒绝或另存。桌面 `desktopWorkflow.ts` 保留重跑身份复核、进度和检查点读取，`cli/workflow.ts` 负责文件输入、JUnit 和退出码。三者调用 `src/automation/workflowRunner.ts` 的 `runWorkflow`，每台设备有独立脚本控制器。执行器在取消和超时后停止排队步骤，按请求顺序返回结果，统一限制每次运行的画面总量为 32 MiB，并在诊断结束后释放本次租约。`phone_parallel` 通过 `runParallelStep` 借用交互控制器，脚本结束不会释放既有交互租约。
 
 步骤的可选 `platform` 来自 `common/automation/phone.ts` 的枚举。先校验整份脚本的权限和变量，再按已授权设备清单确定平台，执行前与实际租约复核。跳过记录 `platformSkips` 和执行记录 `steps` 均保留原编号。`workflowVerdict.ts` 合并展示顺序，桌面和 HTML 按适用断言判定结果。检查点的 `platform` 状态没有图像。无适用步骤时 `noApplicableSteps` 对应未执行设备，不能发起失败重跑。
 

@@ -146,6 +146,15 @@ const rules = [
 export const variablePattern = '^[A-Za-z][A-Za-z0-9_]{0,47}$'
 const validVariable = new RegExp(variablePattern)
 
+export function isVariableName(value: unknown) {
+  return typeof value === 'string' && validVariable.test(value) && value !== 'constructor'
+}
+
+export function stepPermission(action: unknown) {
+  const rule = rules.find((item) => item.action === action)
+  return rule && { action: rule.action, access: rule.access }
+}
+
 export function stepSchema(allow: readonly McpAccess[]) {
   return {
     oneOf: rules
@@ -169,10 +178,7 @@ export function parseStep(value: unknown, allow: readonly McpAccess[]): Workflow
   validateParameters({ ...selected, description: '', readOnly: false }, value)
   for (const field of Object.values(value))
     if (typeof field === 'string' && (!field.trim() || field.includes('\0'))) invalid('Invalid step text')
-  if (
-    value.action === 'type' &&
-    (!validVariable.test(String(value.variable)) || value.variable === 'constructor')
-  )
+  if (value.action === 'type' && !isVariableName(value.variable))
     invalid('Use a variable name such as input1')
   if (value.action === 'scroll' && value.dx === 0 && value.dy === 0) invalid('Expected a scroll delta')
   if (Object.hasOwn(value, 'resourceId') && !androidId.test(String(value.resourceId)))
@@ -181,19 +187,22 @@ export function parseStep(value: unknown, allow: readonly McpAccess[]): Workflow
 }
 export const desktopAccess = ['view', 'input', 'launch'] as const
 
+export function workflowShape(value: unknown) {
+  const errors: ('version' | 'steps' | 'fields')[] = []
+  const record: Record<string, unknown> = isRecord(value) ? value : {}
+  const steps: unknown[] = Array.isArray(record.steps) ? record.steps : []
+  if (record.version !== 1) errors.push('version')
+  if (!steps.length || steps.length > maxSteps) errors.push('steps')
+  if (Object.keys(record).some((k) => k !== 'version' && k !== 'steps')) errors.push('fields')
+  return { errors, steps }
+}
+
 export function parseWorkflow(value: unknown, allow: readonly McpAccess[] = desktopAccess): Workflow {
-  if (
-    !isRecord(value) ||
-    value.version !== 1 ||
-    !Array.isArray(value.steps) ||
-    value.steps.length === 0 ||
-    value.steps.length > maxSteps ||
-    Object.keys(value).some((k) => k !== 'version' && k !== 'steps')
-  )
-    invalid('Expected a version 1 recording with 1–100 steps')
+  const { errors, steps } = workflowShape(value)
+  if (errors.length) invalid('Expected a version 1 recording with 1–100 steps')
   return {
     version: 1,
-    steps: Array.from(value.steps, (step, index) => {
+    steps: Array.from(steps, (step, index) => {
       try {
         return parseStep(step, allow)
       } catch (e) {

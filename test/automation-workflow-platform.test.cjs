@@ -92,6 +92,10 @@ function setup(t, allow = ['view'], onRequest) {
 
 test('closed step schemas preserve only explicit platforms and authorize all actions before filtering', async t => {
   assert.deepEqual(parseWorkflow(script), script)
+  const { parseDraft } = load('src/common/automation/workflowDraft.ts')
+  assert.deepEqual(parseDraft(script, ['view']), script)
+  const denied = { version: 1, steps: [{ action: 'home', platform: 'ios' }] }
+  assert.throws(() => parseDraft(denied, ['view']), { code: 'UNAUTHORIZED' })
   for (const platform of ['all', 'Android', ['ios'], '', null, false])
     assert.throws(() => parseWorkflow({ version: 1, steps: [{ ...check, platform }] }), { code: 'INVALID_ARGUMENT' })
   for (const rule of stepSchema(['view', 'input', 'launch']).oneOf)
