@@ -1,0 +1,19 @@
+# 通过测试项目安装应用
+
+在「多端投屏 → 自动化」载入或编辑[测试项目](workflows.md)，勾选最多八台设备，打开「安装项目应用」。若项目有多个应用，先按别名选择一个。选择本地 APK 后，核对项目标识、文件名、包名、版本、每台 Android 设备的连接标识及当前系统用户。没有对应映射、标识不符或无法核实连接的设备不会收到安装命令。
+
+点「确认安装」后按清单顺序处理就绪的设备。取消会跳过尚未派发的安装，已派发的安装会继续核验。成功项不会自动重装或卸载。结果未知时先检查设备。关闭窗口后，若要重试，只勾选仍需处理的设备，重新选包并确认。
+
+## 文件与设备边界
+
+- 由主窗口的原生文件对话框提供本机路径。安装包、路径、用户和设备清单不写入工作流或脚本库。单个 ZIP32 文件最大 512 MiB，中央目录最大 16 MiB，元数据成员限 4 MiB，支持存储或 Deflate。预览和逐台安装都使用独立临时副本，只有与预览时 SHA-256 摘要相同的副本可派发。
+- APK 读取二进制 `AndroidManifest.xml` 的应用标识和版本。版本名引用资源时显示版本号。按预览的 USB 连接及系统用户执行 `pm install --user … -r`。通过同一 ADB 连接回读包名、用户安装状态、版本名及可用的版本号。版本或用户不符、超时和派发后掉线都不能计作成功。
+- [主进程部署服务](../../../src/main/lib/deployment/deployment.ts)按预览 ID 处理一次确认。[桌面 IPC](../../../src/main/automation/mcpDesktop.ts)只接受主窗口主框架的请求。切换应用、重新选包或关闭预览后，旧的确认不再有效。
+
+## 模拟验证
+
+Windows x64、Node 22.22.2、Electron 45。运行 `node --test --test-concurrency=1`，参数为 `test/` 下的 `deployment-apk`、`project-deployment`、`deployment-dialog`、`shared-preload`、`automation-workflow-project`、`plus-mirror-workspace`、`automation-install-source` 和 `plus-devices` 的 `.test.cjs` 文件，164 项通过。类型、lint、词条、三部分构建和桌面 doctor 通过。
+
+隔离 Electron 使用临时配置，分别在 960 × 640 英文浅色和中文深色下，从自动化编辑 JSON 载入项目，勾选两台模拟 Android。错误包禁用确认，改选正确 APK 后显示两个系统用户和版本。Tab 和 Shift+Tab 不离开弹窗，确认后两台均核验成功。再次打开，第一台已派发时取消，第一台成功，第二台未派发，Esc 关闭后焦点回到入口。每种语言 10 对截图与无障碍记录，实例均正常退出，临时目录已清理，意外 HDC 请求为零。真实界面、preload 和部署服务参与验证，原生文件框与设备适配器由测试替代。
+
+[APK 夹具](../../../test/fixtures/deployment-apk.cjs)仅含自建二进制清单，无可执行程序及签名。通过 [APK 读取测试](../../../test/deployment-apk.test.cjs)和[逐台安装测试](../../../test/project-deployment.test.cjs)复核包替换、同标识重连、用户变化、拒绝、结果未知、取消及重复确认。设备请求、选择文件和安装回执使用模拟服务。未使用真机或实际安装包。

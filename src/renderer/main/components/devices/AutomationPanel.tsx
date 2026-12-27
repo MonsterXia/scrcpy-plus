@@ -28,6 +28,7 @@ import { WorkflowJson } from './WorkflowJson'
 import { WorkflowResults } from './WorkflowResults'
 import { RetryFailures } from './RetryFailures'
 import { WorkflowHistoryDialog } from './WorkflowHistory'
+import DeploymentDialog from './DeploymentDialog'
 import Style from './AutomationPanel.module.scss'
 import { deviceLabels } from './deviceProfiles'
 
@@ -121,6 +122,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }
   const [notice, setNotice] = useState('')
   const [showHistory, setShowHistory] = useState(false)
+  const [deployment, setDeployment] = useState<ITarget[]>()
   const [historyFailed, setHistoryFailed] = useState(false)
   const [error, setError] = useState<keyof typeof errorMessages | { skipped: number }>()
   const revision = useRef(0)
@@ -272,6 +274,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     if (!active) {
       setShowBaselines(false)
       setShowHistory(false)
+      setDeployment(undefined)
       clearCheckpoint()
       setValues({})
       setCaptureFailures(false)
@@ -348,6 +351,13 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
                 : t('flowSelectAll')}
             </button>
           )}
+          {!!script.project && !!Object.keys(script.project.apps).length && (
+            <button type="button" data-action="flow-deploy" aria-haspopup="dialog"
+              disabled={busy || editing || !devices.length}
+              onClick={() => setDeployment(devices.map(key => ({ ...ready.find(d => d.key === key)! })))}>
+              {t('deployTitle')}
+            </button>
+          )}
           <button type="button" data-action="flow-history" aria-haspopup="dialog" disabled={busy}
             onClick={() => setShowHistory(true)}>
             {t('historyTitle')}
@@ -422,6 +432,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       </section>
       {!!notice && <p role="status">{notice}</p>}
       {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
+      {deployment && script.project && active && (
+        <DeploymentDialog targets={deployment} project={script.project} close={() => setDeployment(undefined)} />
+      )}
       {!!error && <p role="alert">{typeof error === 'string' ? errorMessages[error]() : t('flowSkipped', { count: error.skipped })}</p>}
       <fieldset disabled={busy} className={Style.editor}>
         <div className={Style.bar}>

@@ -16,6 +16,7 @@ const args = {
   dismissDeviceFileRecovery: ['request'],
   cancelDeviceFiles: ['request'],
   mcpSetup: [], testMcp: [], phoneWorkflow: [{ command: 'status' }],
+  projectDeployment: [{ command: 'status', id: 'fixture' }],
   getDevices: [], getDeviceOverview: [key], getHarmonyTargets: [], getHarmonyOverview: [key],
   getTargets: [], getOverview: [key],
   diagnoseDevices: ['android'], openIosMirror: ['ios:01234567', 9, 'screenshots'],
