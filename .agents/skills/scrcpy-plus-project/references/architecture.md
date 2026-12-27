@@ -187,6 +187,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
 
+[测试项目](../../../../docs/scrcpy-plus/automation/workflows.md#一份测试项目启动三端应用)随版本 1 脚本保存。`common/automation/workflowProject.ts` 校验三端标识，`automation/projectPreflight.ts` 在取得首个会话前统一检查所选平台、能力和缺失映射。`WorkflowProject.tsx` 编辑项目，`phone.ts` 按本轮会话平台选择应用，启动和前台断言共用精确标识。
+
 工作流通过 `common/deviceIdentity.ts` 的 `deviceIdentityStatus` 检查重跑资格，`workflowRetry.ts` 在会话获取后及重跑写入前核对连接和身份。`bindWorkflowTarget` 固定租约获取时的身份与连接，控制器在输入出队和派发前核对投屏与设备清单，应用启动还要核对适配器内部发现结果。Android 发现的 `androidAttachment` 跟踪 WebUSB 对象和本机 ADB 传输编号，独立于应用工具的短期 ADB 租约代次。更换、缺席或无法确认连续性会使旧标记失效。`androidTarget.ts` 定义可借用的目标，Android 自动化适配器将连接失效映射为 `NOT_FOUND` 并撤销重跑资格。发现历史冲突的设备不能沿用旧报告重跑。
 
 Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备发现暂时失败时，只要原通道仍连接且当前画面已绘制，就能继续手动控制。自动化在写入前还通过 `lease.assertCurrent()` 核对发现时的连接标记。标记失效或画面切换后，原通道仍可释放已按下的触点。

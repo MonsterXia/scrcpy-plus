@@ -3,6 +3,7 @@ import descriptions from '../common/automation/descriptions.json'
 import { workflowTools, type McpPolicy } from '../common/automation/mcp'
 import { AutomationFault, invalid, validateParameters } from '../common/automation/protocol'
 import { Recording } from '../common/automation/recording'
+import { projectSchema } from '../common/automation/workflowProject'
 import {
   maxDevices,
   maxParallel,
@@ -53,7 +54,7 @@ export function automationTools(policy: McpPolicy) {
     type: 'object',
     required: ['version', 'steps'],
     additionalProperties: false,
-    properties: { version: { type: 'integer', enum: [1] }, steps },
+    properties: { version: { type: 'integer', enum: [1] }, steps, project: projectSchema },
   }
   return {
     ...Object.fromEntries(
@@ -66,13 +67,13 @@ export function automationTools(policy: McpPolicy) {
     phone_parallel: {
       description: descriptions.phone_parallel,
       readOnly: false,
-      parameters: { ...batch, step },
+      parameters: { ...batch, step: stepSchema(policy.allow, false) },
       required: ['devices', 'step'],
     },
     phone_test: {
       description: descriptions.phone_test,
       readOnly: false,
-      parameters: { ...batch, steps },
+      parameters: { ...batch, steps, project: projectSchema },
       required: ['devices', 'steps'],
     },
     phone_replay: {
@@ -198,19 +199,21 @@ export class PhoneAutomation {
     const field = interactive ? 'step' : name === 'phone_test' ? 'steps' : 'recording'
     if (
       Object.keys(params).some(
-        (key) => !['devices', 'image', 'variables', 'parallelism', field].includes(key),
+        (key) => !['devices', 'image', 'variables', 'parallelism', field].includes(key) &&
+          !(name === 'phone_test' && key === 'project'),
       )
     )
       invalid('Unknown workflow parameter')
     const script = interactive
       ? { version: 1, steps: [params.step] }
       : name === 'phone_test'
-      ? { version: 1, steps: params.steps }
+      ? { version: 1, steps: params.steps, ...(Object.hasOwn(params, 'project') && { project: params.project }) }
       : params.recording === undefined
       ? this.last
       : params.recording
     if (script === undefined) invalid('No recording available. Provide a recording or stop one first.')
     const run = parseRun(script, { image: interactive, ...params }, this.policy.allow)
+    if (interactive && 'app' in run.script.steps[0]) invalid('Use phone_test for project steps')
     const deadline =
       Date.now() +
       validateParameters(

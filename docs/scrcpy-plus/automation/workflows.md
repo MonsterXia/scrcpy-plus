@@ -17,6 +17,27 @@
 
 投屏文字输入自动替换为 `input1`、`input2` 等变量，连续键入会合并。脚本不存这次的变量值、设备清单、截图或临时控件编号。等待文字、断言、控件文字和应用名属于脚本正文，请勿写入敏感信息。手动点手机软键盘会录到按键坐标，请使用电脑键盘输入测试数据。录制时不要输入真实密码。部分 Android 输入会覆盖手机剪贴板。桌面脚本库位于当前配置的 `data/phone-workflows.json`。
 
+## 一份测试项目启动三端应用
+
+打开「多端投屏 → 自动化」，在测试项目中填入应用别名（如 `check`）、Android 包名、鸿蒙应用标识和 iOS Bundle ID。新增时默认追加启动和前台断言。再添加「等待文字出现」步骤，填入 `SPProof`。在脚本库中命名保存，或通过「编辑 JSON」复制包含项目的版本 1 脚本。项目和步骤一起加载、撤销和重跑。应用标识会随脚本保存和复制，请检查分享范围。
+
+[完整 SP Check 项目](sp-check-project.json)会启动应用，需要在已授权的测试机上提前[安装对应平台的样本](../../../test/device-regression/README.md)。与下方只读示例分开使用。可先离线检查格式：
+
+```sh
+node dist/cli/index.cjs workflow validate --file docs/scrcpy-plus/automation/sp-check-project.json --json
+```
+
+- `project.apps` 最多定义 30 个应用，每个至少提供一个平台标识。别名以英文字母开头，后接字母、数字或下划线，共 1 至 48 个字符，不可用 `constructor`。每个平台标识最长 255 个字符。
+- `{"action":"open_app","app":"check"}` 和 `{"action":"assert_app","app":"check"}` 使用同一个映射。启动时只查精确标识，不回退到显示名。旧步骤仍使用 `name`，两个字段不能同时指定。
+- CLI 将完整文件传给 `workflow run --file`，每个目标重复一次 `--device`。MCP 的 `phone_replay` 将完整对象放到 `recording`，`phone_test` 在 `devices` 旁传入同一份 `project` 和 `steps`。单步交互 `phone_parallel` 不读取项目。启动仍需 `launch` 权限。
+- 使用映射时，各入口在申请会话前按本轮发现结果检查全部目标。缺映射（`missing-app`）、目标离线、平台受限或缺少所需能力（`unsupported`）都会阻止整批执行。检查报告中的 `preflight`，补齐映射或重新选择设备后再试。离线校验不查询设备。预检不保证设备已安装应用、WDA 可用或前台已切换，运行时各设备独立报告失败。
+
+### SP Check 验证边界（#510）
+
+Windows x64 执行 `node --test test/automation-workflow-project.test.cjs`。桌面脚本库、CLI 标准输入、MCP 的 `phone_test` 和 `phone_replay` 都在同一批次通过三端启动、前台断言和等待 `SPProof`。使用仓库样本标识和模拟的应用清单、会话与层级。单独让鸿蒙返回其他前台应用后，该设备第 2 步断言失败，跳过第 3 步，另两台通过。缺鸿蒙标识且 iOS 缺前台能力时，三个目标都没有申请会话。
+
+真机未测。后续在授权的 Android、鸿蒙和 USB iPhone 上安装 SP Check，分别核对三台通过与单台前台错误的报告，复查实际启动和层级加载时序。请勿将模拟结果用作真机验收。
+
 ## 对齐同一步的画面
 
 在「成功后截图」里选择已有步骤。每台设备完成这一步后，先等待本机新帧，再继续脚本。默认关闭，仅对本轮生效。点击结果中的「对比画面」，按运行顺序查看最多三台设备的[截图与采集时间](../screen-comparison.md)。若选择了更多设备，可先调整勾选范围。关闭对比将丢弃本轮所有检查点画面。
@@ -73,8 +94,8 @@ Android 断开后，即使重新接入的设备显示相同的序列号、机型
 | `observe` | 取得当前画面。MCP 批量查看可使用 `phone_parallel` |
 | `wait` | 等待界面层级包含 `text`，`timeoutMs` 默认为 15000，最多 60000 |
 | `assert_text`、`assert_not_text` | 检查当前可见文字包含或不含 `text`，忽略大小写。不做 OCR。没有可靠文字或层级被截断时不会判定文字不存在 |
-| `assert_app` | 前台应用标识必须与 `name` 完全一致 |
-| `open_app` | `name` 为完整应用名或包标识。跨语言环境优先使用包标识 |
+| `assert_app` | 前台应用标识必须与 `name` 或 `app` 映射得到的标识完全一致 |
+| `open_app` | `name` 为完整应用名或包标识，也可用 `app` 引用项目应用 |
 | `tap` | 三选一。填写完整的 `label`，可用 `role` 限定类型。或填写 `x`、`y` 比例。Android 还可填写完整的 `resourceId` |
 | `swipe` | 指定 `direction` 为 `up`、`down`、`left` 或 `right`。也可指定 `x`、`y`、`toX`、`toY` 和 `durationMs`（1 至 10000） |
 | `scroll` | `x`、`y` 和范围为 −1 至 1 的 `dx`、`dy`，至少一个增量不为零。可用性取决于设备 |

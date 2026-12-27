@@ -9,6 +9,7 @@ import { copyText } from 'share/renderer/lib/clipboard'
 import { exampleText } from 'common/automation/workflowExample'
 import { actionNames, reason, verdictLabel } from 'common/automation/workflowLabels'
 import { WorkflowExport } from './WorkflowExport'
+import { ProjectIssues } from './WorkflowProject'
 import Style from './AutomationPanel.module.scss'
 
 function exampleAdvice(row: DeviceReport) {
@@ -43,7 +44,8 @@ const FailureDetails = observer(function FailureDetails({
     setUrl(src)
     return () => URL.revokeObjectURL(src)
   }, [image])
-  const expected = 'name' in step ? step.name : 'text' in step ? step.text : ''
+  const expected = 'app' in step ? t('flowProjectApp', { app: step.app }) :
+    'name' in step ? step.name : 'text' in step ? step.text : ''
   return (
     <div className={Style.evidence}>
       <p>{t('flowExpected', { expected })}</p>
@@ -113,6 +115,7 @@ export const WorkflowResults = observer(function WorkflowResults({
         </p>
       )}
       {copied !== undefined && <p role="status">{t(copied ? 'flowReportCopied' : 'flowCopyFailed')}</p>}
+      {!!report.preflight?.length && <ProjectIssues issues={report.preflight} name={name} stopped />}
       {rows.map(({ row, verdict, advice }) => (
         <details
           key={row.device}

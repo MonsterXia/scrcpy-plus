@@ -2,13 +2,13 @@
 import { useEffect, useState } from 'react'
 import { t } from 'common/util'
 import { maxSaved, type SavedWorkflow, type WorkflowCommand } from 'common/automation/desktopWorkflow'
-import { parseWorkflow, type Workflow, type WorkflowStep } from 'common/automation/workflow'
+import { parseWorkflow, type Workflow } from 'common/automation/workflow'
 import { copyText } from 'share/renderer/lib/clipboard'
 import Style from './AutomationPanel.module.scss'
 
 interface Props {
   script: Workflow
-  change: (steps: WorkflowStep[]) => void
+  change: (script: Workflow) => void
 }
 export function WorkflowLibrary({ script, change }: Props) {
   const [saved, setSaved] = useState<SavedWorkflow[]>([])
@@ -39,7 +39,7 @@ export function WorkflowLibrary({ script, change }: Props) {
   useEffect(() => {
     setMessage('')
     setConfirm('')
-  }, [script.steps])
+  }, [script])
   const replace = saved.some((item) => item.name === name.trim())
   return (
     <fieldset className={Style.library} disabled={pending}>
@@ -92,7 +92,7 @@ export function WorkflowLibrary({ script, change }: Props) {
                 type="button"
                 data-action="flow-load"
                 onClick={() => {
-                  change(item.script.steps)
+                  change(item.script)
                   setName(item.name)
                 }}
               >
@@ -116,7 +116,7 @@ export function WorkflowJson({ script, change, close }: Props & { close: () => v
   const apply = () => {
     try {
       const parsed = parseWorkflow(JSON.parse(value))
-      change(parsed.steps)
+      change(parsed)
       close()
     } catch {
       setError(t('flowBadJson'))
