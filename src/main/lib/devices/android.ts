@@ -751,13 +751,17 @@ export class AndroidMirror {
     this.clearPaintDeadline()
     connected?.()
   }
+  get canInstallApks() { return !this.closed && this.lease?.live() === true }
   getInstallUser() {
     if (this.closed || !this.lease) throw new Error('Android session unavailable')
     return apkUser(this.lease.adb, this.lifetime.signal)
   }
-  installApk(filePath: string, expectedUser?: string) {
+  installApk(filePath: string, expectedUser?: string, beforeDispatch?: () => void) {
     if (this.closed || !this.lease) return Promise.reject(new Error('Android session unavailable'))
-    const install = this.lease.installApk(filePath, () => this.check(), this.lifetime.signal, expectedUser)
+    const install = this.lease.installApk(filePath, () => {
+      this.check()
+      beforeDispatch?.()
+    }, this.lifetime.signal, expectedUser)
     this.installs.add(install)
     return install.finally(() => this.installs.delete(install))
   }

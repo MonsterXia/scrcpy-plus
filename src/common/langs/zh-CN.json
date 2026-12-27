@@ -145,6 +145,8 @@
   "androidWebviewEmpty": "当前前台应用没有可调试的 WebView。",
   "plusDeviceToolsPlatforms": "请在概览中选择安卓或鸿蒙设备以使用此工具。",
   "apkInstallFailed": "安装 {{name}} 失败。",
+  "apkMirrorChanged": "Android 投屏连接已变更，安装已停止。请重新拖入剩余的 APK。",
+  "apkInstallUnconfirmed": "安装 {{name}} 时投屏连接发生变化，无法确认安装结果。请先检查应用列表，再决定是否重试。",
   "apkUserChanged": "Android 当前用户已切换，安装已停止。已跳过 {{path}}。",
   "apkDropUnsupported": "请拖入 .apk 文件来安装应用。",
   "apkDropNotConnected": "请等待安卓设备连接成功后，再次拖入 APK。",
