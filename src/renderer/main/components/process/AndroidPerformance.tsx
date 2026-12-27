@@ -5,6 +5,7 @@ import type { AndroidProcessTarget } from 'common/androidPerformance'
 import { t } from 'common/util'
 import { PerformanceHistory, type Point } from './performanceHistory'
 import { metrics, timeAxis, trend } from './performanceTrend'
+import PerformanceComparison, { type Capture } from './PerformanceComparison'
 import Style from './AndroidPerformance.module.scss'
 
 function note(point: Point) {
@@ -66,11 +67,13 @@ const Trends = observer(function Trends({ points, clock }: { points: Point[]; cl
 
 interface Props {
   device: string
+  model?: string
   target?: AndroidProcessTarget
   bundle?: string
 }
 
-export default observer(function AndroidPerformance({ device, target, bundle }: Props) {
+export default observer(function AndroidPerformance({ device, model, target, bundle }: Props) {
+  const [comparison, setComparison] = useState<{ capture?: Capture }>()
   const [run, setRun] = useState<{ target: AndroidProcessTarget; bundle: string; identity: string }>()
   const [mode, setMode] = useState<'running' | 'paused' | 'stopped'>('stopped')
   const [points, setPoints] = useState<Point[]>([])
@@ -128,13 +131,22 @@ export default observer(function AndroidPerformance({ device, target, bundle }: 
     setMode('paused')
   }
   const sampling = mode !== 'stopped' && matches
-  return <section className={Style.panel} data-sampling={mode} aria-label={t('processSampleTitle')}>
+  function openComparison() {
+    const readings = points[0]?.state === 'paused' ? points.slice(1) : points
+    setComparison({ capture: run && mode !== 'running' && readings.length ? {
+      points: readings, bundle: run.bundle, process: run.target.name, model,
+    } : undefined })
+  }
+  return <>
+  <section className={Style.panel} data-sampling={mode} aria-label={t('processSampleTitle')}>
     <div className={Style.bar}>
       <strong>{t('processSampleTitle')}</strong>
       {run && <span role="status">{t('processSampleTarget', { bundle: run.bundle, name: run.target.name,
         pid: run.target.pid, user: run.target.user })} · {t(mode === 'running' ? 'processSampleRunning' :
           mode === 'paused' ? 'processSamplePaused' : 'processSampleStopped')}</span>}
       <div>
+        <button type="button" data-action="performance-comparison"
+          onClick={openComparison}>{t('perfCompare')}</button>
         {sampling ? <>
           <button type="button" onClick={mode === 'paused' ? () => setMode('running') : pause}>
             {t(mode === 'paused' ? 'resume' : 'pause')}
@@ -161,4 +173,6 @@ export default observer(function AndroidPerformance({ device, target, bundle }: 
       </div>
     </>}
   </section>
+  {comparison && <PerformanceComparison close={() => setComparison(undefined)} capture={comparison.capture} />}
+  </>
 })
