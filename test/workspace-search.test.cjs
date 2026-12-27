@@ -18,7 +18,7 @@ async function fixture(t, devices = twins, locale = 'en-US') {
   }
   const calls = [], jumps = []
   const store = observable({
-    targets: devices, discoveryErrors: [],
+    targets: devices, discoveryErrors: [], application: { sysBundle: false },
     selectOverviewTarget(key) { calls.push(key); return true },
     selectPanel(page) { calls.push(page) },
   })
@@ -173,4 +173,30 @@ test('missing package, changed Android user and duplicate device keys fail close
   await act(async () => runInAction(() => { f.store.targets = [twins[0], twins[0]] }))
   assert.deepEqual(f.rows(), [])
   assert.deepEqual(f.calls, [])
+})
+
+test('cached apps and validation follow the current system-app setting across devices', async t => {
+  const f = await fixture(t)
+  const app = { id: 'org.notes', name: 'Notes', user: '10', system: true }
+  runInAction(() => { f.store.application.sysBundle = true })
+  f.index(twins[0], [app])
+  f.index(twins[1], [{ ...app, system: false }])
+  await f.key('k', { ctrlKey: true })
+  await f.type(app.id)
+  assert.equal(f.rows().length, 2)
+  await f.key('ArrowDown')
+  await act(async () => runInAction(() => { f.store.application.sysBundle = false }))
+  assert.equal(f.rows().length, 1)
+  assert.ok(f.rows()[0].includes('实验室 · 2'))
+  await f.key('Enter')
+  assert.deepEqual(f.calls, [])
+  const requests = []
+  f.main.getBundles = async (key, system) => {
+    requests.push([key, system])
+    return { names: [app.id], scope: { platform: 'android', androidUserId: app.user } }
+  }
+  await f.key('ArrowDown')
+  await f.key('Enter')
+  assert.deepEqual(requests, [[twins[1].key, false]])
+  assert.deepEqual(f.calls, [twins[1].key, 'application'])
 })

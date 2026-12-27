@@ -72,7 +72,7 @@ export default observer(function Application() {
   useEffect(() => {
     if (!connection) return
     indexApps(connection, catalog.busy ? [] : catalog.entries.map(info => ({
-      id: info.bundleName, name: info.label, user,
+      id: info.bundleName, name: info.label, user, system: info.system,
     })))
   }, [connection, catalog.entries, catalog.busy, user])
   const query = search.trim()

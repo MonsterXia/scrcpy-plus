@@ -7,6 +7,8 @@ import { deviceLabels } from '../devices/deviceProfiles'
 import { platformNames } from './DeviceSwitcher'
 import { pageLabel } from './pageLabel'
 
+interface SearchScope extends DeviceDiscovery { includeSystem: boolean }
+
 export interface SearchResult {
   id: string
   title: string
@@ -21,7 +23,7 @@ function available(device: ITarget, { targets, errors }: DeviceDiscovery) {
     targets.filter(item => item.key === device.key).length === 1
 }
 
-export function searchResults(discovery: DeviceDiscovery, query: string) {
+export function searchResults(discovery: SearchScope, query: string) {
   const term = query.trim().toLowerCase()
   const includes = (text: string) => text.toLowerCase().includes(term)
   const results: SearchResult[] = []
@@ -50,6 +52,7 @@ export function searchResults(discovery: DeviceDiscovery, query: string) {
     }
     if (!term) continue
     for (const app of indexedApps(connection)) {
+      if (app.system && !discovery.includeSystem) continue
       if (!includes(app.name) && !includes(app.id)) continue
       results.push({ id: JSON.stringify([connection, 'app', app.user, app.id]), page: 'application',
         title: app.name, detail: owner + ' · ' + app.id, app: { ...app, connection }, device })
@@ -69,20 +72,24 @@ function stillAvailable(result: SearchResult, discovery: DeviceDiscovery) {
 
 // Check both the latest provider response and the live renderer inventory.
 // Never resolve by display name or use the workspace's fallback selection.
-export async function verifyResult(result: SearchResult, current: () => DeviceDiscovery) {
+export async function verifyResult(result: SearchResult, current: () => SearchScope) {
   const { device, app } = result
   if (!device) return true
-  if (!stillAvailable(result, current())) return false
+  const before = current()
+  if (!stillAvailable(result, before) || (app?.system && !before.includeSystem)) return false
   if (app) {
     if (device.platform === 'ios') {
       const apps = await main.runIosWorkspace(device.key, { op: 'apps' }, window.crypto.randomUUID())
       if (!apps.some(row => row.bundleId === app.id)) return false
     } else {
-      const { names, scope } = await main.getBundles(device.key, true, {
+      const { names, scope } = await main.getBundles(device.key, before.includeSystem, {
         androidUserId: app.user, connectionGeneration: device.connectionGeneration,
       })
       if (scope.platform !== device.platform || scope.androidUserId !== app.user || !names.includes(app.id)) return false
     }
   }
-  return stillAvailable(result, await main.getDevices()) && stillAvailable(result, current())
+  const fresh = await main.getDevices()
+  const after = current()
+  return (!app || device.platform === 'ios' || before.includeSystem === after.includeSystem) &&
+    stillAvailable(result, fresh) && stillAvailable(result, after)
 }

@@ -3,7 +3,7 @@ import { action, observable } from 'mobx'
 import { createContext, useCallback, useContext, useLayoutEffect, useState } from 'react'
 import type { ITarget } from 'common/types'
 
-export interface IndexedApp { id: string; name: string; user?: string }
+export interface IndexedApp { id: string; name: string; user?: string; system?: boolean }
 export interface AppDestination extends IndexedApp { connection: string }
 export const ApplicationJump = createContext<AppDestination | undefined>(undefined)
 

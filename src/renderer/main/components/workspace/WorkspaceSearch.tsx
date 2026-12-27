@@ -12,7 +12,7 @@ import Style from './WorkspaceSearch.module.scss'
 type Props = { onJump: (app?: AppDestination) => void }
 
 function discovery() {
-  return { targets: store.targets, errors: store.discoveryErrors }
+  return { targets: store.targets, errors: store.discoveryErrors, includeSystem: store.application.sysBundle }
 }
 
 const SearchDialog = observer(function SearchDialog({ onJump, close }: Props & { close: () => void }) {
