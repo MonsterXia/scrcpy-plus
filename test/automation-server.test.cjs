@@ -49,6 +49,35 @@ test('request limits and invalid payloads never reach handlers', async t => {
   }
   assert.equal(calls, 0)
 })
+test('oversized uploads get a structured rejection without closing the connection mid-body', async t => {
+  const finished = []
+  const createServer = http.createServer
+  t.mock.method(http, 'createServer', (...args) => {
+    const server = createServer(...args)
+    server.prependListener('request', (request, response) => {
+      const { promise, resolve } = Promise.withResolvers()
+      finished.push(promise)
+      response.once('finish', () => resolve(request.complete))
+      response.once('close', () => resolve(false))
+    })
+    return server
+  })
+  let calls = 0
+  const f = await fixture(t, async () => { calls++; return { apiVersion: 1, requestId: req.requestId, ok: true, data: {} } })
+  const headers = { authorization: `Bearer ${f.discovery.token}`, 'x-scrcpy-instance': f.discovery.instanceId }
+  const atLimit = JSON.stringify(req).padEnd(1024 * 1024)
+  for (const extra of [{}, { 'transfer-encoding': 'chunked' }]) {
+    const result = await post(f.endpoint, { ...headers, ...extra }, atLimit + ' '.repeat(128 * 1024))
+    assert.equal(result.status, 400)
+    assert.equal(result.body.ok, false)
+    assert.equal(result.body.error.code, 'INVALID_ARGUMENT')
+    assert.equal(result.body.error.message, 'Request exceeds 1 MiB')
+  }
+  assert.equal(calls, 0)
+  assert.deepEqual(await Promise.all(finished), [true, true])
+  assert.equal((await post(f.endpoint, headers, atLimit)).body.ok, true)
+  assert.equal(calls, 1)
+})
 test('v1 resolves legacy phone identities only after authorization and rejects internal workflow metadata', async t => {
   const seen = []
   const f = await fixture(t, async (request, context) => {

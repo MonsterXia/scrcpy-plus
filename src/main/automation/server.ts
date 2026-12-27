@@ -28,11 +28,12 @@ export async function startAutomationServer(options: ServerOptions) {
   server.requestTimeout = 15000
   server.timeout = 0
   server.keepAliveTimeout = 1000
-  function send(response: ServerResponse, status: number, result: AutomationResult) {
+  function send(response: ServerResponse, status: number, result: AutomationResult, draining = false) {
     if (response.destroyed || response.writableEnded) return
     const encoded = encodeResult(result)
     response.writeHead(status, { 'content-type': encoded.type, 'content-length': encoded.body.length, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', connection: 'close' })
-    response.end(encoded.body)
+    if (draining) response.write(encoded.body)
+    else response.end(encoded.body)
   }
   async function handle(request: IncomingMessage, response: ServerResponse) {
     let requestId = 'invalid-request', timer: ReturnType<typeof setTimeout> | undefined
@@ -41,19 +42,36 @@ export async function startAutomationServer(options: ServerOptions) {
       if (!isAuthorized(request, token, host, instanceId)) { request.resume(); send(response, 403, failure(requestId, new AutomationFault('UNAUTHORIZED', 'Local service authorization failed'))); return }
       if (closing) throw new AutomationFault('UNAVAILABLE', 'Service is stopping')
       if (request.method !== 'POST' || request.url !== '/v1/call' || request.headers['content-type']?.split(';')[0] !== 'application/json') throw new AutomationFault('INVALID_ARGUMENT', 'Use POST /v1/call with application/json')
-      const chunks: Buffer[] = []; let size = 0
-      // Bound both an advertised body and chunked transfer; never dispatch partial JSON.
-      if (Number(request.headers['content-length']) > MAX_REQUEST_BYTES) throw new AutomationFault('INVALID_ARGUMENT', 'Request exceeds 1 MiB')
-      const raw = await new Promise<Buffer>((resolve, reject) => {
-        const bodyTimer = setTimeout(() => fail(new AutomationFault('TIMEOUT', 'Request body timed out')), 10000)
-        const cleanup = () => { clearTimeout(bodyTimer); request.removeListener('data', onData); request.removeListener('end', onEnd); request.removeListener('error', onError); request.removeListener('aborted', onAbort) }
-        const fail = (error: Error) => { cleanup(); reject(error); request.resume() }
-        const onData = (chunk: Buffer) => { size += chunk.length; if (size > MAX_REQUEST_BYTES) fail(new AutomationFault('INVALID_ARGUMENT', 'Request exceeds 1 MiB')); else chunks.push(chunk) }
-        const onEnd = () => { cleanup(); resolve(Buffer.concat(chunks)) }
-        const onError = () => fail(new AutomationFault('CANCELLED', 'Request stream closed'))
-        const onAbort = () => fail(new AutomationFault('CANCELLED', 'Request aborted'))
-        request.on('data', onData); request.on('end', onEnd); request.on('error', onError); request.on('aborted', onAbort)
+      const raw = await new Promise<Buffer | null>((resolve, reject) => {
+        const chunks: Buffer[] = []; let size = 0, oversized = false
+        const bodyTimer = setTimeout(() => finish(new AutomationFault('TIMEOUT', 'Request body timed out')), 10000)
+        const finish = (error?: Error) => {
+          clearTimeout(bodyTimer)
+          request.off('data', onData); request.off('end', onEnd); request.off('error', onError); request.off('aborted', onAbort)
+          if (oversized) {
+            if (!response.destroyed) response.end()
+            resolve(null)
+          } else if (error) reject(error)
+          else resolve(Buffer.concat(chunks))
+        }
+        const tooLarge = () => {
+          // Closing while the client is writing can reset the connection on Windows.
+          // Send the length-delimited error now and discard the rest within the original deadline.
+          oversized = true
+          request.off('data', onData)
+          chunks.length = 0
+          send(response, 400, failure(requestId, new AutomationFault('INVALID_ARGUMENT', 'Request exceeds 1 MiB')), true)
+          request.resume()
+        }
+        const onData = (chunk: Buffer) => { size += chunk.length; if (size > MAX_REQUEST_BYTES) tooLarge(); else chunks.push(chunk) }
+        const onEnd = () => finish()
+        const onError = () => finish(new AutomationFault('CANCELLED', 'Request stream closed'))
+        const onAbort = () => finish(new AutomationFault('CANCELLED', 'Request aborted'))
+        request.on('end', onEnd); request.on('error', onError); request.on('aborted', onAbort)
+        if (Number(request.headers['content-length']) > MAX_REQUEST_BYTES) tooLarge()
+        else request.on('data', onData)
       })
+      if (raw === null) return
       let value: unknown
       try { value = JSON.parse(raw.toString('utf8')) } catch { throw new AutomationFault('INVALID_ARGUMENT', 'Malformed JSON') }
       const parsed = parseRequest(value); requestId = parsed.requestId
