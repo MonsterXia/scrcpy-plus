@@ -19,7 +19,8 @@ export interface Capture {
 }
 
 function value(n?: number) {
-  return n === undefined ? '—' : n.toFixed(1)
+  if (n === undefined) return '—'
+  return n !== 0 && Math.abs(n) < 0.05 ? n.toPrecision(2) : n.toFixed(1)
 }
 
 function signed(n: number) {

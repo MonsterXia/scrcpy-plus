@@ -610,7 +610,7 @@
   "perfLimit": "You have 20 summaries. Delete one to save another.",
   "perfScenario": "Scenario",
   "perfRecent": "Most recent samples (1–{{count}})",
-  "perfMetadata": "Enter the version, model and scenario used for this run. Raw samples will be discarded.",
+  "perfMetadata": "Enter the version, model and scenario used for this run. Only the summary is saved to history.",
   "perfBase": "Baseline",
   "perfNext": "Candidate",
   "perfDelete": "Delete baseline summary",
