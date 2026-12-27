@@ -126,3 +126,36 @@ test('summary refresh ignores a mounted closed port-mapping dialog with its own 
   assert.deepEqual([...panel.querySelectorAll(overviewRefreshSelector)].map(el => el.textContent), ['Details'])
   document.defaultView.close()
 })
+
+test('paired reads require both HDC sequences and pass the current generation to device overview', async () => {
+  const { readOverview } = await import('../script/lib/harmony-overview-session.mjs')
+  const { overviewCommands } = await import('../script/lib/harmony-discovery-proxy.mjs')
+  const requests = ['earlier read']
+  let observed = overviewCommands
+  let combined = { ...details, memUsed: 42 }
+  const main = {
+    getHarmonyOverview(key) {
+      assert.equal(key, target.key)
+      requests.push(...overviewCommands)
+      return details
+    },
+    getDeviceOverview(key, generation) {
+      assert.equal(key, target.key)
+      assert.equal(generation, target.connectionGeneration)
+      requests.push(...observed)
+      return combined
+    },
+  }
+  const page = { evaluate: (fn, arg) => runInNewContext('(' + fn + ')(arg)', { main, arg }) }
+  const result = await readOverview(page, target, requests)
+  assert.equal(result.details, combined)
+  assert.deepEqual(Object.keys(result.evidence).sort(),
+    ['descriptiveFields', 'elapsedMs', 'expectedKeys', 'memoryValid', 'resolutionValid'])
+  assert.doesNotMatch(JSON.stringify(result.evidence), /phone|private|Kernel|Chip|100x200/i)
+  for (observed of [[], overviewCommands.slice(1), [...overviewCommands, ...overviewCommands]]) {
+    await assert.rejects(readOverview(page, target, requests), assert.AssertionError)
+  }
+  observed = overviewCommands
+  combined = undefined
+  await assert.rejects(readOverview(page, target, requests), assert.AssertionError)
+})

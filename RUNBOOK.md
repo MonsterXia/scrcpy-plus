@@ -1,5 +1,11 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 桌面验收与鸿蒙概览（2026-12-27）
+
+[#487](https://github.com/MonsterXia/scrcpy-plus/pull/487) 统一了九处桌面验收的临时配置。两个鸿蒙概览脚本也使用同一配置入口，分别检查故障恢复和断连重连。空闲统计区分后台设备发现和页面概览读取。Windows x64 上的 [13 个测试文件](docs/maintenance/SOURCES.md#桌面验收与鸿蒙概览)共通过 172 项，类型、代码和双语检查通过。
+
+本轮没有接入手机。后续按[概览验收步骤](.agents/skills/scrcpy-plus-project/references/development.md#测试范围与验收)在授权设备上复核物理拔插和长时间空闲。保留每次结果，分别记录自动恢复与手动恢复。
+
 ## 桌面接口与本地包（2026-12-27）
 
 主干 [`1139f148`](https://github.com/MonsterXia/scrcpy-plus/commit/1139f1482f52b8df916b238cd2c49928ae60e149) 已合入[12 项经过独立审查的修改](docs/maintenance/SOURCES.md#桌面接口与本地包)。应用通过 `@scrcpy-plus/hdc-client`、`@scrcpy-plus/utilities` 和 `@scrcpy-plus/ui-*` 使用本地包。[来源清单](vendor/manifest.json)保留上游提交和导入哈希，各包的 `LICENSE` 保留原始署名和许可。设备发现、工具设备、投屏选择和应用操作目标的含义见[术语表](GLOSSARY.md)。

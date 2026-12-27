@@ -118,13 +118,12 @@ main 的开发监听和生产构建都用精确别名将 `electron-updater` 的 
 
 本地依赖回归见 `test/vendor.test.cjs`；工具库的原始用例位于 `vendor/packages/utilities/test/`，由 `script/test-utilities.mjs` 选择 Node 适用模块，在临时目录运行。生产/fallback 两种模式均明确保留 4 项外部夹具测试为 pending；浏览器/manual 用例保留但不自动运行。修改流程、排除原因及生成器边界见[工具库维护说明](../../../../vendor/packages/utilities/MAINTENANCE.md)，目录和构建职责见[仓库结构指南](../../../../docs/repository-guide.md)。
 
-物理断连和空闲后概览验证使用 `node script/check-overview-physical-idle.mjs <证据目录> 600`（先完整 build）。按脚本阶段提示人工拔插 USB，检查真实 tracker/选择/详情清空与重连，再保持指定秒数无业务操作，记录正常 tracker 轮询及进程资源采样，最后验证 IPC 与实际刷新。报告分别标记自动恢复与一次手动刷新恢复；总通过不等于自动恢复稳定，必须并列保留失败轮次。脚本不模拟断连，不输出设备标识或原始日志；有限时长不替代原始长期空闲问题验收。边界与记录见 [物理断连及空闲报告](../../../../docs/maintenance/M2-2-physical-idle.md)。
+概览验收先完整运行 `npm run build`，关闭主应用，准备一台已授权的鸿蒙设备和本机已启动的 HDC 服务。两个脚本都使用独立的证据目录，通过 `script/lib/harmony-overview-session.mjs` 启动临时配置，核对 `userData`，再比较 `getHarmonyOverview`、带连接代次的 `getDeviceOverview` 和概览页。发现与详情分别走两个只读代理端口，均转至本机 `OHOS_HDC_SERVER_PORT`（默认 `8710`）。只有概览读取会收到下述模拟故障。
 
-该脚本同时记录阶段时序及最多 2000 条 shell 响应摘要，包含丢弃数、关闭和分类停用标志。响应观察器超限时仅停止分类，仍透传原始流；`output` 不是命令成功或退出码。USB 模式弹窗的人工等待须与实际命令耗时分开，见[重连诊断说明](../../../../docs/maintenance/M2-2-reconnect-diagnostics.md)。
+- `node script/check-overview-live.mjs <证据目录> [--all-stages]` 默认在内存和屏幕读取时分别模拟错误及超时。加 `--all-stages` 还会检查参数、设备信息和内核。失败后详情应清空，复制按钮应按字段可用性更新。品牌、型号和系统版本仍可来自设备发现。恢复后重新比较九个字段。历史验收见[完整概览记录](../../../../docs/maintenance/M2-2-overview-live.md)。
+- `node script/check-overview-physical-idle.mjs <证据目录> [空闲秒数]` 只接入一台 USB 设备，默认空闲 600 秒，可选 60 至 3600 的整数。看到 `READY_UNPLUG_USB` 后拔出，等 `DISCONNECTED_VERIFIED_RECONNECT_USB` 再接回。须确认已清空设备和详情、同一设备拿到新连接代次，且旧代次请求被拒绝。`changeTarget` 次数仅供诊断。报告分别记录自动恢复和手动刷新恢复，须保留各次失败记录。
 
-`script/check-overview-live.mjs` 是需要授权手机的概览验收脚本。它直接读取 `getHarmonyOverview`，并通过概览页检查 `getDeviceOverview`。`--all-stages` 尝试对五个读取阶段注入错误和超时。省略时只检查内存和屏幕。历史验收见[完整概览记录](../../../../docs/maintenance/M2-2-overview-live.md)。
-
-本轮未用真机复测此脚本。运行前须清除外部 `SCRCPY_PLUS_PROFILE`，避免应用优先使用该目录。旧断言假定概览失败后品牌与型号一律变为未知，当前界面仍可展示设备发现结果中的品牌和型号。应先修正隔离和断言，再用此脚本验收。
+空闲期间不要操作应用。脚本区分 tracker 轮询、后台发现和概览读取，采样进程资源，最后复查 IPC 和页面刷新。报告记录阶段时序及最多 2000 条 shell 响应摘要，并标明丢弃数和分类状态。`output` 只表示收到输出。USB 模式弹窗的人工等待另计。报告本身无法证明发生了物理拔插，模拟结果须单独标注。有限时长的检查不能替代长期空闲验收。参见[物理断连及空闲报告](../../../../docs/maintenance/M2-2-physical-idle.md)和[重连诊断说明](../../../../docs/maintenance/M2-2-reconnect-diagnostics.md)。
 
 `test/targets.test.cjs` 通过现有 esbuild/VM 测试方式加载真实 `hdc.ts` 并调用其注册的 `getHarmonyTargets` 处理器，只替换 HDC、Electron 和初始化副作用边界。覆盖逐设备失败、同步目标查找失败、版本格式/缺失值、显示字段归一化、空列表/全失败/枚举失败诊断及下一次刷新恢复。测试无需真机或真实共享模块初始化，不替代实际连接变化验证。
 
