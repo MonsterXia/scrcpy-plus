@@ -15,9 +15,11 @@ const digestPattern = /^[0-9a-f]{64}$/
 const headerLimit = 2048
 
 export function checkpointIdentity(script: Workflow, index: number) {
-  // Step fields are scalar. Property order in an imported JSON file is irrelevant.
-  const steps = script.steps.map(step => Object.keys(step).sort().map(key => [key, Reflect.get(step, key)]))
-  return createHash('sha256').update(JSON.stringify([script.version, steps, index])).digest('hex')
+  // Include the entire parsed workflow, including any project mappings.
+  // JSON object order is immaterial, but step order and position matter.
+  const canonical = JSON.stringify([script, index], (_, value) =>
+    isRecord(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value)
+  return createHash('sha256').update(canonical).digest('hex')
 }
 
 function note(value: unknown) {

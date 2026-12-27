@@ -9,6 +9,7 @@ const load = require('./helpers/load-automation.cjs')
 const fixture = require('./helpers/workflow-fixture.cjs')
 const { baselineMatch, noteLimit } = load('src/common/automation/checkpointBaseline.ts')
 const { parseWorkflow } = load('src/common/automation/workflow.ts')
+const { checkpointIdentity } = load('src/main/automation/checkpointBaselines.ts')
 const keys = ['ios:private-first', 'android:private-second']
 const name = 'org.private.demo'
 const step = { action: 'assert_app', name }
@@ -85,6 +86,13 @@ test('only the selected checkpoint and note survive restart, replacement and del
 })
 
 test('comparison matches script parameters and step position independently of imported field order', async t => {
+  // Exercise identity separately from the set of fields accepted by the script parser.
+  const projectIdentity = check => checkpointIdentity({
+    version: 1, project: { apps: { check } }, steps: [{ action: 'assert_app', app: 'check' }],
+  }, 1)
+  const project = projectIdentity({ android: name, ios: 'org.demo.ios' })
+  assert.equal(project, projectIdentity({ ios: 'org.demo.ios', android: name }))
+  assert.notEqual(project, projectIdentity({ android: 'org.another', ios: 'org.demo.ios' }))
   const directory = await storage(t)
   const { display, capture, save } = setup(directory)
   const first = await capture()
