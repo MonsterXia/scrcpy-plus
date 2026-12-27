@@ -3,6 +3,7 @@ import { DOMParser } from '@xmldom/xmldom'
 import { createHash } from 'node:crypto'
 import { AutomationFault, isRecord, MAX_REQUEST_BYTES } from '../common/automation/protocol'
 import type { PhonePlatform } from '../common/automation/mcp'
+import { compatibleFrame, frameBounds, projectedTap, type TapFrame } from './phoneHit'
 
 export type Bounds = [number, number, number, number]
 interface NodeInfo {
@@ -22,6 +23,7 @@ interface NodeInfo {
   duplicateLabel?: boolean
 }
 export interface PhoneLayout {
+  platform: PhonePlatform
   android?: {
     fingerprint: string
     id: string
@@ -31,6 +33,9 @@ export interface PhoneLayout {
   height: number
   rotation?: number
   controls: NodeInfo[]
+  // Every visible control can block a tap, including disabled controls and
+  // those beyond the numbering limit. Absent if the geometry is unreliable.
+  hitboxes?: Bounds[]
   // Only requested for synchronized taps. Includes disabled and co-located targets.
   regions?: NodeInfo[]
   text: string[]
@@ -88,6 +93,7 @@ function xmlLayout(
   if (elements.length > 20000) unavailable()
   const nodes: NodeInfo[] = []
   const parents = new Map<object, NodeInfo>()
+  let reliable = true
   const android: PhoneLayout['android'] =
     resourceId && platform === 'android' && root.tagName === 'hierarchy' && root.hasAttribute('rotation')
       ? { fingerprint: createHash('sha256').update(source).digest('hex'), id: resourceId }
@@ -95,12 +101,13 @@ function xmlLayout(
   for (const el of elements) {
     const get = (key: string) => el.getAttribute(key) ?? ''
     if (
-      (android || controlTap) &&
       ['visible', 'visible-to-user', 'enabled', 'clickable'].some(
         (name) => el.hasAttribute(name) && !/^(true|false)$/.test(get(name)),
       )
-    )
-      unavailable()
+    ) {
+      if (android || controlTap) unavailable()
+      reliable = false
+    }
     const parent = (el.parentNode && parents.get(el.parentNode)) || undefined
     const hidden = parent?.hidden || get('visible') === 'false' || get('visible-to-user') === 'false'
     const role =
@@ -147,7 +154,7 @@ function xmlLayout(
     }
     nodes.push(node)
   }
-  return { width, height, rotation, nodes, android }
+  return { width, height, rotation, nodes, android, reliable }
 }
 
 function iosLayout(source: string, { controlTap }: Lookup) {
@@ -155,10 +162,13 @@ function iosLayout(source: string, { controlTap }: Lookup) {
   if (!isRecord(data) || !Array.isArray(data.elements) || data.elements.length > 10000) unavailable()
   const nodes: NodeInfo[] = []
   const ancestors: NodeInfo[] = []
+  let reliable = true
   for (const item of data.elements) {
     if (!isRecord(item) || typeof item.type !== 'string') unavailable()
-    if (controlTap && ['visible', 'enabled'].some(key => key in item && typeof item[key] !== 'boolean'))
-      unavailable()
+    if (['visible', 'enabled'].some(key => key in item && typeof item[key] !== 'boolean')) {
+      if (controlTap) unavailable()
+      reliable = false
+    }
     const depth = Number(item.depth ?? 0)
     if (!Number.isInteger(depth) || depth < 0 || depth > 128) unavailable()
     ancestors.length = depth
@@ -198,6 +208,7 @@ function iosLayout(source: string, { controlTap }: Lookup) {
     rotation: undefined,
     nodes,
     android: undefined,
+    reliable,
   }
 }
 
@@ -220,11 +231,12 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
   )
     unavailable()
   const source = Buffer.from(result.bytes).toString('utf8')
-  const { width, height, rotation, nodes, android } =
+  const { width, height, rotation, nodes, android, reliable } =
     platform === 'ios' ? iosLayout(source, lookup) : xmlLayout(source, result.artifact, platform, lookup)
   if (![width, height].every((v) => Number.isFinite(v) && v > 0 && v <= 16384)) unavailable()
 
   const controls: NodeInfo[] = []
+  let hitboxes: Bounds[] | undefined = reliable ? [] : undefined
   let shortened = false
   const labels = new Set<string>()
   const unique = new Map<string, NodeInfo>()
@@ -237,10 +249,12 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
   }
   for (const node of nodes) {
     if (node.hidden) continue
+    const region = node.actionable || actions.test(node.role)
     // A visible control with missing or clipped bounds might cover the
     // proposed center even if excluded from the numbered list.
     if (!node.bounds) {
       if ((android || lookup.controlTap) && node.actionable) unavailable()
+      if (region) hitboxes = undefined
       continue
     }
     const [x, y, right, bottom] = node.bounds
@@ -254,6 +268,7 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
       bottom > height
     ) {
       if ((android || lookup.controlTap) && node.actionable) unavailable()
+      if (region) hitboxes = undefined
       continue
     }
     if (node.label) {
@@ -277,7 +292,10 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
         break
       }
     }
-    if (!node.enabled || !node.actionable) continue
+    if (!node.enabled || !node.actionable) {
+      if (region) hitboxes?.push(node.bounds)
+      continue
+    }
     const key = node.bounds.join(',')
     const duplicate = unique.get(key)
     if (duplicate) {
@@ -292,6 +310,7 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
     }
     unique.set(key, node)
     controls.push(node)
+    hitboxes?.push(node.bounds)
   }
   // A control hidden by bounds de-duplication can still make a label at a
   // different position ambiguous. Check after child text has been promoted.
@@ -312,10 +331,12 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
     }
   }
   const layout: PhoneLayout = {
+    platform,
     width,
     height,
     rotation,
     controls: controls.slice(0, 80),
+    hitboxes,
     android,
     text: [...labels].slice(0, 150),
     truncated: shortened || controls.length > 80 || labels.size > 150,
@@ -324,31 +345,22 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
   return layout
 }
 
-// A recorded edge hit can be unique while another button covers the center
-// that replay would dispatch. Check both layout and scaled frame coordinates.
-export function uniqueCenter(controls: { bounds?: Bounds }[], index: number) {
-  const bounds = controls[index]?.bounds
-  if (!bounds) return false
-  const [l, t, r, b] = bounds
-  const x = Math.floor((l + r) / 2)
-  const y = Math.floor((t + b) / 2)
-  return !controls.some(({ bounds: other }, i) =>
-    i !== index && other && x >= other[0] && x < other[2] && y >= other[1] && y < other[3],
-  )
-}
-
 // The index is local to this layout, in the same order as elementsFor().
 // Copy only the two workflow fields. Never retain a node, its key or parents.
-export function recordableTarget(layout: PhoneLayout, index: number, device?: string) {
+export function portableTarget(layout: PhoneLayout, index: number, device?: string) {
   const node = layout.controls[index]
   if (!node || layout.truncated || node.sensitive || node.synthetic || node.duplicate) return
-  if (!uniqueCenter(layout.controls, index)) return
   const { label, role } = node
   if (!label || /\p{C}/u.test(label) || !portableRole.test(role)) return
   if (device && (label === device || (device.length >= 4 && label.includes(device)))) return
   if (layout.controls.some((other) => other !== node && other.label === label && other.role === role))
     return
   return { label, role }
+}
+
+export function recordableTarget(layout: PhoneLayout, frame: TapFrame, index: number, device?: string) {
+  const target = portableTarget(layout, index, device)
+  if (target && typeof projectedTap(layout, frame, index) !== 'string') return target
 }
 
 export function layoutMatches(previous: PhoneLayout, current: PhoneLayout) {
@@ -360,6 +372,7 @@ export function layoutMatches(previous: PhoneLayout, current: PhoneLayout) {
       l.height,
       l.rotation,
       l.truncated,
+      l.hitboxes,
       l.controls.map((n) => [
         n.key,
         n.role,
@@ -381,23 +394,15 @@ export function elementsFor(
   frame: { width: number; height: number },
   first: number,
 ): PhoneElement[] {
-  const sx = frame.width / layout.width,
-    sy = frame.height / layout.height
-  if (Math.abs(sx / sy - 1) > 0.025) unavailable()
+  if (!compatibleFrame(layout, frame)) unavailable()
   return layout.controls.map(({ role, label, bounds, checked, focused }, i) => {
-    const [x, y, right, bottom] = bounds!
     return {
       id: first + i,
       role,
       label,
       checked,
       focused,
-      bounds: [
-        Math.floor(x * sx),
-        Math.floor(y * sy),
-        Math.min(frame.width, Math.ceil(right * sx)),
-        Math.min(frame.height, Math.ceil(bottom * sy)),
-      ],
+      bounds: frameBounds(bounds!, layout, frame),
     }
   })
 }

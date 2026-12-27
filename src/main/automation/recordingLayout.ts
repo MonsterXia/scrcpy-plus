@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { PhonePlatform } from '../../common/automation/mcp'
-import { orientationOf } from '../../common/automation/recording'
 import { phoneLayout, recordableTarget, type Bounds } from '../../mcp/phoneLayout'
+import { androidTouch, compatibleFrame, contains } from '../../mcp/phoneHit'
 
 interface Display {
   width: number
@@ -31,16 +31,14 @@ function project(device: string, source: RecordingSource, result: unknown): Reco
   const { platform, width, height, rotation, geometryEpoch } = source
   const layout = phoneLayout(platform, result)
   if (
-    layout.truncated ||
+    layout.truncated || !layout.hitboxes ||
     (platform === 'android' && (layout.rotation === undefined || layout.rotation * 90 !== rotation)) ||
-    orientationOf(width, height) !== orientationOf(layout.width, layout.height) ||
-    Math.abs(width / layout.width / (height / layout.height) - 1) > 0.025
+    !compatibleFrame(layout, source)
   )
     return
-  const regions: Region[] = layout.controls.map((node, index) => ({
-    bounds: node.bounds!,
-    target: recordableTarget(layout, index, device),
-  }))
+  const targets = new Map(layout.controls.map((node, index) =>
+    [node.bounds!, recordableTarget(layout, source, index, device)]))
+  const regions: Region[] = layout.hitboxes.map(bounds => ({ bounds, target: targets.get(bounds) }))
   const { width: screenWidth, height: screenHeight } = layout
   return {
     target(x, y, display) {
@@ -61,14 +59,10 @@ function project(device: string, source: RecordingSource, result: unknown): Reco
         display.geometryEpoch !== geometryEpoch
       )
         return
-      if (platform === 'android') {
-        // Match the pixel sent to scrcpy, including clipping at the last pixel.
-        x = Math.min(width - 1, Math.round(x * width)) / width
-        y = Math.min(height - 1, Math.round(y * height)) / height
-      }
-      const px = Math.min(screenWidth - 1, x * screenWidth)
-      const py = Math.min(screenHeight - 1, y * screenHeight)
-      const hits = regions.filter(({ bounds: [l, t, r, b] }) => px >= l && px < r && py >= t && py < b)
+      const point = platform === 'android'
+        ? { x: androidTouch(x, width, screenWidth), y: androidTouch(y, height, screenHeight) }
+        : { x: Math.min(screenWidth - 1, x * screenWidth), y: Math.min(screenHeight - 1, y * screenHeight) }
+      const hits = regions.filter(({ bounds }) => contains(bounds, point))
       if (hits.length === 1) return hits[0].target
     },
   }

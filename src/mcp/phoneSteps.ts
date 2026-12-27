@@ -2,12 +2,11 @@
 import { AutomationFault } from '../common/automation/protocol'
 import { orientationOf, type RecordedAction } from '../common/automation/recording'
 import type { Direction, WorkflowStep } from '../common/automation/workflow'
-import { uniqueCenter, type PhoneElement, type PhoneLayout } from './phoneLayout'
+import { center, projectedTap, type TapFrame } from './phoneHit'
+import type { PhoneElement, PhoneLayout } from './phoneLayout'
 import type { PhoneParams } from './phoneTools'
 
-interface Screen {
-  width: number
-  height: number
+interface Screen extends TapFrame {
   layout?: PhoneLayout
   elements: PhoneElement[]
 }
@@ -35,6 +34,15 @@ export interface StepParams extends PhoneParams {
   key?: string
   gesture?: { toX: number; toY: number; durationMs: number } | { dx: number; dy: number }
 }
+
+function controlId(screen: Screen, layout: PhoneLayout, index: number) {
+  const tap = projectedTap(layout, screen, index)
+  if (tap === 'ambiguous') throw new StepFailure('AMBIGUOUS_TARGET', 'Another control overlaps the target')
+  if (tap === 'unreachable' || !screen.elements[index])
+    throw new AutomationFault('UNAVAILABLE', 'Cannot verify the control at this resolution')
+  return screen.elements[index].id
+}
+
 export function pointerParams(
   step: Extract<WorkflowStep, { action: 'tap' | 'swipe' | 'scroll' }>,
   screen: Screen,
@@ -48,19 +56,7 @@ export function pointerParams(
     if (node === undefined) throw new AutomationFault('NOT_FOUND', 'Android resource not found')
     if (node === 'ambiguous') throw new StepFailure('AMBIGUOUS_TARGET', 'Android resource is not unique')
     if (node === 'unavailable') throw new AutomationFault('UNAVAILABLE', 'Android resource is not usable')
-    const index = layout.controls.indexOf(node)
-    const element = screen.elements[index]
-    if (!element) throw new AutomationFault('UNAVAILABLE', 'Android control is not actionable')
-    if (!uniqueCenter(layout.controls, index) || !uniqueCenter(screen.elements, index))
-      throw new StepFailure('AMBIGUOUS_TARGET', 'Another control overlaps the Android resource')
-    // A very narrow target can disappear when mapped onto a downscaled stream.
-    const [l, t, r, b] = element.bounds
-    const x = (Math.floor((l + r) / 2) * layout.width) / screen.width
-    const y = (Math.floor((t + b) / 2) * layout.height) / screen.height
-    const [left, top, right, bottom] = node.bounds!
-    if (x < left || x >= right || y < top || y >= bottom)
-      throw new AutomationFault('UNAVAILABLE', 'Android control cannot be reached at this resolution')
-    return { id: element.id, resourceId: step.resourceId }
+    return { id: controlId(screen, layout, layout.controls.indexOf(node)), resourceId: step.resourceId }
   }
   if ('label' in step) {
     if (!screen.layout || screen.layout.truncated)
@@ -72,15 +68,9 @@ export function pointerParams(
     )
     if (!matches.length) throw new AutomationFault('NOT_FOUND', 'No matching control')
     const node = screen.layout.controls[matches[0]]
-    if (
-      matches.length > 1 ||
-      node.duplicate ||
-      (!step.role && node.duplicateLabel) ||
-      !uniqueCenter(screen.layout.controls, matches[0]) ||
-      !uniqueCenter(screen.elements, matches[0])
-    )
+    if (matches.length > 1 || node.duplicate || (!step.role && node.duplicateLabel))
       throw new StepFailure('AMBIGUOUS_TARGET', 'More than one matching control')
-    return { id: screen.elements[matches[0]].id }
+    return { id: controlId(screen, screen.layout, matches[0]) }
   }
   const { width, height } = screen
   if (step.orientation && step.orientation !== orientationOf(width, height))
@@ -105,8 +95,7 @@ export function recordedAction(name: string, p: PhoneParams, previous?: Screen):
       if (!previous) return
       const { width, height, elements } = previous
       const bounds = elements.find((e) => e.id === p.id)?.bounds
-      const x = bounds ? Math.floor((bounds[0] + bounds[2]) / 2) : p.x!
-      const y = bounds ? Math.floor((bounds[1] + bounds[3]) / 2) : p.y!
+      const { x, y } = bounds ? center(bounds) : { x: p.x!, y: p.y! }
       return {
         action: 'tap',
         x: (x + 0.5) / width,
