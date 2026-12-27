@@ -1,5 +1,55 @@
 # 维护来源记录
 
+## 桌面功能工单
+
+2026-12-27 核对了 [#395](https://github.com/MonsterXia/scrcpy-plus/issues/395) 至 [#430](https://github.com/MonsterXia/scrcpy-plus/issues/430) 共 36 张工单。下表的 34 张已关闭，链接指向对应的 31 个合并请求，其中一个补充了界面回归。各 PR 记录了最终提交、独立审查以及该提交通过的 CI。验收方式和未测平台以各 PR 为准。
+
+| 功能 | 工单 | 实现、审查与验证 |
+| --- | --- | --- |
+| 连接与多机管理 | [#395](https://github.com/MonsterXia/scrcpy-plus/issues/395)、[#407](https://github.com/MonsterXia/scrcpy-plus/issues/407)、[#408](https://github.com/MonsterXia/scrcpy-plus/issues/408)、[#409](https://github.com/MonsterXia/scrcpy-plus/issues/409)、[#419](https://github.com/MonsterXia/scrcpy-plus/issues/419)、[#420](https://github.com/MonsterXia/scrcpy-plus/issues/420)、[#421](https://github.com/MonsterXia/scrcpy-plus/issues/421) | [数量与授权](https://github.com/MonsterXia/scrcpy-plus/pull/431)、[三端连接诊断](https://github.com/MonsterXia/scrcpy-plus/pull/440)、[别名与收藏](https://github.com/MonsterXia/scrcpy-plus/pull/450)、[设备组合与布局](https://github.com/MonsterXia/scrcpy-plus/pull/455)、[应用收藏](https://github.com/MonsterXia/scrcpy-plus/pull/445) |
+| 三端界面对比 | [#404](https://github.com/MonsterXia/scrcpy-plus/issues/404)、[#405](https://github.com/MonsterXia/scrcpy-plus/issues/405)、[#415](https://github.com/MonsterXia/scrcpy-plus/issues/415)、[#416](https://github.com/MonsterXia/scrcpy-plus/issues/416) | [页面并排](https://github.com/MonsterXia/scrcpy-plus/pull/434)、[联动缩放、透明叠加与拼图](https://github.com/MonsterXia/scrcpy-plus/pull/443)、[同一脚本检查点的截图](https://github.com/MonsterXia/scrcpy-plus/pull/449) |
+| 一键 Bug 采集 | [#401](https://github.com/MonsterXia/scrcpy-plus/issues/401)、[#402](https://github.com/MonsterXia/scrcpy-plus/issues/402)、[#403](https://github.com/MonsterXia/scrcpy-plus/issues/403)、[#414](https://github.com/MonsterXia/scrcpy-plus/issues/414)、[#422](https://github.com/MonsterXia/scrcpy-plus/issues/422) | [本地预览与保存](https://github.com/MonsterXia/scrcpy-plus/pull/441)、[按条件保存日志](https://github.com/MonsterXia/scrcpy-plus/pull/432)、[筛选日志和确认操作附件](https://github.com/MonsterXia/scrcpy-plus/pull/452)、[标注与遮挡副本](https://github.com/MonsterXia/scrcpy-plus/pull/458) |
+| 工作流与报告 | [#396](https://github.com/MonsterXia/scrcpy-plus/issues/396)、[#397](https://github.com/MonsterXia/scrcpy-plus/issues/397)、[#400](https://github.com/MonsterXia/scrcpy-plus/issues/400)、[#411](https://github.com/MonsterXia/scrcpy-plus/issues/411)、[#412](https://github.com/MonsterXia/scrcpy-plus/issues/412)、[#413](https://github.com/MonsterXia/scrcpy-plus/issues/413)、[#424](https://github.com/MonsterXia/scrcpy-plus/issues/424) | [只读示例](https://github.com/MonsterXia/scrcpy-plus/pull/456)、[动作与断言结果](https://github.com/MonsterXia/scrcpy-plus/pull/433)、[编辑点击目标](https://github.com/MonsterXia/scrcpy-plus/pull/435)、[失败截图](https://github.com/MonsterXia/scrcpy-plus/pull/438)、[选择失败设备重跑](https://github.com/MonsterXia/scrcpy-plus/pull/444)、[离线报告](https://github.com/MonsterXia/scrcpy-plus/pull/447)、[JUnit XML](https://github.com/MonsterXia/scrcpy-plus/pull/436) |
+| 录制与同步点击 | [#398](https://github.com/MonsterXia/scrcpy-plus/issues/398)、[#399](https://github.com/MonsterXia/scrcpy-plus/issues/399)、[#410](https://github.com/MonsterXia/scrcpy-plus/issues/410)、[#417](https://github.com/MonsterXia/scrcpy-plus/issues/417)、[#418](https://github.com/MonsterXia/scrcpy-plus/issues/418) | [桌面录制推荐](https://github.com/MonsterXia/scrcpy-plus/pull/446)、[MCP 编号目标](https://github.com/MonsterXia/scrcpy-plus/pull/439)、[Android 资源 ID](https://github.com/MonsterXia/scrcpy-plus/pull/451)、[同步坐标](https://github.com/MonsterXia/scrcpy-plus/pull/457)、[唯一控件](https://github.com/MonsterXia/scrcpy-plus/pull/461) |
+| Android 多媒体与性能 | [#425](https://github.com/MonsterXia/scrcpy-plus/issues/425)、[#427](https://github.com/MonsterXia/scrcpy-plus/issues/427)、[#428](https://github.com/MonsterXia/scrcpy-plus/issues/428)、[#429](https://github.com/MonsterXia/scrcpy-plus/issues/429)、[#430](https://github.com/MonsterXia/scrcpy-plus/issues/430) | [画质](https://github.com/MonsterXia/scrcpy-plus/pull/437)、[无声录屏](https://github.com/MonsterXia/scrcpy-plus/pull/442)、[电脑播放设备声音](https://github.com/MonsterXia/scrcpy-plus/pull/448)、[有声录屏](https://github.com/MonsterXia/scrcpy-plus/pull/453)、[进程与绘制帧率](https://github.com/MonsterXia/scrcpy-plus/pull/459) |
+| 文件传输 | [#423](https://github.com/MonsterXia/scrcpy-plus/issues/423) | [多选和拖放](https://github.com/MonsterXia/scrcpy-plus/pull/454)、[同名设备与跨设备选择回归](https://github.com/MonsterXia/scrcpy-plus/pull/460) |
+
+[Windows 安装版三端 USB 回归 #406](https://github.com/MonsterXia/scrcpy-plus/issues/406) 与 [Android 无线 ADB 投屏 #426](https://github.com/MonsterXia/scrcpy-plus/issues/426) 仍开放。所需设备和未测项目见[维护记录](../../RUNBOOK.md#设备目标投屏与自动化2026-12-27)。
+
+## 设备与自动化重构
+
+[术语表](../../GLOSSARY.md)区分了设备身份、连接代次和本次操作目标。下表第一列链接到回归测试。每项修改分别列出合并请求、独立审查和合入后的主干 CI。
+
+| 项目 | 验收结果 | 合入记录 |
+| --- | --- | --- |
+| [操作目标](../../test/automation-workflow-retry.test.cjs) | 模拟两台 Android 设备使用相同标识和用户、历史标识冲突，以及操作排队时断连。写入前中止旧操作，正常释放 ADB 租约后仍可重跑。 | [#466](https://github.com/MonsterXia/scrcpy-plus/pull/466) · [审查](https://github.com/MonsterXia/scrcpy-plus/pull/466#issuecomment-8115106039) · [主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52076721066) |
+| [投屏会话](../../test/plus-native-window.test.cjs) | 模拟最后一位使用者退出后关闭失败。刷新不会另开后端，原会话可重试清理，应用仍可退出。 | [#464](https://github.com/MonsterXia/scrcpy-plus/pull/464) · [审查](https://github.com/MonsterXia/scrcpy-plus/pull/464#issuecomment-8114834793) · [主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52075076228) |
+| [已显示画面](../../test/plus-devices.test.cjs) | 新配置生效后，即使尺寸不变，也不能在旧画面上开始新手势。原手势可正常结束，绘制新帧后恢复输入。另测了 H.264 分辨率切换和触点排队时的录制终点。 | [#469](https://github.com/MonsterXia/scrcpy-plus/pull/469) · [审查](https://github.com/MonsterXia/scrcpy-plus/pull/469#issuecomment-8115749484) · [主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52080697828) |
+| [点击落点](../../test/automation-phone.test.cjs) | 将 480 × 800 的布局缩放到 240 × 400。按文字回放时，桌面、CLI 和 MCP 都拒绝了落点越界的窄按钮，宽按钮各命中一次。MCP 按资源 ID 定位同一窄按钮时也没有发送输入。 | [#463](https://github.com/MonsterXia/scrcpy-plus/pull/463) · [审查](https://github.com/MonsterXia/scrcpy-plus/pull/463#issuecomment-8114275154) · [主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52071595166) |
+| [工作流运行](../../test/automation-workflow-run.test.cjs) | 比较桌面、CLI 和 MCP 在并行、超时、取消及清理失败时的结果。仅释放脚本自己的租约，保留已有交互投屏。 | [#468](https://github.com/MonsterXia/scrcpy-plus/pull/468) · [审查](https://github.com/MonsterXia/scrcpy-plus/pull/468#issuecomment-8115395942) · [主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52078522796) |
+| [iOS 构建](../../test/ios-build-cache.test.cjs) | 在默认目录留下旧文件，改用自定义 Cargo 输出目录。只接收本次构建中来源、目标和类型均匹配的唯一产物。 | [#462](https://github.com/MonsterXia/scrcpy-plus/pull/462) · [审查](https://github.com/MonsterXia/scrcpy-plus/pull/462#issuecomment-8114182346) · [主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52071066388) |
+| [独立包交付](../../test/release-workflows.test.cjs) | 离线安装、许可检查和交付使用同一份压缩包。等长替换文件或仅修改压缩头，均在上传前被拒绝。 | [#465](https://github.com/MonsterXia/scrcpy-plus/pull/465) · [审查](https://github.com/MonsterXia/scrcpy-plus/pull/465#issuecomment-8114525586) · [主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52073156989) |
+
+### 回归中发现的问题
+
+- [模拟投屏的故障截图 #467](https://github.com/MonsterXia/scrcpy-plus/pull/467)（[审查](https://github.com/MonsterXia/scrcpy-plus/pull/467#issuecomment-8115301950)、[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52077936871)）。原来保存隐藏窗口的故障卡片时会超时。调整后，英文浅色、中文深色各连续两轮生成同样的截图，鼠标和键盘重试仍有效。
+- [自动化服务的超限响应 #470](https://github.com/MonsterXia/scrcpy-plus/pull/470)（[审查](https://github.com/MonsterXia/scrcpy-plus/pull/470#issuecomment-8115832884)、[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52081220059)）。Windows 客户端上传未完时，服务端提前关闭连接，偶发丢失错误。现在超过 1 MiB 即返回结构化 400，按原有 10 秒期限处理剩余数据。定长、分块、断连和恰好达到上限的情况均已验证。
+- [批量传输的连接代次 #471](https://github.com/MonsterXia/scrcpy-plus/pull/471)（[审查](https://github.com/MonsterXia/scrcpy-plus/pull/471#issuecomment-8116186249)、[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52083421352)）。Android 模拟设备发现、工具选择和列表读取分别使用 7、9、11。上传和下载都使用列表返回的 11，鸿蒙保留 7。两轮共 16 张截图按场景逐一比对。主干的 lint 作业因并发取消，单独重跑后通过。
+- [桌面验收的重启证据 #472](https://github.com/MonsterXia/scrcpy-plus/pull/472)（[审查](https://github.com/MonsterXia/scrcpy-plus/pull/472#issuecomment-8116195479)、[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52083479439)）。两个重启场景曾覆盖首次截图与无障碍快照。现在写入前检查重名，保留两次启动的证据。另用内置只读示例检查失败截图、脱敏预览，以及只为失败设备重新申请和释放会话。
+
+### Windows 集成复测
+
+在 [`e969f4d0`](https://github.com/MonsterXia/scrcpy-plus/commit/e969f4d0bacb0b4819a302169a8025f9257838f9) 使用 Windows x64、Node 24.22.1 和 Electron 45.0.0。产品代码与 [`e30ca456`](https://github.com/MonsterXia/scrcpy-plus/commit/e30ca4560ecfb48ae73126ad643b35211312b2e4) 相同，后两次合入仅改验收脚本与说明。以下结果来自本机复测，CI 中跳过的作业不计入实测。
+
+- `npm run check:types`、`npm run lint`（含国际化）和 `npm test` 通过。Node 测试 3,611 项通过、20 项跳过、0 项失败。Licia 两种模式各 606 项通过、4 项待执行。
+- 按[桌面验证指南](../../.agents/skills/verify-scrcpy-plus/SKILL.md)构建主进程、预加载和渲染进程，运行 `npm run verify:desktop`。九个场景的 12 个实例均正常退出。核对构建与脚本摘要、进程号、临时目录清理和 129 对截图与无障碍快照。[双语界面](../../script/check-plus-ui.mjs)、[文件队列](../../script/check-file-batch.mjs)均通过。
+
+以下补充检查使用 `e30ca456`。
+
+- 设置 `LICIA_TEST_CHROME` 后用 Chrome 158 复跑浏览器与 DOM 测试，25 项通过，包含默认跳过的两个用例。[窗口恢复](../../script/check-desktop-windows.mjs)和[内嵌 CLI 与 MCP](../../script/check-automation-electron.mjs)也通过。
+- [鸿蒙模拟投屏](../../script/check-harmony-mirror.mjs)导出两份离线问题报告，核对预览与导出内容。第一份包含遮挡后的截图、设备信息、筛选日志及已确认的操作。第二份已移除截图，标明日志不可用和未录制操作。另用合成 H.264 核对 Android 三轮绘制回执与画面上报顺序。用[模拟 iPhone](../../script/check-ios-ui.mjs)及[仅封装渲染页面的测试 ASAR](../../script/check-windows-ios-renderer.cjs)核对 PNG、H.264、回退、旋转和滑动。
+- 执行 `npm run build:cli` 后分别用 `npm run check:automation-package` 和 `npm run check:automation-package -- --keep-archive` 离线安装验证，MCP 均列出 44 个工具。用[许可检查脚本](../../script/check-cli-notices.mjs)核对保留包的 7 个文件和摘要，未发现缺项或过期项。未上传软件包。
+
 ## 鸿蒙投屏恢复
 
 构建预加载和渲染进程后运行 [`node script/check-harmony-mirror.mjs`](../../script/check-harmony-mirror.mjs)。模拟设备读取失败和首帧超时，核对 280 × 500 窗口内的中英文、深浅主题、鼠标和键盘重试及重试后的 JPEG 绘制。可将 `MIRROR_TEST_EVIDENCE` 指向本地报告目录，仅保存两张模拟失败卡片。
