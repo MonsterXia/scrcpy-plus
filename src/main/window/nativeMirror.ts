@@ -54,6 +54,11 @@ interface Session {
   setupCalls: Set<AbortController>
   manualSetup?: AbortController
 }
+// A failed stop still owns its backend for cleanup. Never revive that window
+// from discovery, a late backend event or a queued renderer request.
+function inUse(session: Session) {
+  return !session.info.cleanupOnly && !session.window.isDestroyed() && session.automation?.inUse?.() !== false
+}
 function presentedIosRevision(session: Session) {
   const display = session.iosDisplay
   if (display?.painted && session.backend instanceof IosMirror && session.backend.inputRevision === display.revision)
@@ -83,15 +88,15 @@ class NativeMirrors {
   constructor() { setIosProvisioningBusy(udid => this.snapshots.has(`ios:${udid}`) || [...this.sessions.values()].some(s => s.target.connectionId === udid && !!s.backend && !['error','disconnected','stopping'].includes(s.info.state))) }
   setAutomationHooks(hooks: AutomationWindowHooks) { this.automationHooks = hooks }
   list() { return [...this.sessions.values()].map(session => ({ ...session.info })) }
-  getWindows() { return [...this.sessions.values()].filter(session => !session.stopping && !session.window.isDestroyed()).map(session => session.window) }
-  getSources() { return [...this.sessions.values()].filter(session => !session.stopping && !session.window.isDestroyed())
+  getWindows() { return [...this.sessions.values()].filter(inUse).map(session => session.window) }
+  getSources() { return [...this.sessions.values()].filter(inUse)
     .map(session => ({ window: session.window, platform: session.target.platform!, deviceKey: session.info.deviceKey, heading: session.target.mirrorHeading,
       claimGui: () => session.automation?.guiOpened(false) })) }
   // Query only an existing GUI on the very same ADB transport. A missed reply
   // is a gap, whereas two replies with an unchanged count mean a static image.
   async androidDraws(key: string, adb: Adb, signal: AbortSignal): Promise<MirrorDraws | undefined> {
     const session = [...this.sessions.values()].find(s => s.info.deviceKey === key)
-    if (!session?.ready || session.stopping || session.info.state !== 'running' || signal.aborted ||
+    if (!session?.ready || !inUse(session) || session.info.state !== 'running' || signal.aborted ||
         session.automation?.hasGui?.() === false || session.firstVideoSequence === undefined ||
         !(session.backend instanceof AndroidMirror)) return
     try { if (session.backend.playbackAdb() !== adb) return } catch { return }
@@ -123,7 +128,7 @@ class NativeMirrors {
   async reconcileIos(targets: ITarget[]) {
     const devices = new Map(targets.map(target => [target.key, target.state]))
     await Promise.all([...this.sessions.values()].map(async session => {
-      if (session.target.platform !== 'ios' || session.target.transport !== 'usb' || session.stopping || session.window.isDestroyed()) return
+      if (session.target.platform !== 'ios' || session.target.transport !== 'usb' || !inUse(session)) return
       const state = devices.get(session.info.deviceKey)
       // USB still lists the phone. Its active WDA transport can outlive a
       // failed lockdown metadata read, but do not start a new session yet.
@@ -139,7 +144,7 @@ class NativeMirrors {
         // Stop the transport even if a previous discovery is still enabling video.
         // Its finalizer must not release the reservation for this unplug cleanup.
         return this.trackRecovery(session, Promise.allSettled([session.recovery, backend?.close()]).then(async () => {
-          if (session.stopping) return
+          if (!inUse(session)) return
           session.reconnectPending = true
           if (session.info.state !== 'disconnected') this.state(session, 'disconnected')
           if (session.backend !== backend) await session.backend?.close()
@@ -157,7 +162,7 @@ class NativeMirrors {
         return
       }
       return this.trackRecovery(session, this.open(session).then(() => {
-        if (!session.usbMissing && !session.stopping) {
+        if (!session.usbMissing && inUse(session)) {
           session.reconnectPending = false
           session.target.connectionGeneration = targets.find(target => target.key === session.target.key)?.connectionGeneration
         }
@@ -166,7 +171,7 @@ class NativeMirrors {
   }
   iosDiagnosticSession(key: string, generation: number) {
     const session = [...this.sessions.values()].find(s => s.target.platform === 'ios' && s.target.key === key)
-    if (session && !session.usbMissing && !session.stopping && session.target.connectionGeneration === generation)
+    if (session && !session.usbMissing && inUse(session) && session.target.connectionGeneration === generation)
       return { ...session.info }
   }
   async start(target: ITarget, gui = true, screenshotsOnly = false) {
@@ -177,18 +182,17 @@ class NativeMirrors {
     const key = target.key
     const existing = [...this.sessions.values()].find(session => session.info.deviceKey === key)
     if (existing) {
-      if (existing.stopping || existing.window.isDestroyed()) { await this.stop(existing.info.id); return this.start(target, gui, screenshotsOnly) }
-      else {
-        if (gui) {
-          if (existing.window.focusMirrorTile) {
-            existing.automation?.guiOpened(false)
-            await existing.window.focusMirrorTile()
-          } else if (existing.automation) existing.automation.guiOpened()
-          else existing.window.focus()
-        }
-        if (existing.ready && ['error', 'disconnected'].includes(existing.info.state)) await this.open(existing)
-        return
+      if (existing.stopping) { await existing.stopping; return this.start(target, gui, screenshotsOnly) }
+      if (!inUse(existing)) throw new Error('Mirror cleanup pending')
+      if (gui) {
+        if (existing.window.focusMirrorTile) {
+          existing.automation?.guiOpened(false)
+          await existing.window.focusMirrorTile()
+        } else if (existing.automation) existing.automation.guiOpened()
+        else existing.window.focus()
       }
+      if (existing.ready && ['error', 'disconnected'].includes(existing.info.state)) await this.open(existing)
+      return
     }
     this.init()
     const id = randomUUID()
@@ -225,6 +229,11 @@ class NativeMirrors {
       recordingEpoch: () => session.backend instanceof AndroidMirror ? session.backend.recordingEpoch : undefined,
     })
     win.on('close', event => {
+      if (!closingForUpdate && !inUse(session)) {
+        event.preventDefault()
+        void this.stop(id).catch(() => {})
+        return
+      }
       reportActions.stop(contents)
       void session.recording?.stop('closed')
       void session.audio?.stop()
@@ -246,7 +255,7 @@ class NativeMirrors {
         if (session.backend) closeDocument()
       }
     }
-    const navigated = () => { if (!session.stopping) session.ready = true }
+    const navigated = () => { if (inUse(session)) session.ready = true }
     const failed = (_event: Electron.Event, code: number, _description: string, url: string, mainFrame: boolean) => {
       // A replacement navigation aborts its predecessor (ERR_ABORTED).
       if (!mainFrame || code === -3 || (pendingUrl && url && pendingUrl !== url)) return
@@ -277,7 +286,7 @@ class NativeMirrors {
     }
   }
   private state(session: Session, value: string) {
-    if (session.stopping || this.sessions.get(session.info.id) !== session) return
+    if (!inUse(session) || this.sessions.get(session.info.id) !== session) return
     if (['starting', 'disconnected', 'error'].includes(value)) {
       reportActions.stop(session.contents)
       session.iosDisplay = undefined
@@ -315,7 +324,7 @@ class NativeMirrors {
   }
   private async recoverRunner(session: Session, signal: AbortSignal) {
     signal.throwIfAborted()
-    if (session.stopping || session.usbMissing || !session.target.connectionId ||
+    if (!inUse(session) || session.usbMissing || !session.target.connectionId ||
       (session.lastRunnerRecovery && Date.now() - session.lastRunnerRecovery < 60000)) throw Error('WDA recovery unavailable')
     session.lastRunnerRecovery = Date.now()
     await recoverManagedIos(session.target.connectionId, signal)
@@ -323,7 +332,7 @@ class NativeMirrors {
   }
   private async enableIosVideo(session: Session, backend: IosMirror) {
     const enable = async () => {
-      if (session.backend === backend && session.videoRequested && !session.stopping && !session.usbMissing)
+      if (session.backend === backend && session.videoRequested && inUse(session) && !session.usbMissing)
         await backend.setVideo(true)
     }
     try { await (session.automation ? session.automation.automaticVideo(enable) : enable()) }
@@ -337,7 +346,7 @@ class NativeMirrors {
     }
   }
   private open(session: Session, preset?: AndroidPreset): Promise<void> {
-    if (session.stopping || session.usbMissing) return Promise.reject(new Error('Mirror device unavailable'))
+    if (!inUse(session) || session.usbMissing) return Promise.reject(new Error('Mirror device unavailable'))
     if (session.manualSetup) return Promise.reject(new Error('iOS setup in progress'))
     if (session.starting) return session.starting
     if (preset && session.info.quality) {
@@ -378,14 +387,14 @@ class NativeMirrors {
         await session.backend?.close()
       }
       session.gate.reset(true)
-      if (session.stopping || session.usbMissing) throw new Error('Mirror device unavailable')
+      if (!inUse(session) || session.usbMissing) throw new Error('Mirror device unavailable')
       backend = session.target.platform === 'android' ? new AndroidMirror(session.target, session.info.quality?.requested) : new IosMirror(session.target)
       session.videoRetriesLeft = session.hasConnected || session.lastRunnerRecovery ? 3 : undefined
       session.backend = backend
       if (backend instanceof IosMirror) session.info.videoMode = session.videoRequested ? 'video-starting' : 'screenshot'
       this.state(session, 'starting')
       await backend.start(frame => {
-        if (!session.ready || session.stopping || session.usbMissing || session.backend !== backend || session.window.isDestroyed()) return
+        if (!session.ready || !inUse(session) || session.usbMissing || session.backend !== backend) return
         session.recording?.frame(frame)
         const revision = backend instanceof IosMirror ? backend.inputRevision : undefined
         // If a turn reversed during video, resume the decoder on a keyframe.
@@ -411,7 +420,7 @@ class NativeMirrors {
         if (failure && session.info.quality) session.info.quality.failure = failure
         this.state(session, value)
       }).catch(async error => {
-        if (error?.code === 'IOS_WDA_SESSION_BUSY' && !session.usbMissing && !session.stopping) {
+        if (error?.code === 'IOS_WDA_SESSION_BUSY' && !session.usbMissing && inUse(session)) {
           const call = new AbortController()
           session.setupCalls.add(call)
           try { await inspectContendedIos(session.target.connectionId!, call.signal) }
@@ -426,7 +435,7 @@ class NativeMirrors {
         // A confirmed stalled backend must remain available for cleanup after repair.
         if (error?.code !== 'IOS_WDA_STALLED') { await backend?.close(); cleaned = true }
       } catch (failure) { cleanupError = failure }
-      if (!session.stopping) {
+      if (inUse(session)) {
         if (cleaned) session.backend = undefined
         const message = error && typeof error.message === 'string' ? error.message : ''
         if (session.target.platform === 'android' && /LIBUSB_ERROR_(ACCESS|BUSY)|device is already in use/i.test(message)) {
@@ -454,8 +463,9 @@ class NativeMirrors {
     reportActions.stop(session.contents)
     const saved = session.recording?.stop('closed')
     const audio = session.audio?.stop()
-    if (reason === 'gui' && session.automation?.closeRequested()) return Promise.all([audio, saved]).then(() => {})
+    if (reason === 'gui' && !session.info.cleanupOnly && session.automation?.closeRequested()) return Promise.all([audio, saved]).then(() => {})
     if (session.stopping) return session.stopping
+    session.info.cleanupOnly = true
     for (const call of session.setupCalls) call.abort(Error('cancelled'))
     session.firstOpen.resolve()
     const wasReady = session.ready
@@ -473,8 +483,9 @@ class NativeMirrors {
       this.sessions.delete(id)
     })().catch(error => {
       session.stopping = undefined
-      session.ready = wasReady && !session.window.isDestroyed()
-      this.state(session, 'error')
+      session.info.state = 'error'
+      session.automation?.state('error')
+      if (wasReady && !session.window.isDestroyed()) session.contents.send('nativeMirrorState', { ...session.info })
       console.error('Native mirror cleanup failed')
       throw error
     })
@@ -482,7 +493,7 @@ class NativeMirrors {
   }
   inputBackend(key: string, geometry?: { width: number; height: number }) {
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)
-    if (!session || !session.ready || session.stopping || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
+    if (!session || !session.ready || !inUse(session) || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
     const backend = session.backend
     return (input: NativeMirrorInput, signal: AbortSignal, onDispatch?: () => void) => {
       validateNativeInput(input)
@@ -491,7 +502,7 @@ class NativeMirrors {
   }
   iosInput(key: string, action: InputAction, geometry: { width: number; height: number; rotation?: number } | undefined, signal: AbortSignal, checkPresentation: () => void) {
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)
-    if (!session || !session.ready || session.stopping || !(session.backend instanceof IosMirror)) throw new Error('iOS control unavailable')
+    if (!session || !session.ready || !inUse(session) || !(session.backend instanceof IosMirror)) throw new Error('iOS control unavailable')
     return session.backend.perform(action, geometry, signal, checkPresentation)
   }
   private async finishSnapshot(key: string) {
@@ -515,7 +526,7 @@ class NativeMirrors {
         await waitForSetup(session.firstOpen.promise, AbortSignal.any([signal, AbortSignal.timeout(15000)]))
       }
       if (session.starting) await waitForSetup(session.starting, signal)
-      if (session.stopping || session.info.state !== 'running' || !(session.backend instanceof IosMirror)) throw Error('iOS mirror unavailable')
+      if (!inUse(session) || session.info.state !== 'running' || !(session.backend instanceof IosMirror)) throw Error('iOS mirror unavailable')
       return session.backend.workspaceSnapshot(panel, signal)
     }
     const backend = new IosMirror(target)
@@ -543,14 +554,14 @@ class NativeMirrors {
     const { backend, target } = session
     return {
       connected: () => session.automation?.hasGui?.() !== false && !!backend && session.backend === backend && session.ready &&
-        !session.stopping && session.info.state === 'running',
+        inUse(session) && session.info.state === 'running',
       target, backend,
     }
   }
 
   private owner(event: Electron.IpcMainInvokeEvent) {
     const session = [...this.sessions.values()].find(session => session.contents === event.sender)
-    if (!session || !session.ready || session.stopping || event.senderFrame !== event.sender.mainFrame) throw new Error('Mirror document unavailable')
+    if (!session || !session.ready || !inUse(session) || event.senderFrame !== event.sender.mainFrame) throw new Error('Mirror document unavailable')
     return session
   }
   private init() {
@@ -652,7 +663,7 @@ class NativeMirrors {
         throw Error('Unsupported Android quality')
       const backend = session.backend
       const run = async () => {
-        if (session.stopping || session.starting || !session.ready || backend !== session.backend ||
+        if (!inUse(session) || session.starting || !session.ready || backend !== session.backend ||
           !['running', 'error', 'disconnected'].includes(session.info.state)) throw Error('Mirror busy')
         if (session.info.state === 'running') {
           if (preset === quality.requested) return
@@ -692,7 +703,7 @@ class NativeMirrors {
       if (!reason) session.videoRequested = enabled
       else backend.videoDecodeFailed?.()
       const run = async () => {
-        if (backend !== session.backend || session.stopping) return
+        if (backend !== session.backend || !inUse(session)) return
         try {
           await backend.setVideo(enabled)
           if (reason && session.videoRequested) this.state(session, 'video-error')
@@ -761,7 +772,7 @@ class NativeMirrors {
       const revision = presentedIosRevision(session)
       const run = async () => {
         if (backend instanceof IosMirror) {
-          if (backend !== session.backend || session.stopping) return
+          if (backend !== session.backend || !inUse(session)) return
           if (!revision || revision !== presentedIosRevision(session) || input.display?.geometryEpoch !== session.iosDisplay?.first) {
             // A missing display can hide the release during a format switch.
             // Drop the local press as well as the shared queue's reservation.
@@ -770,7 +781,7 @@ class NativeMirrors {
             return
           }
         }
-        if (session.info.quality && (session.info.state !== 'running' || session.stopping || backend !== session.backend)) return
+        if (session.info.quality && (session.info.state !== 'running' || !inUse(session) || backend !== session.backend)) return
         let delivered = false
         await mirrorRecording.observe(session.target.key, () => backend instanceof IosMirror
           ? backend.input(normalized, input.display, () => { delivered = true })

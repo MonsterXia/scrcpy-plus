@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget, MirrorSession } from 'common/types'
+import { mirrorStartAction } from 'common/mirrorSession'
 import type {
   FailureImage,
   RecordingStatus,
@@ -141,7 +142,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     const device = devices[0]
     try {
       const session = sessions.find((s) => s.deviceKey === device)
-      if (!session || ['error', 'disconnected'].includes(session.state)) await main.showScreencast(device)
+      const action = mirrorStartAction(session)
+      if (action === 'blocked') {
+        setError(t('plusDeviceStartBlocked'))
+        return
+      }
+      if (action !== 'reuse') await main.showScreencast(device)
       const result = await main.phoneWorkflow({
         command: 'record',
         device,

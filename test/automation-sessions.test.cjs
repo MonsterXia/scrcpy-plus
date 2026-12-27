@@ -51,6 +51,62 @@ test('failed backend cleanup retains lease for explicit retry instead of reporti
  assert.equal(f.registry.get(a.sessionId).state,'error');assert.equal(f.registry.leases('a').length,1)
  fail=false;await f.registry.release(a.sessionId,a.leaseId,context('a'));assert.equal(f.registry.get(a.sessionId).state,'stopped')
 })
+test('a rejected close keeps release authority but cannot grant use or accept late presentation', async () => {
+  const f = fixture()
+  let closes = 0
+  f.controls.close = async () => { if (++closes === 1) throw Error('cleanup failed') }
+  const owner = context('a')
+  const { sessionId, leaseId } = await f.registry.start(target, owner, f.open)
+  const { inputSignal } = f.registry.requireLease(sessionId, owner.clientId)
+  await assert.rejects(f.registry.releaseLease(leaseId, owner), { code: 'OUTCOME_UNKNOWN' })
+  assert.equal(inputSignal.aborted, true)
+  const failed = f.registry.get(sessionId)
+  assert.equal(failed.state, 'error')
+  assert.equal(f.registry.inUse(sessionId), false)
+  assert.equal(f.registry.hasLeases(sessionId), false)
+  for (const state of ['starting', 'running', 'disconnected']) f.registry.setState(sessionId, state)
+  assert.deepEqual(f.registry.get(sessionId), failed)
+  assert.throws(() => f.registry.requireLease(sessionId, owner.clientId), { code: 'UNAVAILABLE' })
+  assert.throws(() => f.registry.claimGui(sessionId), { code: 'UNAVAILABLE' })
+  for (const client of [owner, context('b')]) {
+    await assert.rejects(f.registry.start(target, client, f.open), { code: 'BUSY' })
+  }
+  assert.equal(closes, 1)
+  assert.equal(f.registry.leases(owner.clientId)[0].leaseId, leaseId)
+  await f.registry.releaseLease(leaseId, owner)
+  assert.equal(closes, 2)
+  const next = await f.registry.start(target, owner, f.open)
+  assert.notEqual(next.leaseId, leaseId)
+  assert.equal(f.registry.inUse(next.sessionId), true)
+  assert.equal(f.registry.requireLease(next.sessionId, owner.clientId).inputSignal.aborted, false)
+})
+test('a cancelled opener with failed cleanup cannot be adopted by another start', async () => {
+  const f = fixture()
+  let closes = 0
+  f.controls.close = async () => { if (++closes === 1) throw Error('cleanup failed') }
+  const cancel = new AbortController()
+  await assert.rejects(f.registry.start(target, { ...context('a'), signal: cancel.signal }, async () => {
+    await f.open()
+    cancel.abort()
+  }), { code: 'CANCELLED' })
+  const id = f.registry.forDevice(target.key)
+  assert.equal(f.registry.get(id).state, 'error')
+  await assert.rejects(f.registry.start(target, context('b'), f.open), { code: 'BUSY' })
+  assert.equal(closes, 1)
+  await f.registry.terminate(id)
+  assert.equal(f.registry.get(id).state, 'stopped')
+})
+test('manual takeover does not return the interrupted workflow lease to a later start', async () => {
+  const f = fixture()
+  const workflow = context('phone.workflow.00000000-0000-4000-8000-000000000001')
+  const id = f.registry.register(target, f.controls)
+  const first = await f.registry.start(target, workflow, f.open)
+  f.registry.manualInput(target.key)
+  await assert.rejects(f.registry.start(target, workflow, f.open), { code: 'CANCELLED' })
+  assert.equal(f.registry.hasGui(id), true)
+  await f.registry.releaseLease(first.leaseId, workflow)
+  assert.notEqual((await f.registry.start(target, workflow, f.open)).leaseId, first.leaseId)
+})
 test('old-instance sessions and unowned actions fail; cancelled start cleans an unclaimed window',async()=>{
  const f=fixture();assert.throws(()=>f.registry.get('old-instance:session'),{code:'NOT_FOUND'})
  const abort=new AbortController();const ctx={...context('a'),signal:abort.signal}

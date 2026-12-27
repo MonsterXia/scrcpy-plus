@@ -2,6 +2,8 @@ import type { BrowserWindow } from 'electron'
 import type { ITarget } from '../../common/types'
 export interface AutomationWindowObserver {
   hasGui(): boolean
+  inUse(): boolean
+  retryCleanup(): Promise<void>
   state(state: string): void
   closeRequested(): boolean
   closed(): boolean

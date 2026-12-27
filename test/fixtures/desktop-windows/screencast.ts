@@ -62,7 +62,7 @@ export async function checkScreencast(workspace: BrowserWindow, until: (test: ()
   assert.ok(!mirrors.isCaptureDocument(first.doc))
   const [remaining] = mirrors.listSessions()
   assert.equal(remaining.deviceKey, other.key)
-  assert.ok(mirrors.closeSession(remaining.id, true))
+  assert.ok(await mirrors.closeSession(remaining.id, true))
   assert.ok(!mirrors.hasWindows())
 
   const reopened = await open(phone)

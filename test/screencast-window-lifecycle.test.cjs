@@ -231,6 +231,35 @@ test('failed automation setup retires the new window and allows the same device 
 
 const phone = { key: 'synthetic-target', platform: 'harmony', name: 'Phone', model: 'Test', connectionGeneration: 1, state: 'ready' }
 
+test('an unconfirmed Harmony close blocks reload and keeps the original cleanup available for release', async () => {
+  const { AutomationController } = require('./helpers/load-automation.cjs')('src/main/automation/controller.ts')
+  const h = screencastMain()
+  const controller = new AutomationController({
+    instanceId: 'harmony-cleanup', ipc: { handle() {} },
+    discover: async () => ({ targets: [phone], errors: [] }), open: h.show,
+  })
+  h.setAutomationHooks(controller.attach)
+  const context = { clientId: 'client', deadline: Date.now() + 5000, signal: new AbortController().signal }
+  const { sessionId, leaseId } = await controller.start(phone.key, context)
+  await h.start()
+  let stops = 0
+  h.driver.stopCaptureScreen = async () => { if (++stops < 3) throw Error('lost stop response') }
+  await assert.rejects(controller.sessions.releaseLease(leaseId, context), { code: 'OUTCOME_UNKNOWN' })
+  assert.throws(() => h.show(phone))
+  assert.equal(h.listSessions()[0].state, 'error')
+  await assert.rejects(h.create())
+  await assert.rejects(controller.start(phone.key, context), { code: 'BUSY' })
+  const retained = h.listSessions()[0]
+  assert.equal(retained.cleanupOnly, true)
+  await assert.rejects(h.closeSession(retained.id), { code: 'OUTCOME_UNKNOWN' })
+  assert.equal(h.listSessions().length, 1)
+  assert.equal(await h.closeSession(retained.id), true)
+  await controller.sessions.releaseLease(leaseId, context)
+  assert.equal(stops, 3)
+  assert.equal(controller.sessions.get(sessionId).state, 'stopped')
+  assert.equal(h.listSessions().length, 0)
+})
+
 test('a failed UITest handshake stays isolated from the other active mirror', async () => {
   const h = screencastMain(undefined, { initialize: async () => { throw Error('failed handshake') } })
   h.show(phone)
