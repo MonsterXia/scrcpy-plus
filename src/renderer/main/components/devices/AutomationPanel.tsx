@@ -21,6 +21,7 @@ import { actionNames } from 'common/automation/workflowLabels'
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowExample } from './WorkflowExample'
 import { ProjectEditor, ProjectIssues } from './WorkflowProject'
+import { WorkflowDrafts } from './WorkflowDrafts'
 import { WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowJson } from './WorkflowJson'
 import { WorkflowResults } from './WorkflowResults'
@@ -79,7 +80,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   // and undo but cannot transfer to an imported or replaced step.
   const suggestions = useRef(new WeakMap<WorkflowStep, { label: string; role: string }>())
   const [undo, setUndo] = useState<Workflow>()
-  const [panel, setPanel] = useState<'json' | 'library' | 'example' | 'project'>()
+  const [panel, setPanel] = useState<'json' | 'library' | 'example' | 'project' | 'drafts'>()
   const [values, setValues] = useState<Record<string, string>>({})
   const [parallelism, setParallelism] = useState(maxParallel)
   const [recording, setRecording] = useState<RecordingStatus>()
@@ -115,6 +116,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [historyFailed, setHistoryFailed] = useState(false)
   const [error, setError] = useState<keyof typeof errorMessages | { skipped: number }>()
   const revision = useRef(0)
+  const libraryButton = useRef<HTMLButtonElement>(null)
+  const draftButton = useRef<HTMLButtonElement>(null)
   const runArea = useRef<HTMLDivElement>(null)
   const names = variableNames(steps)
   const busy = !!(running || recording || pending)
@@ -436,7 +439,18 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           </button>
           <button
             type="button"
+            data-action="flow-drafts"
+            ref={draftButton}
+            disabled={editing || panel === 'library'}
+            aria-haspopup="dialog"
+            onClick={() => setPanel('drafts')}
+          >
+            {t('flowDrafts')}
+          </button>
+          <button
+            type="button"
             data-action="flow-library"
+            ref={libraryButton}
             disabled={editing}
             aria-pressed={panel === 'library'}
             onClick={() => setPanel(panel === 'library' ? undefined : 'library')}
@@ -466,6 +480,15 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           <WorkflowExample steps={steps} load={replace} close={() => setPanel(undefined)} />
         )}
         {panel === 'library' && <WorkflowLibrary script={script} change={replace} />}
+        {panel === 'drafts' && active && (
+          <WorkflowDrafts
+            close={(saved) => {
+              setPanel(saved ? 'library' : undefined)
+              if (saved) setNotice(t('flowSaved'))
+              requestAnimationFrame(() => (saved ? libraryButton : draftButton).current?.focus())
+            }}
+          />
+        )}
         {!editing && !!steps.length && !steps.some(isAssertion) && (
           <p data-flow="unverified">{t('flowNoAssertions')}</p>
         )}

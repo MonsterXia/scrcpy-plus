@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import descriptions from '../common/automation/descriptions.json'
 import { workflowTools, type McpPolicy } from '../common/automation/mcp'
-import { AutomationFault, invalid, validateParameters } from '../common/automation/protocol'
+import { AutomationFault, invalid, transportOperations, validateParameters } from '../common/automation/protocol'
 import { Recording } from '../common/automation/recording'
 import { projectSchema } from '../common/automation/workflowProject'
 import {
@@ -14,6 +14,8 @@ import {
   variablePattern,
   type Workflow,
 } from '../common/automation/workflow'
+import { parseDraft } from '../common/automation/workflowDraft'
+import { createPhoneIdentity } from '../automation/clientIdentity'
 import { PhoneController } from '../automation/phone'
 import type { annotateFrame } from './phoneImage'
 import type { PhoneRequest } from '../automation/phoneSession'
@@ -64,6 +66,12 @@ export function automationTools(policy: McpPolicy) {
       ]),
     ),
     phone_record: recordTool,
+    phone_draft: {
+      description: descriptions.phone_draft,
+      readOnly: false,
+      parameters: { script: recording },
+      required: ['script'],
+    },
     phone_parallel: {
       description: descriptions.phone_parallel,
       readOnly: false,
@@ -87,6 +95,7 @@ export function automationTools(policy: McpPolicy) {
 
 type Start = (deadline: number, signal: AbortSignal) => Promise<void>
 export class PhoneAutomation {
+  private readonly draftIdentity = createPhoneIdentity('workflow')
   private readonly ids = { next: 1 }
   private readonly phones = new Map<string, PhoneController>()
   private readonly busy = new Set<string>()
@@ -182,6 +191,22 @@ export class PhoneAutomation {
 
   async run(name: string, params: Record<string, unknown>, timeout: unknown, signal: AbortSignal) {
     if (name === 'phone_record') return this.record(params, timeout)
+    if (name === 'phone_draft') {
+      if (Object.keys(params).some((key) => key !== 'script')) invalid('Only script is accepted')
+      const { allow } = this.policy
+      const draft = {
+        script: JSON.stringify(parseDraft(params.script, allow)),
+        input: allow.includes('input'),
+        launch: allow.includes('launch'),
+      }
+      const duration = validateParameters(transportOperations['workflow.draft'], draft, timeout)
+      // Never start the desktop or acquire a device lease to deliver a draft.
+      return this.call('workflow.draft', draft, {
+        ...this.draftIdentity,
+        deadline: Date.now() + duration,
+        signal: AbortSignal.any([signal, this.shutdown.signal]),
+      })
+    }
     if (!workflowTools.some((tool) => name === tool)) {
       const deadline = Date.now() + validatePhoneTool(name, params, timeout)
       if (name === 'phone_list') {

@@ -18,7 +18,7 @@ If `phone_observe` is available, start there. When several devices are present, 
 
 ## Multi-device tests and replay
 
-Choose **Settings → AI & automation → Multi-device automation** and refresh the host configuration to enable `phone_parallel`, `phone_test`, `phone_record` and `phone_replay`. Keep tools scoped to authorized devices and actions. Use `phone_list` to select exact keys. Always pass `device` to single-device tools in this mode. A number only belongs to the latest observation for that device. Observe again after a script.
+Choose **Settings → AI & automation → Multi-device automation** and refresh the host configuration to enable `phone_draft`, `phone_parallel`, `phone_test`, `phone_record` and `phone_replay`. Keep tools scoped to authorized devices and actions. For a draft, call only `phone_draft({script})` with the requested version 1 workflow, then give the user the ID to review under Multi-device mirroring → Automation → MCP drafts. No device, observation, binding or execution is needed. For execution, use `phone_list` to select exact keys. Always pass `device` to single-device tools in this mode. A number only belongs to the latest observation for that device. Observe again after a script.
 
 1. For a side-by-side check, use `phone_parallel({"devices":["A","B"],"step":{"action":"observe"}})`. Look up the image for each device via `screen.imageIndex`. Set `image:false` to omit images.
 2. For an automated check, use `phone_test({"devices":["A","B"],"steps":[{"action":"wait","text":"Ready"},{"action":"assert_text","text":"Ready"}]})`. Inspect `data.passed` and each device's result. One failure stops that device's remaining steps. Avoid repeating actions when their outcome is uncertain.
