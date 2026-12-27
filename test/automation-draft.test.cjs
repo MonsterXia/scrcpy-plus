@@ -42,6 +42,27 @@ function setup(t) {
   }
 }
 
+test('offline review validates and saves the full test project without accessing a device', async t => {
+  const { submit, list, save, disk, desktop } = setup(t)
+  const script = require('../docs/scrcpy-plus/automation/sp-check-project.json')
+  const invalid = { ...script, project: { apps: { check: { ios: 'private value' } } } }
+  assert.deepEqual(inspectDraft(invalid, all).errors, ['project'])
+  assert.throws(() => submit(args(invalid)), { code: 'INVALID_ARGUMENT', message: 'project' })
+  assert.equal(inspectDraft(script, all).valid, true)
+  const { id } = submit(args(script))
+  assert.deepEqual((await list())[0].script, script)
+  assert.deepEqual(await save(id, invalid), { error: 'INVALID_ARGUMENT' })
+  assert.equal(disk.size, 0)
+  const saved = [{ name: 'check', script }]
+  assert.deepEqual(await save(id, script), { drafts: [], saved })
+  assert.deepEqual(disk.get('scripts'), saved)
+  const { folders } = await desktop.handle({ command: 'new-folder', name: 'Projects', parent: '' })
+  const destination = folders[0].id
+  await desktop.handle({ command: 'edit-script', name: 'check', folder: '', newName: 'SP Check', destination })
+  const restored = await desktop.handle({ command: 'list' })
+  assert.deepEqual(restored.saved, [{ name: 'SP Check', folder: destination, script }])
+})
+
 test('offline inspection reports every step, its side effects and distinct variable names', () => {
   const script = workflow(type, type, launch, ...read.steps)
   assert.deepEqual(inspectDraft(script, all), {

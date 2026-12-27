@@ -16,25 +16,29 @@ try {
   await build({ stdin: { contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
     import '@scrcpy-plus/ui-toolbar/css'; import './src/renderer/icon.css';
-    import App from './src/renderer/native-mirror/App'; import {i18n} from './src/common/util';
+    import {i18n} from './src/common/util';
     const listeners = new Map(); window.inputs=[]; window.acks=[]; window.painted=[]; window.states=[]; window.videos=[]; window.opens=[]; window.failInput=false; window.setup={phase:'idle'};
     window.emit=(name,data)=>listeners.get(name)?.(data);
     const state={id:'ios:test',state:'running',target:{name:'iPhone USB — SIMULATED',platform:'ios',transport:'usb'}};
     window.main={on:(name,fn)=>{listeners.set(name,fn);return()=>listeners.delete(name)},
       mirrorPin:async()=>window.emit('mirrorPinChanged',{windowId:1,pinned:false}),
+      mirrorOpacity:async change=>window.emit('mirrorOpacityChanged',{windowId:1,percent:change?.percent??100}),
       nativeMirrorInfo:async()=>state,nativeMirrorOpen:async restart=>{window.opens.push(restart);window.emit('nativeMirrorState',state)},nativeMirrorFit:async()=>{},
       nativeMirrorInput:async input=>{window.inputs.push(input);if(window.failInput){window.failInput=false;throw Error('simulated input failure')}},nativeMirrorAck:async (n,painted)=>{window.acks.push(n);if(painted)window.painted.push([n,painted])},
       automationFrameState:async s=>window.states.push(s),automationFrameResult:async(id,result)=>{window.observed={id,...result}},iosSetup:async()=>window.setup,
       nativeMirrorVideo:async enabled=>{window.videos.push(enabled);window.emit('nativeMirrorState',{...state,videoMode:enabled?'video':'screenshot'})}};
     window.preload={setTitle:()=>{}};
     window.language=locale=>i18n.locale(locale);
+    // The shared context menu subscribes to main when the renderer loads.
+    const App = require('./src/renderer/native-mirror/App').default;
     createRoot(document.getElementById('root')).render(<App/>);
   `, resolveDir: root, loader: 'tsx' }, loader: { '.svg': 'dataurl' }, bundle: true, platform: 'browser', format: 'iife', outfile: path.join(temporary, 'renderer.js'),
     tsconfig: path.join(root, 'tsconfig.json'), plugins: [{ name: 'scss', setup(b) { b.onLoad({ filter: /\.scss$/ }, args => ({ contents: compile(args.path).css, loader: 'local-css' })) } }] })
   await fs.writeFile(path.join(temporary, 'index.html'), '<meta charset="utf-8"><link rel="stylesheet" href="renderer.css"><style>html,body,#root{height:100%;margin:0;font:14px system-ui;background:#181818;color:#eee}*{box-sizing:border-box}</style><div id="root"></div><script src="renderer.js"></script>')
   await fs.writeFile(path.join(temporary, 'main.cjs'), `const {app,BrowserWindow}=require('electron');app.whenReady().then(()=>{const w=new BrowserWindow({width:460,height:840,webPreferences:{contextIsolation:true}});w.loadFile(${JSON.stringify(path.join(temporary,'index.html'))})});app.on('window-all-closed',()=>app.quit());`)
-  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE
-  application = await _electron.launch({executablePath:require('electron'),args:[path.join(temporary,'main.cjs')],env})
+  const profile = path.join(temporary,'profile')
+  const env = { ...process.env, SCRCPY_PLUS_PROFILE:profile }; delete env.ELECTRON_RUN_AS_NODE
+  application = await _electron.launch({executablePath:require('electron'),args:[path.join(temporary,'main.cjs'),'--user-data-dir='+profile],env})
   const page = await application.firstWindow(), errors = []
   page.on('console', m=>{if(m.type()==='error') console.error(m.text())})
   page.on('pageerror', e => errors.push(e.message))

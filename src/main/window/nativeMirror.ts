@@ -24,12 +24,14 @@ import { DisplayChangedBeforeInput, FrameGate } from '../lib/devices/media'
 import { closingForUpdate } from '../lib/updateQuit'
 
 const manualSetupCancelled = new Error('cancelled')
+const pasteCancelled = new Error('Paste cancelled before dispatch')
 
 interface Session {
   info: MirrorSession
   target: NativeMirrorInfo['target']
   window: windows.MirrorWindow
   contents: Electron.WebContents
+  pasteEpoch?: symbol
   backend?: AndroidMirror | IosMirror
   apkBatches?: Map<MirrorApkBatchId, { backend: AndroidMirror; user: string; current: () => boolean }>
   ready: boolean
@@ -73,6 +75,7 @@ export function validateNativeInput(input: NativeMirrorInput) {
   if (geometryEpoch !== undefined && (!Number.isSafeInteger(geometryEpoch) || geometryEpoch < 1)) throw new Error('Invalid input display epoch')
   if (input.type === 'text') {
     if (typeof input.text !== 'string' || input.text.length > 16384) throw new Error('Invalid text')
+    if (input.paste !== undefined && (input.paste !== true || !input.text || input.text.includes('\0'))) throw new Error('Invalid paste')
   } else if (input.type === 'key') {
     if (!Number.isInteger(input.keyCode) || input.keyCode < 0 || input.keyCode > 300) throw new Error('Invalid key')
   } else if (input.type === 'touch' || input.type === 'scroll') {
@@ -215,6 +218,7 @@ class NativeMirrors {
         Array.from(this.sessions.values(), session => session.target.mirrorTitle)),
       window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(),
       videoRequested: !screenshotsOnly && target.platform === 'ios' && target.transport === 'usb' }
+    contents.on('blur', () => { session.pasteEpoch = Symbol() })
     if (target.platform === 'android') {
       session.info.quality = { requested: 'default' }
       session.audio = new AndroidAudio(state => {
@@ -338,6 +342,7 @@ class NativeMirrors {
     if (value !== 'error') delete session.info.connectionIssue
     session.automation?.state(value)
     session.info.state = value === 'connected' ? 'running' : value as MirrorSession['state']
+    if (session.info.state !== 'running') session.pasteEpoch = Symbol()
     if (session.ready && !session.window.isDestroyed()) session.contents.send('nativeMirrorState', { ...session.info })
   }
   private async recoverRunner(session: Session, signal: AbortSignal) {
@@ -822,8 +827,13 @@ class NativeMirrors {
         else if (geometryEpoch !== undefined) session.backend?.framePainted(geometryEpoch)
       }
     })
-    ipcMain.handle('nativeMirrorInput', (event, input: NativeMirrorInput) => {
-      const session = this.owner(event); validateNativeInput(input)
+    ipcMain.handle('nativeMirrorInput', (event, input: NativeMirrorInput | { type: 'cancelPaste' }) => {
+      const session = this.owner(event)
+      if (input?.type === 'cancelPaste') {
+        session.pasteEpoch = Symbol()
+        return
+      }
+      validateNativeInput(input)
       const backend = session.backend
       if (!(backend instanceof AndroidMirror) && !(backend instanceof IosMirror)) throw new Error('Control unsupported')
       if (session.info.quality && session.info.state !== 'running') throw Error('Android painted frame unavailable')
@@ -833,7 +843,15 @@ class NativeMirrors {
       const release = normalized.type === 'touch' && normalized.action === 'up'
       const displayed = backend instanceof IosMirror || release || backend.hasPaintedDisplay(input.display)
       const revision = presentedIosRevision(session)
+      // Check again after the automation queue and immediately before the
+      // device write. A blur followed by refocus must not revive a paste.
+      const epoch = session.pasteEpoch
+      const pasteCurrent = input.type === 'text' && input.paste ? () =>
+        epoch === session.pasteEpoch && inUse(session) && session.backend === backend &&
+        session.info.state === 'running' && !session.contents.isDestroyed() && session.contents.isFocused() &&
+        (!(backend instanceof IosMirror) || revision === presentedIosRevision(session)) : undefined
       const run = async (checkPresentation?: () => void) => {
+        if (pasteCurrent && !pasteCurrent()) return
         if (backend instanceof IosMirror) {
           if (backend !== session.backend || !inUse(session)) return
           if (!revision || revision !== presentedIosRevision(session) || input.display?.geometryEpoch !== session.iosDisplay?.first) {
@@ -850,13 +868,16 @@ class NativeMirrors {
           // A rejected move must retire the recorded press in queue order.
           // Its cleanup release still goes to the device.
           if (!displayed) throw new DisplayChangedBeforeInput('Android painted frame unavailable')
-          if (backend instanceof IosMirror) return backend.input(normalized, input.display, () => { delivered = true })
+          if (backend instanceof IosMirror) return backend.input(normalized, input.display, () => { delivered = true }, pasteCurrent)
           return backend.input(normalized, input.display, undefined, () => {
+            if (pasteCurrent && !pasteCurrent()) throw pasteCancelled
             if (!release) checkPresentation?.()
             delivered = true
+          }).catch(error => {
+            if (error !== pasteCancelled) throw error
           })
         }, (capture, time, layout) => {
-          if (!android || delivered) capture.native(input, time, layout, android)
+          if (delivered || (!android && !pasteCurrent)) capture.native(input, time, layout, android)
           else capture.drop()
         }, input.type === 'text' ? input.text : undefined)
         if (delivered || (input.type === 'touch' && input.action === 'cancel')) confirmed?.()

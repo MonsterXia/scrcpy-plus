@@ -113,6 +113,27 @@ test('review and rejection are read-only, saving keeps the original and only a s
   assert.deepEqual(f.calls.filter(item => item.op.startsWith('input.')).map(item => item.op), ['input.tap', 'input.text'])
 })
 
+test('repair copies preserve project mappings and reject a changed application', async t => {
+  const f = setup(t)
+  f.phone.capabilities = Object.fromEntries(
+    ['sessions.start', 'screen.capture', 'input.tap', 'input.text', 'layout.dump', 'apps.top']
+      .map(op => [op, { available: true, supported: true }]),
+  )
+  const script = structuredClone(f.script)
+  script.project = { apps: { check: { android: 'org.example', ios: 'org.example.ios' } } }
+  script.steps.push({ action: 'assert_app', app: 'check' })
+  await f.run(script)
+  const preview = async () => (await f.preview({ script })).repair.choices[0].id
+  const changed = structuredClone(script)
+  changed.project.apps.check.ios = 'org.other'
+  assert.equal((await f.save(await preview(), { script: changed })).error, 'INVALID_ARGUMENT')
+  assert.equal(f.store.size, 0)
+  const { saved } = await f.save(await preview(), { script })
+  const expected = structuredClone(script)
+  expected.steps[1].label = 'Submit'
+  assert.deepEqual(saved, [{ name: 'copy', script: expected }])
+})
+
 test('only eligible missing taps can publish a preview, even with a forged report row', async t => {
   const failed = { index: 2, action: 'tap', ok: false, outcome: 'not-started', code: 'NOT_FOUND' }
   for (const patch of [{ ok: true }, { action: 'type' }, { outcome: 'unknown' }, { outcome: 'completed' },

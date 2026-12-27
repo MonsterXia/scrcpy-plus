@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { observer } from 'mobx-react-lite'
+import { useState } from 'react'
 import { Dialog } from 'share/renderer/dialog/Dialog'
 import type { IModalProps } from 'share/common/types'
 import type { IBundleInfo } from 'common/types'
@@ -9,11 +10,13 @@ import dateFormat from '@scrcpy-plus/utilities/dateFormat'
 import { notify } from 'share/renderer/lib/util'
 import fallback from '../../../assets/default-icon.svg'
 import ApplicationActions, { type BundleAction } from './ApplicationActions'
+import LaunchMeasurement, { type LaunchTarget } from './LaunchMeasurement'
 import Style from './BundleInfoModal.module.scss'
 
 interface Details extends IModalProps {
   bundleInfo: IBundleInfo
   android?: boolean
+  launchTarget?: LaunchTarget
   busy: boolean
   suspended?: boolean
   onAction: (action: BundleAction) => void
@@ -23,6 +26,7 @@ interface Details extends IModalProps {
 }
 
 export default observer(function BundleInfoModal(props: Details) {
+  const [measuring, setMeasuring] = useState(false)
   if (!props.visible) return null
   const info = props.bundleInfo
   const values: [string, string | number][] = [
@@ -43,7 +47,7 @@ export default observer(function BundleInfoModal(props: Details) {
   return <Dialog size="drawer" title={t('bundleInfo')} closeLabel={t('close')}
     suspended={props.suspended} onDismiss={props.onClose}
     restoreFocus={props.restoreFocus ?? (props.returnFocus ? () => props.returnFocus?.focus() : undefined)}
-    footer={<ApplicationActions busy={props.busy} canOpen={!!info.launchEntry}
+    footer={<ApplicationActions busy={props.busy || measuring} canOpen={!!info.launchEntry}
       canCleanCache={info.supportsCleanCache !== false} onAction={props.onAction} />}>
     <header className={Style.identity}>
       <img src={info.icon || fallback} alt="" onError={({ currentTarget }) => {
@@ -54,6 +58,9 @@ export default observer(function BundleInfoModal(props: Details) {
         aria-pressed={props.favorite.active} disabled={props.busy || props.favorite.disabled}
         onClick={props.favorite.toggle}>{t(props.favorite.active ? 'appFavoriteRemove' : 'appFavoriteAdd')}</button>}
     </header>
+    {props.launchTarget && info.launchEntry && <LaunchMeasurement target={props.launchTarget}
+      name={info.bundleName} activity={info.launchEntry} busy={props.busy}
+      measuring={measuring} setMeasuring={setMeasuring} />}
     <dl className={Style.fields}>
       {values.map(([name, value]) => {
         const text = String(value ?? '')

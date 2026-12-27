@@ -1,6 +1,7 @@
 import type { ReactNode, SelectHTMLAttributes } from 'react'
 import UiToolbar, { UiToolbarSpace } from '@scrcpy-plus/ui-toolbar/react'
 import Style from './Toolbar.module.scss'
+import MirrorOpacityControl from './MirrorOpacityControl'
 
 interface Props {
   id: string
@@ -19,6 +20,7 @@ export default function MirrorToolsPanel({ id, expanded, children, footer }: Pro
           <UiToolbarSpace />
           <div className={Style.details}>{footer}</div>
         </>}
+        <MirrorOpacityControl />
       </UiToolbar>
     </div>
   )

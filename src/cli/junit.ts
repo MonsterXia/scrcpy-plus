@@ -46,7 +46,8 @@ export function workflowJUnit(report: WorkflowReport) {
     // Only include the runner's structured fields. Free text, device keys,
     // arguments and diagnostic attachments may contain private data.
     const step = result.steps.find(entry => !entry.ok)
-    const reason = step ? step.code ?? 'INTERNAL' : result.cleanupFailed ? 'CLEANUP_FAILED' : 'INTERNAL'
+    const reason = report.preflight?.length ? 'PREFLIGHT_FAILED' :
+      step ? step.code ?? 'INTERNAL' : result.cleanupFailed ? 'CLEANUP_FAILED' : 'INTERNAL'
     const assertion = reason === 'ASSERTION_FAILED'
     if (assertion) failures++
     else errors++
