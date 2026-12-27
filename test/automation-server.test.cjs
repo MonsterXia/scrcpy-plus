@@ -49,7 +49,7 @@ test('request limits and invalid payloads never reach handlers', async t => {
   }
   assert.equal(calls, 0)
 })
-test('v1 resolves legacy phone identities only after authorization and never accepts a role on the wire', async t => {
+test('v1 resolves legacy phone identities only after authorization and rejects internal workflow metadata', async t => {
   const seen = []
   const f = await fixture(t, async (request, context) => {
     seen.push([request.clientId, context.clientRole])
@@ -67,8 +67,10 @@ test('v1 resolves legacy phone identities only after authorization and never acc
   for (const [clientId] of cases) {
     const body = JSON.stringify({ ...req, clientId })
     assert.equal((await post(f.endpoint, {}, body)).status, 403)
-    const forged = JSON.stringify({ ...req, clientId, clientRole: 'workflow' })
-    assert.equal((await post(f.endpoint, headers, forged)).body.error.code, 'INVALID_ARGUMENT')
+    for (const extra of [{ clientRole: 'workflow' }, { checkWorkflowTarget: true }]) {
+      const forged = JSON.stringify({ ...req, clientId, ...extra })
+      assert.equal((await post(f.endpoint, headers, forged)).body.error.code, 'INVALID_ARGUMENT')
+    }
     assert.equal((await post(f.endpoint, headers, body)).body.ok, true)
   }
   assert.deepEqual(seen, cases)

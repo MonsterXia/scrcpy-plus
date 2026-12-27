@@ -58,6 +58,25 @@ test('local ADB rejects serial command injection before connecting',async t=>{
  const f=await server(t);await assert.rejects(connectLocalAdb('phone:kill',f.connector),/Invalid/);assert.deepEqual(f.calls,[])
 })
 
+test('a selected ADB attachment cannot open a different transport on the inner enumeration', async t => {
+  const f = await server(t)
+  const selected = await connectLocalAdb('phone', f.connector, 7n)
+  assert.equal(selected.transport.transportId, 7n)
+  await selected.close()
+  for (const inventory of [
+    'phone device transport_id:9\n',
+    'phone device transport_id:7\nphone offline transport_id:9\n',
+    'phone device transport_id:7\nother device transport_id:7\n',
+  ]) {
+    f.setDevices(inventory)
+    const connector = f.connect()
+    const before = f.calls.length
+    await assert.rejects(connectLocalAdb('phone', connector, 7n), /unavailable|changed/)
+    assert.deepEqual(f.calls.slice(before).filter(call => call.startsWith('host:transport-id:')), [])
+    await assert.rejects(connector.connect(), /closed/)
+  }
+})
+
 test('local server discovery preserves authorization states and closes read-only sockets', async t => {
  const f=await server(t,'phone device model:Phone transport_id:7\nlocked unauthorized transport_id:8\ngone offline transport_id:9\n192.168.1.2:5555 device transport_id:10\nadb-phone._adb-tls-connect._tcp device transport_id:11\nemulator-5554 device transport_id:12\n')
  const devices=await discoverLocalAdb(f.connector)

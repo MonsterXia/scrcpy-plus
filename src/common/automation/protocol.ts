@@ -18,6 +18,9 @@ export interface AutomationContext {
   signal: AbortSignal
   // The HTTP deadline can elapse while the snapshot's Windows wrapper is still being stopped.
   reportSnapshotTransfer?: (active: boolean) => void
+  // Internal to the main process. The authenticated workflow lease supplies
+  // this check after queueing, never the caller's request parameters.
+  checkWorkflowTarget?: (targets?: unknown) => void
 }
 export class AutomationFault extends Error {
   constructor(public code: ErrorCode, message: string, public outcome: Outcome = 'not-started', public retryable = false) { super(message) }

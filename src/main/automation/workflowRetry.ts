@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
-import { canRetryFailure, workflowIdentity } from '../../common/automation/workflowRetry'
+import { bindWorkflowTarget, canRetryFailure } from '../../common/automation/workflowRetry'
 import type { WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
 import type { WorkflowRun, WorkflowReport } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
@@ -32,30 +32,39 @@ export class WorkflowRetry {
     const id = this.sequence
     const identities = new Map<string, string>()
     const requestFor = (device: string): PhoneRequest => {
-      let initial: string | undefined
-      const identify = (inventory: unknown) =>
-        isRecord(inventory) ? workflowIdentity(inventory.devices, device) : undefined
-      const changed = () => {
+      const devices = (inventory: unknown) => isRecord(inventory) ? inventory.devices : undefined
+      let initial: ReturnType<typeof bindWorkflowTarget>
+      const changed = (): never => {
         identities.delete(device)
         throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
+      }
+      const confirm = (inventory: unknown) => {
+        if (!initial) return changed()
+        initial.check(devices(inventory))
+        if (initial.status === 'stable') identities.set(device, initial.connection)
       }
       return async (operation, params, context) => {
         // A later step may follow a long wait. Check again immediately
         // before a retry sends input or launches an app by device key.
-        if (retryOf !== undefined && (operation.startsWith('input.') || operation === 'apps.start')) {
+        const writing = operation.startsWith('input.') || operation === 'apps.start'
+        if (retryOf !== undefined && writing) {
           identities.delete(device)
-          if (!initial || identify(await call('devices.list', {}, context)) !== initial) changed()
-          if (initial) identities.set(device, initial)
+          confirm(await call('devices.list', {}, context))
         }
-        const result = await call(operation, params, context)
+        const result = await call(operation, params, context).catch(error => {
+          // The queue, adapter discovery or the transport can still reject
+          // the original attachment after a successful devices.list.
+          if (writing && isRecord(error) && error.code === 'NOT_FOUND') identities.delete(device)
+          throw error
+        })
         if (operation === 'devices.list') {
-          initial = identify(result)
-          if (retryOf !== undefined && initial !== allowed.get(device)) changed()
+          initial = bindWorkflowTarget(devices(result), device)
+          if (retryOf !== undefined && (initial?.status !== 'stable' || initial.connection !== allowed.get(device)))
+            changed()
         } else if (operation === 'sessions.wait' && initial) {
           // Session start performs its own discovery. Bind the first run
           // and retries to the same target on both sides of acquisition.
-          if (identify(await call('devices.list', {}, context)) !== initial) changed()
-          identities.set(device, initial)
+          confirm(await call('devices.list', {}, context))
         }
         return result
       }

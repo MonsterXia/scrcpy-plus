@@ -40,6 +40,7 @@ export function createDeviceToolHandlers(
   const names = new Set([...Object.keys(harmony), ...Object.keys(android), ...Object.keys(iosUsb)])
   return Object.fromEntries([...names].map(name => [name, async (params: Record<string, unknown>, context: AutomationContext) => {
     const discovery = await waitForRead(context, deps.discover)
+    context.checkWorkflowTarget?.(discovery.targets)
     const device = discovery.targets.find(item => item.key === params.device)
     if (!device) throw new AutomationFault(discovery.errors.length ? 'UNAVAILABLE' : 'NOT_FOUND', 'Device is not available')
     if (params.androidUserId !== undefined && device.platform !== 'android')
@@ -71,6 +72,7 @@ export function harmonyTools(deps: Dependencies): TargetTools {
       const lifetime = snapshot ? route.authoritySignal : route.signal
       const context = { ...request, signal: AbortSignal.any([request.signal, lifetime]) }
       function check() {
+        if (!sent) context.checkWorkflowTarget?.()
         if (snapshot) route.assertAuthority()
         else route.assertCurrent()
         checkContext(context)

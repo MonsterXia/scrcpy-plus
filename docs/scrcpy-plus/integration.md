@@ -168,7 +168,9 @@ Android 投屏工具栏的「画质预设」仅作用于当前分栏和会话。
 
 安卓投屏支持从电脑拖入一个或多个独立 APK 安装或覆盖更新。在合并窗口中，拖到哪台安卓设备的画面就安装到哪台；按拖入顺序逐个显示结果。在 Android 13 真机上验证了首次安装、覆盖更新，以及混合拖入时跳过安装失败的 APK 后继续安装下一个。手机出现 USB 安装确认时，点「继续安装」。见[真机验证记录](evidence/android-apk-drop-2026-11-24.json)。
 
-每批 APK 固定一个 Android 用户。应用页拖放和选择文件都沿用当前清单的 `androidUserId`，尚未取得清单用户时暂停安装。其他主窗口入口通过 `android:getInstallUser` 读取，投屏拖入通过所属文档的 `nativeMirrorInstallUser` 读取。安装时把用户传给 `installBundle` 或 `nativeMirrorInstallApk`。发现用户切换时返回 `user-changed`，停止本批并列出跳过的文件。
+应用、进程和文件清单记住读取时的 ADB 连接。断开后即使另一台设备使用相同标识和用户，旧清单也不能在新连接上停止应用、清理数据、卸载或改动文件。请重新读取清单并确认操作。
+
+每批 APK 固定同一连接和 Android 用户。应用页拖放和选择文件都沿用当前清单的 `connectionGeneration` 和 `androidUserId`。其他主窗口入口在选择文件前调用 `android:beginInstall`，结束时调用 `android:endInstall`。投屏拖入通过所属文档的 `nativeMirrorInstallUser` 读取用户。安装时将原选择传给 `installBundle` 或 `nativeMirrorInstallApk`。发现用户切换时返回 `user-changed` 并列出跳过的文件，主窗口发现连接变化时返回 `connection-changed`，两种情况均停止本批。
 
 投屏画面取得键盘焦点后，Tab 发给设备，Shift+Tab 将焦点移到本机工具栏按钮。鸿蒙全屏时先退出全屏。鸿蒙只在本轮首帧绘制后接受触控，手势归发起按下的指针所有。
 

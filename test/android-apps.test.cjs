@@ -33,7 +33,7 @@ function fixture(responses, metadataReader, checkLeaseSignal = () => {}) {
     './android': { withAndroidAdb: async (value, fn, signal) => {
       assert.equal(value, key)
       checkLeaseSignal(signal)
-      return fn({})
+      return fn({}, { generation: 1, assertCurrent() {} })
     } },
     './androidShell': { readAndroidShell: async (_adb, script, _limit, _timeout, signal) => {
       signal?.throwIfAborted()

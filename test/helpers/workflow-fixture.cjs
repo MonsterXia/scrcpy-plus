@@ -8,6 +8,7 @@ module.exports = function fixture(keys, simulate, readCheckpoint) {
   const calls = []
   const devices = keys.map((key) => ({
     key, connectionId: key.slice(key.indexOf(':') + 1), platform: key.split(':')[0], state: 'ready', transport: 'usb',
+    ...(key.startsWith('android:') && { androidAttachment: 1 }),
   }))
   const desktop = new DesktopWorkflow({
     recorder: {},

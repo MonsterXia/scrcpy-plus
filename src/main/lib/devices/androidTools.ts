@@ -7,10 +7,10 @@ import type { AndroidProcessSample, AndroidProcessTarget } from 'common/androidP
 import { nativeMirrors } from '../../window/nativeMirror'
 import { readProcessSample } from './androidPerformance'
 import type { IAppDeviceScope } from 'common/types'
-import { acquireAndroidAdb, AndroidUserChanged, getAndroidInstallUser, installAndroidApk } from './android'
+import { acquireAndroidAdb, AndroidConnectionChanged, AndroidUserChanged, installAndroidApk } from './android'
 import {
   androidCleanBundleCache, androidCleanBundleData, androidGetBundleInfos, androidGetBundleCatalog,
-  androidGetProcessCatalog, androidProcessGeneration, androidStartBundle, androidStopBundle, androidUninstallBundle,
+  androidGetProcessCatalog, androidStartBundle, androidStopBundle, androidUninstallBundle,
 } from './androidApps'
 import { androidDumpLayout, androidScreencap, androidGetTopBundle } from './androidInspection'
 import { androidGetWebviews, androidInspectWebview } from './androidWebviews'
@@ -38,9 +38,9 @@ async function sampleProcess(key: string, request: string, target?: AndroidProce
   const controller = new AbortController()
   pending = { request, controller }
   try {
-    const { adb } = await lease
+    const { adb, generation } = await lease
     if (controller.signal.aborted || workspaceLease !== lease ||
-        target.generation !== androidProcessGeneration(adb)) return { state: 'changed' }
+        target.generation !== generation) return { state: 'changed' }
     const [sample, draws] = await Promise.all([
       readProcessSample(adb, target, controller.signal),
       nativeMirrors.androidDraws(key, adb, controller.signal),
@@ -67,7 +67,7 @@ async function releaseWorkspace() {
 
 async function selectTools(key: string | null) {
   const released = releaseWorkspace()
-  if (key === null) return released
+  if (key === null) { await released; return }
   workspaceOpening = new AbortController()
   const opening = acquireAndroidAdb(key, workspaceOpening.signal)
   workspaceKey = key
@@ -79,44 +79,89 @@ async function selectTools(key: string | null) {
     pending?.controller.abort()
   }
   void opening.then(({ adb }) => adb?.disconnected?.then(lost, lost), lost)
-  await Promise.all([released, opening])
+  const [, lease] = await Promise.all([released, opening])
+  if (workspaceLease === opening) return lease.generation
+}
+
+// A read can reopen a lost workspace. Old selections must never do so.
+export async function refreshAndroidWorkspace(key: string) {
+  if (key === workspaceKey && disconnected) await selectTools(key)
+}
+
+function appTarget(key: string, scope?: IAppDeviceScope) {
+  const generation = scope?.connectionGeneration
+  if (typeof generation !== 'number' || !Number.isSafeInteger(generation) || generation < 1 ||
+      typeof scope?.androidUserId !== 'string' || !/^\d+$/.test(scope.androidUserId))
+    throw new Error('Android app scope is unavailable')
+  return { key, connectionGeneration: generation }
+}
+
+// Outside the application catalog no workspace lease is guaranteed. Hold
+// the same transport through the picker and every APK in this batch.
+const installs = new Map<number, ReturnType<typeof acquireAndroidAdb>>()
+let nextBatch = 0
+
+async function beginInstall(key: string) {
+  if (installs.size >= 16) throw new Error('Too many Android installs')
+  const batch = ++nextBatch
+  const signal = AbortSignal.timeout(30000)
+  const opening = acquireAndroidAdb(key, signal)
+  installs.set(batch, opening)
+  try {
+    const lease = await opening
+    const androidUserId = await lease.installUser(signal)
+    lease.assertCurrent()
+    return { batch, androidUserId, connectionGeneration: lease.generation }
+  } catch (error) {
+    await endInstall(batch)
+    throw error
+  }
+}
+
+async function endInstall(batch: number) {
+  const opening = installs.get(batch)
+  installs.delete(batch)
+  await (await opening?.catch(() => undefined))?.release()
+    .catch(error => console.warn('Android APK batch cleanup unconfirmed', error))
 }
 
 async function installBundle(key: string, filePath: string, scope?: IAppDeviceScope) {
   try {
-    await installAndroidApk(key, filePath, undefined, undefined, requireAppUser(scope))
+    await installAndroidApk(appTarget(key, scope), filePath, undefined, undefined, scope?.androidUserId)
   } catch (error) {
     if (error instanceof AndroidUserChanged) return 'user-changed'
+    if (error instanceof AndroidConnectionChanged) return 'connection-changed'
     throw error
   }
   sendAll('bundleInstalled', key)
 }
 
-function requireAppUser(scope?: IAppDeviceScope) {
-  if (typeof scope?.androidUserId !== 'string' || !/^\d+$/.test(scope.androidUserId))
-    throw new Error('Android app user scope is unavailable')
-  return scope.androidUserId
-}
-
 export async function disposeAndroidTools() {
-  await Promise.all([releaseWorkspace(), closeAndroidStreams()])
+  await Promise.all([releaseWorkspace(), closeAndroidStreams(), ...Array.from(installs.keys(), endInstall)])
 }
 
 export function initAndroidTools(contents: WebContents) {
   const mainUrl = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   const handlers = {
-    selectTools, sampleProcess, installBundle, getInstallUser: getAndroidInstallUser,
-    getBundles: (key: string, system?: boolean, scope?: IAppDeviceScope) => androidGetBundleCatalog(key, system, scope?.androidUserId),
-    getBundleInfos: (key: string, names: string[], scope?: IAppDeviceScope) => androidGetBundleInfos(key, names, undefined, requireAppUser(scope)),
-    startBundle: (key: string, name: string, ability: string, scope?: IAppDeviceScope) => androidStartBundle(key, name, ability, undefined, requireAppUser(scope)),
-    stopBundle: (key: string, name: string, scope?: IAppDeviceScope) => androidStopBundle(key, name, undefined, requireAppUser(scope)),
-    cleanBundleCache: (key: string, name: string, scope?: IAppDeviceScope) => androidCleanBundleCache(key, name, undefined, requireAppUser(scope)),
-    cleanBundleData: (key: string, name: string, scope?: IAppDeviceScope) => androidCleanBundleData(key, name, undefined, requireAppUser(scope)),
-    uninstallBundle: (key: string, name: string, scope?: IAppDeviceScope) => androidUninstallBundle(key, name, undefined, requireAppUser(scope)),
+    selectTools, sampleProcess, installBundle, beginInstall, endInstall,
+    getBundles: async (key: string, system?: boolean, scope?: IAppDeviceScope) => {
+      await refreshAndroidWorkspace(key)
+      return androidGetBundleCatalog(key, system, scope?.androidUserId)
+    },
+    getBundleInfos: (key: string, names: string[], scope?: IAppDeviceScope) =>
+      androidGetBundleInfos(appTarget(key, scope), names, undefined, scope?.androidUserId),
+    startBundle: (key: string, name: string, ability: string, scope?: IAppDeviceScope) =>
+      androidStartBundle(appTarget(key, scope), name, ability, undefined, scope?.androidUserId),
+    stopBundle: (key: string, name: string, scope?: IAppDeviceScope) =>
+      androidStopBundle(appTarget(key, scope), name, undefined, scope?.androidUserId),
+    cleanBundleCache: (key: string, name: string, scope?: IAppDeviceScope) =>
+      androidCleanBundleCache(appTarget(key, scope), name, undefined, scope?.androidUserId),
+    cleanBundleData: (key: string, name: string, scope?: IAppDeviceScope) =>
+      androidCleanBundleData(appTarget(key, scope), name, undefined, scope?.androidUserId),
+    uninstallBundle: (key: string, name: string, scope?: IAppDeviceScope) =>
+      androidUninstallBundle(appTarget(key, scope), name, undefined, scope?.androidUserId),
     getProcesses: async (key: string, scope?: IAppDeviceScope) => {
-      // A short reconnect can retain the same list key. Only the catalog may
-      // reopen the workspace. A sampler can never follow it to a new transport.
-      if (key === workspaceKey && disconnected) await selectTools(key)
+      await refreshAndroidWorkspace(key)
       return androidGetProcessCatalog(key, scope?.androidUserId)
     },
     screencap: androidScreencap, dumpWindowHierarchy: (key: string) => androidDumpLayout(key), getTopBundle: androidGetTopBundle,

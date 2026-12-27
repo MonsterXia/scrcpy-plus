@@ -643,6 +643,128 @@ test('a manual takeover cancels a queued script input even if the GUI gesture ca
   assert.equal(manual,1)
 })
 
+test('the workflow lease guards the internal app discovery after a queued launch', async () => {
+  const { createDeviceToolHandlers } = load('src/main/automation/adapters/harmonyTools.ts')
+  const phone = { ...target, connectionId: 'a', state: 'ready', transport: 'usb', androidAttachment: 73 }
+  const f = fixture(phone)
+  const script = ctx('phone.workflow.00000000-0000-4000-8000-000000000015')
+  const { leaseId } = await f.controller.start(phone.key, script)
+  f.present(f.windows[0])
+  let discovered = phone
+  const writes = []
+  const handlers = createDeviceToolHandlers({
+    discover: async () => ({ targets: [discovered], errors: [] }),
+  }, { 'apps.start': async (_p, _c, selected) => { writes.push(selected) } })
+  const launch = () => f.controller.launchApp(phone.key, script, c => handlers['apps.start']({ device: phone.key }, c))
+  await launch()
+  assert.deepEqual(writes, [phone])
+  for (const change of [{ ambiguousIdentity: true }, { androidAttachment: 89 }, { transientIdentity: true }]) {
+    const gate = Promise.withResolvers()
+    const ahead = f.controller.queue.automatic(phone.key, script, () => gate.promise)
+    const pending = launch()
+    discovered = { ...phone, ...change }
+    gate.resolve()
+    await ahead
+    await assert.rejects(pending, { code: 'NOT_FOUND', outcome: 'not-started' })
+    assert.deepEqual(writes, [phone])
+  }
+  await f.controller.sessions.releaseLease(leaseId, script)
+})
+
+test('a workflow checks the original mirror and latest discovery before queued input or dispatch', async () => {
+  const phone = { ...target, connectionId: 'a', state: 'ready', transport: 'usb', androidAttachment: 73 }
+  const f = fixture(phone)
+  const script = ctx('phone.workflow.00000000-0000-4000-8000-000000000016')
+  const { sessionId, leaseId } = await f.controller.start(phone.key, script)
+  f.present(f.windows[0])
+  let latest = phone
+  f.controller.options.current = () => latest
+  const gate = Promise.withResolvers()
+  const ahead = f.controller.queue.automatic(phone.key, script, () => gate.promise)
+  const pending = f.controller.input(sessionId, { type: 'text', text: 'test' }, undefined, script)
+  latest = { ...phone, ambiguousIdentity: true }
+  gate.resolve()
+  await ahead
+  await assert.rejects(pending, { code: 'NOT_FOUND', outcome: 'not-started' })
+  latest = phone
+  let sent = false
+  f.controller.options.perform = async (_source, _action, _geometry, _context, dispatch) => {
+    latest = { ...phone, androidAttachment: 89 }
+    dispatch()
+    sent = true
+  }
+  await assert.rejects(f.controller.input(sessionId, { type: 'text', text: 'test' }, undefined, script),
+    { code: 'NOT_FOUND' })
+  assert.equal(sent, false)
+  latest = { ...phone }
+  phone.androidAttachment = 89
+  await assert.rejects(f.controller.input(sessionId, { type: 'text', text: 'test' }, undefined, script),
+    { code: 'NOT_FOUND' })
+  assert.equal(sent, false)
+  await f.controller.sessions.releaseLease(leaseId, script)
+})
+
+test('a local workflow role pins its attachment until release while an interactive lease stays open', async () => {
+  const { createPhoneIdentity } = load('src/automation/clientIdentity.ts')
+  const phone = { ...target, connectionId: 'a', state: 'ready', transport: 'usb', androidAttachment: 73 }
+  const f = fixture(phone)
+  const manual = { ...ctx(), ...createPhoneIdentity('interactive') }
+  // The main process already resolved this role. A consumer must not guess it from the ID.
+  const script = { ...ctx('local-runner'), clientRole: 'workflow' }
+  const { sessions } = f.controller
+  const { sessionId, leaseId: interactive } = await f.controller.start(phone.key, manual)
+  f.present(f.windows[0])
+  assert.equal(sessions.workflowTarget(phone.key), undefined)
+  const { leaseId } = await f.controller.start(phone.key, script)
+  const launch = client => f.controller.launchApp(phone.key, client, async c => {
+    c.checkWorkflowTarget?.([phone])
+    f.calls.push(c.clientRole)
+  })
+  await assert.rejects(launch(manual), { code: 'BUSY' })
+  phone.androidAttachment++
+  assert.equal((await f.controller.start(phone.key, script)).leaseId, leaseId)
+  await assert.rejects(launch(script), { code: 'NOT_FOUND', outcome: 'not-started' })
+  await assert.rejects(f.controller.input(sessionId, { type: 'key', key: 'home' }, undefined, script),
+    { code: 'NOT_FOUND', outcome: 'not-started' })
+  await sessions.releaseLease(leaseId, script)
+  assert.equal(sessions.workflowTarget(phone.key), undefined)
+  await assert.rejects(launch(script), { code: 'CANCELLED' })
+  await launch(manual)
+  const next = await f.controller.start(phone.key, script)
+  assert.notEqual(next.leaseId, leaseId)
+  await launch(script)
+  await sessions.releaseLease(next.leaseId, script)
+  assert.deepEqual(f.calls, ['interactive', 'workflow'])
+  assert.equal(f.windows[0].isDestroyed(), false)
+  await sessions.releaseLease(interactive, manual)
+  assert.equal(f.windows[0].isDestroyed(), true)
+})
+
+test('a guard rejecting a key before dispatch does not quarantine the shared GUI', async () => {
+  const phone = { ...target, connectionId: 'a', state: 'ready', transport: 'usb', androidAttachment: 73 }
+  const f = fixture(phone)
+  const script = ctx('phone.workflow.00000000-0000-4000-8000-000000000017')
+  const { sessionId, leaseId } = await f.controller.start(phone.key, script)
+  const win = f.windows[0]
+  win.hook.guiOpened()
+  f.present(win)
+  let latest = phone
+  f.controller.options.current = () => latest
+  f.controller.options.input = () => ({
+    reportsDispatch: true,
+    async key(name, _signal, dispatch) {
+      latest = { ...phone, ambiguousIdentity: true }
+      dispatch()
+      f.calls.push(name)
+    },
+  })
+  await assert.rejects(f.controller.input(sessionId, { type: 'key', key: 'home' }, undefined, script),
+    { code: 'NOT_FOUND', outcome: 'not-started' })
+  await f.controller.sessions.releaseLease(leaseId, script)
+  await win.hook.input(undefined, async () => f.calls.push('manual'))
+  assert.deepEqual(f.calls, ['manual'])
+})
+
 test('queued app launches obey the same owner and takeover rules as gestures',async()=>{
   const f=fixture()
   const script=ctx('phone.workflow.00000000-0000-4000-8000-000000000005')

@@ -138,8 +138,9 @@ export default {
   saveIosWdaScreenshot: invoke<IpcSaveIosWdaScreenshot>('ios:saveWdaScreenshot'),
   cancelIosWdaSnapshot: invoke<IpcCancelIosWdaSnapshot>('ios:cancelWdaSnapshot'),
   sampleAndroidProcess: invoke<IpcProcessSample>('android:sampleProcess'),
-  selectAndroidTools: invoke<(key: string | null) => Promise<void>>('android:selectTools'),
-  getAndroidInstallUser: invoke<(key: string) => Promise<string>>('android:getInstallUser'),
+  selectAndroidTools: invoke<(key: string | null) => Promise<number | undefined>>('android:selectTools'),
+  beginAndroidInstall: invoke<(key: string) => Promise<Desktop.AndroidInstallBatch>>('android:beginInstall'),
+  endAndroidInstall: invoke<(batch: number) => Promise<void>>('android:endInstall'),
   resizeAndroidShell: invoke<Desktop.IpcResizeAndroidShell>('android:resizeShell'),
   inspectAndroidWebview: invoke<(key: string, pid: number, pageId: string) => Promise<void>>('android:inspectWebview'),
 }

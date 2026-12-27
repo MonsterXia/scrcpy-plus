@@ -14,8 +14,9 @@ const app = { action: 'assert_app', name: 'org.example' }
 function fixture(t, hook = {}) {
   const sessions = new AutomationSessions('workflow-test')
   const starts = [], releases = [], closed = [], reads = [], writes = []
-  const inventory = devices.map(key => ({
+  const inventory = devices.map((key, index) => ({
     key, name: key, platform: 'android', state: 'ready', transport: 'usb', connectionId: key.slice(8),
+    androidAttachment: index + 1,
   }))
   const call = async (operation, params, context) => {
     const { clientId, clientRole } = context
@@ -87,6 +88,7 @@ function fixture(t, hook = {}) {
     for (const row of scripts) {
       assert.match(row.clientId, /^phone\.workflow\.[a-f0-9-]{36}$/)
       assert.deepEqual(sessions.leases(row.clientId), [])
+      assert.equal(sessions.workflowTarget(row.device), undefined)
     }
   }
   return { run, cancel, checkCleanup, mcp, starts, releases, closed, reads, writes, sessions }
