@@ -98,9 +98,10 @@ test('built CLI package runs outside repository with no application or native de
   for (const bin of ['index.cjs', 'mcp.cjs']) {
     assert.ok(report.local[reader][bin] > 0)
     assert.ok(report.local[save][bin] > 0)
-    for (const name of ['client', 'phone', 'phoneSession', 'workflowRunner', 'clientIdentity']) {
+    for (const name of ['client', 'phone', 'phoneSession', 'workflowRunner', 'clientIdentity', 'projectPreflight']) {
       assert.ok(report.local['src/automation/' + name + '.ts'][bin] > 0, name + ' in ' + bin)
     }
+    assert.ok(report.local['src/common/automation/workflowProject.ts'][bin] > 0)
   }
   for (const [file, bins] of Object.entries(report.local)) {
     assert.ok(!file.startsWith('src/main/'), file)
@@ -117,6 +118,7 @@ test('built CLI package runs outside repository with no application or native de
     'src/automation/phoneHit.ts', 'src/automation/phoneLayout.ts', 'src/automation/phoneSession.ts', 'src/mcp/phoneTools.ts',
     'src/cli/workflow.ts', 'src/cli/junit.ts', 'src/common/automation/recording.ts', 'src/common/automation/workflow.ts',
     'src/automation/phoneClient.ts', 'src/automation/phoneSteps.ts', 'src/automation/workflowRunner.ts', 'src/mcp/workflowTools.ts',
+    'src/automation/projectPreflight.ts', 'src/common/automation/workflowProject.ts',
   ].sort())
   assert.deepEqual(report.stale, [])
   assert.deepEqual(report.missing, [], 'Unlisted MIT inputs in the current build')
