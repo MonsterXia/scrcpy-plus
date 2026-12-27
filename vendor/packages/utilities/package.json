@@ -4,7 +4,8 @@
   "description": "Useful utility collection with zero dependencies",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/liriliri/licia.git"
+    "url": "git+https://github.com/MonsterXia/scrcpy-plus.git",
+    "directory": "vendor/packages/utilities"
   },
   "keywords": [
     "eustia",
@@ -13,9 +14,9 @@
   "author": "redhoodsu",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/liriliri/licia/issues"
+    "url": "https://github.com/MonsterXia/scrcpy-plus/issues"
   },
-  "homepage": "https://github.com/liriliri/licia#readme",
+  "homepage": "https://github.com/MonsterXia/scrcpy-plus#readme",
   "main": "node.js",
   "browser": "browser.js",
   "typings": "index.d.ts",

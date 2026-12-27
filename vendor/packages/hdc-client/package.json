@@ -11,6 +11,15 @@
   ],
   "author": "surunzi",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MonsterXia/scrcpy-plus.git",
+    "directory": "vendor/packages/hdc-client"
+  },
+  "bugs": {
+    "url": "https://github.com/MonsterXia/scrcpy-plus/issues"
+  },
+  "homepage": "https://github.com/MonsterXia/scrcpy-plus#readme",
   "dependencies": {
     "execa": "^5.1.1",
     "@scrcpy-plus/utilities": "^1.47.0"

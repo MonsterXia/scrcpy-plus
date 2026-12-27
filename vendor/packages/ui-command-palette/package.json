@@ -5,7 +5,8 @@
   "main": "cjs/command-palette/index.js",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/liriliri/luna.git"
+    "url": "git+https://github.com/MonsterXia/scrcpy-plus.git",
+    "directory": "vendor/packages/ui-command-palette"
   },
   "keywords": [
     "ui"
@@ -13,9 +14,9 @@
   "author": "redhoodsu",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/liriliri/luna/issues"
+    "url": "https://github.com/MonsterXia/scrcpy-plus/issues"
   },
-  "homepage": "https://github.com/liriliri/luna#readme",
+  "homepage": "https://github.com/MonsterXia/scrcpy-plus#readme",
   "dependencies": {
     "@scrcpy-plus/ui-controls": "1.0.0",
     "@scrcpy-plus/utilities": "^1.46.0"

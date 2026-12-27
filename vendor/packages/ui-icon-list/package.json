@@ -5,7 +5,8 @@
   "main": "cjs/icon-list/index.js",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/liriliri/luna.git"
+    "url": "git+https://github.com/MonsterXia/scrcpy-plus.git",
+    "directory": "vendor/packages/ui-icon-list"
   },
   "keywords": [
     "ui"
@@ -13,9 +14,9 @@
   "author": "redhoodsu",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/liriliri/luna/issues"
+    "url": "https://github.com/MonsterXia/scrcpy-plus/issues"
   },
-  "homepage": "https://github.com/liriliri/luna#readme",
+  "homepage": "https://github.com/MonsterXia/scrcpy-plus#readme",
   "module": "esm/icon-list/index.js",
   "peerDependencies": {
     "@scrcpy-plus/ui-drag-selector": "^0.1.0"
