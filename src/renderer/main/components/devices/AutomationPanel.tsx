@@ -479,7 +479,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         {panel === 'example' && (
           <WorkflowExample steps={steps} load={replace} close={() => setPanel(undefined)} />
         )}
-        {panel === 'library' && <WorkflowLibrary script={script} change={replace} />}
+        {panel === 'library' && <WorkflowLibrary active={active} script={script} change={replace} />}
         {panel === 'drafts' && active && (
           <WorkflowDrafts
             close={(saved) => {

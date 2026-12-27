@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { observer } from 'mobx-react-lite'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AppOperationScope, IBundleInfo } from 'common/types'
 import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
@@ -14,6 +14,7 @@ import { actionLabels, type BundleAction } from './ApplicationActions'
 import BundleInfoModal from './BundleInfoModal'
 import ApplicationCollection from './ApplicationCollection'
 import AppFavorites, { useAppFavorites } from './AppFavorites'
+import { connectionKey, indexApps, useAppFilter } from './appSearch'
 import { useApplicationCatalog } from './useApplicationCatalog'
 import Style from './Application.module.scss'
 
@@ -42,7 +43,7 @@ export default observer(function Application() {
   const generation = store.toolDevice?.connectionGeneration
   const android = store.toolDevice?.platform === 'android'
   const preferences = store.application
-  const [search, setSearch] = useState('')
+  const connection = store.toolDevice && connectionKey(store.toolDevice)
   const [selectedBundle, setSelectedBundle] = useState('')
   const [detail, setDetail] = useState<IBundleInfo>()
   const [pending, setPending] = useState<Request>()
@@ -66,9 +67,17 @@ export default observer(function Application() {
     enabled: active && android,
     catalogScope: catalog.scope ?? null,
   })
-  const query = search.trim().toLowerCase()
+  const user = catalog.scope?.androidUserId
+  const { query: search, matches: match, change } = useAppFilter(connection ?? undefined, user)
+  useEffect(() => {
+    if (!connection) return
+    indexApps(connection, catalog.busy ? [] : catalog.entries.map(info => ({
+      id: info.bundleName, name: info.label, user, system: info.system,
+    })))
+  }, [connection, catalog.entries, catalog.busy, user])
+  const query = search.trim()
   const matches = useCallback((info: IBundleInfo) =>
-    info.label.toLowerCase().includes(query) || info.bundleName.toLowerCase().includes(query), [query])
+    match(info.bundleName, info.label), [match])
   const visible = useMemo(() => catalog.entries.filter(matches), [catalog.entries, matches])
   const selected = visible.find(info => info.bundleName === selectedBundle)
   const pinned = !!selected && favorites.ids.includes(selected.bundleName)
@@ -200,7 +209,7 @@ export default observer(function Application() {
       </header>
       <div className={Style.toolbar}>
         <input type="search" ref={searchField} value={search} aria-label={t('applicationSearch')}
-          placeholder={t('applicationSearch')} onChange={e => setSearch(e.currentTarget.value)} />
+          placeholder={t('applicationSearch')} onChange={e => change(e.currentTarget.value)} />
         <label className={Style.checkbox}>
           <input type="checkbox" data-action="system" checked={preferences.sysBundle} disabled={!device || catalog.busy}
             onChange={e => void useSystemApps(e.currentTarget.checked)} />

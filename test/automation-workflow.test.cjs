@@ -73,7 +73,7 @@ test('desktop validates saved scripts, rejects unknown fields and never commits 
     (await handle('save', { name, script: { ...script, variables: {} } })).error,
     'INVALID_ARGUMENT',
   )
-  assert.deepEqual(await handle('list'), { saved: [] })
+  assert.deepEqual(await handle('list'), { saved: [], folders: [] })
   const result = await handle('save', { name, script })
   assert.deepEqual(result.saved, [{ name, script }])
   assert.equal((await handle('save', { name, script })).error, 'BUSY')

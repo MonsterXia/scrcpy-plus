@@ -110,7 +110,7 @@ const DeviceArea = observer(function DeviceArea({ revision }: { revision: number
     <div key={JSON.stringify([toolDevice?.key, toolDevice?.connectionGeneration])}>
       {Object.entries(desktopTools).map(([id, Tool]) => (
         <Panel key={id === 'application' || id === 'files' ? id + revision : id} id={id} active={panel === id}>
-          <Tool />
+          <Tool key={id === 'application' ? toolDevice?.androidAttachment : undefined} />
         </Panel>
       ))}
     </div>
