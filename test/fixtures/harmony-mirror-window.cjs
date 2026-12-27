@@ -80,7 +80,10 @@ handle('isCustomTitlebar', () => false)
 handle('getScreencastStore', (_, key) => prefs[key])
 handle('setScreencastStore', (_, key, value) => { prefs[key] = value })
 handle('getScreencastTarget', doc => ({ key: doc.key, name: doc.key, mirrorTitle: doc.key }))
-handle('setScreencastAlwaysOnTop')
+handle('mirrorPin', (doc, id) => {
+  if (id === doc.win.id) prefs.alwaysOnTop = !prefs.alwaysOnTop
+  doc.win.webContents.send('mirrorPinChanged', { windowId: doc.win.id, pinned: prefs.alwaysOnTop })
+})
 handle('createCaptureSession', (doc, key) => {
   if (doc.key !== key) throw Error('Unexpected capture target')
   return doc.lease = 'lease-' + ++nextLease

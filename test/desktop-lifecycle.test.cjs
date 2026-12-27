@@ -72,6 +72,7 @@ function load(cleanup = {}, windowAvailable = true) {
       events.push('shared desktop setup')
     },
     './window/problemReport': () => ({ registerProblemReports() {} }),
+    './window/mirrorPin': () => ({ initMirrorPin() {} }),
     electron: () => ({ app }),
     'node:crypto': () => ({ randomUUID() {
       events.push('create UUID')
