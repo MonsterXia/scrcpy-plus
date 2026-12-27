@@ -44,7 +44,10 @@ export class AutomationController {
     const { target, window, close } = source
     const contents = source.contents ?? window.webContents
     let restoreMain = source.gui
-    const id = this.sessions.register(target, { close, hide: () => window.hide(), show: () => { window.show(); window.focus() } }, source.gui)
+    const id = this.sessions.register(target, {
+      close, cleanupState: source.cleanupState,
+      hide: () => window.hide(), show: () => { window.show(); window.focus() },
+    }, source.gui)
     this.sources.set(id, source)
     this.presentations.set(id, Symbol())
     let rendererFailureRevision: number | undefined
@@ -94,7 +97,7 @@ export class AutomationController {
       state,
       hasGui: () => this.sessions.hasGui(id),
       inUse: () => this.sessions.inUse(id),
-      retryCleanup: () => this.sessions.terminate(id),
+      closeBackend: () => this.sessions.terminate(id),
       guiOpened: (show = true) => { this.sessions.claimGui(id, show); restoreMain = true },
       closeRequested: () => {
         mirrorRecording.interrupt(target.key)

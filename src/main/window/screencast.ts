@@ -102,7 +102,7 @@ function registerIpc() {
     }
   })
   ipcMain.handle('fitScreencast', (event, width, height, inset) => fitScreencast(sender(event).window, width, height, inset))
-  ipcMain.handle('closeScreencast', event => sender(event).window.close())
+  ipcMain.handle('closeScreencast', event => requestClose(sender(event)))
   ipcMain.handle('setScreencastAlwaysOnTop', (event, enabled) => {
     if (typeof enabled !== 'boolean') throw new Error('Invalid always-on-top value')
     sender(event).window.setAlwaysOnTop(enabled)
@@ -215,12 +215,24 @@ export function reconcileConnection(key: string, target?: ITarget) {
   reload(entry, target)
 }
 
+// Let the owner hide a still-borrowed window or confirm backend cleanup
+// before destroying the last GUI. A failed close keeps the original ID.
+function closeObserved(entry: Screencast) {
+  if (closingForUpdate || !entry.observer) return
+  reportActions.stop(entry.document)
+  if (inUse(entry) && entry.observer.closeRequested()) return Promise.resolve()
+  return entry.observer.closeBackend()
+}
+
+function requestClose(entry: Screencast) {
+  return closeObserved(entry) ?? entry.window.close()
+}
+
 export async function closeSession(id: string, force = false) {
   for (const entry of devices.values()) {
     if (id !== 'harmony:' + entry.window.id) continue
     if (force) entry.window.destroy()
-    else if (entry.observer && !inUse(entry)) await entry.observer.retryCleanup()
-    else entry.window.close()
+    else await requestClose(entry)
     return true
   }
   return false
@@ -275,16 +287,13 @@ export function showWin(target: ITarget, gui = true) {
     release = undefined
   }
   win.on('close', event => {
+    const closing = closeObserved(entry)
+    if (closing) {
+      event.preventDefault()
+      void closing.catch(() => console.error('Screencast cleanup unconfirmed'))
+      return
+    }
     reportActions.stop(document)
-    if (!closingForUpdate && entry.observer && !inUse(entry)) {
-      event.preventDefault()
-      void entry.observer.retryCleanup().catch(() => console.error('Screencast cleanup unconfirmed'))
-      return
-    }
-    if (!closingForUpdate && entry.observer?.closeRequested()) {
-      event.preventDefault()
-      return
-    }
     detach(!closingForUpdate)
     win.destroy()
   })
@@ -299,6 +308,9 @@ export function showWin(target: ITarget, gui = true) {
   function attach() {
     const observer: AutomationWindowObserver | undefined = observe?.({
       target: { ...entry.target, platform: 'harmony' }, mirrorId: 'harmony:' + win.id, window: win, contents: document, gui: entry.gui,
+      cleanupState(state) {
+        if (entry.observer === observer && !win.isDestroyed()) entry.state = state
+      },
       async close() {
         // A queued close belongs to the old session even if the same
         // BrowserWindow has since acquired a new USB connection.

@@ -135,12 +135,16 @@ test('a batch start preserves a blocked selection through refresh and only start
   for (const locale of ['zh-CN', 'en-US']) {
     await act(async () => language.i18n.locale(locale))
     assert.equal(query('[data-session-row="busy"] [role="alert"]')?.textContent, language.t('plusDeviceStartBlocked'))
+    assert.ok(container.textContent.includes(language.t('plusLayoutScope', { count: 1 })))
+    assert.equal(query('[data-layout="merged"]').disabled, false)
   }
   sessions = [{ ...sessions[0], state: 'error', cleanupOnly: true }]
   await click('[data-action="refresh-devices"]')
   assert.equal(query('[data-session-row="busy"] [data-action="retry"]'), null)
   assert.equal(query('[data-session-row="busy"] [data-action="focus"]').disabled, true)
   assert.equal(query('[data-session-row="busy"] [data-action="stop"]').disabled, false)
+  assert.equal(query('[data-layout="merged"]').disabled, true)
+  assert.ok(container.textContent.includes(language.t('plusLayoutScope', { count: 0 })))
   sessions = []
   await click('[data-action="refresh-devices"]')
   assert.equal(query('[data-device-row="free"] input').checked, false)
@@ -155,13 +159,15 @@ test('a batch start preserves a blocked selection through refresh and only start
 })
 
 test('recording cannot restart a cleanup-only window but can retry a connection error', async t => {
+  const language = require('./helpers/load-automation.cjs')('src/common/util.ts', { mobx: require('mobx') })
+  language.i18n.locale('en-US')
   const calls = []
   const main = {
     showScreencast: async key => calls.push(key),
     phoneWorkflow: async request => { calls.push(request.command); return {} },
   }
   const Panel = load('src/renderer/main/components/devices/AutomationPanel.tsx', {
-    'common/util': { t: key => key },
+    'common/util': language,
   }, { main, getComputedStyle }).default
   const container = document.createElement('div')
   const root = createRoot(container)
@@ -175,7 +181,9 @@ test('recording cannot restart a cleanup-only window but can retry a connection 
     await act(async () => container.querySelector('[data-action="flow-record"]').click())
   }
   await record(true)
-  assert.equal(container.querySelector('[role="alert"]').textContent, 'plusDeviceStartBlocked')
+  assert.equal(container.querySelector('[role="alert"]').textContent, language.t('plusDeviceStartBlocked'))
+  await act(async () => language.i18n.locale('zh-CN'))
+  assert.equal(container.querySelector('[role="alert"]').textContent, language.t('plusDeviceStartBlocked'))
   assert.deepEqual(calls, [])
   await record(undefined)
   assert.deepEqual(calls, [device.key, 'record'])

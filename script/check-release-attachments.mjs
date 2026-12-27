@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { appendFile, lstat, readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { assertFileDigest, cliArchivePath } from './lib/cli-archive.mjs'
 
 const target = process.argv[2]
 assert.ok(target === 'win-x64' || target === 'mac-arm64', 'Expected win-x64 or mac-arm64')
 
 const { productName, version } = JSON.parse(await readFile('package.json', 'utf8'))
-assert.match(version, /^[0-9][a-zA-Z0-9.+-]*$/, 'Invalid release version')
+const cli = cliArchivePath(version)
 assert.ok(productName && !/[\r\n*?\\/\[\]{}!()]/.test(productName), 'Invalid release product name')
 const windows = target === 'win-x64'
 const installer = [productName, version, target].join('-') + (windows ? '.exe' : '.dmg')
@@ -19,7 +20,7 @@ const attachments = [
 ]
 if (!windows) {
   const archive = installer.replace(/\.dmg$/, '.zip')
-  attachments.push(archive, archive + '.blockmap', 'verification-notary-mac-arm64.json', 'scrcpy-plus-cli-' + version + '.tgz')
+  attachments.push(archive, archive + '.blockmap', 'verification-notary-mac-arm64.json', path.basename(cli))
 }
 
 for (const name of attachments) {
@@ -29,6 +30,7 @@ for (const name of attachments) {
   })
   assert.ok(info?.isFile() && info.size > 0, 'Missing or empty release attachment: ' + file)
 }
+if (!windows) await assertFileDigest(cli, process.env.CLI_ARCHIVE_SHA256)
 if (process.env.GITHUB_OUTPUT) {
   // A one-digit glob range keeps the version directory in the upload archive.
   const [firstDigit] = version

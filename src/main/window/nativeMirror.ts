@@ -43,6 +43,7 @@ interface Session {
   firstOpen: PromiseWithResolvers<void>
   starting?: Promise<void>
   stopping?: Promise<void>
+  initialLoadFailed?: boolean
   usbMissing?: boolean
   reconnectPending?: boolean
   videoRequested?: boolean
@@ -182,7 +183,12 @@ class NativeMirrors {
     const key = target.key
     const existing = [...this.sessions.values()].find(session => session.info.deviceKey === key)
     if (existing) {
-      if (existing.stopping) { await existing.stopping; return this.start(target, gui, screenshotsOnly) }
+      // Only replace a lost window or a failed initial document. An explicit
+      // stop must never turn a rejected start into a delayed new mirror.
+      if (existing.stopping && (existing.window.isDestroyed() || existing.initialLoadFailed)) {
+        await existing.stopping
+        return this.start(target, gui, screenshotsOnly)
+      }
       if (!inUse(existing)) throw new Error('Mirror cleanup pending')
       if (gui) {
         if (existing.window.focusMirrorTile) {
@@ -223,25 +229,35 @@ class NativeMirrors {
       })
     }
     this.sessions.set(id, session)
+    let cleanupFrame: Electron.WebFrameMain | undefined
     session.automation = this.automationHooks?.({
       target: session.target, mirrorId: id, window: win, contents, gui, close: () => this.stop(id),
+      cleanupState: state => {
+        session.info.cleanupOnly = true
+        session.info.state = state
+        if (win.isDestroyed() || contents.isDestroyed()) return
+        if (session.ready) cleanupFrame = contents.mainFrame
+        if (cleanupFrame && cleanupFrame === contents.mainFrame) contents.send('nativeMirrorState', { ...session.info })
+      },
       inputRevision: target.platform === 'ios' ? () => presentedIosRevision(session) : undefined,
       hasPaintedDisplay: display => session.backend instanceof AndroidMirror && session.backend.hasPaintedDisplay(display),
     })
     win.on('close', event => {
-      if (!closingForUpdate && !inUse(session)) {
+      // After dispose() the final app.quit() must be able to close the
+      // window even if best-effort backend cleanup reported a failure.
+      if (!this.disposed && !closingForUpdate && session.automation) {
         event.preventDefault()
-        void this.stop(id).catch(() => {})
+        void this.stop(id, 'gui').catch(() => {})
         return
       }
       reportActions.stop(contents)
       void session.recording?.stop('closed')
       void session.audio?.stop()
-      if (!closingForUpdate && session.automation?.closeRequested()) event.preventDefault()
     })
     let navigation = 0
     let pendingUrl: string | undefined
     const closeDocument = () => {
+      if (!session.info.cleanupOnly && !session.backend && !session.starting) session.initialLoadFailed = true
       session.ready = false
       void this.stop(id).catch(() => {})
     }
@@ -461,9 +477,12 @@ class NativeMirrors {
     if (!session) return Promise.resolve()
     session.drawRequest?.respond()
     reportActions.stop(session.contents)
+    if (reason === 'gui' && session.automation && !session.window.isDestroyed()) {
+      if (session.info.cleanupOnly || !session.automation.closeRequested()) return session.automation.closeBackend()
+      return Promise.all([session.audio?.stop(), session.recording?.stop('closed')]).then(() => {})
+    }
     const saved = session.recording?.stop('closed')
     const audio = session.audio?.stop()
-    if (reason === 'gui' && !session.info.cleanupOnly && session.automation?.closeRequested()) return Promise.all([audio, saved]).then(() => {})
     if (session.stopping) return session.stopping
     session.info.cleanupOnly = true
     for (const call of session.setupCalls) call.abort(Error('cancelled'))
@@ -485,7 +504,7 @@ class NativeMirrors {
       session.stopping = undefined
       session.info.state = 'error'
       session.automation?.state('error')
-      if (wasReady && !session.window.isDestroyed()) session.contents.send('nativeMirrorState', { ...session.info })
+      if (!session.automation && wasReady && !session.window.isDestroyed()) session.contents.send('nativeMirrorState', { ...session.info })
       console.error('Native mirror cleanup failed')
       throw error
     })

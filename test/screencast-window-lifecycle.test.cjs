@@ -231,6 +231,45 @@ test('failed automation setup retires the new window and allows the same device 
 
 const phone = { key: 'synthetic-target', platform: 'harmony', name: 'Phone', model: 'Test', connectionGeneration: 1, state: 'ready' }
 
+for (const route of ['session', 'title-bar', 'document']) {
+  test('the last Harmony GUI keeps failed cleanup available via ' + route, async () => {
+    const { AutomationController } = require('./helpers/load-automation.cjs')('src/main/automation/controller.ts')
+    const h = screencastMain()
+    const controller = new AutomationController({
+      instanceId: 'harmony-gui', ipc: { handle() {} },
+      discover: async () => ({ targets: [phone], errors: [] }), open: h.show,
+    })
+    h.setAutomationHooks(controller.attach)
+    h.show(phone)
+    const win = h.current()
+    const id = h.listSessions()[0].id
+    const original = controller.sessions.forDevice(phone.key)
+    await h.start()
+    let stops = 0
+    h.driver.stopCaptureScreen = async () => { if (++stops === 1) throw Error('lost stop response') }
+    if (route === 'title-bar') {
+      win.close()
+      await new Promise(setImmediate)
+    } else {
+      const closing = route === 'session' ? h.closeSession(id) : h.invoke('closeScreencast', [])
+      await assert.rejects(closing, { code: 'OUTCOME_UNKNOWN' })
+    }
+    assert.equal(stops, 1)
+    assert.equal(win.isDestroyed(), false)
+    assert.equal(controller.sessions.forDevice(phone.key), original)
+    assert.equal(controller.sessions.get(original).state, 'error')
+    assert.equal(h.listSessions()[0].cleanupOnly, true)
+    assert.throws(() => h.show(phone))
+    const context = { clientId: 'next', deadline: Date.now() + 5000, signal: new AbortController().signal }
+    await assert.rejects(controller.start(phone.key, context), { code: 'BUSY' })
+    assert.equal(await h.closeSession(id), true)
+    assert.equal(stops, 2)
+    assert.equal(win.isDestroyed(), true)
+    assert.equal(h.mainShows(), 1)
+    assert.equal(controller.sessions.get(original).state, 'stopped')
+  })
+}
+
 test('an unconfirmed Harmony close blocks reload and keeps the original cleanup available for release', async () => {
   const { AutomationController } = require('./helpers/load-automation.cjs')('src/main/automation/controller.ts')
   const h = screencastMain()
@@ -309,9 +348,9 @@ test('Harmony USB re-enumeration resumes once on the second ready observation of
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const h = screencastMain()
   const events = []
-  h.setAutomationHooks(({ target }) => {
+  h.setAutomationHooks(({ target, close }) => {
     events.push('open ' + target.connectionGeneration)
-    return { hasGui: () => true, closed() { events.push('closed'); return true }, closeRequested: () => false }
+    return { hasGui: () => true, closed() { events.push('closed'); return true }, closeRequested: () => false, closeBackend: close }
   })
   h.show(phone)
   const win = h.current()

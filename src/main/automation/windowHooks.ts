@@ -3,7 +3,7 @@ import type { ITarget, MirrorDisplay } from '../../common/types'
 export interface AutomationWindowObserver {
   hasGui(): boolean
   inUse(): boolean
-  retryCleanup(): Promise<void>
+  closeBackend(): Promise<void>
   state(state: string): void
   closeRequested(): boolean
   closed(): boolean
@@ -19,5 +19,6 @@ export type AutomationWindowHooks = (attachment: {
   gui: boolean
   inputRevision?(): symbol | undefined
   hasPaintedDisplay?(display: MirrorDisplay): boolean
+  cleanupState?(state: 'stopping' | 'error'): void
   close(): Promise<void>
 }) => AutomationWindowObserver

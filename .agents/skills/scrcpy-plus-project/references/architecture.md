@@ -290,13 +290,15 @@ Android 和鸿蒙只在前台投屏时请求保持亮屏。`devices/android.ts` 
 
 Android/Harmony 的 `automation/adapters/webTools.ts` 通过设备前台进程列出可检查页面，`devices/webviewDom.ts` 读取选定页面并输出有大小上限的 HTML。iOS 使用设备助手的 Web Inspector。`directoryListing.ts` 解析设备 shell 的目录条目，USB iPhone 由 AFC 或共享文稿服务提供目录。`usbPorts.ts` 跟踪每个实例创建的 Android/iOS 回环 TCP 映射，在断连和退出时回收。独立 CLI 包携带[可随包复制的 Agent 文档](../../scrcpy-plus-automation/SKILL.md)，装包测试逐项检查命令表。
 
+独立 CLI/MCP 的交付入口是 `script/check-automation-package.mjs`。它只运行一次 `npm pack`，先由 `script/check-cli-notices.mjs` 根据干净构建和输入图核对包内成员与许可，再由 `script/lib/automation-package-check.mjs` 比对离线安装后的文件摘要并运行两个入口。`script/check-release-attachments.mjs` 在列出上传文件前复查同一份 tgz 的 SHA-256。桌面 ASAR 仍由 `script/pack.mjs` 单独调用 `checkEmbeddedMcp` 比对暂存的两个入口和依赖声明。
+
 鸿蒙前台应用查询与桌面 WebView 共用 `hdc/foregroundBundle.ts`。部分系统的 `aa dump -a` 只有 AbilityRecord，缺少进程记录时会在同一设备连接上补查 `aa dump -r`，从同一条前台进程记录取应用名和 PID。
 
 自动化 Harmony 工具通过 `DeviceOperationContext` 把目标和有限 shell/host 调用传给原 hdc/bundle/base 业务函数。查询不另写解析器，apps.info 仅读设备元数据；应用写操作核对退出/成功标记，不自动重试。`hdc/hostCommand.ts` 使用参数数组、显式 endpoint/target 和有界子进程清理；`automation/adapters/installSource.ts` 从验证过的文件描述符创建私有 HAP 暂存。GUI 未传 context 时保留原业务路径。
 
 `installSource.ts` 返回设备结果 value 与独立 cleanupConfirmed，清理异常不覆盖设备结果；harmonyTools 将确认安装和清理状态分别交付。GUI 遥控器键仍经过统一输入门禁，保留既有方向、确定及应用切换键码。
 
-`AutomationSessions.inUse` 通过窗口观察器提供统一的使用权判断，覆盖 GUI、自动化租约和首次启动中等待取得租约的请求。最后一位使用者退出或强制停止时，`sessions.ts` 立即撤销输入并保留清理记录。即使后端关闭失败、状态回到 `error`，旧租约也只能用于重试释放。超时后的重试等待同一项关闭操作，确认关闭后按 leaseId 保留重复释放记录五分钟。原生窗口和鸿蒙窗口通过 `getMirrorSessions` 的 `cleanupOnly` 标志区分待清理与连接失败。此时不再提供窗口聚焦、重连或布局入口，`stopMirrorSession` 可显式重试停止，原生窗口的 `nativeMirrorState` 也传递该标志。
+`AutomationSessions.inUse` 通过窗口观察器提供统一的使用权判断，覆盖 GUI、自动化租约和首次启动中等待取得租约的请求。最后一位使用者退出或强制停止时，`sessions.ts` 立即撤销输入并保留清理记录。即使后端关闭失败、状态回到 `error`，旧租约也只能用于重试释放。标题栏关闭、投屏页停止和最后一份租约释放都等待 `closeBackend` 对应的后端清理。`cleanupState` 同步等待与失败状态。超时后的重试等待同一项关闭操作，确认关闭后按 leaseId 保留重复释放记录五分钟。原生窗口和鸿蒙窗口通过 `getMirrorSessions` 的 `cleanupOnly` 标志区分待清理与连接失败。此时不再提供窗口聚焦、重连或布局入口，`stopMirrorSession` 可显式重试停止，原生窗口的 `nativeMirrorState` 也传递该标志。
 
 `CaptureScope.signal` 在 dispose 时取消原生视频启动/升档，传入 `NativeVideo.start` 与 `connectNativeVideo`；取消首帧等待仍走 onEnd 和 owned 资源清理。首帧已成功时取消监听不得抢先销毁返回的 stream。`SCRCPY_PLUS_CAPTURE_TRACE=1` 可启用 close/队列、首帧、onEnd、资源回收的时间点日志，默认关闭，不包含设备标识、命令、画面或原始错误；单设备隔离复现便于对应阶段。`onEnd-ended` 仅表示等待结束，必须看到 cleanup/close confirmed 才能确认释放。
 
@@ -306,7 +308,9 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 自动化 Harmony 工具：`automation/adapters/harmonyTools.ts` 固定设备并注入 `DeviceOperationContext`；共享 hdc/{base,bundle,port,uitest,hilog} 业务接收显式 context。`hostCommand.ts` 管理单次 HDC 子进程，`layoutXml.ts` 有界 XML，`oneShotShell.ts` 退出标记与输出截断；日志/布局通过 blob 二进制响应交由客户端写文件。
 
-`src/mcp/index.ts` 经 stdio 暴露完整协议、九个简化工具或多设备自动化模式的十三个工具。`common/automation/mcp.ts` 定义配置、工具与权限映射，`mcp/options.ts` 校验启动参数。`phoneSession.ts` 管理选机、临时租约和应用解析，`phoneLayout.ts` 处理 XML、XCTest JSON 与坐标映射，`phoneImage.ts` 在 PNG 上绘制编号。`phone.ts` 负责动作前复核、一次派发与回执后的再观察。Android 短英文数字使用 scrcpy 直接注入，其余文本沿用粘贴。`main/automation/phoneClients.ts` 管理异常断开后的临时租约回收和内存操作列表。普通 CLI 协议命令与完整 MCP 仍使用持久客户端身份。
+`src/mcp/index.ts` 经 stdio 暴露完整协议、九个简化工具或多设备自动化模式的十三个工具。`common/automation/mcp.ts` 定义配置、工具与权限映射，`mcp/options.ts` 校验启动参数。`phoneSession.ts` 管理选机、临时租约和应用解析，`phoneLayout.ts` 解析 XML 和 XCTest JSON，筛选控件并生成编号列表，`phoneImage.ts` 在 PNG 上绘制编号。`phone.ts` 负责动作前复核、一次派发与回执后的再观察。Android 短英文数字使用 scrcpy 直接注入，其余文本沿用粘贴。`main/automation/phoneClients.ts` 管理异常断开后的临时租约回收和内存操作列表。普通 CLI 协议命令与完整 MCP 仍使用持久客户端身份。
+
+`mcp/phoneHit.ts` 统一控件边界投影、中心像素和反向命中校验。编号点击、脚本的文字和资源 ID 点击、录制推荐、同步点击的按控件预览与确认都核对原中心、截图像素和设备取整后的落点。`phoneLayout.ts` 为此保留可见控件的边界，包括禁用控件。Android 的视频宽高只要有一轴不同，两个坐标都沿用服务端的矩阵转换和截断。`ios-layout.ts` 将 WDA 的异常可见性或启用标志记作 `availabilityUnknown`，这份布局仍可查看，但无法确认控件点击。文字可用类型消歧，同步跟随仍要求名称全局唯一。显式坐标和滑动沿用各自的输入路径。
 
 `src/main/index.ts` 为主窗口注册 `mcpDesktop.ts` 中的 `mcpSetup`、`testMcp` 和 `phoneWorkflow`，只接受该窗口主帧和预期 URL。`src/preload/main.ts` 向 `McpSettings.tsx` 提供同名桥接。`mcpConfig.ts` 根据当前可执行文件、profile 和设置生成 TOML 或 JSON，不接受任意命令。`mcpProbe.ts` 以同一命令启动短时子进程，验证握手、工具清单与同实例 doctor。打包版的 AI 客户端设置 `ELECTRON_RUN_AS_NODE=1` 启动 `app.asar/cli/mcp.cjs`，可在需要时通过 `cli/start.ts` 拉起桌面进程。`script/build-cli.mjs` 构建独立包和桌面复用的入口及声明。见 [MCP 文档](../../../../docs/scrcpy-plus/automation/mcp.md)。
 
