@@ -394,4 +394,4 @@ iPhone 设置将设备端投屏会话占用显示为 occupied。已绑定的专�
 
 WDA 使用固定源码加 `vendor/ios-wda/session-ownership.patch`：串行 session 创建入口原子拒绝已有会话，status 返回协议版本及进程 UUID，创建请求绑定该 UUID。`ios-ownership.WdaAllocation` 在分配请求发送前记录未知结果；响应丢失时 close 保留归属，只有 ready 的新 Runner UUID 可证明原资源已消失，不通过猜测 ID 删除资源。旧 Runner 被明确拒绝。`IosMirror.report` 在 disconnected/error 统一取消本代 GUI 输入，包括视频关闭和截图回退失败；每个 GUI 操作入队时捕获取消信号。
 
-文件工作区在主进程维护每个传输 ID 对应的恢复记录。可信主窗口通过 `listDeviceFileRecoveries` 读取、`deviceFileRecovery` 接收新增记录、`dismissDeviceFileRecovery` 确认已读。上传与下载在发布前比对本地与设备暂存或源文件的 SHA-256。
+文件工作区在主进程维护每个传输 ID 对应的恢复记录。写入 `device-file-recoveries.json` 前，`deviceFiles.ts` 用 `JsonFileStore.getForUpdate('records')` 确认旧列表可读，再合并会话内的新记录。读取失败时仍可查看待保存记录，下次新增或确认时重试。确认操作只在写入成功后移除对应的提示。可信主窗口通过 `listDeviceFileRecoveries` 读取、`deviceFileRecovery` 接收新增记录、`dismissDeviceFileRecovery` 确认已读。上传与下载在发布前比对本地与设备暂存或源文件的 SHA-256。
