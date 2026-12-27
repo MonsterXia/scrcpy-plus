@@ -1,3 +1,7 @@
+// Only raised before a device write. A stale gesture can be rejected without
+// treating it as a press whose acknowledgement was lost.
+export class DisplayChangedBeforeInput extends Error {}
+
 export interface NativeFrame {
   width?: number
   height?: number
@@ -28,6 +32,7 @@ export function h264Units(data: Uint8Array) {
 export class FrameGate {
   private pending = new Set<number>()
   private sequence = 0
+  private display?: { first: number; epoch: number }
   private config?: Uint8Array
   private sps?: Uint8Array
   private pps?: Uint8Array
@@ -59,11 +64,18 @@ export class FrameGate {
     const reset = this.waitingForKey
     this.waitingForKey = false
     const sequence = ++this.sequence; this.pending.add(sequence)
+    if (frame.geometryEpoch !== undefined && frame.geometryEpoch !== this.display?.epoch)
+      this.display = { first: sequence, epoch: frame.geometryEpoch }
     return { ...frame, keyFrame, sequence, configuration: reset ? this.config : undefined, reset }
   }
-  ack(sequence: number) { this.pending.delete(sequence) }
+  ack(sequence: number) {
+    this.pending.delete(sequence)
+    // WebCodecs can paint after the packet slot has been released. An old
+    // decoder cannot acknowledge the first draw of the new geometry.
+    if (this.display && sequence >= this.display.first && sequence <= this.sequence) return this.display.epoch
+  }
   reset(clearConfiguration = false) {
-    this.pending.clear(); this.waitingForKey = true
+    this.pending.clear(); this.waitingForKey = true; this.display = undefined
     if (clearConfiguration) this.config = this.sps = this.pps = undefined
   }
 }

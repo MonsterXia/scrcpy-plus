@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { DisplayChangedBeforeInput } from '../lib/devices/media'
 import { AutomationFault, checkContext } from '../../common/automation/protocol'
 import type { AutomationContext } from '../../common/automation/protocol'
 
@@ -40,7 +41,7 @@ async function writeInput(operation: () => Promise<void>, context: AutomationCon
       if (context.signal.aborted) cancelled()
     })])
     checkContext(context)
-  } catch (error) { throw inputFailure(error) } finally {
+  } finally {
     clearTimeout(timer)
     if (cancelled) context.signal.removeEventListener('abort', cancelled)
   }
@@ -64,9 +65,13 @@ export async function executeInput(action: InputAction, geometry: { width: numbe
   async function firstWrite(operation: () => Promise<void>) {
     try { await writeInput(operation, context) }
     catch (error) {
-      if (!dispatched) checkContext(context)
+      if (!dispatched) {
+        checkContext(context)
+        if (error instanceof DisplayChangedBeforeInput) throw new AutomationFault('UNAVAILABLE', error.message)
+        if (error instanceof AutomationFault) throw error
+      }
       if (action.type === 'key') throw new UnsafeInputFault()
-      throw error
+      throw inputFailure(error)
     }
   }
   if (action.type === 'text') {
@@ -164,6 +169,10 @@ export class DeviceInputQueue {
         if (phase === 'up') slot.guiTouch = false
         return result
       } catch (error) {
+        if (phase !== 'up' && error instanceof DisplayChangedBeforeInput) {
+          if (phase === 'down') slot.guiTouch = false
+          throw error
+        }
         if (phase) { slot.unsafe = true; throw new UnsafeInputFault() }
         throw error
       }

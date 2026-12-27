@@ -9,5 +9,5 @@ setInterval(()=>{
   ctx.fillStyle=changed?'#2e8b57':'#b34b4b';ctx.fillRect(0,0,canvas.width,canvas.height)
   ctx.fillStyle='#ffffff';ctx.font='14px sans-serif';ctx.fillText('SIMULATED DEVICE',10,30)
   ctx.fillText(changed?'Input received':'Waiting for input',10,60)
-  frames.presented()
+  frames.presented({ width: canvas.width, height: canvas.height, rotation: 0, geometryEpoch: 1 })
 },40)

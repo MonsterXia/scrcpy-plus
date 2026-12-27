@@ -49,6 +49,10 @@ POSIX 目录使用 0700，凭据文件使用 0600，并拒绝符号链接目录�
 
 `data.frame` 包含 sessionId、frameId、sequence、generation、capturedAt、clock=host、width、height、displayRevision、rotation、mimeType=image/png 和 stale。capturedAt 为画布呈现时间。位图已按显示方向导出，点按、滑动直接使用位图像素坐标，无需再旋转。USB iPhone 的 rotation 记录 WDA 界面方向，即使宽高未变，方向改变也会使旧引用失效。最后 16 份已导出引用最多保留 60 秒。
 
+原生投屏可附带 `geometryEpoch`，表示画布上这幅图所属的显示代次。客户端仍用 `frameId` 指定点按、滑动和滚动的参考图。Android 视频配置改变后，即使宽高相同，也要等新画面绘制完成。等待期间，`screen.capture` 会等待当前代次的画面，`allowStale` 只放宽画面年龄限制。新画面显示后，旧截图引用和旧观察令牌均失效。
+
+Android 会在输入排队后再次检查显示代次。若输入因画面变化在派发前被拒绝（`outcome=not-started`），请重新截图并核对操作目标。已派发的触点会继续尝试释放。若操作已完成但无法建立观察令牌，服务返回 `OUTCOME_UNKNOWN`，请先核对设备状态，避免重复操作。
+
 USB iPhone 旋转时，ReplayKit 可能切回 WDA 截图。已发送的输入继续等待设备确认，尚未发送的旧画面操作会被拒绝。若画面在签发 `observationToken` 后切换，`--after-action` 可能返回 `INVALID_ARGUMENT`。等待会话进入 `running`，不带旧令牌重新取帧并核对操作结果。不要据此重发输入。
 
 会话入口：`runtime.ts` / `sessionOperations.ts` / `controller.ts`；租约：`sessions.ts`；帧验证和引用：`frameBridge.ts` / `frames.ts`；平台输入：`adapters/{android,harmony}.ts`。专用 preload 的 automationFrameRequest/Result/State 只接受已注册窗口、当前 mainFrame 和匹配请求 ID，不开放任意 renderer 执行。

@@ -14,7 +14,7 @@ import type { Adb } from '@yume-chan/adb'
 import type { MirrorDraws } from 'common/androidPerformance'
 import type { ReportSource } from './problemReport'
 import { createMirrorTarget } from './mirrorTitle'
-import type { ITarget, MirrorTarget, MirrorSession, NativeMirrorInput } from 'common/types'
+import type { ITarget, MirrorDisplay, MirrorTarget, MirrorSession, NativeMirrorInput } from 'common/types'
 import * as windows from 'share/main/lib/window'
 import { androidPresets, type AndroidPreset } from 'common/androidQuality'
 import { AndroidMirror, AndroidUserChanged } from '../lib/devices/android'
@@ -226,7 +226,7 @@ class NativeMirrors {
     session.automation = this.automationHooks?.({
       target: session.target, mirrorId: id, window: win, contents, gui, close: () => this.stop(id),
       inputRevision: target.platform === 'ios' ? () => presentedIosRevision(session) : undefined,
-      recordingEpoch: () => session.backend instanceof AndroidMirror ? session.backend.recordingEpoch : undefined,
+      hasPaintedDisplay: display => session.backend instanceof AndroidMirror && session.backend.hasPaintedDisplay(display),
     })
     win.on('close', event => {
       if (!closingForUpdate && !inUse(session)) {
@@ -491,7 +491,7 @@ class NativeMirrors {
     })
     return session.stopping
   }
-  inputBackend(key: string, geometry?: { width: number; height: number }) {
+  inputBackend(key: string, geometry: MirrorDisplay | undefined) {
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)
     if (!session || !session.ready || !inUse(session) || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
     const backend = session.backend
@@ -751,12 +751,15 @@ class NativeMirrors {
     ipcMain.handle('nativeMirrorAck', (event, sequence: number, painted?: boolean | 'png') => {
       const session = this.owner(event)
       if (!Number.isSafeInteger(sequence) || sequence < 1) throw new Error('Invalid frame acknowledgement')
-      session.gate.ack(sequence)
+      const geometryEpoch = session.gate.ack(sequence)
       const display = session.iosDisplay
       if (display && (painted === true || painted === 'png') && sequence >= display.first && sequence <= display.last)
         display.painted = true
       if (painted === true && session.firstVideoSequence !== undefined && sequence >= session.firstVideoSequence &&
-          sequence <= session.lastVideoSequence!) session.backend?.framePainted?.()
+          sequence <= session.lastVideoSequence!) {
+        if (session.backend instanceof IosMirror) session.backend.framePainted?.()
+        else if (geometryEpoch !== undefined) session.backend?.framePainted(geometryEpoch)
+      }
     })
     ipcMain.handle('nativeMirrorInput', (event, input: NativeMirrorInput) => {
       const session = this.owner(event); validateNativeInput(input)
@@ -765,8 +768,8 @@ class NativeMirrors {
       if (session.info.quality && session.info.state !== 'running') throw Error('Android painted frame unavailable')
       const confirmed = reportActions.native(event.sender, input, !(backend instanceof IosMirror))
       const normalized = input.type === 'touch' && input.action === 'cancel' && backend instanceof AndroidMirror && !(backend instanceof IosMirror) ? { ...input, action: 'up' as const } : input
-      if (!(backend instanceof IosMirror) && (normalized.type === 'scroll' ||
-          (normalized.type === 'touch' && normalized.action !== 'up')) && !input.display?.geometryEpoch) {
+      if (!(backend instanceof IosMirror) && !(normalized.type === 'touch' && normalized.action === 'up') &&
+          !backend.hasPaintedDisplay(input.display)) {
         throw new Error('Android painted frame unavailable')
       }
       const revision = presentedIosRevision(session)

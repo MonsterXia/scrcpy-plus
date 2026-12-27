@@ -62,8 +62,7 @@ export default observer(function App() {
     const coordinate = input.type === 'scroll' || (input.type === 'touch' && ['down','move'].includes(input.action))
     if (coordinate && (!display.current || (android && !display.current.geometryEpoch))) return false
     if (android && input.type === 'touch' && input.action === 'move' && touchEpoch.current !== display.current?.geometryEpoch) return false
-    const message = display.current && (iosUsb || input.type === 'touch' || input.type === 'scroll')
-      ? { ...input, display: display.current } : input
+    const message = display.current ? { ...input, display: display.current } : input
     if (iosUsb) {
       return inputFlow.current!.send(message)
     }
@@ -140,14 +139,14 @@ export default observer(function App() {
           videoPainted = true
           setError(current => current === 'plusNativeDecodeError' ? '' : current)
           display.current = { width: element.width, height: element.height, rotation, ...(geometryEpoch && { geometryEpoch }) }
-          frames.presented(rotation)
-          if (androidInput && touching.current && touchEpoch.current !== geometryEpoch) {
-            touching.current = false; pointer.current = null
-            void main.nativeMirrorInput({ type: 'touch', action: 'cancel', ...lastPoint.current }).catch(() => {})
-          }
           if (!painted && Number.isSafeInteger(frame.timestamp)) {
             painted = true
             void main.nativeMirrorAck(frame.timestamp, true).catch(() => {})
+          }
+          frames.presented(display.current)
+          if (androidInput && touching.current && touchEpoch.current !== geometryEpoch) {
+            touching.current = false; pointer.current = null
+            void main.nativeMirrorInput({ type: 'touch', action: 'cancel', ...lastPoint.current }).catch(() => {})
           }
         }
       } finally { frame.close() }
@@ -195,7 +194,7 @@ export default observer(function App() {
               if (usbInput && display.current && geometryEpoch !== display.current.geometryEpoch) frames.reset()
               display.current = { width: bitmap.width, height: bitmap.height, rotation, ...(geometryEpoch && { geometryEpoch }) }
               paintedPng = true
-              frames.presented(rotation, png)
+              frames.presented(display.current, png)
             }
           } finally { bitmap.close() }
         } else {

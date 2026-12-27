@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import type { ITarget } from '../../common/types'
+import type { ITarget, MirrorDisplay } from '../../common/types'
 export interface AutomationWindowObserver {
   hasGui(): boolean
   inUse(): boolean
@@ -18,6 +18,6 @@ export type AutomationWindowHooks = (attachment: {
   contents?: Electron.WebContents
   gui: boolean
   inputRevision?(): symbol | undefined
-  recordingEpoch?(): number | undefined
+  hasPaintedDisplay?(display: MirrorDisplay): boolean
   close(): Promise<void>
 }) => AutomationWindowObserver

@@ -20,7 +20,8 @@ function harmonyDiscovery(read = async () => []) {
 const config = Uint8Array.from([0,0,0,1,0x67,0x42,0,0x1f,0,0,0,1,0x68,0x11])
 const key = Uint8Array.from([0,0,0,1,0x65,1])
 const delta = Uint8Array.from([0,0,0,1,0x41,2])
-const gateFixture = () => new (load('src/main/lib/devices/media.ts').FrameGate)()
+const media = load('src/main/lib/devices/media.ts')
+const gateFixture = () => new media.FrameGate()
 test('video backpressure drops incomplete GOPs and restores configuration with the next keyframe', () => {
   const gate = gateFixture()
   assert.equal(gate.push({ data: delta, timestamp: 0 }), undefined)
@@ -83,6 +84,7 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
   }))
   const clients = [], authentications = []
   const api = load('src/main/lib/devices/android.ts', {
+    './media': media,
     'common/androidQuality': load('src/common/androidQuality.ts'),
     './androidShell': load('src/main/lib/devices/androidShell.ts'),
     './androidServer': { connectLocalAdb: localAdb, discoverLocalAdb: async () => [] },
@@ -281,17 +283,25 @@ test('Android mirroring asks the USB scrcpy server to stay awake with cleanup en
   assert.equal(f.clients[0].closed, true)
 })
 
+async function startPainted(mirror) {
+  const frames = []
+  await mirror.start(frame => frames.push(frame), () => {})
+  await new Promise(setImmediate)
+  const { width, height, geometryEpoch, keyFrame } = frames.at(-1)
+  assert.ok(keyFrame && geometryEpoch > 0)
+  mirror.framePainted(geometryEpoch)
+  return { width, height, rotation: 0, geometryEpoch }
+}
 test('source Android sessions authenticate the selected serial, translate input and stop independently', async t => {
-  const f = androidFixture(directory(t)), frames = []
+  const f = androidFixture(directory(t))
   const a = new f.AndroidMirror({ key: 'android:a', connectionId: 'a' })
   const b = new f.AndroidMirror({ key: 'android:b', connectionId: 'b' })
-  await Promise.all([a.start(frame => frames.push(frame), () => {}), b.start(() => {}, () => {})])
-  await new Promise(setImmediate)
+  const [display] = await Promise.all([startPainted(a), b.start(() => {}, () => {})])
   assert.deepEqual(f.authentications.sort(), ['a', 'b'])
-  await a.input({ type: 'touch', action: 'down', x: .5, y: .25 })
+  await a.input({ type: 'touch', action: 'down', x: .5, y: .25 }, display)
   assert.equal(f.clients.find(c => c.serial === 'a').calls[0].pointerX, 500)
   assert.equal(f.clients.find(c => c.serial === 'a').calls[0].pointerY, 500)
-  await a.input({ type: 'text', text: '中文输入' })
+  await a.input({ type: 'text', text: '中文输入' }, display)
   assert.equal(f.clients.find(c => c.serial === 'a').calls[1].content, '中文输入')
   await a.close()
   assert.equal(f.clients.find(c => c.serial === 'a').closed, true)
@@ -307,7 +317,8 @@ for (const paints of [false, true]) test(`Android waits for a painted frame and 
   f.devices[0].video = new ReadableStream({ start(controller) { video = controller } })
   const mirror = new f.AndroidMirror({ key: 'android:a', connectionId: 'a' })
   t.after(() => { video.close(); return mirror.close() })
-  await mirror.start(() => {}, state => states.push(state))
+  const frames = []
+  await mirror.start(frame => frames.push(frame), state => states.push(state))
   video.enqueue({ type: 'configuration', data: config })
   await new Promise(setImmediate)
   assert.equal(states.includes('connected'), false)
@@ -315,7 +326,7 @@ for (const paints of [false, true]) test(`Android waits for a painted frame and 
     video.enqueue({ type: 'data', data: key, keyframe: true, pts: 10n })
     await new Promise(setImmediate)
     assert.equal(states.includes('connected'), false)
-    mirror.framePainted()
+    mirror.framePainted(frames.at(-1).geometryEpoch)
   }
   t.mock.timers.tick(10001)
   assert.equal(states.at(-1), paints ? 'connected' : 'error')
@@ -348,9 +359,9 @@ test('a failed provider preserves devices from other protocols without creating 
 
 test('queued gestures each retain their own touch release', async t => {
   const f = androidFixture(directory(t)), mirror = new f.AndroidMirror({ key: 'android:a', connectionId: 'a' })
-  await mirror.start(() => {}, () => {}); await new Promise(setImmediate)
+  const display = await startPainted(mirror)
   try {
-    await Promise.all(['down', 'up', 'down', 'up'].map(action => mirror.input({ type: 'touch', action, x: .5, y: .5 })))
+    await Promise.all(['down', 'up', 'down', 'up'].map(action => mirror.input({ type: 'touch', action, x: .5, y: .5 }, display)))
     assert.deepEqual(f.clients[0].calls.map(message => message.action), [0, 1, 0, 1])
   } finally { await mirror.close() }
 })
@@ -452,24 +463,24 @@ test('libusb physical port identity separates devices without serial descriptors
 })
 test('Android key injection attempts key-up even when key-down acknowledgement fails',async t=>{
  const f=androidFixture(directory(t));const backend=new f.AndroidMirror({key:'android:a',connectionId:'a'})
- await backend.start(()=>{},()=>{});const actions=[]
+ const display=await startPainted(backend),actions=[]
  f.clients[0].controller.injectKeyCode=async value=>{actions.push(value.action);if(value.action===0)throw Error('lost down response')}
- await assert.rejects(backend.input({type:'key',keyCode:66}),/lost down response/)
+ await assert.rejects(backend.input({type:'key',keyCode:66},display),/lost down response/)
  assert.deepEqual(actions,[0,1]);await backend.close()
 })
 test('Android checks automation cancellation after its backend queue drains', async t => {
   const f = androidFixture(directory(t))
   const mirror = new f.AndroidMirror({key:'android:a',connectionId:'a'})
-  await mirror.start(() => {}, () => {})
+  const display = await startPainted(mirror)
   const gate = Promise.withResolvers(), lease = new AbortController(), sent = []
   mirror.inputTail = gate.promise
   f.clients[0].controller.injectKeyCode = async value => { sent.push(value.action) }
-  const queued = mirror.input({type:'key',keyCode:66}, undefined, lease.signal)
+  const queued = mirror.input({type:'key',keyCode:66}, display, lease.signal)
   lease.abort(Error('lease released'))
   gate.resolve()
   await assert.rejects(queued, /lease released/)
   assert.deepEqual(sent, [])
-  await mirror.input({type:'key',keyCode:66})
+  await mirror.input({type:'key',keyCode:66}, display)
   assert.deepEqual(sent, [0, 1])
   await mirror.close()
 })
@@ -479,14 +490,14 @@ test('cancelling before the Android queue dispatches a key leaves other owners a
   const { androidInput } = loadAutomation('src/main/automation/adapters/android.ts')
   const mirrorFixture = androidFixture(directory(t))
   const mirror = new mirrorFixture.AndroidMirror({ key: 'android:a', connectionId: 'a' })
-  await mirror.start(() => {}, () => {})
+  const display = await startPainted(mirror)
   const blocked = Promise.withResolvers(), entered = Promise.withResolvers()
   const abort = new AbortController(), queue = new DeviceInputQueue(), writes = []
   mirror.inputTail = blocked.promise
   mirrorFixture.clients[0].controller.injectKeyCode = async value => { writes.push(value.action) }
   const backend = androidInput((input, signal, onDispatch) => {
     entered.resolve()
-    return mirror.input(input, undefined, signal, onDispatch)
+    return mirror.input(input, display, signal, onDispatch)
   })
   const caller = { clientId: 'a', signal: abort.signal, deadline: Date.now() + 2000 }
   try {
@@ -495,15 +506,14 @@ test('cancelling before the Android queue dispatches a key leaves other owners a
     abort.abort()
     await assert.rejects(key, { code: 'CANCELLED', outcome: 'not-started' })
     blocked.resolve()
-    await queue.gui('android:a', undefined, () => mirror.input({ type: 'key', keyCode: 66 }))
+    await queue.gui('android:a', undefined, () => mirror.input({ type: 'key', keyCode: 66 }, display))
     assert.deepEqual(writes, [0, 1])
   } finally { blocked.resolve(); await mirror.close() }
 })
 
 test('automation geometry is rechecked inside Android input queue while release remains possible',async t=>{
  const f=androidFixture(directory(t)),mirror=new f.AndroidMirror({key:'android:a',connectionId:'a'})
- await mirror.start(()=>{},()=>{});await new Promise(setImmediate)
- const expected={width:1000,height:2000},input={type:'touch',action:'down',x:.25,y:.5}
+ const expected=await startPainted(mirror),input={type:'touch',action:'down',x:.25,y:.5}
  await mirror.input(input,expected)
  let proceed;mirror.inputTail=new Promise(r=>proceed=r)
  const queued=mirror.input({...input,action:'move'},expected)
@@ -515,19 +525,18 @@ test('automation geometry is rechecked inside Android input queue while release 
  await mirror.close()
 })
 test('Android rejects a stale painted epoch even when dimensions are unchanged', async t => {
-  const f = androidFixture(directory(t)), painted = []
+  const f = androidFixture(directory(t))
   const mirror = new f.AndroidMirror({ key: 'android:a', connectionId: 'a' })
-  await mirror.start(frame => painted.push(frame), () => {})
-  await new Promise(setImmediate)
-  const frame = painted.at(-1)
-  assert.ok(frame.geometryEpoch > 0)
-  const expected = { width: 1000, height: 2000, geometryEpoch: frame.geometryEpoch }
+  const expected = await startPainted(mirror)
   const touch = { type: 'touch', action: 'down', x: .25, y: .5 }
+  await assert.rejects(mirror.input(touch, { width: 1000, height: 2000 }), /geometry changed/)
   await mirror.input(touch, expected)
   mirror.geometryEpoch++
   await assert.rejects(mirror.input(touch, expected), /geometry changed/)
   await assert.rejects(mirror.input({ type: 'scroll', x: .25, y: .5, dx: 0, dy: 1 }, expected), /geometry changed/)
   const newPaint = { ...expected, geometryEpoch: mirror.geometryEpoch }
+  await assert.rejects(mirror.input(touch, newPaint), /geometry changed/)
+  mirror.framePainted(newPaint.geometryEpoch)
   await assert.rejects(mirror.input({ ...touch, action: 'move' }, newPaint), /geometry changed during touch/)
   await mirror.input({ ...touch, action: 'up' }, expected)
   assert.deepEqual(f.clients[0].calls.map(call => call.action), [0, 1])
@@ -537,6 +546,169 @@ test('Android rejects a stale painted epoch even when dimensions are unchanged',
   assert.deepEqual(f.clients[0].calls.map(call => call.action), [0, 1, 0, 2, 1])
   await mirror.close()
 })
+// Drive the actual video pump, window gate, frame IPC and both input queues.
+// Only the phone, Electron window and the canvas pixels are simulated.
+async function androidPresentation(t) {
+  const loadAutomation = require('./helpers/load-automation.cjs')
+  const shared = { '../lib/devices/media': media }
+  const { AutomationController } = loadAutomation('src/main/automation/controller.ts', shared)
+  const { AutomationFrameSource } = loadAutomation('src/renderer/lib/AutomationFrameSource.ts')
+  const { executeInput } = loadAutomation('src/main/automation/input.ts', shared)
+  const { androidInput } = loadAutomation('src/main/automation/adapters/android.ts')
+  const device = androidFixture(directory(t))
+  let stream
+  device.devices[0].video = new ReadableStream({ start(c) { stream = c } })
+  const f = require('./helpers/native-mirror-window.cjs')({}, Date, undefined, device.android)
+  t.after(async () => { stream.close(); await f.nativeMirrors.dispose() })
+  const target = { key: 'android:a', connectionId: 'a', platform: 'android', name: 'Phone' }
+  const ctx = () => ({ clientId: 'test', deadline: Date.now() + 2000, signal: new AbortController().signal })
+  const controller = new AutomationController({
+    instanceId: 'test', ipc: { handle: (name, fn) => f.handlers.set(name, fn) },
+    discover: async () => ({ targets: [target], errors: [] }),
+    open: (target, gui) => f.nativeMirrors.start(target, gui),
+    perform: (source, action, geometry, context, guard) =>
+      executeInput(action, geometry, androidInput(f.nativeMirrors.inputBackend(source.target.key, geometry)), context, guard),
+  })
+  f.nativeMirrors.setAutomationHooks(controller.attach)
+  const { sessionId } = await controller.start(target.key, ctx())
+  const win = f.windows[0], contents = win.mirrorView.webContents
+  await f.invoke('nativeMirrorOpen', win)
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000003e8000007d0', 'hex')
+  const canvas = { width: 1000, height: 2000, toBlob: done => done(new Blob([png])) }
+  const send = contents.send
+  const frames = new AutomationFrameSource({
+    on(name, callback) { contents.send = (channel, value) => channel === name ? callback(value) : send(channel, value) },
+    automationFrameState: state => f.invoke('automationFrameState', win, state),
+    automationFrameResult: (...args) => f.invoke('automationFrameResult', win, ...args),
+  }, () => canvas)
+  async function packet(data) {
+    stream.enqueue(data)
+    await new Promise(setImmediate)
+  }
+  const video = () => win.frames.filter(([name]) => name === 'nativeMirrorFrame').map(([, frame]) => frame)
+  const ack = (sequence, painted) => f.invoke('nativeMirrorAck', win, sequence, painted)
+  const configure = async version => {
+    const data = config.slice()
+    data[7] += version
+    await packet({ type: 'configuration', data })
+  }
+  const keyframe = async () => {
+    await packet({ type: 'data', data: key, keyframe: true })
+    const current = video().at(-1)
+    await ack(current.sequence)
+    return current
+  }
+  const paint = async frame => {
+    const display = { width: canvas.width, height: canvas.height, rotation: 0, geometryEpoch: frame.geometryEpoch }
+    await ack(frame.sequence, true)
+    frames.presented(display)
+    return display
+  }
+  await configure(0)
+  const display = await paint(await keyframe())
+  return {
+    display, configure, keyframe, paint, video, ack, frames,
+    mirror: [...f.nativeMirrors.sessions.values()][0].backend,
+    client: device.clients[0],
+    capture: options => controller.capture(sessionId, options ?? {}, ctx()),
+    input: (frame, action = { type: 'tap', x: 50, y: 100 }) => controller.input(sessionId, action, frame.frameId, ctx()),
+    manual: (display, action = 'down') => f.invoke('nativeMirrorInput', win, { type: 'touch', action, x: .1, y: .5, display }),
+  }
+}
+
+test('a same-size Android configuration invalidates both input paths before a keyframe reaches the canvas', async t => {
+  const f = await androidPresentation(t)
+  const { frame } = await f.capture()
+  await f.configure(1)
+  assert.equal(f.video().length, 1)
+  for (const action of [undefined, { type: 'swipe', x: 1, y: 1, toX: 2, toY: 2, durationMs: 25 },
+    { type: 'scroll', x: 1, y: 1, dx: 0, dy: 1 }, { type: 'key', key: 'home' }, { type: 'text', text: 'test' }])
+    await assert.rejects(f.input(frame, action), { code: 'UNAVAILABLE', outcome: 'not-started' })
+  await assert.rejects(f.manual(f.display), /geometry changed|painted frame/)
+  assert.deepEqual(f.client.calls, [])
+  const next = await f.keyframe()
+  assert.notEqual(next.geometryEpoch, f.display.geometryEpoch)
+  await f.ack(1, true) // A late draw from the retired decoder is not the new paint.
+  await assert.rejects(f.input(frame), { code: 'UNAVAILABLE', outcome: 'not-started' })
+  await assert.rejects(f.manual({ ...f.display, geometryEpoch: next.geometryEpoch }), /geometry changed|painted frame/)
+  assert.deepEqual(f.client.calls, [])
+  const fresh = await f.paint(next)
+  await assert.rejects(f.input(frame), { code: 'INVALID_ARGUMENT' })
+  await f.manual(fresh)
+  await f.manual(fresh, 'up')
+  const captured = await f.capture()
+  assert.equal(captured.frame.geometryEpoch, next.geometryEpoch)
+  const result = await f.input(captured.frame)
+  assert.ok(result.observationToken)
+  assert.deepEqual(f.client.calls.map(c => c.action), [0, 1, 0, 1])
+  await f.input(captured.frame, { type: 'key', key: 'home' })
+  assert.deepEqual(f.client.calls.slice(-2).map(c => c.keyCode), [3, 3])
+  await f.input(captured.frame, { type: 'text', text: 'ok' })
+  assert.equal(f.client.calls.at(-1).content, 'ok')
+})
+
+for (const mode of ['manual', 'automation']) test('Android rechecks a queued ' + mode + ' press at dispatch and permits recovery', async t => {
+  const f = await androidPresentation(t)
+  const { frame } = await f.capture()
+  const blocked = Promise.withResolvers()
+  f.mirror.inputTail = blocked.promise
+  const pending = mode === 'manual' ? f.manual(f.display) : f.input(frame)
+  await new Promise(setImmediate)
+  assert.equal(f.mirror.pendingInput, 1)
+  await f.configure(1)
+  const display = await f.paint(await f.keyframe())
+  blocked.resolve()
+  await assert.rejects(pending, mode === 'manual' ? /geometry changed|painted frame/ : { code: 'UNAVAILABLE', outcome: 'not-started' })
+  assert.deepEqual(f.client.calls, [])
+  await f.manual(display)
+  await f.configure(2)
+  await f.manual(display, 'up')
+  assert.deepEqual(f.client.calls.map(c => c.action), [0, 1])
+})
+
+test('an Android decoder reset still drains the queued release for a dispatched manual press', async t => {
+  const f = await androidPresentation(t)
+  await f.manual(f.display)
+  const blocked = Promise.withResolvers()
+  f.mirror.inputTail = blocked.promise
+  const move = assert.rejects(f.manual(f.display, 'move'), /geometry changed/)
+  const up = f.manual(f.display, 'up')
+  await new Promise(setImmediate)
+  assert.equal(f.mirror.pendingInput, 1)
+  await f.configure(1)
+  const next = await f.keyframe()
+  f.frames.reset()
+  const fresh = await f.paint(next)
+  blocked.resolve()
+  await Promise.all([move, up])
+  assert.deepEqual(f.client.calls.map(c => c.action), [0, 1])
+  await f.manual(fresh)
+  await f.manual(fresh, 'up')
+  assert.deepEqual(f.client.calls.map(c => c.action), [0, 1, 0, 1])
+})
+
+test('a dispatched Android tap releases across epochs and establishes its barrier on the recovered canvas', async t => {
+  const f = await androidPresentation(t)
+  const { frame } = await f.capture()
+  const released = Promise.withResolvers()
+  f.client.controller.injectTouch = async value => {
+    f.client.calls.push(value)
+    if (value.action === 0) await f.configure(1)
+    else released.resolve()
+  }
+  const tap = f.input(frame)
+  await Promise.race([released.promise, tap])
+  assert.deepEqual(f.client.calls.map(c => c.action), [0, 1])
+  const next = await f.keyframe()
+  f.frames.reset()
+  const display = await f.paint(next)
+  const { observationToken } = await tap
+  f.frames.presented(display)
+  const after = await f.capture({ afterAction: observationToken })
+  assert.equal(after.frame.geometryEpoch, next.geometryEpoch)
+  assert.deepEqual(f.client.calls.map(c => c.action), [0, 1])
+})
+
 test('Android overview reuses active mirror transport and temporary reads release USB', async t => {
   const f = androidFixture(directory(t))
   const [target] = await f.discoverAndroid()

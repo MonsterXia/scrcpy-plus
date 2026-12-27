@@ -34,6 +34,18 @@ test('after-action requires a later presentation and cannot be bypassed by allow
  assert.throws(()=>f.ledger.issue('other',f.meta(11),{afterAction:token}),{code:'INVALID_ARGUMENT'})
  f.advance(60001);assert.throws(()=>f.ledger.issue('s',f.meta(12),{afterAction:token}),{code:'INVALID_ARGUMENT'})
 })
+test('a new painted epoch retires frame IDs and action tokens at unchanged size and rotation', () => {
+  const { ledger, meta } = fixture()
+  const first = ledger.issue('s', meta(1, { geometryEpoch: 17 }))
+  const token = ledger.barrier('s', meta(2, { geometryEpoch: 17 }))
+  const next = ledger.issue('s', meta(3, { geometryEpoch: 18 }))
+  assert.equal(next.displayRevision, first.displayRevision + 1)
+  assert.throws(() => ledger.observe('s', meta(4, { geometryEpoch: 17 })), { code: 'UNAVAILABLE' })
+  assert.throws(() => ledger.observe('s', meta(4)), { code: 'UNAVAILABLE' })
+  assert.throws(() => ledger.geometry('s', first.frameId), { code: 'INVALID_ARGUMENT' })
+  assert.throws(() => ledger.issue('s', meta(4, { geometryEpoch: 18 }), { afterAction: token }), { code: 'INVALID_ARGUMENT' })
+  assert.equal(ledger.geometry('s', next.frameId).geometryEpoch, 18)
+})
 test('renderer disconnect invalidates all snapshots and observation tokens',()=>{
  const f=fixture();const image=f.ledger.issue('s',f.meta());const token=f.ledger.barrier('s',f.meta())
  f.ledger.invalidate('s')

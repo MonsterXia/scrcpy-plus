@@ -38,12 +38,19 @@ export interface MirrorSession {
   quality?: AndroidQuality
   videoMode?: 'screenshot' | 'video-starting' | 'video' | 'video-error'
 }
+export interface MirrorDisplay {
+  width: number
+  height: number
+  rotation: number
+  /** Native stream geometry of the pixels drawn on the canvas. */
+  geometryEpoch?: number
+}
 export type NativeMirrorInput = (
   | { type: 'touch'; action: 'down' | 'move' | 'up' | 'cancel'; x: number; y: number }
   | { type: 'scroll'; x: number; y: number; dx: number; dy: number }
   | { type: 'key'; keyCode: number }
   | { type: 'text'; text: string; androidDirect?: boolean }
-) & { display?: { width: number; height: number; rotation: number; geometryEpoch?: number } }
+) & { display?: MirrorDisplay }
 export interface NativeMirrorInfo { quality?: AndroidQuality; id: string; target: MirrorTarget; state: MirrorSession['state']; connectionIssue?: MirrorSession['connectionIssue']; videoMode?: MirrorSession['videoMode'] }
 export interface NativeMirrorFrame {
   format?: 'png'

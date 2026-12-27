@@ -158,7 +158,8 @@ test('Android resumes automation capture on a new keyframe after same-stream dec
   const controller = new AutomationController({
     instanceId: 'test', ipc: { handle: (name, callback) => handlers.set(name, callback) },
     discover: async () => ({ targets: [target], errors: [] }),
-    open: async () => controller.attach({ target, gui: false, window: { webContents, isDestroyed: () => false }, close() {} }),
+    open: async () => controller.attach({ target, gui: false, hasPaintedDisplay: display => display.geometryEpoch === 5,
+      window: { webContents, isDestroyed: () => false }, close() {} }),
   })
   const { sessionId } = await controller.start(target.key, ctx())
   for (const channel of ['automationFrameState', 'automationFrameResult']) {
@@ -172,13 +173,19 @@ test('Android resumes automation capture on a new keyframe after same-stream dec
   await packet(1)
   await paint(1)
   assert.equal(controller.sessions.get(sessionId).state, 'running')
+  const first = (await controller.capture(sessionId, {}, ctx())).frame
+  assert.equal(first.geometryEpoch, 5)
   await packet(2)
   await act(async () => f.decoderErrors[0](Error('synthetic decoder failure')))
   assert.equal(controller.sessions.get(sessionId).state, 'starting')
   await packet(3)
   await paint(3)
   assert.equal(controller.sessions.get(sessionId).state, 'running')
-  assert.equal((await controller.capture(sessionId, {}, ctx())).frame.sequence, 2)
+  const recovered = (await controller.capture(sessionId, {}, ctx())).frame
+  assert.equal(recovered.sequence, 2)
+  assert.equal(recovered.geometryEpoch, 5)
+  assert.notEqual(recovered.generation, first.generation)
+  await assert.rejects(controller.input(sessionId, { type: 'tap', x: 1, y: 1 }, first.frameId, ctx()), { code: 'INVALID_ARGUMENT' })
   assert.doesNotMatch(f.host.textContent, /plusVideoRecovering/)
   assert.equal(f.outputs.length, 1)
 })

@@ -1,79 +1,11 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
-const vm = require('node:vm')
-const { EventEmitter } = require('node:events')
-const { transformSync } = require('esbuild')
+const fixture = require('./helpers/native-mirror-window.cjs')
 const loadAutomation = require('./helpers/load-automation.cjs')
 const config = Uint8Array.from([0,0,0,1,0x67,0x42,0,0x1f,0,0,0,1,0x68,0x11])
 const key = Uint8Array.from([0,0,0,1,0x65,1])
-function fixture(provisioning = {}, clock = Date, loadPage = contents => { contents.emit('did-navigate') }) {
-  const handlers = new Map(), windows = [], backends = []
-  class Android {
-    constructor(target, preset) { this.preset = preset; this.target = target; this.closed = false; this.inputs = []; backends.push(this) }
-    async start(frame, state) { this.frame = frame; this.state = state; state('connected') }
-    closingSession() { return undefined }
-    async close() { this.closed = true; this.finish?.() }
-    async input(input, _display, _signal, onDispatch) { onDispatch?.(); this.inputs.push(input) }
-    async setVideo(enabled) { this.videoEnabled = enabled; this.state(enabled ? 'video' : 'screenshot') }
-  }
-  class Ios extends Android { inputRevision = Symbol() }
-  function load(file, mocks) {
-    const module = { exports: {} }
-    vm.runInNewContext(transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code,
-      { module, exports: module.exports, console, AbortController, AbortSignal, Date: clock, Buffer, setTimeout, clearTimeout, performance,
-        require: id => Object.hasOwn(mocks, id) ? mocks[id] : require(id) })
-    return module.exports
-  }
-  const media = load('src/main/lib/devices/media.ts', {})
-  const mkv = load('src/main/lib/devices/androidMatroska.ts', { './media': media })
-  const video = load('src/main/lib/devices/androidRecording.ts', {
-    './media': media, './androidMatroska': mkv,
-    './recordingSound': load('src/main/lib/devices/recordingSound.ts', { './androidMatroska': mkv }),
-  })
-  const recording = loadAutomation('src/main/automation/mirrorRecording.ts')
-  const { reportActions } = loadAutomation('src/main/automation/reportActions.ts')
-  const api = load('src/main/window/nativeMirror.ts', {
-    '../automation/reportActions': { reportActions },
-    'common/androidQuality': load('src/common/androidQuality.ts', {}),
-    '../automation/mirrorRecording': recording,
-    '../lib/updateQuit': load('src/main/lib/updateQuit.ts', {}),
-    './mirrorTitle': load('src/main/window/mirrorTitle.ts', {}),
-    '../lib/ios-provisioning/manager': require('./helpers/load-ios.cjs')('src/main/lib/ios-provisioning/manager.ts'),
-    '../lib/ios-provisioning': { setIosProvisioningBusy() {}, prepareManagedIos: async () => {}, cancelIosSetup() {}, iosSetup: async (_udid, action) => ({phase:'idle', action:action.action}), ...provisioning },
-    electron: { dialog: provisioning.dialog, ipcMain: { handle: (key, handler) => handlers.set(key, handler) },
-      screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1440, height: 900 } }) } },
-    'share/main/lib/window': {
-      sendTo() {},
-      create(options) {
-        const window = new EventEmitter()
-        window.options = options
-        window.webContents = Object.assign(new EventEmitter(), { mainFrame: {} })
-        const contents = Object.assign(new EventEmitter(), { mainFrame: {} })
-        window.mirrorView = { webContents: contents }
-        window.frames = []; contents.send = (...args) => window.frames.push(args)
-        window.isDestroyed = () => window.destroyed === true
-        contents.isDestroyed = window.isDestroyed
-        window.destroy = () => { if (!window.destroyed) { window.destroyed = true; window.emit('closed') } }
-        window.focus = () => { window.focused = true }; windows.push(window); return window
-      },
-      async loadPage(window) { return loadPage(window.mirrorView.webContents) }, getWin() {},
-    },
-    '../lib/devices/ios-ownership': load('src/main/lib/devices/ios-ownership.ts', {}),
-    '../lib/devices/android': { AndroidMirror: Android },
-    '../lib/devices/ios': { IosMirror: Ios },
-    '../lib/devices/media': media,
-    '../lib/devices/androidRecording': video,
-    '../lib/devices/androidAudio': load('src/main/lib/devices/androidAudio.ts', {
-      './androidPlayback': { readPlayback: provisioning.readPlayback },
-    }),
-  })
-  const invoke = (name, window, ...args) => Promise.resolve().then(() => {
-    const sender = window.mirrorView.webContents
-    return handlers.get(name)({ sender, senderFrame: sender.mainFrame }, ...args)
-  })
-  return { ...api, handlers, windows, backends, invoke, Android, reportActions, recorder: recording.mirrorRecording }
-}
+const androidDisplay = { width: 240, height: 400, rotation: 0, geometryEpoch: 1 }
 const target = (id = 'a') => ({ key: `android:${id}`, connectionId: id, name: 'Same model', platform: 'android' })
 
 test('reports follow the originating mirror document across a merge and reject the host and stale frames', async () => {
@@ -354,7 +286,7 @@ test('native windows retain device identity and reject input or acknowledgements
   await Promise.all(f.windows.map(win => f.invoke('nativeMirrorOpen', win)))
   assert.equal(manager.list().length, 2)
   assert.equal((await f.invoke('nativeMirrorInfo', f.windows[0])).target.key, 'android:a')
-  await f.invoke('nativeMirrorInput', f.windows[0], { type: 'key', keyCode: 4 })
+  await f.invoke('nativeMirrorInput', f.windows[0], { type: 'key', keyCode: 4, display: androidDisplay })
   assert.equal(f.backends[0].inputs.length, 1); assert.equal(f.backends[1].inputs.length, 0)
   const shell = f.windows[0].webContents
   await assert.rejects(Promise.resolve().then(() => f.handlers.get('nativeMirrorInput')({ sender: shell, senderFrame: shell.mainFrame }, { type: 'key', keyCode: 4 })), /document/)
@@ -433,7 +365,7 @@ test('automation attachment shares the native window and can retain it on GUI cl
  await f.nativeMirrors.start(target(),false)
  assert.equal(attachment.gui,false);assert.equal(attachment.target.key,'android:a')
  await f.invoke('nativeMirrorOpen',f.windows[0]);assert.ok(events.includes('connected'))
- await f.invoke('nativeMirrorInput',f.windows[0],{type:'key',keyCode:4});assert.ok(events.includes('input'))
+ await f.invoke('nativeMirrorInput',f.windows[0],{type:'key',keyCode:4,display:androidDisplay});assert.ok(events.includes('input'))
  let prevented=false;f.windows[0].emit('close',{preventDefault(){prevented=true}});assert.equal(prevented,true)
  f.nativeMirrors.getSources()[0].claimGui();assert.ok(events.includes('claim-only'))
  await f.nativeMirrors.start(target());assert.ok(events.includes('gui'));assert.equal(f.windows.length,1)
@@ -533,7 +465,7 @@ test('Android playback stays within its view, bounds receipts and never follows 
   await f.invoke('androidAudio', b, false)
   assert.ok(two.signal.aborted)
   assert.equal(status(b), 'off')
-  await f.invoke('nativeMirrorInput', b, { type: 'key', keyCode: 4 })
+  await f.invoke('nativeMirrorInput', b, { type: 'key', keyCode: 4, display: androidDisplay })
   assert.equal(f.backends[1].inputs.length, 1)
 })
 
@@ -634,7 +566,7 @@ test('quality is owned by one Android view and only a new paint commits the pres
     this.state = state
     this.framePainted = () => state('connected')
     frame({ data: config, config: true })
-    frame({ data: key, timestamp: 2 })
+    frame({ data: key, timestamp: 2, geometryEpoch: 2 })
   }
   await change('smooth')
   assert.equal(f.backends[0].closed, true)

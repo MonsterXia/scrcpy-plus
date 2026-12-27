@@ -20,7 +20,7 @@ void app.whenReady().then(async()=>{
   const controller=new AutomationController({instanceId:'simulated-electron',ipc:ipcMain,discover,
     open:async(t,gui)=>{
       const win=new BrowserWindow({show:false,width:300,height:200,webPreferences:{preload:path.join(root,'preload.cjs'),contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}})
-      const observer=controller.attach({target:t,window:win,gui,close:async()=>{win.destroy()}})
+      const observer=controller.attach({target:t,window:win,gui,hasPaintedDisplay:display=>display.geometryEpoch===1,close:async()=>{win.destroy()}})
       views.set(t.key,{ win, observer, touches:[] })
       win.on('close',event=>{if(observer.closeRequested())event.preventDefault()})
       win.on('closed',()=>{observer.closed();views.delete(t.key)})

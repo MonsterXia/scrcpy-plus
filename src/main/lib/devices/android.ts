@@ -12,9 +12,9 @@ import type { FileHandle } from 'node:fs/promises'
 import { open, readFile, writeFile, mkdir, link, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { androidPresets, type AndroidPreset } from 'common/androidQuality'
-import type { DiagnosticStep, ITarget, NativeMirrorInput } from 'common/types'
+import type { DiagnosticStep, ITarget, MirrorDisplay, NativeMirrorInput } from 'common/types'
 import { getUserDataPath, resolveResources } from 'share/main/lib/util'
-import type { NativeFrame } from './media'
+import { DisplayChangedBeforeInput, type NativeFrame } from './media'
 import { readAndroidOverview } from './androidOverview'
 import { closeAndroidChannel, readAndroidShellOutput, waitForAndroidOperation } from './androidShell'
 import { connectLocalAdb, discoverLocalAdb } from './androidServer'
@@ -553,6 +553,7 @@ export class AndroidMirror {
   private width = 0
   private height = 0
   private geometryEpoch = 0
+  private lastPainted?: number
   private firstFrameTimer?: ReturnType<typeof setTimeout>
   private waitingForPaint?: () => void
   private activeTouch?: { epoch: number; x: number; y: number }
@@ -567,8 +568,10 @@ export class AndroidMirror {
     return this.lease.adb
   }
   get busyForQuality() { return !!this.activeTouch || !!this.installs.size || !!this.pendingInput }
-  get recordingEpoch() {
-    if (!this.closed && this.lease?.current() && this.geometryEpoch) return this.geometryEpoch
+  hasPaintedDisplay(display: MirrorDisplay | undefined) {
+    return !!display?.geometryEpoch && display.geometryEpoch === this.lastPainted &&
+      this.lastPainted === this.geometryEpoch && display.width === this.width && display.height === this.height &&
+      !this.closed && this.lease?.current() === true
   }
   private check() { if (this.closed) throw new Error('Android session closed') }
   private startupStep<T>(work: () => Promise<T>) {
@@ -642,10 +645,12 @@ export class AndroidMirror {
     clearTimeout(this.firstFrameTimer)
     this.waitingForPaint = undefined
   }
-  framePainted() {
+  framePainted(epoch: number) {
+    if (this.closed || !epoch || epoch !== this.geometryEpoch) return
+    this.lastPainted = epoch
     const connected = this.waitingForPaint
     this.clearPaintDeadline()
-    if (!this.closed) connected?.()
+    connected?.()
   }
   getInstallUser() {
     if (this.closed || !this.lease) throw new Error('Android session unavailable')
@@ -657,7 +662,7 @@ export class AndroidMirror {
     this.installs.add(install)
     return install.finally(() => this.installs.delete(install))
   }
-  input(message: NativeMirrorInput, expectedGeometry?: { width: number; height: number; geometryEpoch?: number },
+  input(message: NativeMirrorInput, expectedGeometry: MirrorDisplay | undefined,
     signal?: AbortSignal, onDispatch?: () => void) {
     if (this.closed || !this.client?.controller) return Promise.reject(new Error('Android control unavailable'))
     if (this.pendingInput >= 64 && message.type === 'touch' && message.action === 'move') return Promise.resolve()
@@ -671,6 +676,11 @@ export class AndroidMirror {
     const task = this.inputTail.catch(() => {}).then(async () => {
       signal?.throwIfAborted()
       this.check()
+      // Recheck after the backend queue. The new configuration can arrive
+      // long before its first keyframe is drawn, even at the same dimensions.
+      // A release still belongs to the original press.
+      if (!release && !this.hasPaintedDisplay(expectedGeometry))
+        throw new DisplayChangedBeforeInput('Android display geometry changed; capture a new frame')
       const controller = this.client!.controller!
       if (message.type === 'text') {
         onDispatch?.()
@@ -690,13 +700,7 @@ export class AndroidMirror {
         const touch = message.type === 'touch'
         if (touch && message.action !== 'down' && !this.activeTouch) return
         if (touch && message.action === 'move' && this.activeTouch!.epoch !== this.geometryEpoch)
-          throw new Error('Android display geometry changed during touch')
-        // Check at dispatch, after the backend queue: a new SPS can arrive
-        // before its keyframe is presented by the renderer. Always allow up.
-        if (!release && expectedGeometry && (this.width !== expectedGeometry.width || this.height !== expectedGeometry.height ||
-            (expectedGeometry.geometryEpoch !== undefined && this.geometryEpoch !== expectedGeometry.geometryEpoch))) {
-          throw new Error('Android display geometry changed; capture a new frame')
-        }
+          throw new DisplayChangedBeforeInput('Android display geometry changed during touch')
         const { x, y } = release ? this.activeTouch! : message
         const point = { pointerX: Math.min(this.width - 1, Math.round(x * this.width)),
           pointerY: Math.min(this.height - 1, Math.round(y * this.height)), videoWidth: this.width, videoHeight: this.height }
