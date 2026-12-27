@@ -9,6 +9,7 @@ import brandLight from '../../../assets/icon.png'
 import brandDark from '../../../assets/icon-dark.png'
 import StartMirrorIcon from './StartMirrorIcon'
 import MultiMirrorIcon from './MultiMirrorIcon'
+import ScrollCapture from '../screenshot/ScrollCapture'
 import useMainFeedback from './useMainFeedback'
 import Style from './Workspace.module.scss'
 
@@ -174,7 +175,11 @@ export default observer(function Workspace({
             <span aria-hidden="true">/</span>
             <span className={Style.currentPage}>{label(visiblePage)}</span>
           </div>
-          {isToolPage(panel) && <StartMirroring ready={ready} device={mirrorDevice} />}
+          <div className={Style.actions}>
+            <ScrollCapture active={panel === 'screenshot'} className={Style.secondaryButton}
+              device={ready && !store.iosToolsInterrupted ? mirrorDevice : null} />
+            {isToolPage(panel) && <StartMirroring ready={ready} device={mirrorDevice} />}
+          </div>
         </header>
         <div>{feedback}</div>
         <div className={Style.content}>{children}</div>

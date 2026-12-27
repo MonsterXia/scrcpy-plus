@@ -6,9 +6,11 @@ import { readAndroidShellOutput } from './androidShell'
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 const pngEnd = Buffer.from([0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130])
 
-export function captureAndroidPng(key: string, maxBytes = 64 * 1024 * 1024, signal?: AbortSignal) {
-  return withAndroidAdb(key, async adb => {
+export function captureAndroidPng(key: string, maxBytes = 64 * 1024 * 1024, signal?: AbortSignal, androidAttachment?: number) {
+  const target = androidAttachment === undefined ? key : { key, androidAttachment }
+  return withAndroidAdb(target, async (adb, lease) => {
     const bytes = await readAndroidShellOutput(adb, 'screencap -p', maxBytes, 20000, signal)
+    if (androidAttachment !== undefined) lease.assertCurrent()
     if (!bytes.subarray(0, 8).equals(pngSignature) || !bytes.subarray(-12).equals(pngEnd)) {
       throw new Error('Android did not return a complete PNG capture')
     }
@@ -16,8 +18,8 @@ export function captureAndroidPng(key: string, maxBytes = 64 * 1024 * 1024, sign
   })
 }
 
-export async function androidScreencap(key: string) {
-  return (await captureAndroidPng(key)).toString('base64')
+export async function androidScreencap(key: string, attachment?: number) {
+  return (await captureAndroidPng(key, undefined, undefined, attachment)).toString('base64')
 }
 
 export function androidDumpLayout(key: string, maxBytes = 16 * 1024 * 1024, signal?: AbortSignal) {
