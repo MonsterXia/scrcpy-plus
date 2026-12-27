@@ -257,7 +257,7 @@ async function confirmExit(child, exit) {
   exit.confirmed = true
 }
 
-async function withWindow(run, panel, drive) {
+async function withWindow(run, panel, drive, readyName = 'ready-' + panel) {
   const { _electron } = require('playwright-core')
   const { closeOwnedApplication } = await import('../../../script/lib/live-probe-lifecycle.mjs')
   const { feature, report, scratch, profile, hdc } = run
@@ -279,6 +279,7 @@ async function withWindow(run, panel, drive) {
     page.on('crash', () => errors.push('Renderer crash'))
     const audit = () => app.evaluate(() => globalThis.verification)
     const capture = async (name, details = {}) => {
+      assert.ok(!report.steps.some(step => step.capture === name), 'Duplicate evidence name: ' + name)
       const prefix = path.join(run.evidence, name)
       await page.screenshot({ path: prefix + '.png' })
       await fs.writeFile(prefix + '.aria.txt', await page.locator('[data-workspace]').ariaSnapshot())
@@ -295,7 +296,7 @@ async function withWindow(run, panel, drive) {
     }
     const context = { ...run, app, page, audit, initialPolls, capture, act, exit }
     await doctor(context, panel)
-    await capture('ready-' + panel)
+    await capture(readyName)
     try {
       await drive(context)
     } catch (error) {
@@ -641,6 +642,80 @@ async function mirrors(context) {
   await require('../../../test/fixtures/mirror-guidance.cjs')(context, targets[1])
 }
 
+async function verifyReadOnlyExample({ page, flow, button, field, act, audit, capture, phone, pixel }) {
+  // A read-only retry must not send input to either device, or restart the successful one.
+  const offset = (await audit()).commands.length
+  const loadExample = async (text, wait) => {
+    await act(button('example'))
+    const dialog = page.getByRole('dialog')
+    const load = dialog.locator('[data-action="flow-example-load"]')
+    assert.ok(await load.isDisabled(), 'Replacing a script requires confirmation')
+    await act(dialog.locator('[data-flow="example-text"]'), 'fill', text)
+    const checkbox = dialog.locator('[data-flow="example-wait"]')
+    if (await checkbox.isChecked() !== wait) await act(checkbox)
+    await act(dialog.locator('[data-flow="example-replace"]'), 'check')
+    await act(load)
+    await dialog.waitFor({ state: 'detached' })
+    assert.deepEqual(await flow.locator('[data-step]').evaluateAll(rows => rows.map(r => r.dataset.step)),
+      wait ? ['wait', 'assert_text'] : ['assert_text'])
+  }
+
+  await loadExample('Ready', true)
+  await act(button('run'))
+  const report = field('report')
+  await report.locator('[data-result="pass"]').nth(1).waitFor()
+  await report.scrollIntoViewIfNeeded()
+  await capture('example-passed')
+
+  await loadExample('Android', false)
+  await act(field('capture'), 'check')
+  await act(button('run'))
+  const failure = report.locator('[data-result="fail"]')
+  const image = failure.getByRole('img', { name: '断言失败后获取的现场画面' })
+  await image.waitFor()
+  const original = await report.getByText(/^第 \d+ 次运行$/).innerText()
+  assert.equal(await field('capture').isChecked(), false)
+  await image.evaluate(img => img.decode())
+  assert.deepEqual(await image.evaluate(img => [img.naturalWidth, img.naturalHeight]), [1080, 2400])
+  assert.equal(await failure.locator('summary strong').getAttribute('title'), phone)
+  assert.equal(await report.locator('[data-result="pass"] summary strong').getAttribute('title'), pixel)
+  await image.scrollIntoViewIfNeeded()
+  await capture('example-failure')
+
+  await act(button('html'))
+  const preview = page.getByRole('dialog').locator('[data-flow="preview"]')
+  await preview.waitFor()
+  assert.deepEqual(await preview.locator('section h3').evaluateAll(rows => rows.map(r => r.textContent.split(' · ')[0])),
+    ['设备 1', '设备 2'])
+  assert.doesNotMatch(await preview.innerText(), /Android|Pixel|iPhone|fixture|android:|ios:|0123456789abcdef|demo-binding/i)
+  assert.equal(await preview.locator('img').count(), 0)
+  await capture('example-preview')
+  await page.keyboard.press('Escape')
+  await preview.waitFor({ state: 'detached' })
+  await waitFor(() => button('html').evaluate(el => el === document.activeElement), 'return to report export')
+
+  const eligible = flow.locator('[data-retry-device]')
+  assert.equal(await eligible.getAttribute('data-retry-device'), phone)
+  assert.ok(await field('confirm-retry').isDisabled())
+  await act(eligible, 'check')
+  assert.ok(await button('retry').isDisabled())
+  await act(field('confirm-retry'), 'check')
+  const beforeRetry = (await audit()).commands.length
+  await act(button('retry'))
+  await report.getByText('重跑' + original + '的失败设备').waitFor()
+  assert.equal(await report.locator('[data-result]').count(), 1)
+  assert.equal(await failure.locator('summary strong').getAttribute('title'), phone)
+  await failure.getByText('未满足断言条件', { exact: true }).waitFor()
+  assert.equal(await failure.locator('img').count(), 0)
+  const { commands } = await audit()
+  assert.ok(!commands.slice(offset).some(([op]) => op.startsWith('input.') || op === 'apps.start'))
+  for (const op of ['sessions.start', 'sessions.release']) {
+    assert.deepEqual(commands.slice(beforeRetry).filter(([name]) => name === op).map(([, key]) => key), [phone])
+  }
+  await report.scrollIntoViewIfNeeded()
+  await capture('example-retry')
+}
+
 async function workflows({ page, app, act, capture, disk, audit }) {
   const panel = page.locator('#panel-devices[aria-hidden="false"]')
   const flow = panel.locator('[data-automation]')
@@ -854,6 +929,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   })
   assert.ok(fitsScreen, 'Example must show the run button with the heading visible')
   await capture('automation-zh-dark')
+  await verifyReadOnlyExample({ page, flow, button, field, act, audit, capture, phone, pixel })
   await act(panel.locator('[data-action="automation"]'))
   await panel.locator('[data-action="start-selected"]').waitFor()
   await capture('back-to-devices')
@@ -916,7 +992,8 @@ async function verify(feature) {
       if (feature === 'profiles' || feature === 'groups') {
         const relaunch = { action: 'relaunch', panel: 'devices' }
         report.steps.push(relaunch)
-        await withWindow(run, 'devices', feature === 'profiles' ? profiles.restored : groups.restored)
+        const restore = feature === 'profiles' ? profiles.restored : groups.restored
+        await withWindow(run, 'devices', restore, 'ready-devices-relaunch')
         relaunch.completed = true
       }
       if (feature === 'appearance') {

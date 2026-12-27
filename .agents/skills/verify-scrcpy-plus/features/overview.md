@@ -12,20 +12,20 @@
 
 ## How to get to it (user POV)
 
-点击左侧「概览」，在顶部下拉框选择设备。点击系统信息中的字段可以复制。下拉框旁边的「检测设备」重新获取设备列表，当前设备卡片右上方的「刷新」重新获取资料。右上角「开始投屏」见[多端投屏](mirrors.md)。
+点击左侧「概览」，在顶部下拉框选择设备。点击系统信息中的字段可以复制。下拉框旁边的「重新检测设备」重新获取设备列表，当前设备卡片右上方的「刷新」重新获取资料。右上角「开始投屏」见[多端投屏](mirrors.md)。
 
 ## Driving it with Playwright
 
 Preconditions:
 
-- 启动时有两台可用的模拟设备和一台待授权设备，默认选中 `Pixel fixture`。此流程验证设备资料的显示和选择保存。
+- 启动时有可用的模拟 Android 和 USB iPhone，另有一台待授权设备，默认选中 `Pixel fixture`。此流程验证设备资料的显示和选择保存。
 
 运行 `npm run verify:desktop -- overview`，依次检查以下步骤。
 
 - **进入概览**　点击 `[data-navigation="overview"]`，等待 `#panel-overview[aria-hidden="false"] #workspace-device`。`android` 应显示 `Pixel fixture` 和 `Android 16`。核对设备卡片的品牌 SVG 和硬件品牌字段，Pixel 按发现时的型号识别为 Google，切换到 iPhone 后按平台显示 Apple，刷新或切回后两处信息保持一致。
 - **选择 iPhone**　在该选择器执行 `selectOption('ios:0123456789abcdef')`。等资料加载结束，`[data-overview-field="name"]` 与 `[data-overview-field="ohosVersion"]` 应分别为 `iPhone fixture` 和 `iOS 26`。`ios` 记录里的 `device` 必须等于从 `data/main.json` 重读的 `overviewTarget.key` 和选择器值。
-- **复制系统版本**　点击含 `[data-overview-field="ohosVersion"]` 的按钮。等待「已复制」提示，`ios-copied` 的 `copied` 应恰好为 `iOS 26`，含 `[data-overview-field="udid"]` 的按钮应禁用。
-- **检测设备**　点击 `[data-action="refresh-devices"]`，等待 `Device list updated` 或「设备列表已更新」。对比 `ios-copied` 与 `ios-detected`，`audit.discoveries` 应增加，设备选择及资料应保持一致。
+- **复制系统版本**　点击含 `[data-overview-field="ohosVersion"]` 的按钮。等待 `Copied` 或「已复制」提示，`ios-copied` 的 `copied` 应恰好为 `iOS 26`，含 `[data-overview-field="udid"]` 的按钮应禁用。
+- **重新检测设备**　点击 `[data-action="refresh-devices"]`，等待 `Device list updated` 或「设备列表已更新」。对比 `ios-copied` 与 `ios-detected`，`audit.discoveries` 应增加，设备选择及资料应保持一致。
 - **刷新资料**　点击当前面板中名称为 `Refresh` 或「刷新」的可见按钮。对比 `ios-detected` 和 `ios-refreshed`，`audit.details` 应新增该 iPhone 的读取，资料和选中设备仍相同。
 - **切回**　执行 `selectOption('android:pixel')`。`android-again` 应恢复 `Pixel fixture` 和 `Android 16`，最新持久化选择回到 `android:pixel`，面板仍是 `overview`。
 

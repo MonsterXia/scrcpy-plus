@@ -30,7 +30,8 @@ npm run verify:desktop -- appearance
 - 对照 `dist/desktop-audit` 清单核对三个构建的输出摘要。摘要只能确认构建产物一致，无法判断后来的源码修改是否已编译。
 - 校验 Playwright 子进程、产品及 Electron 版本、临时包与配置路径、当前进程持有的 HDC 端口、页面 URL 和窗口可见性。
 - 等待首次发现与 HDC 轮询、启用的设置按钮、当前导航、可见标题及 `data/main.json` 的 `panel`。报告中每个实例的 `panel` 必须与 `expectedPanel` 一致。首次打开还核对设备行、零会话和未选择时禁用的批量按钮。
-- 重启恢复须进入设置页并等到本地服务就绪。若首次读到服务尚未就绪，先保留 `service-starting` 快照，等待界面自行刷新。15 秒内仍未就绪则失败。
+- `appearance` 用原配置重启后须进入设置页并等到本地服务就绪。若首次读到服务尚未就绪，先保留 `service-starting` 快照，等待界面自行刷新。15 秒内仍未就绪则失败。
+- `profiles` 和 `groups` 重启后回到多端投屏，先核对空设备列表，再刷新模拟设备并验证保存的偏好或组合。
 - 出错先看该次 `report.json` 的错误和最后动作。构建缺失或摘要不符时重建，窗口身份不符时停止。不要接管已有窗口。
 
 ## Drive
@@ -54,7 +55,7 @@ npm run verify:desktop -- workflows
 
 ## Evidence
 
-每次启动打印 `Evidence:` 后的绝对路径。证据位于仓库根目录的 `.device-regression/evidence/` 下，每次独占一个子目录，已在本地忽略。
+每个场景在 `Evidence:` 后打印绝对路径。证据位于仓库根目录的 `.device-regression/evidence/` 下，每个场景独占一个已忽略的子目录。同一场景重启时共用该目录，`capture` 名称必须唯一。`profiles` 和 `groups` 的首次启动与重启分别使用 `ready-devices` 和 `ready-devices-relaunch`。
 
 - `report.json` 中的 `helperSha256` 对应换行统一为 LF 的 `verify.cjs`。依次查看 `instances`、`steps`、`exits`。按 `steps[].capture` 找同名 `.png` 和 `.aria.txt`，核对操作前、动作、结果及对应入口。截图应能看见应用和目标状态。命令行步骤另看 `command`、`stdout`、`stderr` 和 `exitCode`。
 - 外观、MCP、概览和脚本库核对从磁盘重读的字段。会话核对 `audit.commands` 与可见行和布局。`hdcPolls` 必须递增，`unexpectedHdcCommands` 必须为零。只用测试值，操作记录和无障碍快照可能包括输入值，MCP 预览包含本机路径。不要录入真实凭据或公开原始证据。

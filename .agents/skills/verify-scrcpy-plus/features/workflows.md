@@ -11,10 +11,11 @@
 - `passed`、`report-copied`、`partial-failure`、`cancelled` 核对两台通过、报告内容、仅一台未通过和同时停止。确认变量清理和租约释放。
 - `checkpoint`、`checkpoint-failed` 核对步骤成功后采集、单台失败、顺序、复制报告排除图像、关闭释放与下次运行默认关闭。
 - `automation-zh-dark` 切换中文深色，确认所选目标不变。导入仓库的只读 SP Check 示例，确认默认窗口能同时展示页面标题、三个步骤和运行按钮。
+- `example-passed`、`example-failure`、`example-preview`、`example-retry` 验证内置只读示例、失败截图、脱敏预览和仅重跑失败设备。
 
 ## How to get to it (user POV)
 
-在「多端投屏」页勾选一台设备，打开「自动化」，点「录制操作」。在新窗口操作，回到主窗口点「完成录制」。添加断言，在「脚本库」命名保存，再选两台设备，填写变量，点「运行 / 回放」。展开结果或复制报告。可在执行长步骤时点「停止运行」。通过「编辑 JSON」导入已有脚本。
+在「多端投屏」页勾选一台设备，打开「自动化」，点「录制操作」。在新窗口操作，回到主窗口点「完成录制」。添加断言，在「脚本库」命名保存，再选两台设备，填写变量，点「运行 / 回放」。展开结果或复制报告。可在执行长步骤时点「停止运行」。通过「编辑 JSON」导入已有脚本。也可以点「只读示例」载入文字检查。要保留本次失败画面，运行前勾选「本次断言失败时截图」。在结果区点「导出 HTML」预览，或在「重跑失败设备」勾选设备并确认后重跑。
 
 ## Driving it with Playwright
 
@@ -26,15 +27,19 @@ Preconditions:
 
 - **录制**　在设备列表勾选 Pixel 后点击 `[data-action="automation"]`。`automation-ready` 应继承 Pixel、排除待授权设备。监听新窗口并点 `flow-record`，在新窗口点 `Continue` 并填写测试文字。等 `recording` 显示两步，点 `flow-finish`。
 - **编辑点击**　打开「编辑」，检查 1080 × 2400 上的原始比例和方向。拒绝越界坐标、空目标和小数延迟，检查 Tab、Esc、取消和撤销。在 `tap-suggestion` 核对推荐的 `Continue` 和 `Button`。先使用推荐再保留坐标，保存后验证比例不变，撤销后重新选择推荐并设置 25 毫秒。模拟按钮和取消按钮上移 200 像素后，只接受新中心 (540, 1600)。
-- **Android 资源 ID**　在 `tap-android-id` 核对拒绝短 ID，编辑完整 ID 并存入脚本库。重载后 `tap-android-id-en`、`tap-android-id-zh` 分别检查英文和中文布局，两次只允许命中 (540, 1600) 与 (540, 1400)，第二次原落点为取消按钮。
 - **保存与加载**　追加 `assert_text` 断言 `Ready`，打开 `flow-library`，以 `Smoke test` 保存。`library-saved` 应有同名行，磁盘重读结果包含点击、输入变量 `input1` 和文字断言，没有输入原文、运行绑定或设备键。清空、载入后复制 JSON，`script-copied` 应显示成功提示，复制内容应与保存的脚本相同。
-- **校验导入**　在 `[data-flow="json"]` 填写 `{"version":2,"steps":[]}`，点 `flow-apply`。`invalid-script` 应显示脚本格式错误并禁用运行。恢复原脚本，再选 iPhone，设并行数为 2。填写 `input1` 后检查 `script`。
-- **回放和报告**　点 `flow-run`，两台均应通过且变量已清空。展开 Pixel 结果核对三步，点 `flow-report`。`report-copied` 应有两台设备标识。追加仅 Pixel 满足的 `Android` 断言并重跑，再复制报告。`partial-failure` 应只有 iPhone 在第 4 步返回 `ASSERTION_FAILED`。
+- **校验导入**　在 `[data-flow="json"]` 填写 `{"version":2,"steps":[]}`，点 `flow-apply`。`invalid-script` 应显示脚本格式错误并禁用运行。恢复原脚本，再选 iPhone，设并行数为 2。填写 `input1`，将「成功后截图」选为第 3 步，检查 `script`。
+- **回放和检查点**　点 `flow-run`，两台均应通过，变量清空，截图选择复位为关闭。展开 Pixel 核对三步。为下次运行选择第 1 步，再点 `flow-compare`。在 `checkpoint` 中按 Pixel、iPhone 的顺序查看本次第 3 步的两幅画面，历史截图不能重试。按 Esc 丢弃画面，第 1 步仍选中。点 `flow-report` 复制，`report-copied` 应有两台标识，不含截图。
+- **部分失败**　追加仅 Pixel 满足的 `Android` 断言，截图改为第 4 步，重填变量并运行。打开对比，`checkpoint-failed` 应有一张截图和一栏失败。按 Esc 丢弃后再复制报告，`partial-failure` 应只有 iPhone 在第 4 步返回 `ASSERTION_FAILED`。
 - **停止运行**　清空后添加 10000 毫秒暂停步骤。两台都开始后点 `flow-cancel`，两条结果都应显示已停止。复制报告，`cancelled` 应为两台在第 1 步暂停时返回 `CANCELLED`。核对 `audit.commands` 中两台各释放三次会话，没有多余输入。
-- **删除和返回**　在脚本库点 `flow-delete`，`library-confirm` 时磁盘仍有脚本。点 `flow-delete-confirm` 后，`library-deleted` 中列表为空，报告的 `savedNames` 应为 `[]`。切换到中文深色后返回，确认两台仍选中。以中文重载修改后的脚本并回放。删去类型使文字重名，再改为不存在的目标，分别核对失败原因、后续跳过和零输入。导入 SP Check 示例，检查三个步骤和运行按钮。点「返回设备」后检查 `back-to-devices`。
+- **删除和重载**　在脚本库点 `flow-delete`，`library-confirm` 时磁盘仍有脚本。点 `flow-delete-confirm` 后，`library-deleted` 中列表为空，报告的 `savedNames` 应为 `[]`。切换到中文深色后返回，确认两台仍选中。以中文重载修改后的脚本并回放。删去类型使文字重名，再改为不存在的目标，在 `tap-ambiguous` 和 `tap-missing` 分别核对失败原因、后续跳过两步和零输入。
+- **Android 资源 ID**　拒绝短 ID，编辑完整 ID 并存入脚本库。重载后，`tap-android-id-en`、`tap-android-id-zh` 分别使用英文和中文的模拟手机控件，桌面保持中文。两次各点击一次，坐标依次为 (540, 1600) 和 (540, 1400)。脚本不含断言，结果应为「已执行」。
+- **只读示例**　先导入仓库 SP Check JSON，在 `automation-zh-dark` 检查三步和运行按钮。再点 `flow-example`，填写 `Ready`，勾选先等待和替换当前步骤。确认替换前不能载入。运行后 `example-passed` 应为两台通过。
+- **失败截图和报告预览**　再次载入示例，改用 `Android` 且不等待。勾选本次失败截图再运行，`example-failure` 中只有 iPhone 失败，现场图为 1080 × 2400，截图选项已复位。点 `flow-html`，`example-preview` 应按设备 1、2 展示，不含设备名称、标识、步骤参数或图片。按 Esc 后焦点回到导出按钮。本流程只验预览，不保存 HTML。
+- **重跑和返回**　只能勾选 iPhone，确认前不能重跑。确认并点 `flow-retry`，`example-retry` 指向原运行且只展示该台的断言失败，无截图。核对重跑只申请并释放了 iPhone 会话。两次示例及重跑均无输入或应用启动请求。点「返回设备」检查 `back-to-devices`。
 
 ## Gotchas
 
-- 三次复制均按设备逐步检查，留存 `passedDevices` 和 `failedSteps`。`partial-failure` 和 `cancelled` 是有意触发的结果。原因、设备或步骤不符，出现跳过、清理失败或输入原文时必须报告失败。
+- 三份复制报告均按设备逐步检查，留存 `passedDevices` 和 `failedSteps`。`partial-failure` 和 `cancelled` 是有意触发的结果。这三份报告如有原因、设备或步骤不符，出现跳过、清理失败或输入原文，必须报告失败。
 - 使用临时配置的 `data/phone-workflows.json`，清理后用报告核对保存与删除。操作记录和无障碍快照包含测试输入，只使用示例值。
 - 仅在验证进程模拟设备、投屏窗口及系统剪贴板边界。脚本库走实际 IPC 和临时配置，编排使用生产实现及测试设备服务。此流程不证明真机触摸、视频、WDA、跨设备坐标适配或真实并发延迟。
