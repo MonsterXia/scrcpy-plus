@@ -4,6 +4,7 @@ import type { ComparisonFrame, FrameMetadata } from './frames'
 import type { Workflow, WorkflowReport } from './workflow'
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
+import type { RepairPreview } from './workflowRepair'
 
 export interface SavedWorkflow {
   name: string
@@ -33,6 +34,9 @@ export function folderSubtree(folders: readonly WorkflowFolder[], id: string) {
 }
 export const maxSaved = 30
 export type WorkflowCommand =
+  | { command: 'preview-repair'; runId: number; row: number; script: Workflow }
+  | { command: 'save-repair'; runId: number; row: number; script: Workflow; id: string; name: string }
+  | { command: 'reject-repair'; runId: number; row: number }
   | { command: 'drafts' }
   | { command: 'reject-draft'; id: string }
   | ({ command: 'save-draft'; id: string } & SavedWorkflow)
@@ -89,6 +93,7 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  repair?: RepairPreview
   drafts?: WorkflowDraft[]
   imported?: Workflow
   history?: WorkflowHistory

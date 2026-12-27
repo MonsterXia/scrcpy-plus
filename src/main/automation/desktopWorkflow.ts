@@ -15,6 +15,7 @@ import { runWorkflow } from '../../automation/workflowRunner'
 import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
+import { WorkflowRepair } from './workflowRepair'
 import { WorkflowExport } from './workflowExport'
 import { WorkflowDrafts } from './workflowDraft'
 import type { workflowFiles } from './workflowFiles'
@@ -40,11 +41,13 @@ export class DesktopWorkflow {
   private drafts: WorkflowDrafts
   private exports = new WorkflowExport()
   private retries = new WorkflowRetry()
+  private repairs: WorkflowRepair
   private running?: { status: RunStatus; abort: AbortController }
   private history?: LocalWorkflowHistory
   constructor(private deps: Dependencies) {
     if (deps.historyStore) this.history = new LocalWorkflowHistory(deps.historyStore)
     this.drafts = new WorkflowDrafts(deps.draftAccess)
+    this.repairs = new WorkflowRepair(deps.call, deps.store)
   }
 
   submitDraft(params: Record<string, unknown>, clientId: string) {
@@ -55,6 +58,7 @@ export class DesktopWorkflow {
     this.drafts.clear()
     this.exports = new WorkflowExport()
     this.retries.clear()
+    this.repairs.clear()
     this.deps.recorder.finish()
     this.running?.abort.abort()
   }
@@ -68,6 +72,15 @@ export class DesktopWorkflow {
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'preview-repair':
+          fields(value, 'runId', 'row', 'script')
+          return await this.repairs.preview(value)
+        case 'save-repair':
+          fields(value, 'runId', 'row', 'script', 'id', 'name')
+          return await this.repairs.save(value)
+        case 'reject-repair':
+          fields(value, 'runId', 'row')
+          return this.repairs.reject(value)
         case 'drafts':
           fields(value)
           return { drafts: this.drafts.list() }
@@ -142,6 +155,7 @@ export class DesktopWorkflow {
           const [device] = parseDevices([value.device])
           if (!this.deps.canRecord(device)) throw new AutomationFault('UNAVAILABLE', 'Open a mirror first')
           this.retries.clear()
+          this.repairs.clear()
           this.exports.clear()
           const source = this.deps.recordingSource
           const layouts = source && new RecordingLayouts(device, source)
@@ -177,6 +191,7 @@ export class DesktopWorkflow {
           if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) ||
               index < 1 || index > run.script.steps.length || !this.deps.readCheckpoint)) invalid()
           const attempt = this.retries.begin(run, value.retryOf, this.deps.call)
+          this.repairs.clear()
           const output = this.exports
           output.clear()
           const checkpoint: WorkflowCheckpoint | undefined = index === undefined ? undefined : {
@@ -216,6 +231,7 @@ export class DesktopWorkflow {
               ...(failureImages && { missingImages }),
             }
             output.capture(report, run.script.steps, runInfo, failureImages)
+            if (!abort.signal.aborted) this.repairs.capture(run, report, runInfo)
             let historyFailed = false
             try {
               this.history?.record(run.script, report, runInfo, startedAt, started)

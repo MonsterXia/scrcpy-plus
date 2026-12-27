@@ -72,14 +72,9 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
         }),
       }
     },
-    store: {
-      get() {
-        throw Error('Use the real library')
-      },
-      set() {
-        throw Error('Use the real library')
-      },
-    },
+    // Normal saves and repair copies must share one production library and
+    // one in-memory file snapshot in the isolated profile.
+    store: new JsonFileStore(path.join(scratch, 'profile', 'data', 'phone-workflows.json')),
     call: async (op, params, c) => {
       c.signal.throwIfAborted()
       if (op === 'devices.list') return { devices, errors: [] }
@@ -171,8 +166,6 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
       await win.loadFile(path.join(scratch, 'mirror.html'))
     },
     async deviceRequest(original, event, value) {
-      if (['save', 'list', 'delete', 'new-folder', 'edit-folder', 'delete-folder', 'edit-script'].includes(value.command))
-        return original(event, value)
       // Keep the real main-document owner check for every simulated request.
       await original(event, { command: 'status' })
       if (['preview-report', 'preview-issue', 'save-issue'].includes(value.command)) {

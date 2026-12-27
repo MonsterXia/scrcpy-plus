@@ -1038,6 +1038,13 @@ async function verify(feature) {
         await withWindow(run, 'settings', drive, 'ready-drafts')
         relaunch.completed = true
       }
+      if (feature === 'workflows') {
+        const relaunch = { action: 'relaunch', panel: 'devices' }
+        report.steps.push(relaunch)
+        const drive = require('../../../test/fixtures/automation-electron/repair.cjs')
+        await withWindow(run, 'devices', context => drive({ ...context, isolatedCopy, targets }), 'ready-repair')
+        relaunch.completed = true
+      }
       if (feature === 'profiles' || feature === 'groups') {
         const relaunch = { action: 'relaunch', panel: 'devices' }
         report.steps.push(relaunch)
@@ -1066,7 +1073,7 @@ async function verify(feature) {
         report.exits.every(exit => exit.code === 0 && !exit.signal)
     }
     assert.ok(report.cleaned)
-    assert.equal(report.instances.length, ['appearance', 'mcp', 'profiles', 'groups'].includes(feature) ? 2 : 1)
+    assert.equal(report.instances.length, ['appearance', 'mcp', 'profiles', 'groups', 'workflows'].includes(feature) ? 2 : 1)
     assert.deepEqual(report.exits.map(exit => exit.pid), report.instances.map(instance => instance.childPid))
     assert.ok(report.steps.every(step => !step.action || step.completed), 'Unfinished verification action')
     assert.equal(report.unexpectedHdcCommands, 0)

@@ -3,13 +3,15 @@ import { useEffect, useState } from 'react'
 import type { FailureImage, WorkflowRunInfo } from 'common/automation/desktopWorkflow'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import type { DeviceReport, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
+import type { DeviceReport, Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
+import { missingLocator } from 'common/automation/workflowRepair'
 import { isAssertion, skippedAssertions, workflowVerdict } from 'common/automation/workflowVerdict'
 import { copyText } from 'share/renderer/lib/clipboard'
 import { exampleText } from 'common/automation/workflowExample'
 import { actionNames, reason, verdictLabel } from 'common/automation/workflowLabels'
 import { WorkflowExport } from './WorkflowExport'
 import { WorkflowIssue } from './WorkflowIssue'
+import { WorkflowRepair } from './WorkflowRepair'
 import Style from './AutomationPanel.module.scss'
 
 function exampleAdvice(row: DeviceReport) {
@@ -58,17 +60,20 @@ const FailureDetails = observer(function FailureDetails({
 
 export const WorkflowResults = observer(function WorkflowResults({
   report,
-  steps,
+  script,
+  onRepair,
   images,
   runInfo,
   name,
 }: {
   report: WorkflowReport
-  steps: WorkflowStep[]
+  script: Workflow
+  onRepair?: () => void
   images?: FailureImage[]
   runInfo?: WorkflowRunInfo
   name: (device: string) => string
 }) {
+  const { steps } = script
   const [copied, setCopied] = useState<boolean>()
   const labels = actionNames()
   const checks = steps.some(isAssertion)
@@ -150,6 +155,11 @@ export const WorkflowResults = observer(function WorkflowResults({
           {skippedAssertions(row, steps) && <p>{t('flowUnchecked')}</p>}
           {!row.passed && advice && <p>{advice}</p>}
           {row.cleanupFailed && <p role="alert">{t('flowCleanup')}</p>}
+          {onRepair && runInfo && missingLocator(row, script) &&
+            runInfo.eligible.some(({ device }) => device === row.device) && (
+              <WorkflowRepair key={'repair-' + runInfo.id} script={script} runId={runInfo.id}
+                row={index} deviceName={name(row.device)} saved={onRepair} />
+            )}
           {runInfo && !row.passed && (
             <WorkflowIssue key={runInfo.id} runId={runInfo.id} index={index} row={row}
               verdict={verdict} images={images} missingImages={runInfo.missingImages} />
