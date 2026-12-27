@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { ITarget, NativeMirrorInput } from 'common/types'
 import { AutomationFault } from '../../../common/automation/protocol'
+import { iosKeyCodes } from '../../../common/automation/phone'
 import { UnsafeInputFault, type InputAction } from '../../automation/input'
 import type { NativeFrame } from './media'
 import { WdaClient, WdaRejected, pngSize } from './ios-wda'
@@ -82,7 +83,7 @@ export class IosMirror {
     await this.startWork
     this.check(signal)
     const { data, size, geometry, elements } = await this.readSnapshot(panel === 'layout', signal)
-    return { png: data.toString('base64'), ...size, screenWidth: geometry.width, screenHeight: geometry.height, elements }
+    return { png: data.toString('base64'), ...size, rotation: geometry.rotation, screenWidth: geometry.width, screenHeight: geometry.height, elements }
   }
   private async openSession(signal: AbortSignal) {
     this.check(signal)
@@ -391,7 +392,7 @@ export class IosMirror {
     result.push({ type: 'pointerUp' })
     return result
   }
-  input(input: NativeMirrorInput, expected?: { width: number; height: number; rotation?: number }, accepted?: () => void) {
+  input(input: NativeMirrorInput, expected?: { width: number; height: number; rotation?: number }, accepted?: () => void, pasteCurrent?: () => boolean) {
     const receivedAt = Date.now(), signal = this.inputLifetime.signal
     const guard = this.inputGuard()
     return this.enqueue(async () => {
@@ -422,7 +423,10 @@ export class IosMirror {
         const end = { x: Math.max(0, Math.min(1, input.x + input.dx / 2)), y: Math.max(0, Math.min(1, input.y + input.dy / 2)), at: 250 }
         await this.write('/mobilerun/actions?scale=1', this.actions(geometry, [{ x: input.x, y: input.y, at: 0 }, end]), signal, guard)
         this.refreshAfterGesture(signal)
-      } else if (input.type === 'text') await this.text(input.text, signal, guard)
+      } else if (input.type === 'text') await this.text(input.text, signal, () => {
+        guard()
+        if (pasteCurrent && !pasteCurrent()) throw new StaleIosInput()
+      })
       else await this.key(input.keyCode, signal, guard)
       accepted?.()
     }).catch(error => {
@@ -456,8 +460,7 @@ export class IosMirror {
       guard()
       if (action.type === 'text') return this.text(action.text, signal, dispatch)
       if (action.type === 'key') {
-        const codes: Record<string, number> = { home: 3, enter: 66, backspace: 67, tab: 61, 'volume-up': 24, 'volume-down': 25 }
-        return this.key(codes[action.key], signal, dispatch)
+        return this.key(iosKeyCodes[action.key], signal, dispatch)
       }
       const geometry = this.geometry
       if (!geometry || !expected) throw new Error('iOS display unavailable')

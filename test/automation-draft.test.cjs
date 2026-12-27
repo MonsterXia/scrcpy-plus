@@ -42,6 +42,27 @@ function setup(t) {
   }
 }
 
+test('offline review validates and saves the full test project without accessing a device', async t => {
+  const { submit, list, save, disk, desktop } = setup(t)
+  const script = require('../docs/scrcpy-plus/automation/sp-check-project.json')
+  const invalid = { ...script, project: { apps: { check: { ios: 'private value' } } } }
+  assert.deepEqual(inspectDraft(invalid, all).errors, ['project'])
+  assert.throws(() => submit(args(invalid)), { code: 'INVALID_ARGUMENT', message: 'project' })
+  assert.equal(inspectDraft(script, all).valid, true)
+  const { id } = submit(args(script))
+  assert.deepEqual((await list())[0].script, script)
+  assert.deepEqual(await save(id, invalid), { error: 'INVALID_ARGUMENT' })
+  assert.equal(disk.size, 0)
+  const saved = [{ name: 'check', script }]
+  assert.deepEqual(await save(id, script), { drafts: [], saved })
+  assert.deepEqual(disk.get('scripts'), saved)
+  const { folders } = await desktop.handle({ command: 'new-folder', name: 'Projects', parent: '' })
+  const destination = folders[0].id
+  await desktop.handle({ command: 'edit-script', name: 'check', folder: '', newName: 'SP Check', destination })
+  const restored = await desktop.handle({ command: 'list' })
+  assert.deepEqual(restored.saved, [{ name: 'SP Check', folder: destination, script }])
+})
+
 test('offline inspection reports every step, its side effects and distinct variable names', () => {
   const script = workflow(type, type, launch, ...read.steps)
   assert.deepEqual(inspectDraft(script, all), {
@@ -49,10 +70,10 @@ test('offline inspection reports every step, its side effects and distinct varia
     errors: [],
     variables: ['query'],
     steps: [
-      { index: 1, action: 'type', access: 'input', errors: [] },
-      { index: 2, action: 'type', access: 'input', errors: [] },
-      { index: 3, action: 'open_app', access: 'launch', errors: [] },
-      { index: 4, action: 'assert_text', access: 'view', errors: [] },
+      { index: 1, action: 'type', access: 'input', parsed: type, errors: [] },
+      { index: 2, action: 'type', access: 'input', parsed: type, errors: [] },
+      { index: 3, action: 'open_app', access: 'launch', parsed: launch, errors: [] },
+      { index: 4, action: 'assert_text', access: 'view', parsed: read.steps[0], errors: [] },
     ],
   })
   const invalid = inspectDraft({
@@ -70,6 +91,7 @@ test('offline inspection reports every step, its side effects and distinct varia
     ['invalid'], ['variable', 'permission'], ['permission'],
   ])
   assert.deepEqual(invalid.variables, [])
+  assert.deepEqual(invalid.steps.filter(s => s.parsed).map(s => s.parsed), [launch])
   assert.deepEqual(inspectDraft(workflow(), view).errors, ['steps'])
   const tooMany = inspectDraft(workflow(...Array(101).fill(type)), all)
   assert.deepEqual(tooMany.errors, ['steps'])
@@ -145,6 +167,19 @@ test('save rechecks current and original grants, validates edits, never overwrit
   assert.deepEqual(await list(), [])
 })
 
+test('reviewed drafts save to the library root without replacing a nested namesake or a folder', async t => {
+  const { desktop, submit, save, list, disk } = setup(t)
+  const { folders } = await desktop.handle({ command: 'new-folder', name: '归档', parent: '' })
+  const nested = { name: 'check', script: workflow(type), folder: folders[0].id }
+  await desktop.handle({ command: 'save', ...nested })
+  const { id } = submit()
+  assert.deepEqual(await save(id, read, '归档'), { error: 'BUSY' })
+  assert.equal((await list())[0].id, id)
+  const saved = [nested, { name: 'check', script: read }]
+  assert.deepEqual(await save(id), { drafts: [], saved })
+  assert.deepEqual(disk.get('scripts'), { version: 2, entries: saved, folders })
+})
+
 test('pending drafts are bounded and expire even if the timer has not fired yet', async t => {
   const { submit, list, save, disk } = setup(t)
   const now = Date.now()
@@ -158,4 +193,28 @@ test('pending drafts are bounded and expire even if the timer has not fired yet'
   assert.deepEqual(await list(), [])
   assert.equal(submit(args(), 'session-0').pending, true)
   assert.equal(disk.size, 0)
+})
+
+test('recordings require review, respect collisions and leave no handoff metadata in the library', async t => {
+  const { submit, list, save, reject, grant, disk } = setup(t)
+  const recording = workflow({ action: 'tap', label: 'Next', role: 'Button' }, type)
+  const offer = { ...args(recording), source: 'recording' }
+  assert.throws(() => submit({ ...offer, recordingId: 'external' }), { code: 'INVALID_ARGUMENT' })
+  assert.throws(() => submit({ ...offer, source: 'trusted' }), { code: 'INVALID_ARGUMENT' })
+  grant(view)
+  assert.throws(() => submit(offer), { code: 'UNAUTHORIZED' })
+  grant(all)
+  const pending = submit(offer)
+  assert.equal((await list())[0].source, 'recording')
+  assert.deepEqual(await reject(pending.id), { drafts: [] })
+  assert.equal(disk.size, 0)
+  await save(submit().id)
+  const { id } = submit(offer)
+  assert.deepEqual(await save(id, recording), { error: 'BUSY' })
+  assert.equal((await list())[0].id, id)
+  await save(id, recording, 'new name')
+  assert.deepEqual(disk.get('scripts'), [
+    { name: 'check', script: read },
+    { name: 'new name', script: recording },
+  ])
 })

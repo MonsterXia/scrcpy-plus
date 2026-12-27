@@ -74,6 +74,14 @@ export function sendAll(channel: string, ...args: unknown[]) {
   for (const name of namedWindows.keys()) sendTo(name, channel, ...args)
 }
 
+export function sendToMirrors(host: BrowserWindow, channel: string, ...args: unknown[]) {
+  for (const win of namedWindows.values()) {
+    if (!win.mirrorView || win.isDestroyed() || (win.mirrorHost ?? win) !== host) continue
+    const contents = win.mirrorView.webContents
+    if (!contents.isDestroyed()) contents.send(channel, ...args)
+  }
+}
+
 export function loadPage(win: MirrorWindow, query: Record<string, string> = {}): Promise<void> {
   const contents = pageContents(win)
   if (isDev()) {

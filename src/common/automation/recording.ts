@@ -26,6 +26,7 @@ export class Recording {
   private targets = new Map<number, { label: string; role: string }>()
   private readonly key = randomBytes(32)
   private readonly inputTags = new Map<number, Set<string>>()
+  private suppressSuggestions = false
   private last = 0
   private inputs = 0
   private typing = false
@@ -38,6 +39,19 @@ export class Recording {
     return createHmac('sha256', this.key).update(value).digest('hex')
   }
   excludeInput(text: string) {
+    if (this.suppressSuggestions) return
+    // A multiline paste can appear as several independent rows in the UI.
+    // Bound the work for large blocks and fall back to coordinates.
+    const lines = text.split(/[\r\n\u2028\u2029]+/, 33)
+    if (lines.length > 32) {
+      this.targets.clear()
+      this.suppressSuggestions = true
+      return
+    }
+    this.excludePrefix(text)
+    if (lines.length > 1) for (const line of lines) this.excludePrefix(line)
+  }
+  private excludePrefix(text: string) {
     const prefix = normalize(text).slice(0, 8)
     if (!prefix) return
     const tags = this.inputTags.get(prefix.length) ?? new Set<string>()
@@ -49,6 +63,7 @@ export class Recording {
       if (normalize(target.label).includes(prefix)) this.targets.delete(index)
   }
   private echoesInput(label: string) {
+    if (this.suppressSuggestions) return true
     const value = normalize(label)
     for (const [length, tags] of this.inputTags)
       for (let i = 0; i <= value.length - length; i++)
@@ -58,6 +73,14 @@ export class Recording {
 
   get suggestions() {
     return Array.from(this.targets, ([index, target]) => ({ index, ...target }))
+  }
+  // Explicit waits and app names can repeat input too. Silently removing
+  // those steps would change the recorded test, so block handoff as a whole.
+  get hasInputEcho() {
+    return this.steps.some((step) =>
+      ('text' in step && this.echoesInput(step.text)) ||
+      ('name' in step && this.echoesInput(step.name)),
+    )
   }
   get status() {
     return {

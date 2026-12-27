@@ -19,6 +19,7 @@ export const maxDraftLength =
 
 export interface WorkflowDraft {
   id: string
+  source?: 'recording'
   script: Workflow
   allow: readonly McpAccess[]
   expiresAt: number
@@ -26,6 +27,7 @@ export interface WorkflowDraft {
 
 interface DraftStep {
   index: number
+  parsed?: WorkflowStep
   action?: WorkflowStep['action']
   access?: McpAccess
   errors: ('invalid' | 'variable' | 'permission')[]
@@ -39,8 +41,10 @@ export function inspectDraft(value: unknown, allow: readonly McpAccess[]) {
   const steps = Array.from(raw.slice(0, maxSteps), (item, i): DraftStep => {
     const kind = isRecord(item) ? stepPermission(item.action) : undefined
     const issues: DraftStep['errors'] = []
+    let step: WorkflowStep | undefined
     try {
-      parsed.push(parseStep(item, desktopAccess))
+      step = parseStep(item, desktopAccess)
+      parsed.push(step)
     } catch (error) {
       if (!(error instanceof AutomationFault)) throw error
       issues.push(
@@ -52,7 +56,7 @@ export function inspectDraft(value: unknown, allow: readonly McpAccess[]) {
       )
     }
     if (kind && !allow.includes(kind.access)) issues.push('permission')
-    return { index: i + 1, ...kind, errors: issues }
+    return { index: i + 1, ...kind, parsed: step, errors: issues }
   })
   const valid = !errors.length && steps.every((step) => !step.errors.length)
   return { valid, errors, steps, variables: variableNames(parsed) }

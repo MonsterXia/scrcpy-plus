@@ -66,6 +66,8 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 ## IPC 边界
 
+Android 应用详情的 [启动测量](../../../../docs/scrcpy-plus/android-launch.md) 通过 `android:measureApplication` 和 `android:cancelLaunch` 调用 `androidTools.ts`。主进程 `androidLaunch.ts` 用清单的连接代次和用户核对进程状态，复用应用启动和 UI Automator 层级读取。关闭抽屉、离开应用、切换连接或重载窗口都会取消检查。
+
 多端投屏的连接诊断（`devices/Diagnostics.tsx` → `diagnoseDevices` → `src/main/lib/devices/index.ts`）不运行全量发现和会话清理。Android 只枚举 WebUSB 和已有 ADB，接口错误跟随原 USB 对象，枚举成功不代表授权。鸿蒙只探测当前 HDC 服务握手与有限 param get，控制和画面状态取自当前文档采集代次，首绘使用投屏页面已有回执。渲染端因视频失败重启 JPEG 时通过 `startCaptureScreen` 的 `videoFallback` 标记与无解码器的普通 JPEG 区分。iPhone 复核 usbmux DeviceID，用无清理的 inspect 和 WDA GET /status 检查开发者模式及 Runner。版本符合下限不证明服务可用。仅显式点击才经 `openIosMirror` 复核设备并打开准备或截图模式，已有投屏使用 `focusMirror`。模拟范围见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
 
@@ -149,6 +151,8 @@ React 组件 / MobX store
 
 鸿蒙操作中的 `connectKey` 对应 HDC 设备键。需要校验连接的操作还会传入 `connectionGeneration`。`hdc/base.ts` 提供 shell、端口与按设备分组的运行时缓存。
 
+工作区的[长截图](../../../../docs/scrcpy-plus/scroll-capture.md)由 `Workspace` 顶栏挂载 `screenshot/ScrollCapture.tsx`，设备面板重新挂载时仍可报告连接中断。连续采集使用 `screencap(key, connection)` 绑定 Android 的 `androidAttachment` 或鸿蒙的 `connectionGeneration`，iPhone 用 `ios:wdaSnapshot` 第四个参数核对 USB DeviceID。`stitch.ts` 仅从同尺寸的原图估算相邻内容重叠，歧义留给手工校正。预览画布交给 `ios:saveWdaScreenshot` 的 `scroll` 变体另存 PNG。
+
 三端截图工具和问题报告共用 `renderer/components/ScreenshotEditor.tsx`，`annotations.ts` 将指针或键盘选区换算到原始像素。合成副本在新画布上绘制。工作区复用 `ios:saveWdaScreenshot` 的主文档检查、保存对话框与原子写入，`annotated` 选项使用独立文件名。投屏中的编辑器只将 PNG 交回报告草稿。
 
 鸿蒙独立截图由 `hdc.ts/captureDeviceJpeg` 提供给桌面 `screencap` 与自动化 `screen.snapshot`。它在创建暂存前验证请求，固定同一 HDC 主机、端口和可执行文件，再用 `finiteShell` 采集、用 `hostCommand` 取回。`finiteShell` 在尝试写入实际截图命令时登记远端文件的清理责任。通常在事务结束时尝试删除本机暂存，远端仅在登记后按原端点尝试一次，有独立 5 秒预算。Windows 批处理包装器停止时以启动 PID 为根终止进程树，并最多等待 5 秒确认关闭。若停止无法确认，返回 `OUTCOME_UNKNOWN` 并保留本机和远端暂存。桌面预算为 30 秒，自动化使用原请求截止。结果分别交付 Base64 与有界 JPEG 字节。
@@ -186,6 +190,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 投屏组合由 `devices/DeviceGroups.tsx` 通过主窗口存储 `mirrorGroups` 管理，每组只保存名称、稳定身份和独立或合并布局。预览使用 `common/mirrorGroup.ts`，确认后刷新清单并经 `restoreMirrorGroup` 调用 `main/window/restoreGroup.ts`。主进程只接受预览中明确可用的成员，再核对当前身份、连接代次和会话编号。已占用窗口不重启，其他成员可部分成功。布局锁定该批窗口。合并会将组外窗口拆出，独立会拆开整个当前合并窗口，均不停止其他投屏。模拟步骤见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
+
+[测试项目](../../../../docs/scrcpy-plus/automation/workflows.md#一份测试项目启动三端应用)随版本 1 脚本保存。`common/automation/workflowProject.ts` 校验三端标识，`automation/projectPreflight.ts` 在取得首个会话前统一检查所选平台、能力和缺失映射。`WorkflowProject.tsx` 编辑项目，`phone.ts` 按本轮会话平台选择应用，启动和前台断言共用精确标识。
 
 工作流通过 `common/deviceIdentity.ts` 的 `deviceIdentityStatus` 检查重跑资格，`workflowRetry.ts` 在会话获取后及重跑写入前核对连接和身份。`bindWorkflowTarget` 固定租约获取时的身份与连接，控制器在输入出队和派发前核对投屏与设备清单，应用启动还要核对适配器内部发现结果。Android 发现的 `androidAttachment` 跟踪 WebUSB 对象和本机 ADB 传输编号，独立于应用工具的短期 ADB 租约代次。更换、缺席或无法确认连续性会使旧标记失效。`androidTarget.ts` 定义可借用的目标，Android 自动化适配器将连接失效映射为 `NOT_FOUND` 并撤销重跑资格。发现历史冲突的设备不能沿用旧报告重跑。
 
@@ -331,7 +337,7 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 `src/main/index.ts` 为主窗口注册 `mcpDesktop.ts` 中的 `mcpSetup`、`testMcp` 和 `phoneWorkflow`，只接受该窗口主帧和预期 URL。`src/preload/main.ts` 向 `McpSettings.tsx` 提供同名桥接。`mcpConfig.ts` 根据当前可执行文件、profile 和设置生成 TOML 或 JSON，不接受任意命令。`mcpProbe.ts` 以同一命令启动短时子进程，验证握手、工具清单与同实例 doctor。打包版的 AI 客户端设置 `ELECTRON_RUN_AS_NODE=1` 启动 `app.asar/cli/mcp.cjs`，可在需要时通过 `src/automation/start.ts` 拉起桌面进程。`script/build-cli.mjs` 构建独立包和桌面复用的入口及声明。见 [MCP 文档](../../../../docs/scrcpy-plus/automation/mcp.md)。
 
-`common/automation/workflow.ts` 负责版本 1 脚本和每一步的白名单、变量与权限校验。`mcp/workflowTools.ts` 维护每个 stdio 连接的多机观察、录制和并发占用。`phone_draft` 只通过已鉴权的内部 `workflow.draft` 投递。主进程 `workflowDraft.ts` 按连接暂存并复核权限，主窗口 `WorkflowDrafts.tsx` 经 `phoneWorkflow` 的 `drafts`、`reject-draft` 和 `save-draft` 复核、拒绝或另存。桌面 `desktopWorkflow.ts` 保留重跑身份复核、进度和检查点读取，`cli/workflow.ts` 负责文件输入、JUnit 和退出码。三者调用 `src/automation/workflowRunner.ts` 的 `runWorkflow`，每台设备有独立脚本控制器。执行器在取消和超时后停止排队步骤，按请求顺序返回结果，统一限制每次运行的画面总量为 32 MiB，并在诊断结束后释放本次租约。`phone_parallel` 通过 `runParallelStep` 借用交互控制器，脚本结束不会释放既有交互租约。
+`common/automation/workflow.ts` 负责版本 1 脚本和每一步的白名单、变量与权限校验。`mcp/workflowTools.ts` 维护每个 stdio 连接的多机观察、录制和并发占用。`phone_draft` 和 `phone_record` 的 `submit` 只通过已鉴权的内部 `workflow.draft` 投递。录制 ID 限当前连接一次提交，`source: 'recording'` 只作界面提示。主进程 `workflowDraft.ts` 按连接暂存并复核权限，主窗口 `WorkflowDrafts.tsx` 经 `phoneWorkflow` 的 `drafts`、`reject-draft` 和 `save-draft` 复核、拒绝或另存。桌面 `desktopWorkflow.ts` 保留重跑身份复核、进度和检查点读取，`cli/workflow.ts` 负责文件输入、JUnit 和退出码。三者调用 `src/automation/workflowRunner.ts` 的 `runWorkflow`，每台设备有独立脚本控制器。执行器在取消和超时后停止排队步骤，按请求顺序返回结果，统一限制每次运行的画面总量为 32 MiB，并在诊断结束后释放本次租约。`phone_parallel` 通过 `runParallelStep` 借用交互控制器，脚本结束不会释放既有交互租约。
 
 `src/automation/clientIdentity.ts` 统一生成 `phone.<uuid>` 交互身份和 `phone.workflow.<uuid>` 脚本身份，同步点击也用后者。服务鉴权和 v1 请求校验通过后按 `clientId` 识别角色，供请求上下文和租约复用。角色不作为请求字段或授权凭证。`sessions.ts` 拒绝竞争的脚本和其他输入，用户手动接管后停止余下的自动输入。iPhone 自动启动视频、断线恢复和解码失败回退通过 `AutomationWindowObserver.automaticVideo` 进入同一设备队列。只有用户输入或手动切换视频才走 `input` 触发接管。
 
@@ -366,6 +372,8 @@ Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`And
 合并投屏由 `main/window/mergedMirrors.ts` 把各独立窗口原有的 `mirrorView` 移入同一个 BrowserWindow，并按设备比例与 44 个逻辑像素的可见标题高度设置 bounds。macOS 将各视图顶边向上移 28 个逻辑像素，文档内部等量下移标题和按钮，AppKit 的标题栏命中区域落在可见内容外；HTML 全屏时视图填满宿主。独立与合并始终使用同一个 WebContents 绑定会话、解码、工具栏和输入队列。新建镜像时由 `main/window/mirrorTitle.ts` 根据设备名、型号和系统分配唯一标题，独立窗口使用 `MirrorTarget.mirrorTitle`，合并分栏使用 `MirrorSource.heading` 的设备名和型号／系统两行，主进程将标题高度一并发给视图。拆分时将视图挂回各自窗口并恢复标题与尺寸，批量显示后仅激活一个窗口。独立窗口的焦点通知只同步界面状态，避免再次激活镜像文档而争抢焦点。原生菜单回调发回打开菜单的文档，菜单坐标包含设备视图在宿主窗口内的偏移。
 
 独立窗口和合并宿主共用 [投屏窗口操作](../../../../docs/scrcpy-plus/mirror-windows.md)。`main/window/mirrorPin.ts` 通过 `mirrorPin` 核对发送文档和当前窗口，`share/main/lib/window.ts` 与 `mergedMirrors.ts` 在置顶或归属变化时通过 `mirrorPinChanged` 回传系统状态。鸿蒙只在创建独立窗口时恢复置顶偏好。
+
+`main/window/mirrorOpacity.ts` 处理 `mirrorOpacity`。滑杆读取和调整均以当前宿主为准，`mirrorOpacityChanged` 将系统读回的百分比分发给同一窗口的投屏文档，`null` 表示系统无法调整。窗口不透明度不写入配置。
 
 投屏来源的 `claimGui` 回调在聚焦现有窗口时声明 GUI 所有权。选择合并中的设备会恢复宿主、退出其他设备的 HTML 全屏，再将键盘焦点交给所选设备的 WebContents。F12 直接打开触发快捷键的文档的开发者工具。自动化最后一个 lease 释放后，GUI 已接管的会话继续运行。iPhone 手动准备期间，同一设备的自动重连暂停，准备成功后由设置对话框重新打开会话。Android 临时概览连接单独保留清理所有权，关闭失败后必须重试释放，其他读取或投屏连接才能再次取得 USB。
 

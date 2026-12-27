@@ -1561,7 +1561,8 @@ test('desktop drop through Android IPC never installs the next APK for a replace
     'share/common/util': { isDev: () => true }, 'share/main/lib/util': {},
     'share/main/lib/window': { sendAll: (...args) => changed.push(args) },
     './android': android, './androidApps': {}, './androidInspection': {}, './androidWebviews': {}, './androidStreams': {},
-    '../../window/nativeMirror': {}, './androidPerformance': {}, './androidLab': { AndroidLab: class {} },
+    '../../window/nativeMirror': {}, './androidPerformance': {}, './androidLaunch': {},
+    './androidLab': { AndroidLab: class {} },
   }).initAndroidTools(sender)
   const invoke = name => (...args) => handlers['android:' + name]({ sender, senderFrame: sender.mainFrame }, ...args)
   const main = {

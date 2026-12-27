@@ -26,6 +26,7 @@ function summary(step: WorkflowStep) {
   if ('resourceId' in step) return step.resourceId
   if ('text' in step) return step.text
   if ('name' in step) return step.name
+  if ('app' in step) return t('flowProjectApp', { app: step.app })
   if ('variable' in step) return step.variable
   if ('label' in step) return step.role ? step.label + ' · ' + step.role : step.label
   if ('direction' in step) return keyNames()[step.direction]

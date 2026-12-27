@@ -16,6 +16,7 @@ function connectedWorkspace(t) {
     electron: { ipcMain: { handle: (name, fn) => handlers.set(name, fn) } },
     'share/common/util': { isDev: () => true }, 'share/main/lib/util': {}, 'share/main/lib/window': {},
     './android': f.android, './androidShell': f.shell, './androidAppMetadata': {},
+    '@xmldom/xmldom': require('@xmldom/xmldom'),
     './androidInspection': {}, './androidWebviews': {}, './androidStreams': { closeAndroidStreams: async () => {} },
     '../../window/nativeMirror': {}, './androidPerformance': {},
   })
@@ -39,6 +40,9 @@ test('catalog and process actions cannot follow the same key and user onto a rep
   assert.deepEqual(f.opens, ['A'], 'a stale action cannot open the new connection')
   const fresh = await f.tool('getBundles')
   assert.notEqual(fresh.scope.connectionGeneration, catalog.scope.connectionGeneration)
+  await assert.rejects(f.tool('measureApplication', 'stale', {
+    name: app, activity: app + '/.Main', scope: catalog.scope, field: 'text', value: 'Home',
+  }), /connection changed/)
   for (const [op, ...args] of [
     ['startBundle', app, app + '/.Main'], ['cleanBundleData', app], ['cleanBundleCache', app],
     ['uninstallBundle', app], ['getBundleInfos', [app]], ['stopBundle', app],
@@ -116,6 +120,10 @@ test('Android workspace IPC is restricted to the main workspace document and ret
       return { state: 'ok', start: '12', ticks: 50 }
     } },
     './androidInspection': {}, './androidWebviews': {},
+    './androidLaunch': { measureLaunch: async (_key, _request, signal) => {
+      await new Promise(resolve => signal.addEventListener('abort', resolve))
+      return 'cancelled'
+    } },
   }
   const module = { exports: {} }
   const script = transformSync(fs.readFileSync('src/main/lib/devices/androidTools.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code
@@ -142,6 +150,10 @@ test('Android workspace IPC is restricted to the main workspace document and ret
 
   const select = key => handlers['android:selectTools'](ev, key)
   const sample = handlers['android:sampleProcess']
+  const measure = handlers['android:measureApplication']
+  const cancel = handlers['android:cancelLaunch']
+  const launch = { scope: { platform: 'android', androidUserId: '12', connectionGeneration: 1 } }
+  assert.throws(() => measure({ ...ev, sender: {} }, 'android:a', 'launch', launch), /unavailable/)
   const target = { generation: 1 }
   assert.throws(() => sample({ ...ev, sender: {} }, 'android:a', 'request', target), /unavailable/)
   const lost = Promise.withResolvers()
@@ -152,6 +164,12 @@ test('Android workspace IPC is restricted to the main workspace document and ret
   await next
   assert.equal((await sample(ev, 'android:b', 'other', target)).state, 'changed')
   assert.equal((await sample(ev, 'android:a', 'first', target)).state, 'ok')
+  const measuring = measure(ev, 'android:a', 'launch', launch)
+  cancel(ev, 'stale')
+  await Promise.resolve()
+  assert.equal(await Promise.race([measuring, Promise.resolve('pending')]), 'pending')
+  cancel(ev, 'launch')
+  assert.equal(await measuring, 'cancelled')
   old.pending = true
   const active = sample(ev, 'android:a', 'active', target)
   await new Promise(setImmediate)
@@ -161,10 +179,12 @@ test('Android workspace IPC is restricted to the main workspace document and ret
   assert.equal(old.signal.aborted, true)
   assert.equal((await active).state, 'changed')
   const duringLoss = sample(ev, 'android:a', 'loss', target)
+  const lostLaunch = measure(ev, 'android:a', 'lost-launch', launch)
   await new Promise(setImmediate)
   lost.resolve()
   assert.equal((await duringLoss).state, 'changed')
   assert.equal((await sample(ev, 'android:a', 'lost', target)).state, 'changed')
+  assert.equal(await lostLaunch, 'cancelled')
   const refresh = handlers['android:getProcesses'](ev, 'android:a')
   finish({ adb: {}, generation: 2, release: async () => released.push('new') })
   await refresh

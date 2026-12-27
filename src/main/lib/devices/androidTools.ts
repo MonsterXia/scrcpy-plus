@@ -8,6 +8,8 @@ import { AndroidLab } from './androidLab'
 import { nativeMirrors } from '../../window/nativeMirror'
 import { readProcessSample } from './androidPerformance'
 import type { AndroidAppScope, AppCatalogQuery, ITarget } from 'common/types'
+import type { MeasureAndroidLaunch } from 'common/androidLaunch'
+import { measureLaunch } from './androidLaunch'
 import { acquireAndroidAdb, AndroidConnectionChanged, AndroidUserChanged, installAndroidApk } from './android'
 import {
   androidCleanBundleCache, androidCleanBundleData, androidGetBundleInfos, androidGetBundleCatalog,
@@ -26,6 +28,21 @@ let workspaceLease: ReturnType<typeof acquireAndroidAdb> | undefined
 let workspaceKey: string | undefined
 let disconnected = false
 let pending: { request: string; controller: AbortController } | undefined
+let launch: { id: string; controller: AbortController } | undefined
+
+const measureApplication: MeasureAndroidLaunch = async (key, id, request) => {
+  appTarget(key, request?.scope)
+  if (typeof id !== 'string' || !id || id.length > 128 || key !== workspaceKey || disconnected || !workspaceLease)
+    throw Error('Invalid Android launch request')
+  launch?.controller.abort()
+  const controller = new AbortController()
+  launch = { id, controller }
+  try {
+    return await measureLaunch(key, request, controller.signal)
+  } finally {
+    if (launch?.controller === controller) launch = undefined
+  }
+}
 
 async function sampleProcess(key: string, request: string, target?: AndroidProcessTarget): Promise<AndroidProcessSample> {
   if (typeof request !== 'string' || !request || request.length > 128) throw Error('Invalid sample request')
@@ -57,6 +74,7 @@ async function sampleProcess(key: string, request: string, target?: AndroidProce
 }
 
 async function releaseWorkspace() {
+  launch?.controller.abort()
   pending?.controller.abort()
   workspaceKey = undefined
   workspaceOpening?.abort()
@@ -77,6 +95,7 @@ async function selectTools(key: string | null) {
   const lost = () => {
     if (workspaceLease !== opening) return
     disconnected = true
+    launch?.controller.abort()
     pending?.controller.abort()
   }
   void opening.then(({ adb }) => adb?.disconnected?.then(lost, lost), lost)
@@ -150,6 +169,8 @@ export function initAndroidTools(contents: WebContents, current: (key: string) =
   const handlers = {
     selectTools, sampleProcess, installBundle, beginInstall, endInstall,
     lab: (request: LabRequest) => lab.request(request),
+    measureApplication,
+    cancelLaunch: (id: string) => { if (launch?.id === id) launch?.controller.abort() },
     getBundles: async (key: string, system?: boolean, query?: AppCatalogQuery) => {
       await refreshAndroidWorkspace(key)
       return androidGetBundleCatalog(key, system, query?.androidUserId)
