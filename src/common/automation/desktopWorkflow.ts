@@ -5,6 +5,7 @@ import type { Workflow, WorkflowReport } from './workflow'
 import type { PhonePlatform } from './phone'
 import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpointBaseline'
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
+import type { WorkflowDraft } from './workflowDraft'
 
 export interface SavedWorkflow {
   name: string
@@ -13,6 +14,9 @@ export interface SavedWorkflow {
 export const maxSaved = 30
 export type WorkflowCommand =
   | BaselineCommand
+  | { command: 'drafts' }
+  | { command: 'reject-draft'; id: string }
+  | ({ command: 'save-draft'; id: string } & SavedWorkflow)
   | { command: 'import-file' }
   | { command: 'export-file'; script: Workflow }
   | { command: 'history'; script?: Workflow }
@@ -56,6 +60,7 @@ export interface TapSuggestion {
 export interface WorkflowResponse {
   baselines?: BaselineEntry[]
   baseline?: BaselineImage
+  drafts?: WorkflowDraft[]
   imported?: Workflow
   history?: WorkflowHistory
   currentVersion?: string

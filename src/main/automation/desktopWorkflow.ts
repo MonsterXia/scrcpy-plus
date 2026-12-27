@@ -9,6 +9,7 @@ import type {
   WorkflowResponse,
 } from '../../common/automation/desktopWorkflow'
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
+import type { McpAccess } from '../../common/automation/mcp'
 import { maxSteps, parseDevices, parseRun, parseWorkflow } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
 import { runWorkflow } from '../../automation/workflowRunner'
@@ -17,10 +18,12 @@ import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
 import { WorkflowExport } from './workflowExport'
 import { checkpointIdentity, CheckpointBaselines } from './checkpointBaselines'
+import { WorkflowDrafts } from './workflowDraft'
 import type { workflowFiles } from './workflowFiles'
 import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
 
 interface Dependencies {
+  draftAccess?: () => readonly McpAccess[]
   historyStore?: HistoryStore
   baselineDirectory?: string
   call: PhoneRequest
@@ -46,6 +49,7 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 export class DesktopWorkflow {
   private baselines?: CheckpointBaselines
   private checkpoint?: WorkflowCheckpoint
+  private drafts: WorkflowDrafts
   private exports = new WorkflowExport()
   private retries = new WorkflowRetry()
   private running?: { status: RunStatus; abort: AbortController }
@@ -53,9 +57,15 @@ export class DesktopWorkflow {
   constructor(private deps: Dependencies) {
     if (deps.historyStore) this.history = new LocalWorkflowHistory(deps.historyStore)
     if (deps.baselineDirectory) this.baselines = new CheckpointBaselines(deps.baselineDirectory)
+    this.drafts = new WorkflowDrafts(deps.draftAccess)
+  }
+
+  submitDraft(params: Record<string, unknown>, clientId: string) {
+    return this.drafts.submit(params, clientId)
   }
 
   reset() {
+    this.drafts.clear()
     this.checkpoint = undefined
     this.exports = new WorkflowExport()
     this.retries.clear()
@@ -130,6 +140,23 @@ export class DesktopWorkflow {
           fields(value, 'runId', 'frame', 'note', 'replace')
           if (!this.baselines || !this.checkpoint || value.runId !== this.checkpoint.runId) invalid()
           return { baseline: await this.baselines.save(this.checkpoint, value.frame, value.note, value.replace) }
+        case 'drafts':
+          fields(value)
+          return { drafts: this.drafts.list() }
+        case 'reject-draft': {
+          fields(value, 'id')
+          const draft = this.drafts.get(value.id)
+          this.drafts.remove(draft.id)
+          return { drafts: this.drafts.list() }
+        }
+        case 'save-draft': {
+          fields(value, 'id', 'name', 'script')
+          const draft = this.drafts.get(value.id)
+          const script = parseWorkflow(value.script, draft.allow)
+          const saved = this.edit({ command: 'save', name: value.name, script })
+          this.drafts.remove(draft.id)
+          return { ...saved, drafts: this.drafts.list() }
+        }
         case 'import-file':
           fields(value)
           if (!files) invalid()
