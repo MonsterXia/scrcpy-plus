@@ -43,8 +43,8 @@ test('Harmony workspace reports actual renderer status and retries with a fresh 
 
 test('retrying a same-key Harmony screencast binds the new document to the selected connection', async () => {
   const h = screencastMain()
-  const first = { key: 'device', name: 'Original', connectionGeneration: 1, brand: 'Old brand', ohosVersion: '', sdkVersion: '' }
-  const replacement = { key: 'device', name: 'Replacement', connectionGeneration: 2, ohosVersion: '', sdkVersion: '' }
+  const first = { key: 'device', name: 'Original', connectionGeneration: 1, brand: 'Old brand', platform: 'harmony', ohosVersion: '', sdkVersion: '' }
+  const replacement = { key: 'device', name: 'Replacement', connectionGeneration: 2, platform: 'harmony', ohosVersion: '', sdkVersion: '' }
   h.show(first)
   const win = h.current()
   const target = () => h.invoke('getScreencastTarget', [], win)
@@ -64,7 +64,7 @@ test('retrying a same-key Harmony screencast binds the new document to the selec
 
 test('only a refreshed Harmony document can acquire capture after same-key reconnection', async () => {
   const h = screencastMain()
-  const first = { key: 'synthetic-target', connectionGeneration: 1, name: 'Phone', ohosVersion: '', sdkVersion: '' }
+  const first = { key: 'synthetic-target', connectionGeneration: 1, name: 'Phone', platform: 'harmony', ohosVersion: '', sdkVersion: '' }
   h.show(first)
   const win = h.current()
   const before = await h.invoke('getScreencastTarget', [], win)
@@ -142,17 +142,20 @@ test('repeated close after destruction is harmless and does not restore main twi
 
 test('different Harmony devices keep independent windows and sender-bound targets', async () => {
   const h = screencastMain()
-  const a = { key: 'phone-a', name: 'Same name', ohosVersion: '', sdkVersion: '' }
+  const a = { key: 'phone-a', name: 'Same name', platform: 'harmony', ohosVersion: '', sdkVersion: '' }
   const b = { ...a, key: 'phone-b' }
   h.show(a)
   h.show(b)
   assert.equal(h.windows.length, 2)
   await assert.rejects(h.create('phone-b', h.windows[0]), /capture target/i)
-  assert.equal((await h.invoke('getScreencastTarget', [], h.windows[0])).key, 'phone-a')
-  assert.equal((await h.invoke('getScreencastTarget', [], h.windows[1])).key, 'phone-b')
-  assert.equal((await h.invoke('getScreencastTarget', [], h.windows[0])).mirrorTitle, 'Same name · HarmonyOS')
-  assert.equal((await h.invoke('getScreencastTarget', [], h.windows[1])).mirrorTitle, '#2 · Same name · HarmonyOS')
+  const first = await h.invoke('getScreencastTarget', [], h.windows[0])
   const second = await h.invoke('getScreencastTarget', [], h.windows[1])
+  assert.equal(first.key, 'phone-a')
+  assert.equal(second.key, 'phone-b')
+  assert.equal(first.platform, 'harmony')
+  assert.equal(second.platform, 'harmony')
+  assert.equal(first.mirrorTitle, 'Same name · HarmonyOS')
+  assert.equal(second.mirrorTitle, '#2 · Same name · HarmonyOS')
   assert.equal(second.mirrorHeading.name, '#2 · Same name')
   assert.equal(second.mirrorHeading.detail, 'HarmonyOS')
   h.show(a)
@@ -170,7 +173,7 @@ test('a second device does not invalidate the first capture owner', async () => 
   const first = h.windows[0]
   const firstSession = await h.create('synthetic-target', first)
   await h.startSession(firstSession, 0.5, 1, first)
-  h.show({ key: 'second-device', name: 'Second', ohosVersion: '', sdkVersion: '' })
+  h.show({ key: 'second-device', name: 'Second', platform: 'harmony', ohosVersion: '', sdkVersion: '' })
   const second = h.windows[1]
   const secondSession = await h.create('second-device', second)
   await h.startSession(secondSession, 0.5, 1, second)

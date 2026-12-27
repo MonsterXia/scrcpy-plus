@@ -355,7 +355,7 @@ test('tracker remove and re-add opens a fresh driver for A while B keeps its cap
     },
   })
   h.evictDriver()
-  h.show({ key: peer, name: 'Active peer', ohosVersion: '', sdkVersion: '' })
+  h.show({ key: peer, name: 'Active peer', platform: 'harmony', ohosVersion: '', sdkVersion: '' })
   await h.start(peer)
   assert.match(await h.invoke('dumpWindowHierarchy', [key]), /device="synthetic-target"/)
   assert.equal(h.initialization().targetRequests, 2)

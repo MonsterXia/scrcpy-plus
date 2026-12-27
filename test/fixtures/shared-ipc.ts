@@ -104,3 +104,6 @@ const harmonyRead: Promise<string[]> = desktop.getHarmonyTargets().then(rows => 
 const harmonySerial: Promise<string> = desktop.getHarmonyOverview('id').then(overview => overview.serialNum)
 // @ts-expect-error combined discovery has per-platform errors, not a raw HDC device list
 const hdcOnly: ReturnType<typeof desktop.getHarmonyTargets> = desktop.getDevices()
+
+const screencastPlatform: Promise<'harmony'> = desktop.getScreencastTarget().then(target => target.platform)
+const nativePlatform: Promise<'android' | 'ios'> = desktop.nativeMirrorInfo().then(info => info.target.platform)

@@ -289,3 +289,22 @@ test('device selection, partial failure, focus, retry and layout have independen
     assert.equal(query('[data-device-row="a"] input').checked, false)
   } finally { await act(async () => root.unmount()); container.remove() }
 })
+
+test('checkpoint comparisons retain platform labels when the devices leave discovery', async t => {
+  let columns
+  const { CheckpointResults } = load('src/renderer/main/components/devices/CheckpointResults.tsx', {
+    'common/util': { t: key => key },
+    './CompareScreens': { Results: ({ selected }) => { columns = selected; return null } },
+  })
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  t.after(async () => { await act(async () => root.unmount()) })
+  const keys = ['android:phone', 'ios:01234567', '192.0.2.1:5555']
+  const frames = keys.map(device => ({ device, shot: { status: 'missed' } }))
+  await act(async () => root.render(React.createElement(CheckpointResults, {
+    result: { runId: 1, index: 1, frames }, targets: [], discard() {},
+  })))
+  await act(async () => container.querySelector('[data-action="flow-compare"]').click())
+  assert.deepEqual(Array.from(columns, column => column.deviceKey), keys)
+  assert.deepEqual(Array.from(columns, column => column.platform), ['android', 'ios', 'harmony'])
+})

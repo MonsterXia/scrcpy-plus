@@ -17,7 +17,7 @@ import { TapGroupDialog } from './TapGroupDialog'
 
 type StartFailure = 'blocked' | 'failed'
 const ready = (device: ITarget) => device.transport !== 'receiver' && device.state === 'ready'
-const platformName = (platform?: string) => platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'HarmonyOS'
+const platformName = (platform: ITarget['platform']) => platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'HarmonyOS'
 function sessionStatus({ state, cleanupOnly }: MirrorSession) {
   if (cleanupOnly && state === 'error') return t('plusSessionStopFailed')
   switch (state) {

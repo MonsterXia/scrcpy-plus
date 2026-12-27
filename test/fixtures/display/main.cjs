@@ -31,7 +31,7 @@ app.whenReady().then(() => {
     process.env.DISPLAY_SAVED_BOUNDS || '{}',
   )
   const capture = require('../../../dist/display/main/index.cjs')
-  capture.showWin({ key: 'synthetic', name: 'Synthetic' })
+  capture.showWin({ key: 'synthetic', name: 'Synthetic', platform: 'harmony', ohosVersion: '', sdkVersion: '' })
   // Playwright waits for the host's first navigation before returning the app.
   capture.getWindows()[0].loadURL('about:blank')
 })

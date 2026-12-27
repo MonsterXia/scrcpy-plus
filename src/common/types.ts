@@ -29,7 +29,7 @@ export type ITarget =
 
 export interface MirrorHeading { name: string; detail: string }
 export type MirrorTarget<T extends ITarget = ITarget> = T & { mirrorTitle: string; mirrorHeading: MirrorHeading }
-export type ScreencastTarget = MirrorTarget & { documentGeneration: number }
+export type ScreencastTarget = MirrorTarget<HarmonyTarget> & { documentGeneration: number }
 export type ScreencastState = 'starting' | 'running' | 'error'
 
 export interface DeviceDiscovery {
@@ -41,7 +41,7 @@ export interface MirrorSession {
   deviceKey: string
   name: string
   brand?: string
-  platform: string
+  platform: MirrorPlatform
   state: 'starting' | 'authorizing' | 'waiting' | 'running' | 'disconnected' | 'error' | 'stopping'
   /** The window is reserved only to confirm a previous stop. */
   cleanupOnly?: true
@@ -62,7 +62,14 @@ export type NativeMirrorInput = (
   | { type: 'key'; keyCode: number }
   | { type: 'text'; text: string; androidDirect?: boolean }
 ) & { display?: MirrorDisplay }
-export interface NativeMirrorInfo { quality?: AndroidQuality; id: string; target: MirrorTarget; state: MirrorSession['state']; connectionIssue?: MirrorSession['connectionIssue']; videoMode?: MirrorSession['videoMode'] }
+export interface NativeMirrorInfo {
+  quality?: AndroidQuality
+  id: string
+  target: MirrorTarget<Exclude<ITarget, HarmonyTarget>>
+  state: MirrorSession['state']
+  connectionIssue?: MirrorSession['connectionIssue']
+  videoMode?: MirrorSession['videoMode']
+}
 export interface NativeMirrorFrame {
   format?: 'png'
   rotation?: number
