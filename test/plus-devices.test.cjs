@@ -163,6 +163,15 @@ test('direct USB discovery distinguishes identical models without authenticating
   assert.equal(devices[0].name, devices[1].name)
   assert.ok(f.devices.every(d => d.connects === 0))
 })
+test('a merged local ADB row cannot turn a temporary USB identity into a reusable serial', async t => {
+  const f = androidFixture(directory(t), undefined, undefined, {}, {
+    './androidServer': { discoverLocalAdb: async () => ['a', 'b'].map(serial => ({ serial, state: 'device' })) },
+  })
+  f.devices[1].raw.serialNumber = 'b'
+  const [temporary, stable] = await f.discoverAndroid()
+  assert.equal(temporary.transientIdentity, true)
+  assert.ok(!stable.transientIdentity)
+})
 test('USB devices without a serial use separate physical port identities', async t => {
   const f = androidFixture(directory(t))
   f.devices[0].serial = f.devices[1].serial = '1234x5678'
@@ -905,7 +914,10 @@ test('desktop drop through Android IPC never installs the next APK for a replace
     '../../window/nativeMirror': {}, './androidPerformance': {},
   }).initAndroidTools(sender)
   const invoke = name => (...args) => handlers['android:' + name]({ sender, senderFrame: sender.mainFrame }, ...args)
-  const main = { getAndroidInstallUser: invoke('getInstallUser'), installBundle: invoke('installBundle') }
+  const main = {
+    beginAndroidInstall: invoke('beginInstall'), endAndroidInstall: invoke('endInstall'),
+    installBundle: invoke('installBundle'),
+  }
   const util = load('src/renderer/lib/util.ts', {
     'common/util': { t: key => key }, 'share/renderer/lib/util': { notify: key => notices.push(key) },
   }, { main, preload: { getPathForFile: file => file.path } })

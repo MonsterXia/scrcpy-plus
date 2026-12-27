@@ -213,6 +213,7 @@ export async function discoverAndroid() {
     return {
       key: `android:${device.serial}`, connectionId: device.serial,
       ambiguousIdentity: ambiguous.has(device.serial) || (matches?.length || 0) > 1,
+      transientIdentity: !!peer && !peer.raw.serialNumber,
       name: device.model || peer?.name || device.serial, model: device.model,
       brand: device.brand || peer?.raw.manufacturerName || undefined,
       platform: 'android', transport: 'usb',
@@ -256,10 +257,21 @@ async function deadline<T>(promise: Promise<T>, cancel: () => void, milliseconds
 const connections = new Map<string, AndroidConnection>()
 const overviewReads = new Map<string, Promise<Awaited<ReturnType<typeof readAndroidOverview>>>>()
 
-export async function acquireAndroidAdb(key: string, signal?: AbortSignal) {
+// Only a fresh read may open by key. A selection from a previous read must
+// borrow that exact live connection, even when the same serial is back.
+export type AndroidTarget = string | { key: string; connectionGeneration: number }
+export class AndroidConnectionChanged extends Error {
+  constructor() { super('Android connection changed') }
+}
+let nextConnection = 0
+
+export async function acquireAndroidAdb(target: AndroidTarget, signal?: AbortSignal) {
   signal?.throwIfAborted()
+  const key = typeof target === 'string' ? target : target?.key
   if (typeof key !== 'string' || !key.startsWith('android:') || key.length <= 8) throw Error('Invalid Android device')
   let connection = connections.get(key)
+  if (typeof target !== 'string' &&
+      (!connection?.connected || connection.generation !== target.connectionGeneration)) throw new AndroidConnectionChanged()
   while (connection?.closed) {
     const timeout = AbortSignal.timeout(30000)
     const wait = signal ? AbortSignal.any([signal, timeout]) : timeout
@@ -281,9 +293,13 @@ export async function acquireAndroidAdb(key: string, signal?: AbortSignal) {
   }
   try {
     const adb = signal ? await waitForAndroidOperation(signal, () => owner.connect()) : await owner.connect()
-    return { adb, release, current: () => !released && owner.connected && connections.get(key) === owner,
+    const current = () => !released && owner.connected && connections.get(key) === owner
+    const assertCurrent = () => { if (!current()) throw new AndroidConnectionChanged() }
+    if (typeof target !== 'string') assertCurrent()
+    return { adb, release, current, assertCurrent, generation: owner.generation,
+      installUser: (signal: AbortSignal) => apkUser(adb, signal),
       installApk: (filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) =>
-      owner.installApk(filePath, beforeInstall, signal, expectedUser) }
+        owner.installApk(filePath, beforeInstall, signal, expectedUser) }
   } catch (error) {
     await release()
     throw error
@@ -291,10 +307,10 @@ export async function acquireAndroidAdb(key: string, signal?: AbortSignal) {
 }
 
 export async function withAndroidAdb<T>(
-  key: string, operation: (adb: Adb) => Promise<T>, signal?: AbortSignal, onCleanupError?: (error: unknown) => void,
+  target: AndroidTarget, operation: (adb: Adb, lease: AndroidLease) => Promise<T>, signal?: AbortSignal, onCleanupError?: (error: unknown) => void,
 ) {
-  const lease = await acquireAndroidAdb(key, signal)
-  try { signal?.throwIfAborted(); return await operation(lease.adb) }
+  const lease = await acquireAndroidAdb(target, signal)
+  try { signal?.throwIfAborted(); return await operation(lease.adb, lease) }
   finally {
     // close() retains the connection for retirement before the next lease.
     // File operations must report their own outcome even if that close fails.
@@ -302,8 +318,8 @@ export async function withAndroidAdb<T>(
   }
 }
 
-export async function installAndroidApk(key: string, filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) {
-  const lease = await acquireAndroidAdb(key, signal)
+export async function installAndroidApk(target: AndroidTarget, filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) {
+  const lease = await acquireAndroidAdb(target, signal)
   try { await lease.installApk(filePath, beforeInstall, signal, expectedUser) }
   finally {
     // A failed close is retried before the next lease. It must not mask a
@@ -324,11 +340,6 @@ const MAX_INSTALL_DURATION_MS = 600000
 const APK_CLEANUP_TIMEOUT_MS = 5000
 
 export class AndroidUserChanged extends Error {}
-
-export function getAndroidInstallUser(key: string) {
-  const signal = AbortSignal.timeout(30000)
-  return withAndroidAdb(key, adb => apkUser(adb, signal), signal)
-}
 
 async function apkUser(adb: Adb, signal: AbortSignal, expected?: string) {
   const user = (await readAndroidShellOutput(adb, 'am get-current-user', 4096, 15000, signal)).toString('utf8').trim()
@@ -360,6 +371,7 @@ async function pushApk(adb: Adb, file: FileHandle, remote: string, signal: Abort
 }
 
 class AndroidConnection {
+  readonly generation = ++nextConnection
   private device?: AdbDaemonWebUsbDevice
   private adb?: Adb
   private transportDisconnected = false
@@ -452,12 +464,14 @@ class AndroidConnection {
       const file = await open(filePath, constants.O_RDONLY | constants.O_NONBLOCK)
       try {
         if (!(await file.stat()).isFile()) throw new Error('Expected a regular APK file')
+        this.check()
         const remote = `/data/local/tmp/scrcpy-plus-${randomUUID()}.apk`
         try {
           await pushApk(adb, file, remote, signal)
           signal.throwIfAborted()
           this.check()
           await apkUser(adb, signal, user)
+          this.check()
           beforeInstall?.()
           const result = (await readAndroidShellOutput(adb,
             `pm install --user ${user} -r ${remote}`, 64 * 1024, MAX_INSTALL_DURATION_MS, signal)).toString('utf8')

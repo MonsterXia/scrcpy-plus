@@ -8,7 +8,7 @@ import type { ITarget } from 'common/types'
 import { bindHdcRoute } from '../hdc/base'
 import { runFiniteShell } from '../hdc/finiteShell'
 import { runHostCommand } from '../hdc/hostCommand'
-import { withAndroidAdb } from './android'
+import { AndroidConnectionChanged, withAndroidAdb } from './android'
 import { onAndroidDisconnect } from './androidDisconnect'
 import { closeAndroidChannel, readAndroidShell, waitForAndroidOperation } from './androidShell'
 import { createDeviceFileBackend, DeviceFileFailure, type DeviceFileBackend } from './deviceFileOperations'
@@ -63,6 +63,7 @@ interface TransferScope {
 }
 
 export interface DeviceFileConnection {
+  generation?: number
   signal: AbortSignal
   backend(scope: TransferScope): DeviceFileBackend
 }
@@ -71,11 +72,14 @@ export function withDeviceFileConnection<T>(
   target: ITarget, cancelled: AbortSignal, work: (connection: DeviceFileConnection) => Promise<T>,
 ) {
   if (target.platform === 'android') {
-    return withAndroidAdb(target.key, async adb => {
+    const selected = target.connectionGeneration === undefined ? target.key :
+      { key: target.key, connectionGeneration: target.connectionGeneration }
+    return withAndroidAdb(selected, async (adb, lease) => {
       const disconnected = new AbortController()
       const release = onAndroidDisconnect(adb, () => disconnected.abort(new DeviceFileFailure('unavailable')))
       try {
         return await work({
+          generation: lease.generation,
           signal: disconnected.signal,
           backend: request => androidBackend(adb,
             AbortSignal.any([request.signal, disconnected.signal]), disconnected.signal),
@@ -83,7 +87,10 @@ export function withDeviceFileConnection<T>(
       } finally {
         release()
       }
-    }, cancelled, error => console.warn('Android file transport cleanup unconfirmed', error))
+    }, cancelled, error => console.warn('Android file transport cleanup unconfirmed', error)).catch(error => {
+      if (error instanceof AndroidConnectionChanged) throw new DeviceFileFailure('unavailable')
+      throw error
+    })
   }
 
   const route = target.connectionGeneration === undefined

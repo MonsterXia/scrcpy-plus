@@ -1,6 +1,6 @@
 import type { Adb } from '@yume-chan/adb'
 import type { IBundleInfo } from 'common/types'
-import { withAndroidAdb } from './android'
+import { type AndroidTarget, withAndroidAdb } from './android'
 import { readAndroidShell } from './androidShell'
 import { readPackageMetadata } from './androidAppMetadata'
 
@@ -45,10 +45,10 @@ export function androidGetBundles(key: string, system = true, expectedUser?: str
 }
 
 export function androidGetBundleCatalog(key: string, system = true, expectedUser?: string) {
-  return withAndroidAdb(key, async adb => {
+  return withAndroidAdb(key, async (adb, lease) => {
     const user = await currentUser(adb, undefined, expectedUser)
     const output = await shell(adb, `pm list packages${system ? '' : ' -3'} --user ${user}`)
-    return { names: [...parsePackages(output).keys()].sort(), scope: { androidUserId: user } }
+    return { names: [...parsePackages(output).keys()].sort(), scope: { androidUserId: user, connectionGeneration: lease.generation } }
   })
 }
 
@@ -107,10 +107,11 @@ function mapPackageRecord(record: unknown, names: string[], supportsCleanCache: 
   }
 }
 
-export function androidGetBundleInfos(key: string, names: string[], signal?: AbortSignal, expectedUser?: string) {
+export function androidGetBundleInfos(key: AndroidTarget, names: string[], signal?: AbortSignal, expectedUser?: string) {
   const packages = names.map(packageArgument)
-  return withAndroidAdb(key, async adb => {
+  return withAndroidAdb(key, async (adb, lease) => {
     const user = await currentUser(adb, signal, expectedUser)
+    lease.assertCurrent()
     const cacheOnly = await supportsCacheOnly(adb, signal).catch(() => false)
     signal?.throwIfAborted()
     const infos: IBundleInfo[] = []
@@ -157,11 +158,12 @@ export function androidGetBundleInfos(key: string, names: string[], signal?: Abo
   }, signal)
 }
 
-export function androidStartBundle(key: string, name: string, activity: string, beforeWrite?: () => void, expectedUser?: string) {
+export function androidStartBundle(key: AndroidTarget, name: string, activity: string, beforeWrite?: () => void, expectedUser?: string) {
   packageArgument(name)
   if (!isActivity(name, activity)) throw new Error('Invalid Android activity')
-  return withAndroidAdb(key, async adb => {
+  return withAndroidAdb(key, async (adb, lease) => {
     const user = await currentUser(adb, undefined, expectedUser)
+    lease.assertCurrent()
     beforeWrite?.()
     const output = await shell(adb, `am start --user ${user} -n '${activity}'`)
     if (!/^Starting: Intent\b/m.test(output) || /^\s*(?:Error|Exception|SecurityException)\b/im.test(output))
@@ -169,10 +171,11 @@ export function androidStartBundle(key: string, name: string, activity: string, 
   })
 }
 
-export function androidStopBundle(key: string, name: string, beforeWrite?: () => void, expectedUser?: string) {
+export function androidStopBundle(key: AndroidTarget, name: string, beforeWrite?: () => void, expectedUser?: string) {
   packageArgument(name)
-  return withAndroidAdb(key, async adb => {
+  return withAndroidAdb(key, async (adb, lease) => {
     const user = await currentUser(adb, undefined, expectedUser)
+    lease.assertCurrent()
     beforeWrite?.()
     const output = await shell(adb, `am force-stop --user ${user} ${name}`)
     if (output) throw new Error('Android force-stop failed')
@@ -183,40 +186,32 @@ export class AndroidCacheUnsupportedError extends Error {
   constructor() { super('Per-app cache clearing is unavailable') }
 }
 
-async function managePackage(key: string, name: string, action: 'clear' | 'clear-cache' | 'uninstall', beforeWrite?: () => void, expectedUser?: string) {
+async function managePackage(key: AndroidTarget, name: string, action: 'clear' | 'clear-cache' | 'uninstall', beforeWrite?: () => void, expectedUser?: string) {
   packageArgument(name)
-  await withAndroidAdb(key, async adb => {
+  await withAndroidAdb(key, async (adb, lease) => {
     if (action === 'clear-cache' && !(await supportsCacheOnly(adb)))
       throw new AndroidCacheUnsupportedError()
     const user = await currentUser(adb, undefined, expectedUser)
     const command = action === 'clear-cache' ? 'clear --cache-only' : action
+    lease.assertCurrent()
     beforeWrite?.()
     const output = await shell(adb, `pm ${command} --user ${user} ${name}`, 60000)
     if (output !== 'Success') throw new Error('Android package operation failed')
   })
 }
 
-export const androidCleanBundleData = (key: string, name: string, beforeWrite?: () => void, expectedUser?: string) => managePackage(key, name, 'clear', beforeWrite, expectedUser)
-export const androidCleanBundleCache = (key: string, name: string, beforeWrite?: () => void, expectedUser?: string) => managePackage(key, name, 'clear-cache', beforeWrite, expectedUser)
-export const androidUninstallBundle = (key: string, name: string, beforeWrite?: () => void, expectedUser?: string) => managePackage(key, name, 'uninstall', beforeWrite, expectedUser)
+export const androidCleanBundleData = (key: AndroidTarget, name: string, beforeWrite?: () => void, expectedUser?: string) => managePackage(key, name, 'clear', beforeWrite, expectedUser)
+export const androidCleanBundleCache = (key: AndroidTarget, name: string, beforeWrite?: () => void, expectedUser?: string) => managePackage(key, name, 'clear-cache', beforeWrite, expectedUser)
+export const androidUninstallBundle = (key: AndroidTarget, name: string, beforeWrite?: () => void, expectedUser?: string) => managePackage(key, name, 'uninstall', beforeWrite, expectedUser)
 
 export function androidGetProcesses(key: string) {
   return androidGetProcessCatalog(key).then(({ rows }) => rows)
 }
 
-const connections = new WeakMap<Adb, number>()
-let generation = 0
-
-export function androidProcessGeneration(adb: Adb) {
-  let id = connections.get(adb)
-  if (!id) connections.set(adb, id = ++generation)
-  return id
-}
-
 export function androidGetProcessCatalog(key: string, expectedUser?: string) {
-  return withAndroidAdb(key, async adb => {
+  return withAndroidAdb(key, async (adb, lease) => {
     const user = await currentUser(adb, undefined, expectedUser)
-    const scope = { androidUserId: user, connectionGeneration: androidProcessGeneration(adb) }
+    const scope = { androidUserId: user, connectionGeneration: lease.generation }
     const output = await shell(adb, 'ps -A -o PID,UID,USER,PCPU,TIME,RSS,NAME 2>/dev/null || ps')
     const [header, ...lines] = output.split(/\r?\n/)
     if (!/^\s*PID\s+UID\s+USER\s+(?:PCPU|%CPU)\s+TIME\s+RSS\s+NAME\s*$/.test(header)) {

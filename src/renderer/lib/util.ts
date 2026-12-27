@@ -70,22 +70,25 @@ export async function setMainStore(name: string, value: unknown) {
 export async function installBundles(connectKey: string, packagePaths?: string[], scope?: IAppDeviceScope) {
   const android = packageExtension(connectKey) === 'apk'
   if (packagePaths && !packagePaths.length) return false
-  let paths = packagePaths
+  let batch: number | undefined
   try {
-    // Resolve once, before opening the chooser. Catalog clicks and drops
-    // already carry the user whose applications were displayed.
-    if (android) {
-      const androidUserId = scope?.androidUserId ?? await main.getAndroidInstallUser(connectKey)
-      scope = { ...scope, androidUserId }
+    // Catalog actions already have the transport and user that supplied the
+    // list. A window drop needs its own lease until the last APK is handled.
+    if (android && !scope?.androidUserId) {
+      const selected = await main.beginAndroidInstall(connectKey)
+      batch = selected.batch
+      scope = { androidUserId: selected.androidUserId, connectionGeneration: selected.connectionGeneration }
     }
-    if (!paths) paths = (await choosePackageFiles(connectKey)).filePaths
+    const paths = packagePaths ?? (await choosePackageFiles(connectKey)).filePaths
+    if (!paths?.length) return false
+    return await installPackages(paths, android, path =>
+      scope ? main.installBundle(connectKey, path, scope) : main.installBundle(connectKey, path))
   } catch {
     notify(t('installBundleErr'), { icon: 'error' })
     return false
+  } finally {
+    if (batch !== undefined) await main.endAndroidInstall(batch).catch(() => {})
   }
-  if (!paths?.length) return false
-  return installPackages(paths, android, path =>
-    scope ? main.installBundle(connectKey, path, scope) : main.installBundle(connectKey, path))
 }
 
 export async function installDroppedApks(files: File[]) {
@@ -110,7 +113,12 @@ async function installPackages<T extends string | File>(files: T[], android: boo
     const path = name(file)
     notify(escapeNotification(t('bundleInstalling', { path })), { icon: 'info' })
     try {
-      if (await install(file) === 'user-changed') {
+      const result = await install(file)
+      if (result === 'connection-changed') {
+        notify(t('targetNotConnected'), { icon: 'error' })
+        break
+      }
+      if (result === 'user-changed') {
         const skipped = files.slice(index).map(name).join(', ')
         notify(escapeNotification(t('apkUserChanged', { path: skipped })), { icon: 'error' })
         break

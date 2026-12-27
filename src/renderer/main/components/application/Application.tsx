@@ -60,7 +60,7 @@ export default observer(function Application() {
   const catalog = useApplicationCatalog(device, generation, android, active, dismiss)
   const favorites = useAppFavorites(android ? 'android' : 'harmony',
     catalog.scope ? device : undefined, store.targets, catalog.scope?.androidUserId)
-  useHapDrop(device, generation, {
+  useHapDrop(device, catalog.scope?.connectionGeneration, {
     enabled: active && android,
     catalogUserId: catalog.scope?.androidUserId ?? null,
   })

@@ -353,6 +353,42 @@ test('an unplug during confirmation retires the lease even if the user confirms 
   assert.deepEqual(f.calls, [])
 })
 
+test('a listed Android file stays bound to the original transport across a same-key reconnect', async t => {
+  const f = require('./helpers/android-selection.cjs')()
+  const bundle = require('./helpers/load-automation.cjs')
+  const operations = bundle('src/main/lib/devices/deviceFileOperations.ts')
+  const transport = bundle('src/main/lib/devices/deviceFileTransport.ts', {
+    './android': f.android, './androidShell': f.shell, './deviceFileOperations': operations,
+    '../hdc/base': {}, '../hdc/finiteShell': {}, '../hdc/hostCommand': {}, '@yume-chan/stream-extra': {},
+  })
+  const workspace = fileWorkspace({
+    find: key => ({ key, platform: 'android', state: 'ready' }), operations, transport,
+    choose: () => assert.fail('a stale request must not open the picker'),
+  })
+  t.after(() => workspace.dispose())
+  const first = await f.android.acquireAndroidAdb(f.key)
+  t.after(() => first.release())
+  const list = () => workspace.run(f.key, { op: 'list', path: '/sdcard' }, 'list')
+  const initial = await list()
+  assert.equal(initial.status, 'listed')
+  const remove = generation => workspace.run(f.key,
+    { op: 'delete', path: '/sdcard', name: initial.entries[0].name }, 'remove', generation)
+  await f.replace()
+  assert.equal((await remove(initial.connectionGeneration)).error, 'unavailable')
+  assert.deepEqual(f.opens, ['A'])
+  const next = await f.android.acquireAndroidAdb(f.key)
+  t.after(() => next.release())
+  const fresh = await list()
+  assert.notEqual(initial.connectionGeneration, fresh.connectionGeneration)
+  for (const stale of [undefined, null, 0, '1', initial.connectionGeneration]) {
+    assert.equal((await remove(stale)).error, 'unavailable')
+    assert.equal((await workspace.upload(f.key, 'send', stale)).error, 'unavailable')
+  }
+  assert.deepEqual(f.writes, [])
+  assert.equal((await remove(fresh.connectionGeneration)).status, 'done')
+  assert.deepEqual(f.writes, [['B', 'file']])
+})
+
 test('the workspace rejects an old Harmony generation before binding a connection', async () => {
   const workspace = fileWorkspace({
     find: key => ({ key, platform: 'harmony', connectionGeneration: 2 }),
@@ -540,7 +576,7 @@ function androidTransfer(sync, closeAndroidChannel) {
     '../hdc/base': {},
     '../hdc/finiteShell': {},
     '../hdc/hostCommand': {},
-    './android': { withAndroidAdb: (_key, work) => work({ sync }) },
+    './android': { AndroidConnectionChanged: class extends Error {}, withAndroidAdb: (_key, work) => work({ sync }, { generation: 1 }) },
     './androidShell': { ...shell, closeAndroidChannel },
     './androidDisconnect': { onAndroidDisconnect: () => () => {} },
     './deviceFileOperations': { createDeviceFileBackend: backend => backend },
@@ -588,7 +624,7 @@ test('file recovery survives a new workspace and clears durably on acknowledgeme
     async uploadDeviceFile() { throw new DeviceFileFailure('publishRecovery', '/docs/staging') },
   }
   const first = fileWorkspace(config)
-  assert.equal((await first.upload('android:A', 'transfer-1')).recoveryPath, '/docs/staging')
+  assert.equal((await first.upload('android:A', 'transfer-1', 1)).recoveryPath, '/docs/staging')
   await first.dispose()
   const second = fileWorkspace(config)
   const [notice] = second.list()
@@ -634,10 +670,14 @@ test('the last ADB close failure cannot replace a file recovery or a completed c
     },
   })
   const key = 'android:A'
-  const lease = await android.acquireAndroidAdb(key)
+  let lease = await android.acquireAndroidAdb(key)
   const config = {
     profile, transport,
-    choose: async () => ({ ...fileChoice, filePath: '/host/output' }),
+    async choose() {
+      // The file operation now holds the last reference to this transport.
+      await lease.release()
+      return { ...fileChoice, filePath: '/host/output' }
+    },
     find: key => ({ key, name: 'Phone', platform: 'android' }),
     operations: {
       ...operations,
@@ -647,16 +687,19 @@ test('the last ADB close failure cannot replace a file recovery or a completed c
   }
   t.mock.method(console, 'warn', (...args) => failures.push(args))
   const workspace = fileWorkspace(config)
-  const rename = await workspace.run(key, { op: 'rename', path: '/sdcard', name: 'a', newName: 'b' }, 'rename')
+  const rename = await workspace.run(key, { op: 'rename', path: '/sdcard', name: 'a', newName: 'b' }, 'rename', lease.generation)
   assert.ok(released)
   assert.equal(rename.error, 'renameRecovery')
   assert.match(rename.recoveryPath, /^\/sdcard\/\.scrcpy-plus-rename-[\da-f-]+\/original$/)
-  assert.equal((await workspace.upload(key, 'upload')).error, 'publishRecovery')
-  assert.equal((await workspace.run(key, { op: 'download', path: '/sdcard', name: 'a' }, 'download')).error, 'downloadRecovery')
+  lease = await android.acquireAndroidAdb(key)
+  assert.equal((await workspace.upload(key, 'upload', lease.generation)).error, 'publishRecovery')
+  lease = await android.acquireAndroidAdb(key)
+  assert.equal((await workspace.run(key, { op: 'download', path: '/sdcard', name: 'a' }, 'download', lease.generation)).error, 'downloadRecovery')
   await workspace.dispose()
   const next = fileWorkspace({ ...config, operations: { ...operations, async uploadDeviceFile() {} } })
   assert.deepEqual(Array.from(next.list(), item => item.recoveryPath), [rename.recoveryPath, '/sdcard/staging', '/host/staging'])
-  assert.equal((await next.upload(key, 'done')).status, 'done')
+  lease = await android.acquireAndroidAdb(key)
+  assert.equal((await next.upload(key, 'done', lease.generation)).status, 'done')
   assert.equal(opens, 4)
   assert.equal(closes, 7, 'a failed retirement is retried before another lease')
   assert.deepEqual(failures.map(args => args[1]?.message), Array(4).fill('lease close failed'))

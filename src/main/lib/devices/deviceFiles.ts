@@ -25,7 +25,8 @@ interface ActiveRequest {
   work: Promise<DeviceFileResult>
 }
 
-export function initDeviceFiles(contents: WebContents, find: (key: string) => ITarget | undefined) {
+export function initDeviceFiles(contents: WebContents, find: (key: string) => ITarget | undefined,
+  refreshAndroidWorkspace?: (key: string) => Promise<void>) {
   const recoveryStore = new SettingsStore(getUserDataPath('data/device-file-recoveries.json'))
   const saved = recoveryStore.get<DeviceFileRecovery[]>('records')
   const recoveries = new Map<string, DeviceFileRecovery>()
@@ -97,13 +98,13 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
     const target = find(key)
     const platform = deviceFilePlatform(target?.platform)
     if (disposed || !target || (platform !== 'android' && platform !== 'harmony') ||
-        generation !== target.connectionGeneration ||
+        (platform === 'harmony' && generation !== target.connectionGeneration) ||
         (target.state && target.state !== 'ready')) return { status: 'error', error: 'unavailable' }
     if (activeDevices.has(key) || requests.size >= 16) return { status: 'error', error: 'busy' }
     activeDevices.add(key)
     const request: ActiveRequest = {
       controller: new AbortController(),
-      work: Promise.resolve().then(() => run({ ...target, platform }, input, request, dropped, (channel, update) => {
+      work: Promise.resolve().then(() => run({ ...target, platform }, input, generation, request, dropped, (channel, update) => {
         try {
           const frame = event.senderFrame
           if (!contents.isDestroyed() && frame && frame === contents.mainFrame && frame.url === url) {
@@ -146,7 +147,7 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
     })
   }
 
-  async function run(target: ITarget, input: unknown, active: ActiveRequest, dropped: unknown,
+  async function run(target: ITarget, input: unknown, generation: unknown, active: ActiveRequest, dropped: unknown,
     notify: (channel: string, update: unknown) => void): Promise<DeviceFileResult> {
     const cancelled = active.controller.signal
     const setPhase = (phase: DeviceFilePhase) => {
@@ -160,7 +161,20 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
       const request = validateDeviceFileRequest(input)
       if (dropped !== undefined && (request.op !== 'batchUpload' || !Array.isArray(dropped) ||
           !dropped.length || !dropped.every(file => typeof file === 'string'))) throw new DeviceFileFailure('invalid')
-      return await withDeviceFileConnection<DeviceFileResult>(target, cancelled, async connection => {
+      // HDC binds the discovery generation. Android binds the live ADB
+      // connection that returned this listing, before any native picker opens.
+      let route = target
+      if (target.platform === 'android') {
+        if (request.op === 'list') {
+          await refreshAndroidWorkspace?.(target.key)
+          route = { ...target, connectionGeneration: undefined }
+        } else {
+          if (typeof generation !== 'number' || !Number.isSafeInteger(generation) || generation < 1)
+            throw new DeviceFileFailure('unavailable')
+          route = { ...target, connectionGeneration: generation }
+        }
+      }
+      return await withDeviceFileConnection<DeviceFileResult>(route, cancelled, async connection => {
         connectionSignal = connection.signal
         const session = AbortSignal.any([cancelled, connection.signal])
         session.throwIfAborted()
@@ -205,12 +219,14 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
         const backend = connection.backend({ signal, deadline: Date.now() + timeout })
         const beginCommit = () => {
           signal.throwIfAborted()
+          if (!current()) throw new DeviceFileFailure('unavailable')
           setPhase('committing')
         }
         if (local) setPhase('transfer')
         switch (request.op) {
           case 'list':
-            return { status: 'listed', entries: await listDeviceFiles(backend, request.path) }
+            return { status: 'listed', entries: await listDeviceFiles(backend, request.path),
+              connectionGeneration: connection.generation ?? target.connectionGeneration }
           case 'upload':
             await uploadDeviceFile(backend, request.path, local!, beginCommit)
             break
