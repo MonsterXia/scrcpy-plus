@@ -4,6 +4,22 @@
 
 普通英文和 Tab 沿用原来的按键操作。Android 支持方向键，iPhone 不转发方向键。Shift+Tab 将焦点移到投屏工具按钮。
 
+## 粘贴电脑文字
+
+点击目标画面，让手机输入框获得焦点，按 Ctrl+V 或 Cmd+V。也可以在画面上右键选择「粘贴电脑文本」，或在 macOS 的「编辑」菜单中选择「粘贴」。**Android 可能覆盖手机剪贴板**。iPhone 通过 WDA 输入。
+
+每次只发送一份完整纯文本，保留换行和表情。空内容、非文本、含空字符或超过 16,384 个 UTF-16 码元的内容不会发送。出现错误时先查看手机上已输入的部分，应用不会自动重试。
+
+快捷键和系统菜单共用浏览器的粘贴事件。右键菜单仅在选中粘贴命令后读取本机剪贴板。失焦、断开或重连会使未完成的读取失效，并丢弃尚未发出的粘贴。已经发往手机的操作无法撤回。
+
+问题报告的动作记录只标示输入，自动化脚本使用变量占位。若界面把输入分行显示，录制时也会排除匹配各行开头的控件名称。超过 32 段时该次录制改用坐标，避免保留可能回显输入的推荐名称。分享前仍需检查自行附加的截图和视频。
+
+### 粘贴验证范围
+
+[#491](https://github.com/MonsterXia/scrcpy-plus/issues/491) 沿用 `nativeMirrorInput`。文字请求带 `paste: true`，`cancelPaste` 使同一投屏会话先前排队的粘贴失效。Android 和 iPhone 在实际写入前再次核对焦点和会话。
+
+在 Windows x64 上使用 `node --test test/plus-native-renderer.test.cjs test/native-input-flow.test.cjs test/plus-native-window.test.cjs test/plus-ios-mirror.test.cjs test/automation-workflow.test.cjs test/report-actions.test.cjs` 检查粘贴、失焦后回切、重连、回执丢失和记录脱敏。渲染器构建后用 `node script/check-native-ime.cjs` 检查两种语言及独立、合并窗口。脚本用合成的快捷键和粘贴事件、模拟的系统菜单回调和内存剪贴板，不读写电脑剪贴板。实际系统菜单、macOS、安装版和两台手机的上屏结果待复核。
+
 ## 组合输入的验证范围
 
 每个投屏页面使用独立的 [NativeKeyboard](../../src/renderer/native-mirror/NativeKeyboard.tsx)。它只提交当前组合的非空结束事件，忽略候选键和重复的输入事件。提交沿用原有控制通道，Android 会写入手机剪贴板并执行粘贴，iPhone 通过 WDA 输入。

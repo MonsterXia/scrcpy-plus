@@ -60,7 +60,7 @@ export type NativeMirrorInput = (
   | { type: 'touch'; action: 'down' | 'move' | 'up' | 'cancel'; x: number; y: number }
   | { type: 'scroll'; x: number; y: number; dx: number; dy: number }
   | { type: 'key'; keyCode: number }
-  | { type: 'text'; text: string; androidDirect?: boolean }
+  | { type: 'text'; text: string; androidDirect?: boolean; paste?: true }
 ) & { display?: MirrorDisplay }
 export interface NativeMirrorInfo {
   quality?: AndroidQuality
@@ -94,7 +94,7 @@ export type IpcBeginMirrorApkBatch = () => Promise<MirrorApkBatchId | 'connectio
 export type IpcInstallMirrorApk = (batch: MirrorApkBatchId, filePath: string) => Promise<MirrorApkInstallResult>
 export type IpcEndMirrorApkBatch = (batch: MirrorApkBatchId) => Promise<void>
 export type IpcNativeMirrorVideo = (enabled: boolean, reason?: 'decode-error') => Promise<void>
-export type IpcNativeMirrorInput = (input: NativeMirrorInput) => Promise<void>
+export type IpcNativeMirrorInput = (input: NativeMirrorInput | { type: 'cancelPaste' }) => Promise<void>
 // A normal acknowledgement releases the frame slot. True confirms decoded
 // video, while 'png' confirms a successful canvas draw without starting video.
 export type IpcNativeMirrorAck = (sequence: number, painted?: boolean | 'png') => Promise<void>
