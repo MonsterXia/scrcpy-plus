@@ -13,6 +13,8 @@ export interface SavedWorkflow {
 export const maxSaved = 30
 export type WorkflowCommand =
   | BaselineCommand
+  | { command: 'import-file' }
+  | { command: 'export-file'; script: Workflow }
   | { command: 'history'; script?: Workflow }
   | { command: 'set-history-limit'; limit: HistoryLimit }
   | { command: 'clear-history' }
@@ -54,6 +56,7 @@ export interface TapSuggestion {
 export interface WorkflowResponse {
   baselines?: BaselineEntry[]
   baseline?: BaselineImage
+  imported?: Workflow
   history?: WorkflowHistory
   currentVersion?: string
   historyFailed?: boolean
