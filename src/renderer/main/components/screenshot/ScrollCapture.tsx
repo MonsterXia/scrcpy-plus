@@ -42,7 +42,7 @@ export default observer(function ScrollCapture({ device, active, className }: {
     {changed ? <Dialog title={t('scrollCapture')} onDismiss={dismiss} footer={<DialogFooter>
       <button type="button" onClick={dismiss}>{t('close')}</button>
     </DialogFooter>}><p role="alert">{t('scrollChanged')}</p></Dialog>
-      : session && session !== 'changed' && <Series target={session} dismiss={dismiss} />}
+      : session && <Series target={session} dismiss={dismiss} />}
   </>
 })
 
