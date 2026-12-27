@@ -2,8 +2,28 @@
 import { iosKeyCodes, type PhonePlatform } from '../common/automation/phone'
 import { checkContext, isRecord, type AutomationContext } from '../common/automation/protocol'
 import type { WorkflowRun } from '../common/automation/workflow'
+import { bindWorkflowTarget } from '../common/automation/workflowRetry'
 import { missingMappings, type ProjectIssue } from '../common/automation/workflowProject'
 import { malformed, type PhoneRequest } from './phoneSession'
+
+export interface WorkflowTarget {
+  platform: PhonePlatform
+  binding: NonNullable<ReturnType<typeof bindWorkflowTarget>>
+}
+
+// Recheck discovery for each worker, including queued devices. The global
+// preflight and the individual leases do not share a request wrapper.
+export function projectRequest(request: PhoneRequest, target?: WorkflowTarget): PhoneRequest {
+  if (!target) return request
+  return async (operation, params, context) => {
+    const result = await request(operation, params, context)
+    if (operation === 'devices.list' || operation === 'sessions.wait') {
+      const current = operation === 'devices.list' ? result : await request('devices.list', {}, context)
+      target.binding.check(isRecord(current) ? current.devices : undefined)
+    }
+    return result
+  }
+}
 
 function supported({ script, image }: WorkflowRun, platform: PhonePlatform, capabilities: unknown) {
   if (!isRecord(capabilities)) return false
@@ -49,13 +69,14 @@ export async function preflightProject(
   const inventory = await request('devices.list', {}, context)
   checkContext(context)
   if (!isRecord(inventory) || !Array.isArray(inventory.devices)) malformed()
-  const targets = new Map<string, PhonePlatform>()
+  const targets = new Map<string, WorkflowTarget>()
   const issues: ProjectIssue[] = []
   for (const device of run.devices) {
     const matches = inventory.devices.filter(item => isRecord(item) && item.key === device)
     const item = matches[0]
     const platform = item?.platform as PhonePlatform
-    if (matches.length !== 1 || !platforms.includes(platform) || item.state !== 'ready' ||
+    const binding = bindWorkflowTarget(inventory.devices, device)
+    if (!binding || matches.length !== 1 || !platforms.includes(platform) || item.state !== 'ready' ||
         item.transport === 'receiver' || (platform === 'ios' && item.transport !== 'usb') ||
         !supported(run, platform, item.capabilities)) {
       issues.push({ device, reason: 'unsupported' })
@@ -63,7 +84,7 @@ export async function preflightProject(
     }
     for (const key of missingMappings(run.script, platform))
       issues.push({ device, reason: 'missing-app', key })
-    targets.set(device, platform)
+    targets.set(device, { platform, binding })
   }
   return { targets, issues }
 }

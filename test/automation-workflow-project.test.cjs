@@ -74,7 +74,7 @@ function layout(platform) {
 
 // The real workflow entry points, session leases and hierarchy parsers run
 // against a simulated device service. Never open a local desktop connection.
-function fixture(t, { wrong, absent, allowed = platforms } = {}) {
+function fixture(t, { wrong, absent, allowed = platforms, replaceAt } = {}) {
   const sessions = new AutomationSessions('project')
   const inventory = platforms.map((platform, i) => ({
     key: devices[i], platform, transport: 'usb', state: 'ready', name: 'SP Check fixture',
@@ -89,6 +89,7 @@ function fixture(t, { wrong, absent, allowed = platforms } = {}) {
     const platform = target?.platform
     switch (op) {
       case 'devices.list':
+        if (requests(op).length === replaceAt) inventory[0].androidAttachment++
         return { devices: inventory.map(({ enabled, ...row }) => ({
           ...row, capabilities: deviceCapabilities(row, enabled, !!sessions.forDevice(row.key)),
         })) }
@@ -161,6 +162,13 @@ function fixture(t, { wrong, absent, allowed = platforms } = {}) {
 }
 
 for (const entry of ['desktop', 'CLI', 'phone_replay', 'phone_test']) {
+  test(entry + ' binds the attachment before starting a session on a reused key', async t => {
+    const f = fixture(t, { replaceAt: 2 })
+    const report = await f.run(entry, example, [devices[0]])
+    assert.equal(report.results[0].steps[0].code, 'NOT_FOUND')
+    assert.deepEqual(f.calls.map(([op]) => op), ['devices.list', 'devices.list'])
+  })
+
   test(entry + ' launches and checks SP Check on all platforms in one batch', async t => {
     const f = fixture(t)
     const report = await f.run(entry)
@@ -203,6 +211,14 @@ for (const entry of ['desktop', 'CLI', 'phone_replay', 'phone_test']) {
     assert.ok(f.calls.every(([op]) => op === 'devices.list'))
   })
 }
+
+test('a replacement during CLI session startup releases the lease without launching', async t => {
+  const f = fixture(t, { replaceAt: 3 })
+  const report = await f.run('CLI', example, [devices[0]])
+  assert.equal(report.results[0].steps[0].code, 'NOT_FOUND')
+  assert.equal(f.requests('sessions.release').length, 1)
+  assert.equal(f.requests('apps.start').length, 0)
+})
 
 test('a wrong foreground app fails only that target and skips its SPProof wait', async t => {
   const f = fixture(t, { wrong: 'harmony' })
