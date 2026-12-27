@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { t } from '../util'
+import { t } from 'common/util'
 import type { MissingImage } from './desktopWorkflow'
 import type { StepReport } from './workflow'
 import type { workflowVerdict } from './workflowVerdict'

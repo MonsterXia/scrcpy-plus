@@ -101,3 +101,30 @@ test('missing or mismatched images never substitute another step or device, incl
     await assert.rejects(output.issue({ ...request, row, screenshot: url(copy) }))
   }
 })
+
+test('after leaving automation the draft and preview agree that the failure image was released', async t => {
+  const { React, setup: setupDom, load: render } = require('./helpers/workspace-renderer.cjs')
+  const createRoot = setupDom()
+  const { run, handle, calls } = setup()
+  const { runInfo, report } = await run(steps, { captureFailures: true, variables: { privateInput: 'private' } })
+  const before = calls.length
+  const { WorkflowResults } = render('src/renderer/main/components/devices/WorkflowResults.tsx',
+    { 'common/util': load('src/common/util.ts') }, { main: { phoneWorkflow: handle }, getComputedStyle })
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  t.after(() => React.act(async () => root.unmount()))
+  // The hidden editor retained the result and run info but discarded its image array.
+  await React.act(async () => root.render(React.createElement(WorkflowResults, {
+    runInfo, report, steps, name: key => key,
+  })))
+  const button = action => document.querySelector('[data-action="flow-issue' + action + '"]')
+  assert.equal(document.querySelectorAll('[data-action="flow-issue"]').length, 1)
+  await React.act(async () => button('').click())
+  const note = () => document.querySelector('[data-flow="issue"]').textContent
+  assert.match(note(), /cleared when you left/)
+  assert.equal(button('-attach'), null)
+  await React.act(async () => button('-preview').click())
+  assert.ok(button('-save'))
+  assert.match(note(), /cleared when you left/)
+  assert.doesNotMatch(note(), /private|android:/)
+  assert.equal(calls.length, before)
+})
