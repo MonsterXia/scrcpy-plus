@@ -18,7 +18,7 @@
   gap: 8px;
   strong { font-size: 13px; }
   span { flex: 1; min-width: min(180px, 100%); overflow-wrap: anywhere; }
-  > div { margin-inline-start: auto; display: flex; gap: 6px; }
+  > div { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: 6px; }
   button {
     background: var(--workspace-surface);
     color: inherit;

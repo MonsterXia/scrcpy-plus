@@ -81,6 +81,7 @@ function attach(source: MirrorSource, parent: BrowserWindow) {
   parent.contentView.addChildView(view)
   child.hide()
   tile.label()
+  child.syncMirrorPin?.()
 }
 
 function release(tile: Tile) {
@@ -103,6 +104,7 @@ function release(tile: Tile) {
   const [width, height] = child.getContentSize()
   view.setBounds({ x: 0, y: 0, width, height })
   contents.send('mergedMirrorLabel', null)
+  child.syncMirrorPin?.()
   if (tile.visible) child.showInactive()
   child.syncMirrorTitlebar?.()
 }
@@ -144,12 +146,15 @@ function position() {
   })
 }
 
-function sync() {
+function sync(initial = false) {
   if (!host || host.isDestroyed()) return
   const active = sources().filter(
     (s) => !s.window.isDestroyed() && s.window.mirrorView,
   )
   const ids = new Set(active.map((s) => s.window.id))
+  if (initial && active.some((source) => source.window.isAlwaysOnTop())) {
+    host.setAlwaysOnTop(true)
+  }
   for (const [id, tile] of tiles) if (!ids.has(id)) release(tile)
   for (const source of active)
     if (!tiles.has(source.window.id)) attach(source, host)
@@ -157,8 +162,6 @@ function sync() {
     closeMergedMirrors()
     return
   }
-  const pinned = active.some((source) => source.window.isAlwaysOnTop())
-  if (host.isAlwaysOnTop() !== pinned) host.setAlwaysOnTop(pinned)
   const sorted = sortedTiles()
   const key = sorted
     .map((tile) => [tile.source.window.id, ratio(tile)].join('/'))
@@ -264,10 +267,15 @@ export function showMergedMirrors(provider: () => MirrorSource[]) {
   })
   parent.setTitle('Scrcpy Plus')
   host = parent
+  parent.on('always-on-top-changed', () => {
+    if (host === parent) {
+      for (const tile of tiles.values()) tile.source.window.syncMirrorPin?.()
+    }
+  })
   parent.on('resize', position)
   parent.on('close', () => detachAll(parent))
   parent.on('closed', () => detachAll(parent))
   interval = setInterval(sync, 250)
-  sync()
+  sync(true)
   if (host) parent.show()
 }

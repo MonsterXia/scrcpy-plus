@@ -6,6 +6,7 @@ import MirrorToolsPanel, { MirrorToolsSelect } from './MirrorToolsPanel'
 import { t } from 'common/util'
 import Style from './Toolbar.module.scss'
 import ReportRecording from '../../components/ReportRecording'
+import MirrorPin from '../../components/MirrorPin'
 import ProblemReport from '../../components/ProblemReport'
 import ToolbarToggle from './ToolbarToggle'
 import store from '../store'
@@ -187,16 +188,7 @@ export default observer(function Toolbar() {
           onClick={saveScreenshot}
         />
         <UiToolbarSeparator />
-        <ToolbarIcon
-          icon="pin"
-          title={t('alwaysOnTop')}
-          disabled={!session}
-          pressed={store.alwaysOnTop}
-          state={store.alwaysOnTop ? 'hover' : ''}
-          onClick={() => {
-            store.setAlwaysOnTop(!store.alwaysOnTop)
-          }}
-        />
+        <MirrorPin />
         <ToolbarIcon
           icon="fullscreen"
           title={t('fullscreen')}

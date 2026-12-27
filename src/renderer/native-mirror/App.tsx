@@ -1,6 +1,6 @@
 import { observer } from 'mobx-react-lite'
 import { AutomationFrameSource } from '../lib/AutomationFrameSource'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MirrorSession, NativeMirrorFrame, NativeMirrorInfo, NativeMirrorInput } from 'common/types'
 import { t } from 'common/util'
 import H264Decoder from '../screencast/lib/H264Decoder'
@@ -14,6 +14,7 @@ import Toolbar from './Toolbar'
 import IosSetup from './IosSetup'
 import StatusCard, { StatusIcon } from '../components/MirrorStatus'
 import { NativeInputFlow } from './NativeInputFlow'
+import NativeKeyboard, { type KeyboardHandle } from './NativeKeyboard'
 
 function statusLabel(state: string, issue?: MirrorSession['connectionIssue'], wasConnected = false) {
   switch (state) {
@@ -30,6 +31,7 @@ export default observer(function App() {
   const paints = useRef({ count: 0, width: 0, height: 0 })
   const [quality, setQuality] = useState<AndroidQuality>({ requested: 'default' })
   const toolsToggle = useRef<HTMLButtonElement>(null)
+  const keyboard = useRef<KeyboardHandle>(null)
   const presented = useRef(false)
   const [info, setInfo] = useState<NativeMirrorInfo>()
   const [status, setStatus] = useState<MirrorSession['state']>('starting')
@@ -49,6 +51,11 @@ export default observer(function App() {
   const android = info?.target.platform === 'android'
   const iosUsb = info?.target.platform === 'ios' && info.target.transport === 'usb'
   const interactive = android || iosUsb
+  const canType = interactive && status === 'running' && !setupDialog && !cleanupOnly && error !== 'plusNativeDecodeError'
+  useLayoutEffect(() => {
+    // The canvas can already have keyboard focus when the session becomes ready.
+    if (canType && document.activeElement === canvas.current) keyboard.current?.focus()
+  }, [canType])
   const display = useRef<NativeMirrorInput['display']>(undefined)
   const reportFrame = () => display.current ? canvas.current ?? undefined : undefined
   const title = info?.target.mirrorTitle || t('screencast')
@@ -82,6 +89,7 @@ export default observer(function App() {
     let frameTail = Promise.resolve(), generation = 0
     const terminal = () => ['error', 'disconnected', 'stopping'].includes(connectionState)
     const invalidate = (state: 'starting' | 'disconnected' | 'error') => {
+      keyboard.current?.cancel()
       connectionState = state
       if (androidInput) {
         touching.current = false; pointer.current = null; touchEpoch.current = undefined
@@ -109,6 +117,7 @@ export default observer(function App() {
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fitCanvas)
     if (canvas.current) observer?.observe(canvas.current)
     const release = () => {
+      keyboard.current?.cancel()
       if (usbInput) inputFlow.current?.clearDeferredSwipe()
       if (touching.current) {
         touching.current = false; pointer.current = null
@@ -227,6 +236,7 @@ export default observer(function App() {
     })
     const unsubscribeState = main.on('nativeMirrorState', (session: MirrorSession) => {
       if (active && session.id === id) {
+        if (session.state !== 'running' || session.cleanupOnly) keyboard.current?.cancel()
         if (usbInput && (session.state === 'starting' || (session.state === 'running' && connectionState !== 'running'))) {
           touching.current = false; pointer.current = null
           inputFlow.current?.dispose(); inputFlow.current = createInputFlow()
@@ -316,6 +326,10 @@ export default observer(function App() {
   const decoding = status === 'running' && error === 'plusNativeDecodeError'
   const statusTitle = setup ? t('plusIosNotReady') : failed ? t(presented.current ? 'plusConnectionInterrupted' : 'plusConnectionFailed') : decoding ? t('plusVideoRecovering') : t('plusNativeStarting')
   return <main className={`${Style.page} ${StatusStyle.theme} ${interactive ? Style.interactive : ''}`}
+    onPointerDownCapture={() => keyboard.current?.cancel()}
+    onClickCapture={event => {
+      if (toolsToggle.current?.contains(event.target as Node)) keyboard.current?.cancel()
+    }}
     onDragOver={event => { if (android && isFileDrop(event)) event.preventDefault() }}
     onDrop={event => {
       if (!android || event.defaultPrevented || !event.dataTransfer.files.length) return
@@ -354,7 +368,10 @@ export default observer(function App() {
         setVideoBusy(true)
         void main.nativeMirrorVideo(enabled).catch(() => setVideoMode('video-error')).finally(() => setVideoBusy(false))
       }} onHome={() => send({ type: 'key', keyCode: 3 })} onSetup={() => setSetupDialog(status === 'running' ? 'settings' : 'recovery')} />}
+    {canType &&
+      <NativeKeyboard ref={keyboard} ios={!!iosUsb} send={send} focusTools={() => toolsToggle.current?.focus()} />}
     <canvas ref={canvas} width={480} height={800} className={Style.canvas} data-unavailable={status !== 'running'} tabIndex={interactive ? 0 : -1}
+      onFocus={() => keyboard.current?.focus()}
       aria-label={t(interactive ? 'plusInteractiveScreen' : 'plusViewOnly')}
       aria-description={interactive ? t('mirrorToolbarShortcut') : undefined}
       title={interactive ? t('mirrorToolbarShortcut') : undefined}
@@ -363,7 +380,7 @@ export default observer(function App() {
         const p = point(event); if (!p) return
         event.preventDefault()
         if (!send({ type: 'touch', action: 'down', ...p })) return
-        event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId)
+        keyboard.current?.focus(); event.currentTarget.setPointerCapture(event.pointerId)
         touchEpoch.current = display.current?.geometryEpoch
         touching.current = true; pointer.current = event.pointerId; lastPoint.current = p
       }}
@@ -378,17 +395,10 @@ export default observer(function App() {
         event.preventDefault(); send({ type: 'scroll', ...p, dx: Math.max(-1, Math.min(1, -event.deltaX / 100)), dy: Math.max(-1, Math.min(1, -event.deltaY / 100)) })
       }}
       onKeyDown={event => {
-        if (!interactive || event.nativeEvent.isComposing) return
-        if (event.key === 'Tab' && event.shiftKey) {
+        if (interactive && event.key === 'Tab' && event.shiftKey) {
           event.preventDefault()
           toolsToggle.current?.focus()
-          return
         }
-        if (status !== 'running') return
-        const codes: Record<string, number> = { Home: 3, Enter: 66, Backspace: 67, Escape: 4, ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22, Tab: 61 }
-        if (iosUsb && ['Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)) return
-        if (codes[event.key]) { event.preventDefault(); send({ type: 'key', keyCode: codes[event.key] }) }
-        else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) { event.preventDefault(); send({ type: 'text', text: event.key }) }
       }} />
   </main>
 })

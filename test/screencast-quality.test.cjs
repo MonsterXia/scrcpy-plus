@@ -94,12 +94,11 @@ test('quality changes restart once and persist canonical values; same quality is
 
 test('a closed page ignores late settings and a later mount owns exactly one capture subscription', async () => {
   const pending = Promise.withResolvers()
-  const pins = []
+  const settings = []
   const subscriptions = new Set()
   const f = fixture(0.6, {
     getScreencastTarget: () => pending.promise,
-    getScreencastStore: key => key === 'scale' ? 0.6 : true,
-    setScreencastAlwaysOnTop: value => pins.push(value),
+    getScreencastStore: key => { settings.push(key); return 0.6 },
     on(name, handler) {
       assert.equal(name, 'automationFrameRequest')
       subscriptions.add(handler)
@@ -111,11 +110,11 @@ test('a closed page ignores late settings and a later mount owns exactly one cap
   old.abort()
   pending.resolve({ key: 'device-a' })
   await previous
-  assert.deepEqual(pins, [])
+  assert.deepEqual(settings, [])
   assert.equal(f.clients, 0)
   const current = new AbortController()
   await f.store.open(current.signal)
-  assert.deepEqual(pins, [true])
+  assert.deepEqual(settings, ['scale'])
   assert.equal(f.store.session.target.key, 'device-a')
   assert.equal(subscriptions.size, 1)
   current.abort()

@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { pageContents } from 'share/main/lib/window'
 import { closeMergedMirrors, showMergedMirrors } from '../../../src/main/window/mergedMirrors'
 import * as mirrors from '../../../src/main/window/screencast'
+import { initMirrorPin } from '../../../src/main/window/mirrorPin'
 
 export async function checkScreencast(workspace: BrowserWindow, until: (test: () => boolean) => Promise<void>) {
   const phone = { key: 'fixture/一', name: 'Fixture', platform: 'harmony' as const, ohosVersion: '', sdkVersion: '' }
@@ -22,13 +23,15 @@ export async function checkScreencast(workspace: BrowserWindow, until: (test: ()
     assert.ok(mirrors.isCaptureDocument(doc))
     return { win, doc, read: (js: string) => doc.executeJavaScript(js) }
   }
+  initMirrorPin()
   const first = await open(phone)
   assert.deepEqual(first.win.getSize(), [440, 430])
   assert.equal(await first.read("main.getScreencastStore('scale')"), 0.75)
   assert.equal(await first.read("main.getScreencastStore('alwaysOnTop')"), true)
-  await first.read('main.setScreencastAlwaysOnTop(true)')
   assert.equal(first.win.isAlwaysOnTop(), true)
-  await first.read('main.setScreencastAlwaysOnTop(false)')
+  await first.read(`main.mirrorPin(${first.win.id})`)
+  assert.equal(first.win.isAlwaysOnTop(), false)
+  assert.equal(await first.read("main.getScreencastStore('alwaysOnTop')"), false)
   await first.read("main.setScreencastStore('scale', 0.5)")
   const second = await open(other)
   const details = await Promise.all([first, second].map(item => item.read('main.getScreencastTarget()')))
