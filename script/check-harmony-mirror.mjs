@@ -65,14 +65,20 @@ try {
       await page.getByRole('alert', { name: dictionary.plusConnectionFailed, exact: true }).waitFor({ timeout: 3000 })
       assert.ok(await card.getByText(dictionary.screencastStartFailed, { exact: true }).isVisible())
       assert.ok(await card.getByRole('button', { name: dictionary.retry, exact: true }).isVisible())
-      assert.ok(await card.evaluate(el => {
+      const clip = await card.evaluate(async el => {
+        await document.fonts.ready
         const box = el.getBoundingClientRect()
-        return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight &&
-          el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight
-      }), 'The entire failure card must fit a narrow mirror window')
+        if (!box.width || !box.height || box.left < 0 || box.right > innerWidth || box.top < 0 ||
+            box.bottom > innerHeight || el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) return
+        const x = Math.floor(box.left), y = Math.floor(box.top)
+        return { x, y, width: Math.ceil(box.right) - x, height: Math.ceil(box.bottom) - y }
+      })
+      assert.ok(clip, 'The entire failure card must fit a narrow mirror window')
       if (locale === language && process.env.MIRROR_TEST_EVIDENCE) {
         const name = `${language}-${dark ? 'dark' : 'light'}.png`
-        await card.screenshot({ path: path.join(process.env.MIRROR_TEST_EVIDENCE, name) })
+        // The fixture keeps its windows hidden. Locator screenshots can stall
+        // waiting to scroll a card already inside the validated viewport.
+        await page.screenshot({ path: path.join(process.env.MIRROR_TEST_EVIDENCE, name), clip, scale: 'css' })
       }
     }
     return { card, retry, background: await card.evaluate(el => getComputedStyle(el).backgroundColor) }
