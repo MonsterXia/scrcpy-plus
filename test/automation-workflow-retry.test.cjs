@@ -107,7 +107,7 @@ test('a remembered serial collision reaches retries after the original phone lea
     '../hdc': { getHarmonyTargetSnapshot: async () => ({ targets: [] }) },
     './android': { discoverAndroid: async () => ({ targets: [{
       platform: 'android', key: fail, connectionId: 'fail', state: 'ready', transport: 'usb',
-      ambiguousIdentity: duplicate,
+      ambiguousIdentity: duplicate, androidAttachment: 1,
     }] }) },
     './ios-usbmux': { discoverIos: async () => [] },
     '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
@@ -133,6 +133,43 @@ test('a remembered serial collision reaches retries after the original phone lea
   assert.deepEqual(f.calls.map(([op]) => op), ['devices.list'])
   assert.equal(next.report.results[0].steps[0].code, 'NOT_FOUND')
   assert.deepEqual(next.runInfo.eligible, [])
+})
+
+test('a replacement Android attachment with the same identifier, user and model cannot receive retry writes', async () => {
+  const f = setup()
+  const { runInfo } = await f.run({ devices: [fail] })
+  f.writes.length = f.calls.length = 0
+  f.devices[1].androidAttachment++
+  const next = await f.run({ devices: [fail], retryOf: runInfo.id })
+  assert.deepEqual(f.calls, [['devices.list', undefined]])
+  assert.deepEqual(f.writes, [])
+  assert.equal(next.report.results[0].steps[0].code, 'NOT_FOUND')
+  assert.deepEqual(next.runInfo.eligible, [])
+})
+
+test('a late target rejection from the launch queue invalidates the report', async () => {
+  const { WorkflowRetry } = load('src/main/automation/workflowRetry.ts')
+  const target = { key: fail, connectionId: 'fail', platform: 'android', transport: 'usb', state: 'ready', androidAttachment: 1 }
+  const run = { devices: [fail], script: { version: 1, steps: [{ action: 'open_app', name: 'org.example' }] } }
+  const retries = new WorkflowRetry()
+  const report = code => ({ results: [{ device: fail, passed: false, steps: [{ ok: false, outcome: 'not-started', code }] }] })
+  const call = async op => {
+    if (op === 'devices.list') return { devices: [target] }
+    if (op === 'apps.start') throw Object.assign(Error('Target changed'), { code: 'NOT_FOUND' })
+  }
+  const acquire = async attempt => {
+    const request = attempt.requestFor(fail)
+    await request('devices.list', {})
+    await request('sessions.wait', {})
+    return request
+  }
+  const first = retries.begin(run, undefined, call)
+  await acquire(first)
+  const original = first.finish(report('ASSERTION_FAILED'), false)
+  const next = retries.begin(run, original.id, call)
+  const launch = await acquire(next)
+  await assert.rejects(launch('apps.start', { device: fail }), { code: 'NOT_FOUND' })
+  assert.deepEqual(next.finish(report('NOT_FOUND'), false).eligible, [])
 })
 
 test('explicit runs on ready devices with temporary or conflicted IDs do not authorize retries', async () => {
@@ -234,7 +271,9 @@ test('ambiguous USB fallback and changed Harmony routes cannot establish the pre
 })
 
 test('retry identities require a stable device plus a ready platform-specific connection', () => {
-  const android = { platform: 'android', key: fail, connectionId: 'fail', transport: 'usb', state: 'ready' }
+  const android = { platform: 'android', key: fail, connectionId: 'fail', transport: 'usb', state: 'ready', androidAttachment: 4 }
+  assert.equal(workflowIdentity([{ ...android, androidAttachment: undefined }], fail), undefined)
+  assert.notEqual(workflowIdentity([{ ...android, androidAttachment: 5 }], fail), workflowIdentity([android], fail))
   const ios = { ...android, platform: 'ios', key: 'ios:01234567', connectionId: '01234567', connectionGeneration: 4 }
   const harmony = { platform: 'harmony', state: 'ready', key: 'phone', connectionId: 'phone', connectionGeneration: 1 }
   for (const item of [android, ios, harmony]) {

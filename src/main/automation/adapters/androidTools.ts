@@ -1,5 +1,5 @@
 import { listShellDirectory } from './directoryListing'
-import { withAndroidAdb, getAndroidOverview, installAndroidApk } from '../../lib/devices/android'
+import { AndroidConnectionChanged, withAndroidAdb, getAndroidOverview, installAndroidApk } from '../../lib/devices/android'
 import {
   androidGetBundles, androidGetBundleCatalog, androidGetBundleInfos, androidGetProcesses, androidStartBundle, androidStopBundle,
   androidUninstallBundle, androidCleanBundleData, androidCleanBundleCache, AndroidCacheUnsupportedError, packageArgument, isActivity,
@@ -25,12 +25,13 @@ function packageName(value: unknown) {
 // or waiting in the APK install queue. Never replay a disconnected write.
 async function write<T>(context: AutomationContext, operation: (dispatch: () => void) => Promise<T>) {
   let sent = false
-  const dispatch = () => { checkContext(context); sent = true }
+  const dispatch = () => { checkContext(context); context.checkWorkflowTarget?.(); sent = true }
   try {
     return await waitForRead(context, () => operation(dispatch))
   } catch (error) {
     if (!sent) {
       if (error instanceof AndroidCacheUnsupportedError) throw new AutomationFault('UNSUPPORTED', error.message)
+      if (error instanceof AndroidConnectionChanged) throw new AutomationFault('NOT_FOUND', 'Android connection changed')
       throw error
     }
     const code = error instanceof AutomationFault ? error.code : 'OUTCOME_UNKNOWN'
@@ -89,7 +90,9 @@ export const androidTools: TargetTools = {
     const name = packageName(p.bundle)
     const activity = p.ability as string
     if (!isActivity(name, activity)) throw new AutomationFault('INVALID_ARGUMENT', 'Use the package/activity component from apps.info')
-    await write(c, dispatch => androidStartBundle(target.key, name, activity, dispatch, expectedUser(p)))
+    const { key, androidAttachment } = target
+    const selected = androidAttachment === undefined ? key : { key, androidAttachment }
+    await write(c, dispatch => androidStartBundle(selected, name, activity, dispatch, expectedUser(p)))
     return { completed: true }
   },
   'apps.stop': appAction(androidStopBundle),

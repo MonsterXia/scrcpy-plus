@@ -53,7 +53,7 @@ function operation(fn: (p: Params, call: Call) => Promise<unknown>, mutation = f
       if (mutation) release = reserveIosWorkspaceMutation(target.key)
       const result = await fn(params, {
         context: { ...context, signal }, target, device,
-        dispatch() { checkContext(context); signal.throwIfAborted(); sent = true },
+        dispatch() { checkContext(context); signal.throwIfAborted(); context.checkWorkflowTarget?.(); sent = true },
       })
       checkContext(context)
       return result

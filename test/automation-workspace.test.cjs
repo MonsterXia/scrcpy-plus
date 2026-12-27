@@ -7,12 +7,12 @@ const target = { key: 'android:test', platform: 'android', state: 'ready', trans
 
 function androidHandlers(overrides = {}) {
   const { androidTools } = load('src/main/automation/adapters/androidTools.ts', {
-    '../../lib/devices/android': {},
     '../../lib/devices/androidApps': { packageArgument: value => value },
     '../../lib/devices/androidInspection': {},
     '../../lib/devices/androidWebviews': {},
     '../../lib/hdc/webviewInspection': {},
     ...overrides,
+    '../../lib/devices/android': { AndroidConnectionChanged: class extends Error {}, ...overrides['../../lib/devices/android'] },
   })
   return androidTools
 }
@@ -87,6 +87,32 @@ test('Android app operations pin the user from preflight through the actual pack
   }, tools)
   await assert.rejects(handlers['apps.clear-data']({ device, bundle, androidUserId: 0 }, context()),
     { code: 'INVALID_ARGUMENT' })
+})
+
+test('Android app launch passes the selected attachment to ADB and checks the workflow before writing', async () => {
+  class AndroidConnectionChanged extends Error {}
+  const selected = { ...target, androidAttachment: 73 }
+  const writes = []
+  let connected = true
+  const tools = androidHandlers({
+    '../../lib/devices/android': { AndroidConnectionChanged },
+    '../../lib/devices/androidApps': {
+      packageArgument: value => value, isActivity: () => true, AndroidCacheUnsupportedError: class extends Error {},
+      async androidStartBundle(device, app, _activity, beforeWrite, user) {
+        assert.deepEqual(device, { key: selected.key, androidAttachment: 73 })
+        if (!connected) throw new AndroidConnectionChanged()
+        beforeWrite()
+        writes.push([app, user])
+      },
+    },
+  })
+  const app = { bundle: 'org.example', ability: 'org.example/.Main', androidUserId: 11 }
+  const launch = checkWorkflowTarget => tools['apps.start'](app, { ...context(), checkWorkflowTarget }, selected)
+  await launch(() => {})
+  await assert.rejects(launch(() => { throw Error('late conflict') }), /late conflict/)
+  connected = false
+  await assert.rejects(launch(() => {}), { code: 'NOT_FOUND', outcome: 'not-started' })
+  assert.deepEqual(writes, [['org.example', '11']])
 })
 
 test('Android app writes recheck cancellation immediately before device dispatch', async () => {

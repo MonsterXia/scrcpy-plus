@@ -1,4 +1,5 @@
 import { isWorkflowClient } from './phoneClients'
+import { bindWorkflowTarget } from '../../common/automation/workflowRetry'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { ITarget } from '../../common/types'
@@ -8,7 +9,7 @@ import type { AutomationContext } from '../../common/automation/protocol'
 export type SessionState = 'starting' | 'authorizing' | 'waiting' | 'running' | 'disconnected' | 'error' | 'stopping' | 'stopped'
 export interface SessionInfo { sessionId: string; deviceKey: string; platform: string; name: string; state: SessionState; revision: number }
 export interface SessionControls { close(): Promise<void>; hide(): void; show(): void }
-interface Lease { exclusive?: boolean; leaseId: string; clientId: string; active: boolean; input: AbortController }
+interface Lease { exclusive?: boolean; leaseId: string; clientId: string; active: boolean; input: AbortController; target?: ReturnType<typeof bindWorkflowTarget> }
 interface Entry { info: SessionInfo; controls: SessionControls; gui: boolean; leases: Map<string, Lease>; released: Map<string, { lease: Lease; at: number }>; stoppedAt?: number; stopping?: Promise<void>; cleanup?: Promise<void> }
 export class AutomationSessions {
   private entries = new Map<string, Entry>()
@@ -37,6 +38,7 @@ export class AutomationSessions {
     if (!id) return
     return [...this.entry(id).leases.values()].find(lease => lease.active && isWorkflowClient(lease.clientId))
   }
+  workflowTarget(device: string) { return this.workflow(device)?.target }
   assertInputOwner(device: string, clientId: string) {
     const owner = this.workflow(device)
     if (owner && owner.clientId !== clientId)
@@ -151,6 +153,7 @@ export class AutomationSessions {
     let lease = entry.leases.get(context.clientId)
     if (!lease?.active) {
       lease = { leaseId: randomUUID(), clientId: context.clientId, active: true, input: new AbortController() }
+      if (isWorkflowClient(context.clientId)) lease.target = bindWorkflowTarget([target], target.key)
       entry.leases.set(context.clientId, lease)
     }
     return { ...entry.info, leaseId: lease.leaseId, created }

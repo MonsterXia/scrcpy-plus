@@ -24,6 +24,7 @@ interface ControllerOptions {
   instanceId: string
   ipc: ConstructorParameters<typeof AutomationFrameBridge>[0]
   discover(): Promise<DeviceDiscovery>
+  current?(key: string): ITarget | undefined
   open(target: ITarget, gui: boolean): Promise<unknown>
   input?: (target: ITarget, context: AutomationContext) => InputBackend
   perform?: (source: Parameters<AutomationWindowHooks>[0], action: InputAction, geometry: InputGeometry | undefined, context: AutomationContext, checkPresentation: () => void) => Promise<void>
@@ -123,13 +124,27 @@ export class AutomationController {
     this.sessions.manualInput(key)
     return this.queue.gui(key, phase, operation)
   }
+  private workflowCheck(key: string) {
+    const target = this.sessions.workflowTarget(key)
+    const id = this.sessions.forDevice(key)
+    if (!target || !id) return
+    return (targets?: unknown) => {
+      target.check([this.source(id).target])
+      if (this.options.current) target.check([this.options.current(key)])
+      if (targets !== undefined) target.check(targets)
+    }
+  }
   async launchApp<T>(key: string, context: AutomationContext, launch: (c: AutomationContext) => Promise<T>) {
     // App launches use a device key, so they need the workflow lease's
     // cancellation signal even though the request has no session parameter.
     const input = this.sessions.assertInputOwner(key, context.clientId)
     mirrorRecording.invalidate(key)
     const signal = input ? AbortSignal.any([context.signal, input]) : context.signal
-    return this.queue.automatic(key, { ...context, signal }, launch)
+    const checkWorkflowTarget = this.workflowCheck(key)
+    return this.queue.automatic(key, { ...context, signal, checkWorkflowTarget }, current => {
+      checkWorkflowTarget?.()
+      return launch(current)
+    })
   }
   async start(deviceKey: string, context: AutomationContext) {
     checkContext(context)
@@ -283,6 +298,7 @@ export class AutomationController {
   async input(id: string, action: InputAction, frameId: string | undefined, context: AutomationContext, guard?: TapGuard) {
     const info = this.sessions.requireLease(id, context.clientId)
     this.sessions.assertInputOwner(info.deviceKey, context.clientId)
+    const checkTarget = this.workflowCheck(info.deviceKey)
     mirrorRecording.invalidate(info.deviceKey, action.type === 'text' ? action.text : undefined)
     const source = this.source(id)
     if (info.state !== 'running') throw new AutomationFault('UNAVAILABLE', 'Session has not presented a frame')
@@ -298,6 +314,7 @@ export class AutomationController {
       this.source(id)
       const checkPresentation = () => {
         checkContext(current)
+        checkTarget?.()
         guard?.check()
         if (presentation !== this.presentations.get(id) || display !== this.frames.displayRevision(id) ||
           (source.inputRevision && (!revision || revision !== source.inputRevision())))

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { DeviceReport } from './workflow'
-import { isRecord } from './protocol'
+import { AutomationFault, isRecord } from './protocol'
 import { deviceIdentityStatus } from '../deviceIdentity'
 
 // A one-off selection can still be checked across lease acquisition even if
@@ -10,7 +10,7 @@ export function workflowConnection(inventory: unknown, device: string) {
   const matches = inventory.filter((d) => isRecord(d) && d.key === device)
   const target = matches[0]
   if (target?.state !== 'ready') return
-  const { platform, transport, connectionId, connectionGeneration, model, brand } = target
+  const { platform, transport, connectionId, connectionGeneration, androidAttachment, model, brand } = target
   if (typeof connectionId !== 'string' || !connectionId.trim()) return
   if (platform === 'harmony') {
     if (device !== connectionId || !Number.isSafeInteger(connectionGeneration)) return
@@ -21,10 +21,28 @@ export function workflowConnection(inventory: unknown, device: string) {
     // from retries. Workflows also exclude non-numeric emulator names.
     if (platform === 'android' && /^emulator-/i.test(connectionId)) return
   }
-  const status = deviceIdentityStatus(target, matches)
+  let status = deviceIdentityStatus(target, matches)
   if (status === 'not-unique') return
-  const connection = JSON.stringify([platform, transport, connectionId, connectionGeneration, model, brand])
+  // A short-lived ADB client may be released between runs. Only discovery
+  // can establish that the physical attachment remained continuous.
+  if (platform === 'android' && status === 'stable' &&
+      (!Number.isSafeInteger(androidAttachment) || androidAttachment < 1)) status = 'unstable'
+  const connection = JSON.stringify([platform, transport, connectionId, connectionGeneration, model, brand, androidAttachment])
   return { connection, status }
+}
+
+// Capture immutable values, not an ITarget that a reconnect may update in place.
+export function bindWorkflowTarget(inventory: unknown, device: string) {
+  const initial = workflowConnection(inventory, device)
+  if (!initial) return
+  return {
+    ...initial,
+    check(targets: unknown) {
+      const current = workflowConnection(targets, device)
+      if (current?.connection !== initial.connection || current.status !== initial.status)
+        throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
+    },
+  }
 }
 
 export function workflowIdentity(inventory: unknown, device: string) {

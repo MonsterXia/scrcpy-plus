@@ -40,7 +40,7 @@ async function writeInput(operation: () => Promise<void>, context: AutomationCon
       if (context.signal.aborted) cancelled()
     })])
     checkContext(context)
-  } catch (error) { throw inputFailure(error) } finally {
+  } finally {
     clearTimeout(timer)
     if (cancelled) context.signal.removeEventListener('abort', cancelled)
   }
@@ -64,9 +64,15 @@ export async function executeInput(action: InputAction, geometry: { width: numbe
   async function firstWrite(operation: () => Promise<void>) {
     try { await writeInput(operation, context) }
     catch (error) {
-      if (!dispatched) checkContext(context)
+      if (!dispatched) {
+        // A transport or target check rejected the very first write. No key
+        // or pointer is down, so other owners can still use the same queue.
+        checkContext(context)
+        if (error instanceof AutomationFault) throw error
+        throw new AutomationFault('UNAVAILABLE', 'Input rejected before dispatch')
+      }
       if (action.type === 'key') throw new UnsafeInputFault()
-      throw error
+      throw inputFailure(error)
     }
   }
   if (action.type === 'text') {
