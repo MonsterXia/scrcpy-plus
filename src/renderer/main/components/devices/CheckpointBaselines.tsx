@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
@@ -51,6 +51,15 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
   const [error, setError] = useState(false)
   const [broken, setBroken] = useState(false)
   const [confirm, setConfirm] = useState<'replace' | 'delete'>()
+  const savedPicker = useRef<HTMLSelectElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    // A disabled or removed action can drop keyboard focus onto the document.
+    if (!pending && !writing && document.activeElement === document.body) {
+      const target = savedPicker.current ?? closeButton.current
+      target?.focus()
+    }
+  }, [pending, writing])
   const row = frame !== '' ? checkpoint?.frames[Number(frame)] : undefined
   const current = !broken && row?.shot.status === 'captured' ? row.shot : undefined
   const match = checkpoint && saved && row && (current ? baselineMatch(saved.info, checkpoint, Number(frame)) : 'missing')
@@ -102,14 +111,14 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
   }
 
   return <Dialog title={t('baselineTitle')} size="wide" onDismiss={writing ? undefined : close} closeLabel={t('close')}
-    footer={<DialogFooter><button type="button" disabled={writing} onClick={close}>{t('close')}</button></DialogFooter>}>
+    footer={<DialogFooter><button type="button" ref={closeButton} disabled={writing} onClick={close}>{t('close')}</button></DialogFooter>}>
     <div className={Style.body}>
       <p>{t('baselinePrivacy')}</p>
       {error && <p role="alert">{t('baselineError')}</p>}
       <div className={Style.pair}>
         <section>
           <label>{t('baselineSelect')}
-            {!!entries.length && <select data-flow="baseline-select" disabled={pending} value={selected}
+            {!!entries.length && <select ref={savedPicker} data-flow="baseline-select" disabled={pending} value={selected}
               onChange={e => void select(e.target.value).catch(() => setError(true))}>
               {entries.map(({ id, info }) => <option key={id} value={id}>
                 {info ? t('baselineStep', { index: info.index, note: info.note }) : t('baselineMissing')}
