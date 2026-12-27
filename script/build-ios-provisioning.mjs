@@ -230,22 +230,25 @@ for(const pkg of JSON.parse(metadata.stdout).packages) {
 }
 if (pending.size) throw Error('Missing Cargo packages for signer notices: ' + [...pending].join(', '))
 
-// The prepared release directory supplies only the signer. The device helper
-// always needs its own library and notices for the same build target.
-const usbStreamLibrary = buildUsbStream()
-const usbStreamNotices = await iosUsbStreamNotices(target)
-const venv=path.join(cache,'venv'), vpy=path.join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python')
-if(!await exists(vpy))run(python,['-m','venv',venv])
-run(vpy,['-m','pip','install','--disable-pip-version-check','-r','native/ios-device/requirements.lock'])
-run(vpy, ['-m', 'PyInstaller', '--noconfirm', '--clean', '--distpath', path.join(cache, 'frozen'),
-  '--workpath', path.join(cache, 'pyinstaller'), 'native/ios-device/ios-device.spec'],
-  { ...process.env, IOS_USB_STREAM_LIBRARY: usbStreamLibrary })
-
 const stage = await fs.mkdtemp(path.join(cache, 'publish-'))
 const output = path.join(stage, 'next')
 const previous = path.join(stage, 'previous')
 let displaced = false
 try {
+  // Another checkout can reuse Cargo's target directory while notices and
+  // Python dependencies are prepared. Freeze a private copy with the ABI name.
+  const cargoLibrary = buildUsbStream()
+  const usbStreamLibrary = path.join(stage, path.basename(cargoLibrary))
+  await fs.copyFile(cargoLibrary, usbStreamLibrary)
+  const usbStreamNotices = await iosUsbStreamNotices(target)
+  const venv = path.join(cache, 'venv')
+  const vpy = path.join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
+  if (!await exists(vpy)) run(python, ['-m', 'venv', venv])
+  run(vpy, ['-m', 'pip', 'install', '--disable-pip-version-check', '-r', 'native/ios-device/requirements.lock'])
+  run(vpy, ['-m', 'PyInstaller', '--noconfirm', '--clean', '--distpath', path.join(cache, 'frozen'),
+    '--workpath', path.join(cache, 'pyinstaller'), 'native/ios-device/ios-device.spec'],
+    { ...process.env, IOS_USB_STREAM_LIBRARY: usbStreamLibrary })
+
   await fs.mkdir(output)
   await fs.cp(path.join(cache,'frozen/ios-device'),path.join(output,'device'),{recursive:true,verbatimSymlinks:true})
   await fs.writeFile(path.join(output, signerName), signer, { mode: 0o755 })

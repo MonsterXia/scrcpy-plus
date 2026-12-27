@@ -188,6 +188,7 @@ function mockProvisioningTools(windows) {
     assert.equal(manifest, 'native/ios-usb-stream/Cargo.toml')
     console.log('USB cargo', args[0], target)
     assert.equal(args[0], 'tree')
+    if (process.env.FIXTURE_REUSE_USB === '1') fs.writeFileSync(library, 'later build')
     const pins = JSON.parse(fs.readFileSync('vendor/ios-usb-stream/manifest.json'))
     const rows = Object.entries(pins).map(([name, pin]) => name + ' v' + pin.version + '|' + pin.license + '|' + pin.repository)
     return ['scrcpy-plus-ios-usb-stream v0.1.0 (' + options.cwd + ')|MIT|', ...rows].join('\n')
@@ -227,10 +228,14 @@ function mockProvisioningTools(windows) {
     if (file === 'cargo') console.log('cargo invoked', args[0])
     if (args[1] === 'PyInstaller') {
       assert.ok(library && path.isAbsolute(library), 'Build the USB library before freezing the helper')
-      assert.equal(options.env.IOS_USB_STREAM_LIBRARY, library)
+      const input = options.env.IOS_USB_STREAM_LIBRARY
+      assert.ok(path.isAbsolute(input))
+      assert.equal(path.basename(input), filename)
+      assert.equal(path.dirname(path.dirname(input)), path.resolve('build/ios-provisioning'))
+      if (process.env.FIXTURE_FAIL_FREEZE === '1') return { status: 1 }
       const internal = path.join(args[args.indexOf('--distpath') + 1], 'ios-device', '_internal')
       fs.mkdirSync(internal, { recursive: true })
-      fs.copyFileSync(library, path.join(internal, filename))
+      fs.copyFileSync(input, path.join(internal, filename))
     } else {
       assert.equal((options.env || process.env).IOS_USB_STREAM_LIBRARY, inherited)
     }
@@ -302,6 +307,20 @@ for (const windows of [true, false]) {
     assert.equal(fs.readFileSync(path.join(output, name), 'utf8'), 'current signer')
     const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json')))
     assert.equal(manifest.files.find(entry => entry.file === name)?.sha256, hash('current signer'))
+  })
+
+  test(`provisioning freezes the reported ${windows ? 'Windows' : 'macOS'} USB library when another build reuses the path`, t => {
+    const { root, build, output, filename, library } = provisioningBuild(t, windows)
+    const result = build({ FIXTURE_REUSE_USB: '1' })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(fs.readFileSync(path.join(root, library), 'utf8'), 'later build')
+    const member = 'device/_internal/' + filename
+    assert.equal(fs.readFileSync(path.join(output, member), 'utf8'), 'stream library')
+    const manifest = JSON.parse(fs.readFileSync(path.join(output, 'manifest.json')))
+    assert.equal(manifest.files.find(entry => entry.file === member)?.sha256, hash('stream library'))
+    const cached = build()
+    assert.match(cached.stdout, /already current/)
+    assert.doesNotMatch(cached.stdout, /cargo/)
   })
 }
 
@@ -989,6 +1008,8 @@ test('provisioning excludes concurrent writers and keeps the previous output on 
   assert.equal(first.status, 0, first.stderr)
   const previous = fs.readFileSync(path.join(output, 'manifest.json'))
   const cache = path.join(root, 'build/ios-provisioning')
+  const stages = () => fs.readdirSync(cache).filter(name => name.startsWith('publish-'))
+  assert.deepEqual(stages(), [])
   const release = await lockfile.lock(cache, { lockfilePath: path.join(cache, 'build.lock') })
   write('input.ipa', 'different input')
   try {
@@ -997,6 +1018,9 @@ test('provisioning excludes concurrent writers and keeps the previous output on 
   } finally {
     await release()
   }
+  assertNoticeFailure(build({ FIXTURE_FAIL_FREEZE: '1' }), /python(\.exe)? failed/)
+  assert.deepEqual(stages(), [])
+  assert.deepEqual(fs.readFileSync(path.join(output, 'manifest.json')), previous)
   const helper = frozen + (process.platform === 'win32' ? '/ios-device.exe' : '/ios-device')
   fs.unlinkSync(path.join(root, helper))
   assertNoticeFailure(build(), /iOS helper resources incomplete/)
