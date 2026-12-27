@@ -4,6 +4,7 @@ import type { ComparisonFrame, FrameMetadata } from './frames'
 import type { Workflow, WorkflowReport } from './workflow'
 import type { PhonePlatform } from './phone'
 import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpointBaseline'
+import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 
 export interface SavedWorkflow {
   name: string
@@ -12,6 +13,9 @@ export interface SavedWorkflow {
 export const maxSaved = 30
 export type WorkflowCommand =
   | BaselineCommand
+  | { command: 'history'; script?: Workflow }
+  | { command: 'set-history-limit'; limit: HistoryLimit }
+  | { command: 'clear-history' }
   | { command: 'preview-report' | 'save-report'; runId: number }
   | { command: 'status' | 'list' | 'finish' | 'discard' | 'cancel' }
   | { command: 'record'; device: string; capacity?: number }
@@ -50,6 +54,9 @@ export interface TapSuggestion {
 export interface WorkflowResponse {
   baselines?: BaselineEntry[]
   baseline?: BaselineImage
+  history?: WorkflowHistory
+  currentVersion?: string
+  historyFailed?: boolean
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo

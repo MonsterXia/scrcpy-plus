@@ -9,17 +9,15 @@ import {
   baselineLimit, noteLimit, type BaselineEntry, type BaselineImage, type BaselineInfo,
 } from '../../common/automation/checkpointBaseline'
 import { frameMetadata } from './frames'
+import { scriptVersion } from './workflowHistory'
 
 const idPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 const digestPattern = /^[0-9a-f]{64}$/
 const headerLimit = 2048
 
 export function checkpointIdentity(script: Workflow, index: number) {
-  // Include the entire parsed workflow, including any project mappings.
-  // JSON object order is immaterial, but step order and position matter.
-  const canonical = JSON.stringify([script, index], (_, value) =>
-    isRecord(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value)
-  return createHash('sha256').update(canonical).digest('hex')
+  // Use the same complete, canonical workflow as the history summary.
+  return createHash('sha256').update(scriptVersion(script) + ':' + index).digest('hex')
 }
 
 function note(value: unknown) {

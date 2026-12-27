@@ -38,7 +38,7 @@ function setup(directory, app = name) {
       metadata: { ...display, sequence: 5, generation: 7, capturedAt: Date.now() },
       png: PNG.sync.write(image),
     }
-  }, directory)
+  }, undefined, directory)
   const capture = async (script = steps, checkpoint = 1) => (await desk.run(script, { checkpoint })).checkpoint
   const save = (runId, fields = {}) => desk.handle({ command: 'baseline-save', runId, frame: 1, note, ...fields })
   const read = id => desk.handle({ command: 'baseline-read', id })

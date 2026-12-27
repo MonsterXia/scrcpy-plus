@@ -4,7 +4,7 @@ const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
 
 // Keep the real desktop request parser, parallel runner, leases and actions.
 // Only the boundary with the simulated device service is replaced.
-module.exports = function fixture(keys, simulate, readCheckpoint, baselineDirectory) {
+module.exports = function fixture(keys, simulate, readCheckpoint, historyStore, baselineDirectory) {
   const calls = []
   const devices = keys.map((key) => ({
     key, connectionId: key.slice(key.indexOf(':') + 1), platform: key.split(':')[0], state: 'ready', transport: 'usb',
@@ -13,6 +13,7 @@ module.exports = function fixture(keys, simulate, readCheckpoint, baselineDirect
   const desktop = new DesktopWorkflow({
     baselineDirectory,
     recorder: {},
+    historyStore,
     readCheckpoint,
     ready: async () => true,
     call: async (op, params, context) => {
