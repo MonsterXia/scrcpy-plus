@@ -49,7 +49,7 @@ async function fixture(t, realSplit = false) {
     decodes = [],
     saves = []
   const store = observable({
-    target: { key: 'a', name: 'Tools phone', platform: 'harmony', state: 'ready' },
+    toolDevice: { key: 'a', name: 'Tools phone', platform: 'harmony', state: 'ready' },
     overviewTarget: { key: 'a', name: 'Tools phone', platform: 'harmony', state: 'ready' },
     panel: 'layout',
     layout: {
@@ -239,7 +239,7 @@ test('layout refresh uses a synchronous single flight and discards stale target 
   assert.equal(f.captures.length, 1)
   await act(async () =>
     runInAction(() => {
-      f.store.target = { key: 'b' }
+      f.store.toolDevice = { key: 'b' }
     }),
   )
   await f.settle(f.captures[0], 'AA==')
@@ -318,7 +318,7 @@ test('late layout image decode cannot request or replace a new device hierarchy'
   const oldDecode = f.decodes[0]
   await act(async () =>
     runInAction(() => {
-      f.store.target = { key: 'b' }
+      f.store.toolDevice = { key: 'b' }
     }),
   )
   await complete(f)
@@ -368,7 +368,7 @@ test('same-key unavailability retires the old XML capture and both export action
   assert.ok(staleXml)
   const button = text => [...f.host.querySelectorAll('button')].find(b => b.textContent === text)
   await act(async () => {
-    runInAction(() => { f.store.target = { ...ready, state: 'unavailable' } })
+    runInAction(() => { f.store.toolDevice = { ...ready, state: 'unavailable' } })
     button('copy').click()
     button('save').click()
   })
@@ -377,7 +377,7 @@ test('same-key unavailability retires the old XML capture and both export action
   for (const label of ['copy', 'save', 'refresh']) assert.equal(button(label).disabled, true)
   assert.equal(f.image().url, '')
   assert.equal(f.tree().hierarchy, undefined)
-  await act(async () => runInAction(() => { f.store.target = ready }))
+  await act(async () => runInAction(() => { f.store.toolDevice = ready }))
   assert.equal(f.captures.length, 4)
   const currentXml = '<Current/>'
   await complete(f, currentXml)
@@ -403,7 +403,7 @@ test('Layout identifies its physical tools device when Overview has a different 
   assert.equal(f.downloaded.length, 1)
   assert.deepEqual([f.captures[0].key, f.dumps[0].key], ['a', 'a'])
   assert.equal(f.store.overviewTarget.key, 'other')
-  assert.equal(f.store.target.key, 'a')
+  assert.equal(f.store.toolDevice.key, 'a')
 })
 
 test('a denied native XML copy cannot fall back after the Layout target retires', async t => {
@@ -423,9 +423,9 @@ test('a denied native XML copy cannot fall back after the Layout target retires'
     else delete window.navigator.clipboard
   })
   await f.click('copy')
-  const ready = { ...f.store.target }
-  await act(async () => runInAction(() => { f.store.target = { ...ready, state: 'unavailable' } }))
-  await act(async () => runInAction(() => { f.store.target = ready }))
+  const ready = { ...f.store.toolDevice }
+  await act(async () => runInAction(() => { f.store.toolDevice = { ...ready, state: 'unavailable' } }))
+  await act(async () => runInAction(() => { f.store.toolDevice = ready }))
   await complete(f, '<Current/>')
   await f.settle(nativeCopy, new Error('clipboard unavailable'), true)
   assert.deepEqual(f.copied, [])

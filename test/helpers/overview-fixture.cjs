@@ -171,7 +171,7 @@ async function fixture(t, { wallClock = false, envPort, expectedPort = 8710 } = 
   imports['./hdc/hilog'].invalidateHilog = () => {}
   imports['./hdc/uitest'].inputSystemKey = async (key, code) => { state.systemKey = { key, code } }
   await load('src/main/lib/hdc.ts', imports).init()
-  return { state, clients, peers, initOptions, server, overview: () => { sequence = 0; state.connectionStart = clients.length; return handlers.get('getOverview')(KEY) }, input: () => handlers.get('inputKey')(KEY, 1) }
+  return { state, clients, peers, initOptions, server, overview: () => { sequence = 0; state.connectionStart = clients.length; return handlers.get('getHarmonyOverview')(KEY) }, input: () => handlers.get('inputKey')(KEY, 1) }
 }
 
 

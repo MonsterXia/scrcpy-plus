@@ -1,25 +1,34 @@
 import type { AndroidQuality, AndroidPreset } from './androidQuality'
 
-export interface ITarget {
+interface DeviceProperties {
   key: string
   name: string
   model?: string
   brand?: string
-  ohosVersion: string
-  sdkVersion: string
-  platform?: MirrorPlatform
   connectionId?: string
   connectionGeneration?: number
-  // Continuous Android discovery, independent of short-lived tool leases.
-  androidAttachment?: number
   ambiguousIdentity?: boolean
   transientIdentity?: boolean
   transport?: 'usb' | 'network' | 'receiver'
   state?: 'ready' | 'unauthorized' | 'offline' | 'waiting' | 'unavailable'
 }
 
+// Raw HDC enumeration has a known source. The combined device list also tags each platform.
+export interface HdcTarget extends DeviceProperties {
+  ohosVersion: string
+  sdkVersion: string
+}
+
+export type HarmonyTarget = HdcTarget & { platform: 'harmony'; androidAttachment?: never }
+type NonHdcTarget = DeviceProperties & { ohosVersion?: never; sdkVersion?: never }
+export type ITarget =
+  | HarmonyTarget
+  // Continuous Android discovery, independent of short-lived tool leases.
+  | (NonHdcTarget & { platform: 'android'; androidAttachment?: number })
+  | (NonHdcTarget & { platform: 'ios'; androidAttachment?: never })
+
 export interface MirrorHeading { name: string; detail: string }
-export type MirrorTarget = ITarget & { mirrorTitle: string; mirrorHeading: MirrorHeading }
+export type MirrorTarget<T extends ITarget = ITarget> = T & { mirrorTitle: string; mirrorHeading: MirrorHeading }
 export type ScreencastTarget = MirrorTarget & { documentGeneration: number }
 export type ScreencastState = 'starting' | 'running' | 'error'
 
@@ -97,7 +106,7 @@ export type IpcDiagnoseDevices = (platform: MirrorPlatform) => Promise<Diagnosti
 export type IpcOpenIosMirror = (key: string, generation: number, mode: 'prepare' | 'screenshots') => Promise<void>
 export type IpcGetMirrorSessions = () => Promise<MirrorSession[]>
 export type IpcArrangeMirrors = () => Promise<void>
-export type MirrorPlatform = 'android' | 'ios' | 'harmony'
+export type MirrorPlatform = ITarget['platform']
 export type MirrorLayout = 'independent' | 'side-by-side' | 'merged'
 export interface MirrorLayoutRequest { layout: MirrorLayout; deviceKeys?: string[] }
 export type IpcGetMirrorLayout = () => Promise<MirrorLayout>
@@ -161,9 +170,9 @@ type DeviceRequest<Result, Args extends unknown[] = []> =
   (deviceKey: string, ...args: Args) => Promise<Result>
 
 // Read failures reject. Only a successful empty enumeration yields [].
-export type IpcGetTargets = () => Promise<ITarget[]>
+export type IpcGetHarmonyTargets = () => Promise<HdcTarget[]>
 export type IpcGetDeviceOverview = DeviceRequest<Record<string, string | number>, [connectionGeneration?: number]>
-export type IpcGetOverview = DeviceRequest<HarmonyOverview>
+export type IpcGetHarmonyOverview = DeviceRequest<HarmonyOverview>
 export type IpcInputKey = DeviceRequest<void, [keyCode: number, connectionGeneration?: number]>
 export type IpcScreencap = DeviceRequest<string>
 export interface IAppDeviceScope {

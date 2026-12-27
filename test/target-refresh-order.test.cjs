@@ -23,7 +23,7 @@ function load(file, imports, main) {
   return module.exports
 }
 
-const target = (key) => ({ key, name: key, ohosVersion: '6.0', sdkVersion: '20' })
+const target = (key) => ({ key, name: key, platform: 'harmony', ohosVersion: '6.0', sdkVersion: '20' })
 const copy = (value) => JSON.parse(JSON.stringify(value))
 const tick = () => new Promise(setImmediate)
 
@@ -100,14 +100,14 @@ for (const staleFails of [false, true]) {
       if (latestFails) f.requests[2].reject(new Error('latest failed'))
       else f.requests[2].resolve([])
       await newer
-      assert.equal(f.store.target, null)
+      assert.equal(f.store.toolDevice, null)
       assert.equal(f.store.targetsError, latestFails)
       const writes = copy(f.writes)
       if (staleFails) f.requests[1].reject(new Error('obsolete failed'))
       else f.requests[1].resolve([target('obsolete')])
       await older
       assert.deepEqual(copy(f.store.targets), [])
-      assert.equal(f.store.target, null)
+      assert.equal(f.store.toolDevice, null)
       assert.equal(f.store.targetsError, latestFails)
       assert.deepEqual(f.writes, writes, 'obsolete results must not persist any state')
       assert.equal(f.notifications.length, 0, 'obsolete manual refresh must not notify')
@@ -125,7 +125,7 @@ test('older tracker failure cannot erase a newer successful manual refresh', asy
   f.requests[1].reject(new Error('obsolete failed'))
   await older
   assert.deepEqual(copy(f.store.targets), [target('current')])
-  assert.equal(f.store.target.key, 'current')
+  assert.equal(f.store.toolDevice.key, 'current')
   assert.equal(f.store.targetsError, false)
   assert.deepEqual(f.writes, writes)
   assert.deepEqual(f.notifications.map(([, options]) => options.icon), ['success'])
@@ -137,18 +137,18 @@ test('superseded result is ignored even while the latest request is pending', as
   const newer = f.manual()
   f.requests[1].resolve([target('obsolete')])
   await older
-  assert.equal(f.store.target.key, 'initial')
+  assert.equal(f.store.toolDevice.key, 'initial')
   assert.equal(f.writes.length, 0)
   assert.equal(f.notifications.length, 0)
   f.requests[2].reject(new Error('latest failed'))
   await newer
-  assert.equal(f.store.target, null)
+  assert.equal(f.store.toolDevice, null)
   assert.equal(f.store.targetsError, true)
   assert.deepEqual(f.notifications.map(([, options]) => options.icon), ['error'])
   const retry = f.manual()
   f.requests[3].resolve([target('recovered')])
   await retry
-  assert.equal(f.store.target.key, 'recovered')
+  assert.equal(f.store.toolDevice.key, 'recovered')
   assert.equal(f.store.targetsError, false)
   assert.deepEqual(f.notifications.map(([, options]) => options.icon), ['error', 'success'])
 })
@@ -157,13 +157,13 @@ test('an obsolete startup result cannot make a saved target routable while the t
   const saved = { key: 'saved', platform: 'android', state: 'ready' }
   const f = await fixture({ initialize: false, saved: { panel: 'shell', overviewTarget: saved } })
   const states = []
-  const stop = autorun(() => states.push([f.store.ready, f.store.target?.key]))
+  const stop = autorun(() => states.push([f.store.ready, f.store.toolDevice?.key]))
   try {
     const tracker = f.event()
     f.requests[0].resolve([saved])
     await tick()
     assert.equal(f.store.ready, false)
-    assert.equal(f.store.target, null)
+    assert.equal(f.store.toolDevice, null)
     assert.equal(f.store.overviewTarget, null)
     assert.deepEqual(f.writes, [])
 
@@ -186,7 +186,7 @@ test('the latest tracker inventory finishes startup while the older request is u
   assert.equal(await tracker, true)
   await tick()
   assert.equal(f.store.ready, true, 'obsolete startup IPC must not gate readiness')
-  assert.deepEqual(copy(f.store.target), updated)
+  assert.deepEqual(copy(f.store.toolDevice), updated)
   const writes = copy(f.writes)
 
   f.requests[0].resolve([target('obsolete')])
@@ -208,7 +208,7 @@ test('the latest startup failure shows an error and a retry can use the saved ch
   await tick()
   assert.equal(f.store.ready, true)
   assert.equal(f.store.targetsError, true)
-  assert.equal(f.store.target, null)
+  assert.equal(f.store.toolDevice, null)
   assert.equal(f.store.overviewTarget, null)
   assert.equal(f.store.mirrorTarget, null)
   assert.deepEqual(f.writes.filter(([, name]) => ['target', 'mirrorTarget', 'overviewTarget'].includes(name)), [])
@@ -217,46 +217,64 @@ test('the latest startup failure shows an error and a retry can use the saved ch
   f.requests[2].resolve([target('first'), harmony, saved])
   assert.equal(await retry, true)
   assert.equal(f.store.targetsError, false)
-  assert.equal(f.store.target.key, saved.key)
+  assert.equal(f.store.toolDevice.key, saved.key)
   assert.equal(f.store.mirrorTarget.key, saved.key)
   assert.equal(f.store.harmonyTarget.key, harmony.key)
   assert.equal(f.store.panel, 'shell')
 })
 
 
+test('a platformless saved HDC device is restored without conflating tools and mirror selection', async () => {
+  const legacy = { key: 'old', name: 'Previous name', ohosVersion: '5.0', sdkVersion: '16' }
+  const android = { key: 'android:phone', platform: 'android', name: 'Phone', state: 'ready' }
+  const f = await fixture({ initialize: false, saved: { target: legacy, mirrorTarget: android } })
+  f.requests[0].resolve([android, target('other'), target('old')])
+  await tick()
+  assert.equal(f.store.toolDevice.platform, 'harmony')
+  assert.equal(f.store.toolDevice.name, 'old')
+  assert.equal(f.store.toolDevice.ohosVersion, '6.0')
+  f.store.selectOverviewTarget(android.key)
+  assert.equal(f.store.toolDevice.key, android.key)
+  assert.equal(f.store.harmonyTarget.key, 'old')
+  f.store.selectHarmonyTarget('other')
+  assert.equal(f.store.toolDevice.key, android.key)
+  assert.equal(f.store.mirrorTarget.key, android.key)
+  assert.ok(f.writes.some(([, key, value]) => key === 'target' && value.key === 'other'))
+})
+
 test('Harmony tools and mirroring keep independent selections and persist to separate keys', async () => {
   const f = await fixture({initialize:false})
   const devices=[{key:'a',platform:'android'}, {key:'h',platform:'harmony'}, {key:'h2',platform:'harmony'}, {key:'i',platform:'ios'}]
   f.requests[0].resolve(devices); await tick()
-  assert.equal(f.store.harmonyTarget.key,'h'); assert.equal(f.store.target.key,'a'); assert.equal(f.store.mirrorTarget.key,'a')
+  assert.equal(f.store.harmonyTarget.key,'h'); assert.equal(f.store.toolDevice.key,'a'); assert.equal(f.store.mirrorTarget.key,'a')
   f.store.selectOverviewTarget('h'); f.store.selectPanel('shell'); f.store.selectMirrorTarget('i')
-  assert.equal(f.store.target.key,'h'); assert.equal(f.store.panel,'shell')
-  f.store.selectTarget('h2'); assert.equal(f.store.mirrorTarget.key,'i')
+  assert.equal(f.store.toolDevice.key,'h'); assert.equal(f.store.panel,'shell')
+  f.store.selectHarmonyTarget('h2'); assert.equal(f.store.mirrorTarget.key,'i')
   assert.ok(f.writes.some(([scope,key,value])=>scope==='main'&&key==='mirrorTarget'&&value?.key==='i'))
   assert.ok(f.writes.some(([scope,key,value])=>scope==='main'&&key==='target'&&value?.key==='h2'))
   const refresh=f.event(); f.requests[1].resolve(devices.map(d=>({...d,name:'updated'}))); await refresh
-  assert.equal(f.store.target.key,'h2'); assert.equal(f.store.mirrorTarget.key,'i')
-  const before=copy(f.writes); f.store.selectTarget('a'); assert.equal(f.store.target.key,'h2'); assert.deepEqual(f.writes,before)
+  assert.equal(f.store.toolDevice.key,'h2'); assert.equal(f.store.mirrorTarget.key,'i')
+  const before=copy(f.writes); f.store.selectHarmonyTarget('a'); assert.equal(f.store.toolDevice.key,'h2'); assert.deepEqual(f.writes,before)
 })
 test('disconnecting the Harmony device never assigns an Android device to its tools', async () => {
   const f = await fixture({initialize:false})
   f.requests[0].resolve([{key:'a',platform:'android'},{key:'h',platform:'harmony'}]); await tick()
   const refresh=f.event();f.requests[1].resolve([{key:'a',platform:'android'}]);await refresh
-  assert.equal(f.store.harmonyTarget,null);assert.equal(f.store.target.key,'a');assert.equal(f.store.mirrorTarget.key,'a')
+  assert.equal(f.store.harmonyTarget,null);assert.equal(f.store.toolDevice.key,'a');assert.equal(f.store.mirrorTarget.key,'a')
   const next=f.event();f.requests[2].resolve([{key:'h',platform:'harmony'}]);await next
-  assert.equal(f.store.target.key,'h');assert.equal(f.store.mirrorTarget.key,'h')
+  assert.equal(f.store.toolDevice.key,'h');assert.equal(f.store.mirrorTarget.key,'h')
 })
 test('old shared Android selection migrates to mirroring and Harmony tools select an available Harmony device', async () => {
   const f = await fixture({initialize:false,saved:{target:{key:'a',platform:'android'}}})
   f.requests[0].resolve([{key:'h',platform:'harmony'},{key:'a',platform:'android'}]);await tick()
-  assert.equal(f.store.target.key,'h');assert.equal(f.store.mirrorTarget.key,'a')
+  assert.equal(f.store.toolDevice.key,'h');assert.equal(f.store.mirrorTarget.key,'a')
   assert.ok(f.writes.some(([scope,key,value])=>scope==='main'&&key==='mirrorTarget'&&value?.key==='a'))
   assert.ok(f.writes.some(([scope,key,value])=>scope==='main'&&key==='target'&&value===null))
 })
 test('saved independent choices are restored even when device discovery order changes', async () => {
   const f = await fixture({initialize:false,saved:{target:{key:'h2',platform:'harmony'},mirrorTarget:{key:'i',platform:'ios'}}})
   f.requests[0].resolve([{key:'h',platform:'harmony'},{key:'i',platform:'ios'},{key:'h2',platform:'harmony'}]);await tick()
-  assert.equal(f.store.target.key,'h2');assert.equal(f.store.mirrorTarget.key,'i')
+  assert.equal(f.store.toolDevice.key,'h2');assert.equal(f.store.mirrorTarget.key,'i')
 })
 
 test('overview selects both platforms, routes tools to the selected device and preserves the Harmony setting', async () => {
@@ -265,9 +283,9 @@ test('overview selects both platforms, routes tools to the selected device and p
   f.requests[0].resolve(devices); await tick()
   assert.equal(f.store.overviewTarget.key, 'a')
   assert.equal(f.store.panel, 'shell')
-  f.store.selectPanel('application'); assert.equal(f.store.panel, 'application'); assert.equal(f.store.target.key,'a')
+  f.store.selectPanel('application'); assert.equal(f.store.panel, 'application'); assert.equal(f.store.toolDevice.key,'a')
   f.store.selectOverviewTarget('h'); f.store.selectPanel('shell')
-  assert.equal(f.store.panel, 'shell'); assert.equal(f.store.target.key, 'h')
+  assert.equal(f.store.panel, 'shell'); assert.equal(f.store.toolDevice.key, 'h')
   f.store.selectOverviewTarget('a'); assert.equal(f.store.panel, 'shell')
   assert.equal(f.store.harmonyTarget.key, 'h')
   f.store.selectOverviewTarget('i'); assert.equal(f.store.overviewTarget.key, 'a')
@@ -280,7 +298,7 @@ test('USB iPhone overview selection survives restore and polling without changin
   const f=await fixture({initialize:false,saved:{panel:'shell',overviewTarget:iphone,target:{key:'h',platform:'harmony'}}})
   const devices=[{key:'h',platform:'harmony'},iphone,{key:'ios:airplay-receiver',platform:'ios',transport:'receiver'}]
   f.requests[0].resolve(devices);await tick()
-  assert.equal(f.store.overviewTarget.key,iphone.key);assert.equal(f.store.panel,'shell');assert.equal(f.store.target,null);assert.equal(f.store.harmonyTarget.key,'h')
+  assert.equal(f.store.overviewTarget.key,iphone.key);assert.equal(f.store.panel,'shell');assert.equal(f.store.toolDevice,null);assert.equal(f.store.harmonyTarget.key,'h')
   f.store.selectPanel('application');assert.equal(f.store.panel,'application')
   f.store.selectOverviewTarget('ios:airplay-receiver');assert.equal(f.store.overviewTarget.key,iphone.key)
   const request=f.store.refreshTargets();f.requests[1].resolve(devices.map(d=>({...d})));await request
@@ -321,7 +339,7 @@ test('partial discovery preserves saved Android choices through fallback and ref
   assert.equal(await refreshed, true)
   assert.deepEqual(copy(f.store.overviewTarget), live)
   assert.deepEqual(copy(f.store.mirrorTarget), live)
-  assert.deepEqual(copy(f.store.target), live)
+  assert.deepEqual(copy(f.store.toolDevice), live)
 })
 
 test('runtime partial discovery preserves Harmony tools while healthy Android removal stays authoritative', async () => {
@@ -485,7 +503,7 @@ test('complete discovery rejection keeps resolved choices and the selected iPhon
   f.requests[1].reject(new Error('IPC failed'))
   assert.equal(await failure, false)
   assert.equal(f.store.targetsError, true)
-  assert.equal(f.store.target, null)
+  assert.equal(f.store.toolDevice, null)
   assert.equal(f.store.overviewTarget, null)
   assert.equal(f.store.mirrorTarget, null)
   assert.equal(f.store.panel, 'layout')
@@ -580,7 +598,7 @@ async function mountDeviceToolsApp(t, f) {
     './components/common/loading': { PannelLoading: () => null },
     './components/ios/IosDeviceTools': ({ deviceKey }) => React.createElement('div', { 'data-ios-tools': deviceKey }),
     './components/shell/Shell': () => {
-      React.useEffect(() => { desktopMounts.push(f.store.target?.key) }, [])
+      React.useEffect(() => { desktopMounts.push(f.store.toolDevice?.key) }, [])
       return React.createElement('div', { 'data-desktop-shell': true })
     },
   }

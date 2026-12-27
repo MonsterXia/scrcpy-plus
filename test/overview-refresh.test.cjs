@@ -30,7 +30,7 @@ test('overview clears stale details after a failed refresh and recovers on retry
   const mocks = {
     '../devices/DeviceIcon': load('src/renderer/main/components/devices/DeviceIcon.tsx'),
     './Overview.module.scss': {}, '../../lib/util': load('src/renderer/main/lib/util.ts'), '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null,
-    '../../store': { overviewTarget: { key: 'synthetic-target', ohosVersion: '6.0', sdkVersion: '20' } },
+    '../../store': { overviewTarget: { key: 'synthetic-target', platform: 'harmony', ohosVersion: '6.0', sdkVersion: '20' } },
     'common/util': { t: (key) => key },
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args) },
     'share/renderer/components/ToolbarIcon': ({ icon, onClick, disabled }) =>

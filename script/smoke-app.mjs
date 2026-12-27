@@ -162,7 +162,7 @@ try {
   // The unified mirroring page is the default entry for a clean profile.
   await page.locator('#app [data-panel="devices"] [data-mirror-workspace]').waitFor({ state: 'visible' })
   const bridge = await page.evaluate(async (hdcResource) => ({
-    targets: await window.main.getTargets(),
+    targets: await window.main.getHarmonyTargets(),
     devices: await window.main.getDevices(),
     sessions: await window.main.getMirrorSessions(),
     layout: await window.main.getMirrorLayout(),

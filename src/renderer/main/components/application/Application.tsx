@@ -38,9 +38,9 @@ interface Request {
 }
 
 export default observer(function Application() {
-  const device = store.target?.key
-  const generation = store.target?.connectionGeneration
-  const android = store.target?.platform === 'android'
+  const device = store.toolDevice?.key
+  const generation = store.toolDevice?.connectionGeneration
+  const android = store.toolDevice?.platform === 'android'
   const preferences = store.application
   const [search, setSearch] = useState('')
   const [selectedBundle, setSelectedBundle] = useState('')

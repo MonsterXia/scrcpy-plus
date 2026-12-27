@@ -101,13 +101,13 @@ async function fixture(t, { wallClock = false, envPort = '18710' } = {}) {
   imports['./hdc/base'].invalidateHdcTarget = () => {}
   imports['./hdc/hilog'].invalidateHilog = () => {}
   await load('src/main/lib/hdc.ts', imports).init()
-  return { state, clients, timers, logs, getTargets: () => handlers.get('getTargets')() }
+  return { state, clients, timers, logs, getHarmonyTargets: () => handlers.get('getHarmonyTargets')() }
 }
 
 for (const phase of ['connect', 'handshake', 'ready', 'send', 'read']) {
   test(`one device stalled at ${phase} cannot indefinitely withhold healthy targets`, { timeout: 4000 }, async (t) => {
     const f = await fixture(t); f.state.mode = phase
-    const result = await bounded(outcome(f.getTargets()))
+    const result = await bounded(outcome(f.getHarmonyTargets()))
     assert.deepEqual(Array.from(result.value ?? [], (v) => v.key), [GOOD, LAST])
     assert.deepEqual(f.state.budgets, [10000, 10000, 10000])
     assert.ok(f.clients.filter((s) => s.kind === 'finite').every((s) => s.closed))
@@ -122,7 +122,7 @@ for (const phase of ['connect', 'handshake', 'ready', 'send', 'read']) {
     await new Promise((resolve) => setTimeout(resolve, 20))
     assert.equal(f.clients.length, count)
     f.state.mode = ''
-    assert.deepEqual(Array.from(await f.getTargets(), (v) => v.key), [BAD, GOOD, LAST])
+    assert.deepEqual(Array.from(await f.getHarmonyTargets(), (v) => v.key), [BAD, GOOD, LAST])
     assert.equal(f.state.requests.filter((r) => r.command === 'list targets').length, 2)
   })
 }
@@ -130,50 +130,50 @@ for (const phase of ['connect', 'handshake', 'ready', 'send', 'read']) {
 for (const errorText of ['[Fail] private-synthetic', '[E000001] private-synthetic', 'error: private-synthetic']) {
   test(`parameter errors isolate a device without logging its raw response: ${errorText}`, async (t) => {
     const f = await fixture(t); f.state.output = errorText
-    assert.deepEqual(Array.from(await f.getTargets(), (v) => v.key), [GOOD, LAST])
+    assert.deepEqual(Array.from(await f.getHarmonyTargets(), (v) => v.key), [GOOD, LAST])
     assert.ok(f.clients.filter((s) => s.kind === 'finite').every((s) => s.closed))
     assert.ok(!JSON.stringify(f.logs, (_, value) => value instanceof Error ? value.message : value).includes('private-synthetic'))
     f.state.output = PARAMETERS
-    assert.equal((await f.getTargets()).length, 3)
+    assert.equal((await f.getHarmonyTargets()).length, 3)
   })
 }
 
 for (const mode of ['reset', 'truncated']) {
   test(`parameter ${mode} isolates the failed device and a later refresh recovers`, async (t) => {
     const f = await fixture(t); f.state.mode = mode
-    assert.deepEqual(Array.from(await f.getTargets(), (v) => v.key), [GOOD, LAST])
+    assert.deepEqual(Array.from(await f.getHarmonyTargets(), (v) => v.key), [GOOD, LAST])
     assert.ok(f.clients.filter((s) => s.kind === 'finite').every((s) => s.closed))
     f.state.mode = ''
-    assert.equal((await f.getTargets()).length, 3)
+    assert.equal((await f.getHarmonyTargets()).length, 3)
   })
 }
 
 test('all timed-out devices reject with an aggregate error and the next refresh succeeds', async (t) => {
   const f = await fixture(t); f.state.badKeys = new Set(f.state.keys); f.state.mode = 'read'
-  const result = await bounded(outcome(f.getTargets()))
+  const result = await bounded(outcome(f.getHarmonyTargets()))
   assert.match(result.error?.message ?? '', /No HDC target parameters could be read/)
   assert.equal(f.logs.filter(({ args }) => args[2]?.code === 'HDC_COMMAND_TIMEOUT').length, 3)
   assert.ok(f.clients.filter((s) => s.kind === 'finite').every((s) => s.closed))
   assert.equal(f.timers.size, 0)
   f.state.mode = ''
-  assert.equal((await f.getTargets()).length, 3)
+  assert.equal((await f.getHarmonyTargets()).length, 3)
 })
 
 test('empty host enumeration creates no finite read; host failure still rejects and recovers', async (t) => {
   const f = await fixture(t); f.state.keys = []
-  assert.equal((await f.getTargets()).length, 0)
+  assert.equal((await f.getHarmonyTargets()).length, 0)
   assert.deepEqual(f.state.budgets, [])
   assert.ok(f.clients.every((s) => s.kind === 'legacy'))
   f.state.hostBadHello = true
-  await assert.rejects(f.getTargets(), /Failed to list HDC targets/)
+  await assert.rejects(f.getHarmonyTargets(), /Failed to list HDC targets/)
   assert.deepEqual(f.state.budgets, [])
   f.state.hostBadHello = false; f.state.keys = [GOOD]
-  assert.equal((await f.getTargets())[0].key, GOOD)
+  assert.equal((await f.getHarmonyTargets())[0].key, GOOD)
 })
 
 test('ten-second per-device budget expires on the real clock', { timeout: 14000 }, async (t) => {
   const f = await fixture(t, { wallClock: true }); f.state.mode = 'read'
-  const start = performance.now(), result = await bounded(outcome(f.getTargets()), 12000)
+  const start = performance.now(), result = await bounded(outcome(f.getHarmonyTargets()), 12000)
   const elapsed = performance.now() - start
   assert.deepEqual(Array.from(result.value ?? [], (v) => v.key), [GOOD, LAST])
   assert.ok(elapsed >= 9900 && elapsed < 12000, `elapsed ${elapsed}`)

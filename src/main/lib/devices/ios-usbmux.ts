@@ -196,6 +196,6 @@ export async function discoverIos(): Promise<ITarget[]> {
     try { identity = await deviceIdentity(device.id) }
     catch (error) { state = error instanceof IosTrustRequired ? 'unauthorized' : 'unavailable' }
     return { key: `ios:${device.serial}`, connectionId: device.serial, connectionGeneration: device.id, ...identity,
-      platform: 'ios' as const, transport: 'usb' as const, state, ohosVersion: '', sdkVersion: '' }
+      platform: 'ios' as const, transport: 'usb' as const, state }
   }))
 }

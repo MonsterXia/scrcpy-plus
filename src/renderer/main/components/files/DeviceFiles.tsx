@@ -106,7 +106,7 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
   const run = useCallback(async function run(request: DeviceFileRequest, dropped?: File[]) {
     if (pending.current) return
     const id = window.crypto.randomUUID()
-    const target = store.overviewTarget ?? store.target
+    const target = store.overviewTarget ?? store.toolDevice
     const deviceLabel = target?.key === deviceKey ? deviceName(target) : t('workspaceUnnamedDevice')
     pending.current = id
     setOperation(request.op)
@@ -341,7 +341,7 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
 })
 
 export default observer(function DeviceFiles() {
-  const target = store.overviewTarget ?? store.target
+  const target = store.overviewTarget ?? store.toolDevice
   const platform = deviceFilePlatform(target?.platform)
   return <section className={Style.panel}>
     <header className={Style.heading}>

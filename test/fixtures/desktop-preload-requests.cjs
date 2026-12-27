@@ -17,7 +17,8 @@ const args = {
   dismissDeviceFileRecovery: ['request'],
   cancelDeviceFiles: ['request'],
   mcpSetup: [], testMcp: [], phoneWorkflow: [{ command: 'status' }],
-  getDevices: [], getTargets: [], getOverview: [key], getDeviceOverview: [key],
+  getDevices: [], getDeviceOverview: [key], getHarmonyTargets: [], getHarmonyOverview: [key],
+  getTargets: [], getOverview: [key],
   diagnoseDevices: ['android'], openIosMirror: ['ios:01234567', 9, 'screenshots'],
   getHarmonyWebviewBundle: [key], inspectHarmonyWebview: [key, 123, 'page', 1],
   getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], focusMirror: [key],
@@ -46,6 +47,7 @@ const args = {
   setSettingsStore: ['setting', 4], getScreencastStore: ['setting'], setScreencastStore: ['setting', null],
 }
 const aliases = {
+  getTargets: 'getHarmonyTargets', getOverview: 'getHarmonyOverview',
   iosWdaSnapshot: 'ios:wdaSnapshot', cancelIosWdaSnapshot: 'ios:cancelWdaSnapshot',
   saveIosWdaScreenshot: 'ios:saveWdaScreenshot',
   runIosWorkspace: 'ios:workspace', cancelIosWorkspace: 'ios:cancelWorkspace',

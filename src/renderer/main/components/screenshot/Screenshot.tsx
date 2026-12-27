@@ -47,7 +47,7 @@ type Session = {
 }
 
 function isCurrent(session: Session) {
-  return !session.disposed && session.targetKey === store.target?.key
+  return !session.disposed && session.targetKey === store.toolDevice?.key
 }
 
 function readDimensions(source: string) {
@@ -93,7 +93,7 @@ async function capture(
 }
 
 export default observer(function Screenshot() {
-  const targetKey = store.target?.key
+  const targetKey = store.toolDevice?.key
   return <ScreenshotPanel key={targetKey} targetKey={targetKey} />
 })
 

@@ -15,8 +15,8 @@ import { limit, normalize, formatLog, type DeviceEntry } from './logHistory'
 import Style from './Hilog.module.scss'
 
 export default observer(function Hilog() {
-  const device = store.target?.key
-  const android = store.target?.platform === 'android'
+  const device = store.toolDevice?.key
+  const android = store.toolDevice?.platform === 'android'
   const active = store.panel === 'hilog'
   const viewer = useRef<Logcat>(null)
   const [filter, setFilter] = useState<IFilter>({})
@@ -44,7 +44,7 @@ export default observer(function Hilog() {
     const reply = (data: Parameters<typeof main.replyReportLogs>[1]) => {
       void main.replyReportLogs(request, data).catch(() => {})
     }
-    if (key !== device || store.target?.key !== device || !stream.id || stream.phase !== 'ready' || !viewer.current) {
+    if (key !== device || store.toolDevice?.key !== device || !stream.id || stream.phase !== 'ready' || !viewer.current) {
       reply('unavailable')
       return
     }
@@ -70,10 +70,10 @@ export default observer(function Hilog() {
   }))
 
   function save(scope: 'filtered' | 'all') {
-    if (!device || store.target?.key !== device || store.panel !== 'hilog') return
+    if (!device || store.toolDevice?.key !== device || store.panel !== 'hilog') return
     const rows = viewer.current?.snapshot(scope)
     if (!rows?.length) return
-    const deviceName = store.target?.name || 'hilog'
+    const deviceName = store.toolDevice?.name || 'hilog'
     download(rows.map(formatLog).join('\n'), [deviceName, dateFormat('yyyymmddHHMMss'), scope, 'txt'].join('.'), 'text/plain')
   }
   function menu(event: PointerEvent, entry?: IEntry) {

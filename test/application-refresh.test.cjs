@@ -73,8 +73,8 @@ async function fixture(
   let menu, iconProps, gridProps
   let confirmation = null
   const store = observable({
-    target: { key: platform === 'android' ? 'android:fixture-a' : 'fixture-a', platform },
-    get targets() { return this.target ? [this.target] : [] },
+    toolDevice: { key: platform === 'android' ? 'android:fixture-a' : 'fixture-a', platform },
+    get targets() { return this.toolDevice ? [this.toolDevice] : [] },
     panel: 'application',
     application: {
       sysBundle: false,
@@ -193,7 +193,7 @@ async function fixture(
   // App.tsx keys its panels by target; let the parent and child rerender in the
   // same React update instead of changing the store and remounting separately.
   const PanelTree = require('mobx-react-lite').observer(() =>
-    h(Application, { key: store.target?.key || '' }),
+    h(Application, { key: store.toolDevice?.key || '' }),
   )
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -449,7 +449,7 @@ test('device remount ignores old enumeration and installation completions', asyn
   await f.click('add')
   await act(async () =>
     runInAction(() => {
-      f.store.target = { key: 'fixture-b' }
+      f.store.toolDevice = { key: 'fixture-b' }
     }),
   )
   await f.settle(f.calls.lists[1], ['new-device-app'])
@@ -510,7 +510,7 @@ test('a late old-device rejection cannot notify or release the new device loadin
   const f = await fixture(t)
   await act(async () =>
     runInAction(() => {
-      f.store.target = { key: 'fixture-b' }
+      f.store.toolDevice = { key: 'fixture-b' }
     }),
   )
   await f.settle(f.calls.lists[0], new Error('old device failure'), true)
@@ -636,7 +636,7 @@ test('a destructive confirmation cannot cross a device switch', async t => {
   await f.settle(f.calls.lists[0], ['old'])
   const confirmation = f.holdConfirmation()
   await f.uninstall('old')
-  await act(async () => runInAction(() => { f.store.target = { key: 'fixture-b' } }))
+  await act(async () => runInAction(() => { f.store.toolDevice = { key: 'fixture-b' } }))
   await f.settle(confirmation, true)
   assert.equal(f.calls.uninstalls.length, 0)
   await f.settle(f.calls.lists[1], ['current'])
@@ -759,7 +759,7 @@ test('Android favorites stay with the catalog user, platform and device even for
   await f.click('refresh')
   await f.settle(f.calls.lists[2], ['org.shared'])
   assert.equal(saved(), 1)
-  await act(async () => runInAction(() => { f.store.target = { key: 'android:fixture-b', platform: 'android' } }))
+  await act(async () => runInAction(() => { f.store.toolDevice = { key: 'android:fixture-b', platform: 'android' } }))
   await f.settle(f.calls.lists[3], ['org.shared'])
   assert.equal(saved(), 0)
   const other = await fixture(t, { settings, platform: 'harmony' })
@@ -771,7 +771,7 @@ test('a replacement on the same USB path cannot inherit legacy application favor
   const key = 'android:usb:1234x5678:1:2'
   const settings = new Map([['appFavorites/' + JSON.stringify(['android', key, '12']), ['org.example']]])
   const f = await fixture(t, { settings, platform: 'android' })
-  await act(async () => runInAction(() => { f.store.target = { platform: 'android', key } }))
+  await act(async () => runInAction(() => { f.store.toolDevice = { platform: 'android', key } }))
   await f.settle(f.calls.lists.at(-1), ['org.example'])
   assert.equal(f.host.querySelector('[data-favorite-launch]'), null)
   assert.equal(f.captureMenu('org.example').find(item => item.label === 'appFavoriteAdd').enabled, false)
@@ -784,11 +784,11 @@ test('conflicting Android identities hide application favorites and cancel an in
   await f.settle(f.calls.lists[0], ['org.one'])
   await f.settle(f.calls.infos[0], [info('org.one')])
   await act(async () => f.host.querySelector('[data-favorite-launch]').click())
-  await act(async () => runInAction(() => { f.store.target.ambiguousIdentity = true }))
+  await act(async () => runInAction(() => { f.store.toolDevice.ambiguousIdentity = true }))
   assert.equal(f.host.querySelector('[data-favorite-launch]'), null)
   await f.settle(f.calls.infos[1], [info('org.one')])
   assert.equal(f.launches.length, 0)
-  await act(async () => runInAction(() => { f.store.target.ambiguousIdentity = false }))
+  await act(async () => runInAction(() => { f.store.toolDevice.ambiguousIdentity = false }))
   assert.ok(f.host.querySelector('[data-favorite-launch]'))
 })
 
@@ -801,8 +801,8 @@ for (const transition of ['refresh', 'device', 'connection', 'leave']) {
     await act(async () => f.host.querySelector('[data-favorite-launch]').click())
     if (transition === 'refresh') await f.click('refresh')
     else await act(async () => runInAction(() => {
-      if (transition === 'device') f.store.target = { key: 'fixture-b' }
-      if (transition === 'connection') f.store.target.connectionGeneration = 2
+      if (transition === 'device') f.store.toolDevice = { key: 'fixture-b' }
+      if (transition === 'connection') f.store.toolDevice.connectionGeneration = 2
       if (transition === 'leave') f.store.panel = 'overview'
     }))
     await f.settle(f.calls.infos[1], [info('org.example')])

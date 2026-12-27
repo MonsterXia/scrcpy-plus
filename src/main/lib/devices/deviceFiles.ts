@@ -6,7 +6,7 @@ import {
   deviceFilePath, deviceFilePhaseEvent, deviceFilePlatform, deviceFileBatchEvent,
   type DeviceFilePhase, type DeviceFileRecovery, type DeviceFileRequest, type DeviceFileResult,
 } from 'common/deviceFiles'
-import type { ITarget } from 'common/types'
+import type { HdcTarget, ITarget } from 'common/types'
 import { isDev } from 'share/common/util'
 import { getUserDataPath, resolve } from 'share/main/lib/util'
 import SettingsStore from '../SettingsStore'
@@ -25,7 +25,10 @@ interface ActiveRequest {
   work: Promise<DeviceFileResult>
 }
 
-export function initDeviceFiles(contents: WebContents, find: (key: string) => ITarget | undefined,
+// Older file workspaces may still supply a raw HDC row without a platform.
+type FileTarget = ITarget | (HdcTarget & { platform?: undefined })
+
+export function initDeviceFiles(contents: WebContents, find: (key: string) => FileTarget | undefined,
   refreshAndroidWorkspace?: (key: string) => Promise<void>) {
   const recoveryStore = new SettingsStore(getUserDataPath('data/device-file-recoveries.json'))
   const saved = recoveryStore.get<DeviceFileRecovery[]>('records')
@@ -95,8 +98,10 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
     if (typeof key !== 'string' || typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id) || requests.has(id) || recoveries.has(id)) {
       return { status: 'error', error: 'invalid' }
     }
-    const target = find(key)
-    const platform = deviceFilePlatform(target?.platform)
+    const selected = find(key)
+    const target: ITarget | undefined = selected && (selected.platform === undefined
+      ? { ...selected, platform: 'harmony' } : selected)
+    const platform = target?.platform
     if (disposed || !target || (platform !== 'android' && platform !== 'harmony') ||
         (platform === 'harmony' && generation !== target.connectionGeneration) ||
         (target.state && target.state !== 'ready')) return { status: 'error', error: 'unavailable' }
@@ -104,7 +109,7 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => IT
     activeDevices.add(key)
     const request: ActiveRequest = {
       controller: new AbortController(),
-      work: Promise.resolve().then(() => run({ ...target, platform }, input, generation, request, dropped, (channel, update) => {
+      work: Promise.resolve().then(() => run({ ...target }, input, generation, request, dropped, (channel, update) => {
         try {
           const frame = event.senderFrame
           if (!contents.isDestroyed() && frame && frame === contents.mainFrame && frame.url === url) {

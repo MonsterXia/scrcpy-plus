@@ -1,5 +1,5 @@
 import { action, makeObservable, observable, runInAction } from 'mobx'
-import type { DeviceDiscovery, ITarget } from 'common/types'
+import type { DeviceDiscovery, HarmonyTarget, HdcTarget, ITarget } from 'common/types'
 import BaseStore from 'share/renderer/store/BaseStore'
 import { setMemStore } from 'share/renderer/lib/util'
 import { setMainStore } from '../../lib/util'
@@ -22,12 +22,15 @@ async function persistSelection(name: string, value: unknown) {
   catch { console.warn('Could not persist the workspace selection', name) }
 }
 
-function backend(target: ITarget) {
-  return target.platform || 'harmony'
+// Pre-multiplatform profiles stored HDC rows without a platform. Keep this
+// conversion at the preference boundary; only a fresh discovery can select one.
+function savedDevice(value: ITarget | HdcTarget | null): ITarget | null {
+  if (!value || typeof value.key !== 'string') return null
+  return 'platform' in value ? value : { ...value, platform: 'harmony' }
 }
 
-function isHarmonyDevice(target: ITarget) {
-  return !target.platform || target.platform === 'harmony'
+function isHarmonyDevice(target: ITarget): target is HarmonyTarget {
+  return target.platform === 'harmony'
 }
 
 class Store extends BaseStore {
@@ -65,7 +68,7 @@ class Store extends BaseStore {
       discoveryErrors: observable,
       panel: observable,
       ready: observable,
-      selectTarget: action,
+      selectHarmonyTarget: action,
       selectMirrorTarget: action,
       selectOverviewTarget: action,
       selectPanel: action,
@@ -76,7 +79,7 @@ class Store extends BaseStore {
     void this.restorePreferences()
   }
 
-  get target(): ITarget | null {
+  get toolDevice(): ITarget | null {
     if (this.iosToolsInterrupted) return null
     const device = this.overviewTarget
     switch (device?.platform) {
@@ -84,12 +87,13 @@ class Store extends BaseStore {
         return null
       case 'android':
         return device.state && device.state !== 'ready' ? null : device
-      default:
+      case 'harmony':
+      case undefined:
         return this.harmonyTarget
     }
   }
 
-  selectTarget = (target: TargetSelection) => {
+  selectHarmonyTarget = (target: HarmonyTarget | string | null) => {
     const device = this.resolveTarget(target)
     if (device === undefined || (device && !isHarmonyDevice(device))) return
     this.saveSelection('harmonyTarget', device)
@@ -107,7 +111,7 @@ class Store extends BaseStore {
     if (this.iosToolsInterrupted && device?.state && device.state !== 'ready') return false
     this.iosToolsRoute = undefined
     this.saveSelection('overviewTarget', device)
-    if (device && isHarmonyDevice(device)) this.selectTarget(device)
+    if (device && isHarmonyDevice(device)) this.selectHarmonyTarget(device)
     return true
   }
 
@@ -231,12 +235,12 @@ class Store extends BaseStore {
     const pending = this.pendingTargets[slot]
     const preferred = pending ?? displayed
     const match = (target: ITarget | null) => target && devices.find(
-      (device) => device.key === target.key && backend(device) === backend(target),
+      (device) => device.key === target.key && device.platform === target.platform,
     )
     const fallback = resumedDevice ?? devices[0] ?? null
 
     // Only a fulfilled inventory can establish that a saved device was removed.
-    if (preferred && (failedBackends === undefined || failedBackends.includes(backend(preferred)))) {
+    if (preferred && (failedBackends === undefined || failedBackends.includes(preferred.platform))) {
       this.pendingTargets[slot] = preferred
       const current = match(displayed)
       const harmonyFallback = slot === 'overviewTarget' && fallback && isHarmonyDevice(fallback)
@@ -278,9 +282,9 @@ class Store extends BaseStore {
     const panel = await read('panel')
     if (panel && !this.panelSelected) runInAction(() => { this.panel = restorePage(panel) })
 
-    const legacyTarget: ITarget | null = await read('target')
-    const mirror: ITarget | null = await read('mirrorTarget')
-    const overview: ITarget | null = await read('overviewTarget')
+    const legacyTarget = savedDevice(await read('target'))
+    const mirror = savedDevice(await read('mirrorTarget'))
+    const overview = savedDevice(await read('overviewTarget'))
     const harmony = legacyTarget && isHarmonyDevice(legacyTarget) ? legacyTarget : null
     const mirrorRead = !this.unreadPreferences.has('mirrorTarget')
     // Retain the only possible copy of an unmigrated mirror preference.

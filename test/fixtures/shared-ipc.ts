@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Type-check only. Exercise the same public methods that the renderer sees.
 import type { OpenDialogReturnValue, SaveDialogReturnValue } from 'electron'
-import type { IProcess as DeviceProcess } from 'common/types'
+import type { IProcess as DeviceProcess, ITarget } from 'common/types'
 import type * as Desktop from 'share/common/types'
 import type shared from 'share/preload/main'
 import type main from '../../src/preload/main'
@@ -91,3 +91,16 @@ desktop.showSaveDialog({ properties: ['multiSelections'] })
 desktop.showOpenDialog()
 // @ts-expect-error an absent startup file must be handled
 const required: Promise<string> = desktop.getOpenFile('.png')
+
+const androidDevice: ITarget = { key: 'android:id', name: 'Android', platform: 'android' }
+const iosDevice: ITarget = { key: 'ios:id', name: 'iPhone', platform: 'ios' }
+// @ts-expect-error only raw HDC reads and old preferences may lack a platform
+const missingPlatform: ITarget = { key: 'id', name: 'Phone', ohosVersion: '', sdkVersion: '' }
+// @ts-expect-error Harmony versions do not describe Android devices
+const wrongVersion: ITarget = { ...androidDevice, ohosVersion: '5.0' }
+// @ts-expect-error continuous Android attachment identity does not apply to iOS
+const wrongTransport: ITarget = { ...iosDevice, androidAttachment: 2 }
+const harmonyRead: Promise<string[]> = desktop.getHarmonyTargets().then(rows => rows.map(row => row.ohosVersion))
+const harmonySerial: Promise<string> = desktop.getHarmonyOverview('id').then(overview => overview.serialNum)
+// @ts-expect-error combined discovery has per-platform errors, not a raw HDC device list
+const hdcOnly: ReturnType<typeof desktop.getHarmonyTargets> = desktop.getDevices()

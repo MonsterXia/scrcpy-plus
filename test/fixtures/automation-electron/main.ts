@@ -14,7 +14,7 @@ app.on('window-all-closed',()=>{})
 void app.whenReady().then(async()=>{
   type Simulated={ win: BrowserWindow; observer: ReturnType<AutomationController['attach']>; touches: number[][] }
   const views=new Map<string,Simulated>()
-  const target = { key:'simulated:android',name:'SIMULATED Android — no device connected',platform:'android' as const,state:'ready' as const,ohosVersion:'',sdkVersion:'' }
+  const target = { key:'simulated:android',name:'SIMULATED Android — no device connected',platform:'android' as const,state:'ready' as const }
   const second = { ...target, key:'simulated:second', name:'SIMULATED Second' }
   const discover=async()=>({targets:[target,second],errors:[]})
   const controller=new AutomationController({instanceId:'simulated-electron',ipc:ipcMain,discover,

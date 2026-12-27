@@ -51,7 +51,7 @@ function LayoutActions({ label, actions, enabled, children }: {
 }
 
 function layoutDevice(target: ITarget | null | undefined) {
-  return target ? (target.platform ?? 'harmony') + ':' + target.key : undefined
+  return target ? target.platform + ':' + target.key : undefined
 }
 
 function readyLayoutDevice(target: ITarget | null | undefined) {
@@ -61,7 +61,7 @@ function readyLayoutDevice(target: ITarget | null | undefined) {
 }
 
 export default observer(function Layout() {
-  const target = store.target
+  const target = store.toolDevice
   const identity = readyLayoutDevice(target)
   const labelTarget = target && layoutDevice(target) !== layoutDevice(store.overviewTarget)
     ? target
@@ -133,7 +133,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
     return () => observer.disconnect()
   }, [])
   function isCurrent(current: CaptureSession) {
-    return session.current === current && readyLayoutDevice(store.target) === identity
+    return session.current === current && readyLayoutDevice(store.toolDevice) === identity
   }
 
   async function refresh() {

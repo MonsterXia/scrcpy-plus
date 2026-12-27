@@ -123,7 +123,7 @@ test('App keeps application settings mounted across device changes and no-device
   const store = observable({
     panel: 'settings',
     ready: false,
-    target: null,
+    toolDevice: null,
     selectPanel(id) {
       this.panel = id
     },
@@ -179,10 +179,10 @@ test('App keeps application settings mounted across device changes and no-device
   await act(async () =>
     runInAction(() => {
       store.ready = true
-      store.target = { key: 'A' }
+      store.toolDevice = { key: 'A' }
     }),
   )
-  await act(async () => runInAction(() => (store.target = { key: 'B' })))
+  await act(async () => runInAction(() => (store.toolDevice = { key: 'B' })))
   assert.equal(host.querySelector('input'), input)
   assert.equal(input.value, 'unsaved path')
   assert.equal(mounts, 1)

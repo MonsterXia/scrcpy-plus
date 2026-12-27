@@ -100,7 +100,7 @@ async function fixture(
   file,
   {
     store = observable({
-      target: { key: 'A', name: 'Device' },
+      toolDevice: { key: 'A', name: 'Device' },
       panel: 'shell',
       theme: 'light',
     }),
@@ -153,7 +153,7 @@ async function fixture(
 
 function processStore() {
   return observable({
-    target: { key: 'A' },
+    toolDevice: { key: 'A' },
     panel: 'process',
     process: {
       onlyBundle: false,
@@ -199,7 +199,7 @@ test('process real Luna rows support keyboard selection, stop confirmation and i
 
 test('Android process sampling cancels stale reads on pause, selection change and page exit', async t => {
   const store = processStore()
-  store.target = { key: 'android:test', platform: 'android' }
+  store.toolDevice = { key: 'android:test', platform: 'android' }
   const calls = [], stale = deferred()
   const f = await fixture(t, 'process/Process', {
     store, globals: { crypto: require('node:crypto') },
@@ -260,7 +260,7 @@ test('process stop is bound to the originating device and selected PID survives 
   await act(async () => button(f.host, 'stop').click())
   await act(async () =>
     runInAction(() => {
-      f.store.target = { key: 'B' }
+      f.store.toolDevice = { key: 'B' }
     }),
   )
   const accept = f.host.querySelector('[data-confirm-accept]')
@@ -379,7 +379,7 @@ test('process late old-device results cannot overwrite the new device', async (t
     })
   await act(async () =>
     runInAction(() => {
-      f.store.target = { key: 'B' }
+      f.store.toolDevice = { key: 'B' }
     }),
   )
   await act(async () => old.resolve(processes))
@@ -468,7 +468,7 @@ test('process polls only on the active page and a rejected poll schedules recove
 test('process Android uses backend package identity and existing applications-only preference', async (t) => {
   const store = processStore()
   runInAction(() => {
-    store.target = { key: 'android:fixture', platform: 'android' }
+    store.toolDevice = { key: 'android:fixture', platform: 'android' }
     store.process.onlyBundle = true
   })
   let enumerations = 0
@@ -491,14 +491,14 @@ test('process Android uses backend package identity and existing applications-on
 
 test('process disconnect, loading, empty and filtered states stay distinct', async (t) => {
   const store = processStore()
-  runInAction(() => { store.target = null })
+  runInAction(() => { store.toolDevice = null })
   const read = deferred()
   const f = await fixture(t, 'process/Process', {
     store, main: { getProcesses: () => read.promise, getBundles: async () => [] },
   })
   const status = () => f.host.querySelector('[role="status"]').textContent
   assert.equal(status(), 'targetNotConnected')
-  await act(async () => runInAction(() => { store.target = { key: 'A' } }))
+  await act(async () => runInAction(() => { store.toolDevice = { key: 'A' } }))
   assert.equal(status(), 'processLoading')
   await act(async () => read.resolve([]))
   assert.equal(status(), 'processEmpty')
@@ -757,7 +757,7 @@ async function logFixture(t, overrides = {}, onLogcat, mocks = {}) {
     opens = [],
     downloads = []
   const f = await fixture(t, 'hilog/Hilog', {
-    store: observable({ target: { key: 'A', name: 'Device' }, panel: 'hilog' }),
+    store: observable({ toolDevice: { key: 'A', name: 'Device' }, panel: 'hilog' }),
     main: {
       on: (event, fn) => {
         listeners.set(event, fn)
@@ -1022,7 +1022,7 @@ test('Android shell binds before draining the first output, forwards binary inpu
   const id = 'android:shell:session'
   const f = await fixture(t, 'shell/Shell', {
     ...b,
-    store: observable({ target: { key: 'android:A', platform: 'android' }, panel: 'shell', theme: 'light' }),
+    store: observable({ toolDevice: { key: 'android:A', platform: 'android' }, panel: 'shell', theme: 'light' }),
     main: {
       on(event, fn) { listeners.set(event, fn); return () => listeners.delete(event) },
       createShell: async () => id,
@@ -1058,7 +1058,7 @@ test('Android logcat searches folded lines alongside PID, exports the original a
   let widget
   const f = await logFixture(t, {}, value => { widget = value })
   await act(async () => runInAction(() => {
-    f.store.target = { key: 'android:A', platform: 'android', name: 'Phone' }
+    f.store.toolDevice = { key: 'android:A', platform: 'android', name: 'Phone' }
   }))
   const id = 'android:logcat:1'
   await act(async () => f.opens[1].resolve(id))
@@ -1091,7 +1091,7 @@ test('Android logcat searches folded lines alongside PID, exports the original a
 test('terminal keeps hidden output and draft input on its own session, then detaches on device replacement', async t => {
   const boundary = terminalBoundary()
   const listeners = new Map(), writes = [], killed = []
-  const store = observable({ target: { key: 'first' }, panel: 'shell', theme: 'light' })
+  const store = observable({ toolDevice: { key: 'first' }, panel: 'shell', theme: 'light' })
   const f = await fixture(t, 'shell/Term', {
     ...boundary, store, props: { visible: true, onCreate() {}, onSessionIdChange() {} },
     main: {
@@ -1113,7 +1113,7 @@ test('terminal keeps hidden output and draft input on its own session, then deta
   await f.render({ visible: true })
   assert.equal(boundary.instances.length, 1)
   assert.ok(boundary.fit.length > before)
-  await act(async () => runInAction(() => { store.target = { key: 'second' } }))
+  await act(async () => runInAction(() => { store.toolDevice = { key: 'second' } }))
   assert.deepEqual(killed, ['session-first'])
   await act(async () => oldData('session-first', 'late output'))
   const replacement = boundary.instances[1]
@@ -1223,7 +1223,7 @@ test('hilog switching panels retains filters and export, drops hidden output, an
   await act(async () => button(f.host, 'hilogSaveAll').click())
   assert.match(f.downloads[0][0], /12 {4}34 {4}W I123\/sample: multi\nline$/)
   assert.doesNotMatch(f.downloads[0][0], /hidden/)
-  await act(async () => runInAction(() => { f.store.target = { key: 'B', name: 'Second' } }))
+  await act(async () => runInAction(() => { f.store.toolDevice = { key: 'B', name: 'Second' } }))
   await act(async () => f.opens[1].resolve('second'))
   await act(async () => receive('first', entry))
   assert.deepEqual(f.closed, ['first'])

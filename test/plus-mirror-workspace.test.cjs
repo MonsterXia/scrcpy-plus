@@ -198,7 +198,7 @@ test('device selection, partial failure, focus, retry and layout have independen
     { key: 'iphone', name: 'iPhone', platform: 'ios', state: 'ready', transport: 'usb' },
     { key: 'ios:airplay-receiver', name: 'AirPlay', platform: 'ios', transport: 'receiver', state: 'waiting' },
   ]
-  const store = observable({ targets, target: { key: 'h' }, discoveryErrors: [], panel: 'devices', refreshTargets: async () => {} })
+  const store = observable({ targets, toolDevice: { key: 'h' }, discoveryErrors: [], panel: 'devices', refreshTargets: async () => {} })
   let sessions = [], failure = true, layout = 'side-by-side'
   const started = [], focused = [], layouts = []
   const main = {
@@ -257,7 +257,7 @@ test('device selection, partial failure, focus, retry and layout have independen
     }
     await click('[data-action="start-selected"]')
     assert.deepEqual(started, ['a', 'h'])
-    assert.equal(store.target.key, 'h')
+    assert.equal(store.toolDevice.key, 'h')
     checkIdentity('[data-session-row="a"]', 'Mi 10 Ultra', 'Android')
     assert.equal(query('[data-session-row="a"] [data-brand]').getAttribute('aria-label'), 'Xiaomi')
     assert.ok(query('[data-device-row="h"] [role="alert"]'))
