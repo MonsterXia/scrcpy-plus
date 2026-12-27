@@ -107,22 +107,26 @@ export function expectedOverview(target, details = {}) {
   }
 }
 
+// A closed port-mapping dialog remains mounted with its own refresh button.
+export const overviewRefreshSelector = 'section > button[data-action="refresh"][aria-label]'
+
 export async function assertOverviewUi(panel, target, details) {
-  await panel.locator('[data-action="refresh"]:enabled').waitFor()
+  await panel.locator(overviewRefreshSelector + ':enabled').waitFor()
   await panel.locator('section[aria-busy="false"] [data-overview-field="memory"]').waitFor()
-  const actual = await panel.evaluate(root => {
+  const actual = await panel.evaluate((root, refreshSelector) => {
     const picker = root.querySelector('#workspace-device')
-    const heading = root.querySelector('[data-action="refresh"]').closest('section').querySelector('h2')
+    const heading = root.querySelector(refreshSelector).closest('section').querySelector('h2')
     return {
       active: root.id === 'panel-overview' && root.getAttribute('aria-hidden') === 'false',
       key: !picker.disabled && picker.value,
       title: heading.textContent, subtitle: heading.nextElementSibling.textContent,
-      errors: [...root.querySelectorAll('[role="alert"]')].map(el => el.querySelector('span')?.textContent),
+      errors: [...root.querySelectorAll('[role="alert"]')].filter(el => !el.closest('[data-shared-dialog]'))
+        .map(el => el.querySelector('span')?.textContent),
       fields: [...root.querySelectorAll('[data-overview-field]')].map(el => ({
         field: el.dataset.overviewField, text: el.textContent, disabled: el.closest('button').disabled,
       })),
     }
-  })
+  }, overviewRefreshSelector)
   assert.ok(actual.active && actual.key === target.key)
   assert.ok(details ? actual.errors.length === 0 :
     actual.errors.length === 1 && actual.errors[0] === zh.workspaceOverviewFailed)
