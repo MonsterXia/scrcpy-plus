@@ -11,9 +11,10 @@ interface Props {
   source: string
   dismiss: () => void
   apply?: (png: string) => void
+  requireMask?: boolean
 }
 
-export default observer(function ScreenshotEditor({ source, dismiss, apply }: Props) {
+export default observer(function ScreenshotEditor({ source, dismiss, apply, requireMask }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const pending = useRef<string>(undefined)
   const pointer = useRef<number>(undefined)
@@ -94,8 +95,9 @@ export default observer(function ScreenshotEditor({ source, dismiss, apply }: Pr
   function position(event: PointerEvent<HTMLCanvasElement>) {
     return sourcePoint({ x: event.clientX, y: event.clientY }, event.currentTarget.getBoundingClientRect(), size, turn)
   }
+  const ready = requireMask ? marks.some(mark => mark.tool === 'mask') : marks.length > 0
   async function save() {
-    if (!image || pending.current || draft) return
+    if (!image || !ready || pending.current || draft) return
     setFailed(false)
     const id = crypto.randomUUID()
     pending.current = id
@@ -124,13 +126,14 @@ export default observer(function ScreenshotEditor({ source, dismiss, apply }: Pr
 
   return <Dialog title={t('markTitle')} size="wide" onDismiss={saving ? undefined : dismiss}
     footer={<DialogFooter>
-      <button type="button" data-tone="primary" disabled={!marks.length || !!draft || saving} onClick={save}>
+      <button type="button" data-tone="primary" disabled={!ready || !!draft || saving} onClick={save}>
         {t(apply ? 'markApply' : 'markSave')}
       </button>
       <button type="button" disabled={saving} onClick={dismiss}>{t('cancel')}</button>
     </DialogFooter>}>
     <div className={Style.editor} data-annotation-editor="">
       <p>{t('markHint')}</p>
+      {requireMask && <p>{t('flowIssueMask')}</p>}
       <div className={Style.tools}>
         {(Object.keys(tools) as Tool[]).map(key =>
           <button key={key} type="button" disabled={saving} aria-pressed={tool === key}

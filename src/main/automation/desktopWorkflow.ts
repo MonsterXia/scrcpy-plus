@@ -2,6 +2,7 @@
 import { maxSaved } from '../../common/automation/desktopWorkflow'
 import type {
   FailureImage,
+  MissingImage,
   ReadCheckpoint,
   WorkflowCheckpoint,
   RunStatus,
@@ -152,6 +153,10 @@ export class DesktopWorkflow {
           if (!this.history) throw new AutomationFault('UNAVAILABLE', 'History unavailable')
           return { history: clear ? this.history.clear() : this.history.configure(value.limit) }
         }
+        case 'preview-issue':
+        case 'save-issue':
+          fields(value, 'runId', 'row', 'description', 'screenshot', 'omitted')
+          return await this.exports.issue(value, saveReport)
         case 'preview-report':
         case 'save-report':
           fields(value, 'runId')
@@ -231,10 +236,12 @@ export class DesktopWorkflow {
           try {
             if (!(await this.deps.ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
             const failureImages: FailureImage[] | undefined = value.captureFailures ? [] : undefined
+            const missingImages: Record<number, MissingImage> = {}
             const startedAt = Date.now()
             const started = new Set<string>()
             const report = await runWorkflow(run, {
               failureImages,
+              missingImages,
               checkpoint: checkpoint && this.deps.readCheckpoint &&
                 { index: checkpoint.index, frames: checkpoint.frames, read: this.deps.readCheckpoint },
               deadline: Date.now() + 600000,
@@ -247,8 +254,11 @@ export class DesktopWorkflow {
                 status.progress[deviceIndex].completed = completed
               },
             })
-            const runInfo = attempt.finish(report, abort.signal.aborted)
-            output.capture(report, run.script.steps, runInfo)
+            const runInfo = {
+              ...attempt.finish(report, abort.signal.aborted),
+              ...(failureImages && { missingImages }),
+            }
+            output.capture(report, run.script.steps, runInfo, failureImages)
             let historyFailed = false
             try {
               this.history?.record(run.script, report, runInfo, startedAt, started)
