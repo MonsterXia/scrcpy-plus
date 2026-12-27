@@ -7,7 +7,7 @@ import { issueTemplate, type IssueFormat, type ReviewedIssue } from './issueTemp
 import Style from './ProblemReport.module.scss'
 
 export default observer(function IssueTemplates({ source, disabled }: {
-  source: ReviewedIssue
+  source?: ReviewedIssue
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
@@ -17,7 +17,7 @@ export default observer(function IssueTemplates({ source, disabled }: {
   const [actual, setActual] = useState('')
   const [result, setResult] = useState<boolean>()
   const revision = useRef(0)
-  const text = open ? issueTemplate(format, { ...source, title, expected, actual }) : ''
+  const text = open && source ? issueTemplate(format, { ...source, title, expected, actual }) : ''
   useLayoutEffect(() => {
     setResult(undefined)
     return () => { revision.current++ }
@@ -30,7 +30,8 @@ export default observer(function IssueTemplates({ source, disabled }: {
     if (current()) setResult(copied)
   }
 
-  return <details data-issue-templates className={Style.templates}
+  if (!source) return null
+  return <details data-issue-templates className={Style.templates} open={open}
     onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{t('reportIssueTemplates')}</summary>
     {open && <>

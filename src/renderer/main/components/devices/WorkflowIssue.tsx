@@ -109,11 +109,11 @@ const Draft = observer(function Draft({
         </>}
         {screenshot && <img src={screenshot} alt={t('markApplied')} onLoad={() => setLoaded(true)}
           onError={() => { setLoaded(false); setStatus('failed') }} />}
-        {preview && <IssueTemplates source={{
+        <IssueTemplates source={preview ? {
           steps: description,
           failure: failureSummary(runId, summary),
           editedImage: !!screenshot,
-        }} />}
+        } : undefined} />
         {status === 'failed' && <p role="alert">{t('reportFailed')}</p>}
         {status === 'saved' && <p role="status">{t('reportSaved')}</p>}
       </fieldset>

@@ -21,7 +21,7 @@ test('an old clipboard rejection cannot copy a removed selection or update a dis
   } })
   document.execCommand = command => { fallback.push(command); return false }
   const render = hasLogs => React.act(async () => {
-    root.render(React.createElement(Templates, { source: { steps: 'test', hasLogs } }))
+    root.render(React.createElement(Templates, { source: hasLogs === undefined ? undefined : { steps: 'test', hasLogs } }))
   })
   await render(true)
   await React.act(async () => {
@@ -41,8 +41,14 @@ test('an old clipboard rejection cannot copy a removed selection or update a dis
   await React.act(async () => writes[1].reject(Error('unavailable')))
   assert.equal(document.querySelector('[role=alert]').textContent, 'issueCopyFailed')
   await copy()
+  await render(undefined)
+  assert.equal(document.querySelector('details'), null)
+  await React.act(async () => writes[2].reject(Error('editing')))
+  assert.deepEqual(fallback, ['copy'])
+  await render(false)
+  await copy()
   await React.act(async () => root.unmount())
-  await React.act(async () => writes[2].reject(Error('dismissed')))
+  await React.act(async () => writes[3].reject(Error('dismissed')))
   assert.deepEqual(fallback, ['copy'])
 })
 
