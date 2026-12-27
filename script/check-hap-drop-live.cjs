@@ -93,13 +93,13 @@ async function drop(page, files, selector = 'canvas', point) {
       globalThis.hapReleaseList = null
       const list = ipcMain._invokeHandlers.get('getBundles')
       ipcMain.removeHandler('getBundles')
-      ipcMain.handle('getBundles', async (event, key, system, scope) => {
+      ipcMain.handle('getBundles', async (event, key, ...args) => {
         const query = { startedSeq: ++globalThis.hapSequence, key, sender: event.sender.id, completed: false, success: false }
         globalThis.hapLists.push(query)
         const hold = globalThis.hapHoldNextList
         globalThis.hapHoldNextList = false
         try {
-          const result = await list(event, key, system, scope)
+          const result = await list(event, key, ...args)
           if (hold) {
             globalThis.hapHeldList = query
             await new Promise((resolve, reject) => {
@@ -116,10 +116,10 @@ async function drop(page, files, selector = 'canvas', point) {
       })
       const install = ipcMain._invokeHandlers.get('installBundle')
       ipcMain.removeHandler('installBundle')
-      ipcMain.handle('installBundle', async (event, key, file, scope) => {
+      ipcMain.handle('installBundle', async (...args) => {
         const call = { startedSeq: ++globalThis.hapSequence, completed: false, success: false }; globalThis.hapCalls.push(call)
         try {
-          const result = await install(event, key, file, scope)
+          const result = await install(...args)
           call.success = result === undefined
           if (call.success) call.successSeq = ++globalThis.hapSequence
           return result
@@ -149,8 +149,7 @@ async function drop(page, files, selector = 'canvas', point) {
     const before = await catalog.list(false)
     const hadSample = before.includes(bundleName)
     report.initiallyInstalled = hadSample
-    if (hadSample) await mainPage.evaluate(({ key, bundleName, scope }) => main.uninstallBundle(key, bundleName, scope),
-      { key, bundleName, scope: catalog.scope })
+    if (hadSample) await catalog.uninstallSample(bundleName)
     await panel.locator(`[title="${labels.refresh}"]`).click()
     await until(ready, 'Reset list not ready')
     await applicationSearch.fill(bundleName)

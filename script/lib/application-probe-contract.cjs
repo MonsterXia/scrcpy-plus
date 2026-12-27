@@ -35,19 +35,23 @@ async function harmonyApplications(page, expectedKey) {
   const { key, connectionGeneration } = target
   if (!legacy && (target.state !== 'ready' || !Number.isSafeInteger(connectionGeneration) || connectionGeneration < 1))
     throw Error('Harmony connection unavailable')
-  const scope = legacy ? undefined : { platform: 'harmony', connectionGeneration }
+  const scope = { platform: 'harmony', connectionGeneration }
+  const args = value => legacy ? [key, value] : [key, value, scope]
   return {
-    target, key, scope,
+    target, key,
     async list(system) {
-      const result = await page.evaluate(({ key, system, scope }) => main.getBundles(key, system, scope),
-        { key, system, scope })
-      if (legacy) return result
-      if (result.scope?.platform !== 'harmony' || result.scope.connectionGeneration !== connectionGeneration)
+      const result = await page.evaluate(args => main.getBundles(...args), args(system))
+      if (!legacy && (result?.scope?.platform !== 'harmony' || result.scope.connectionGeneration !== connectionGeneration))
         throw Error('Harmony application list changed connection')
-      return result.names
+      const names = legacy ? result : result.names
+      if (!Array.isArray(names)) throw Error('Invalid Harmony application list')
+      return names
     },
     info(names) {
-      return page.evaluate(({ key, names, scope }) => main.getBundleInfos(key, names, scope), { key, names, scope })
+      return page.evaluate(args => main.getBundleInfos(...args), args(names))
+    },
+    uninstallSample(name) {
+      return page.evaluate(args => main.uninstallBundle(...args), args(name))
     },
   }
 }

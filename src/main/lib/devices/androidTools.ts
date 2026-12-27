@@ -15,8 +15,8 @@ import {
 import { androidDumpLayout, androidScreencap, androidGetTopBundle } from './androidInspection'
 import { androidGetWebviews, androidInspectWebview } from './androidWebviews'
 import {
-  androidCreateShell, androidWriteShell, androidResizeShell, androidKillShell, androidOpenHilog, androidCloseHilog,
-  androidPauseHilog, androidResumeHilog, closeAndroidStreams,
+  androidCreateShell, androidActivateShell, androidWriteShell, androidResizeShell, androidKillShell,
+  androidOpenLogcat, androidCloseLogcat, androidPauseLogcat, androidResumeLogcat, closeAndroidStreams,
 } from './androidStreams'
 
 let workspaceOpening: AbortController | undefined
@@ -166,8 +166,10 @@ export function initAndroidTools(contents: WebContents) {
     },
     screencap: androidScreencap, dumpWindowHierarchy: (key: string) => androidDumpLayout(key), getTopBundle: androidGetTopBundle,
     getWebviews: androidGetWebviews, inspectWebview: androidInspectWebview,
-    createShell: androidCreateShell, writeShell: androidWriteShell, resizeShell: androidResizeShell, killShell: androidKillShell,
-    openHilog: androidOpenHilog, closeHilog: androidCloseHilog, pauseHilog: androidPauseHilog, resumeHilog: androidResumeHilog,
+    createShell: androidCreateShell, activateShell: androidActivateShell,
+    writeShell: androidWriteShell, resizeShell: androidResizeShell, killShell: androidKillShell,
+    openDeviceLogs: androidOpenLogcat, closeDeviceLogs: androidCloseLogcat,
+    pauseDeviceLogs: androidPauseLogcat, resumeDeviceLogs: androidResumeLogcat,
   }
   for (const [name, handler] of Object.entries(handlers)) {
     ipcMain.handle('android:' + name, (event, ...args) => {

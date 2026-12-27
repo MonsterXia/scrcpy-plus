@@ -9,7 +9,7 @@
 
 ## DEV-02 打开 HarmonyOS HiLog 会清空设备日志
 
-- **P1 · 静态调用链与现有协议测试确认。** 首次访问日志面板和重启读取都会打开流，桌面入口固定传 `clear: true`。hdckit 在建立读取通道前运行设备侧 `hilog -r`，导致设备日志缓冲丢失。界面提示只提到重启。首次访问、重新挂载和更换设备也走此入口。[面板挂载](../../../src/renderer/main/components/workspace/Panel.tsx#L9-L22)、[打开日志流](../../../src/renderer/main/components/hilog/useLogStream.ts#L39-L60)、[旧缓冲清除请求](../../../src/main/lib/hdc/hilogSessions.ts#L16-L23)、[设备命令](../../../vendor/packages/hdckit/src/hdc/Target.ts#L95-L103)、[日志专项](../M3-3-hilog.md)
+- **P1 · 静态调用链与现有协议测试确认。** 首次访问日志面板和重启读取都会打开流，桌面入口固定传 `clear: true`。hdckit 在建立读取通道前运行设备侧 `hilog -r`，导致设备日志缓冲丢失。界面提示只提到重启。首次访问、重新挂载和更换设备也走此入口。[面板挂载](../../../src/renderer/main/components/workspace/Panel.tsx#L9-L22)、[打开日志流](../../../src/renderer/main/components/deviceLogs/useLogStream.ts#L42-L63)、[旧缓冲清除请求](../../../src/main/lib/hdc/hilogSessions.ts#L16-L23)、[设备命令](../../../vendor/packages/hdckit/src/hdc/Target.ts#L95-L103)、[日志专项](../M3-3-hilog.md)
 - **处理与验收。** 启动读取保持设备缓冲。界面清空本地行，设备缓冲重置如需保留则单独明确确认。用假设备断言打开和重启都未调用清除，再在允许写日志的测试设备用合成标记验证读前读后都能查到标记。
 
 ## DEV-03 HarmonyOS HiLog 延迟或丢失最后一条记录并截断多行消息

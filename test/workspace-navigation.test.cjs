@@ -205,7 +205,7 @@ test('Workspace retains the captured screenshot and its viewer when switching ta
     './store': store,
     '../../store': store,
     '../lib/usePackageDrop': () => {},
-    './components/common/loading': { PannelLoading: () => null },
+    './components/common/loading': { PanelLoading: () => null },
     'common/util': { t: key => translations[language.current][key] },
     'share/renderer/lib/util': { notify: () => {} },
     'licia/loadImg': (_, callback) => callback(null, { width: 360, height: 720 }),
@@ -217,7 +217,7 @@ test('Workspace retains the captured screenshot and its viewer when switching ta
   for (const path of [
     'devices/Devices', 'overview/Overview', 'application/Application',
     'process/Process', 'shell/Shell', 'layout/Layout', 'webview/Webview',
-    'hilog/Hilog', 'settings/SettingsContent', 'ios/IosDeviceTools',
+    'deviceLogs/DeviceLogs', 'settings/SettingsContent', 'ios/IosDeviceTools',
     'ios/IosWdaTools', 'ios/IosWebTools',
   ]) mocks[`./components/${path}`] = () => null
 
@@ -276,7 +276,7 @@ test('App routes iPhone tools and releases Android tools only when leaving their
     './store': store,
     '../../store': store,
     '../lib/usePackageDrop': () => {},
-    './components/common/loading': { PannelLoading: () => null },
+    './components/common/loading': { PanelLoading: () => null },
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify: () => {} },
     './components/ios/IosDeviceTools': iPhoneTool('device'),
@@ -286,7 +286,7 @@ test('App routes iPhone tools and releases Android tools only when leaving their
   for (const name of [
     'devices/Devices', 'overview/Overview', 'application/Application',
     'process/Process', 'shell/Shell', 'layout/Layout', 'webview/Webview',
-    'screenshot/Screenshot', 'hilog/Hilog', 'settings/SettingsContent',
+    'screenshot/Screenshot', 'deviceLogs/DeviceLogs', 'settings/SettingsContent',
   ]) mocks['./components/' + name] = () => null
 
   const App = load('src/renderer/main/App.tsx', mocks, {

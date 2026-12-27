@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
 import { t } from 'common/util'
-import { PannelLoading } from '../common/loading'
+import { PanelLoading } from '../common/loading'
 import ScreenshotEditor from '../../../components/ScreenshotEditor'
 import Style from './IosWdaTools.module.scss'
 
@@ -139,7 +139,7 @@ const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel }: Prop
               </div>
             </section>}
           </>
-        ) : loading ? <PannelLoading showLabel /> : <p className={Style.empty}>{t(layout ? 'layoutEmpty' : 'workspaceNoScreenshot')}</p>}
+        ) : loading ? <PanelLoading showLabel /> : <p className={Style.empty}>{t(layout ? 'layoutEmpty' : 'workspaceNoScreenshot')}</p>}
       </div>
     </section>
   )

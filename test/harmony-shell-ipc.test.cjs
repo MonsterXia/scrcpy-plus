@@ -85,7 +85,7 @@ function fixture(t, setup = () => {}) {
     start: (...args) => handlers.get('createShell')(...args),
     write: (...args) => handlers.get('writeShell')(...args),
     kill: (...args) => handlers.get('killShell')(...args),
-    activate: id => handlers.get('activateHarmonyShell')(id),
+    activate: id => handlers.get('activateShell')(id),
   }
 }
 
@@ -218,7 +218,7 @@ test('renderer adoption releases a prompt and EOF buffered before create resolve
         await delivery
         return id
       },
-      activateHarmonyShell: h.activate,
+      activateShell: h.activate,
       killShell: h.kill,
     },
   })

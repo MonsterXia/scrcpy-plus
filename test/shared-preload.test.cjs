@@ -67,8 +67,8 @@ test('desktop methods keep their IPC channels and Android tool routing', async (
   }).default
   const fixedRequests = require('./fixtures/desktop-preload-requests.cjs')
   const tools = `screencap getBundles getBundleInfos installBundle startBundle stopBundle
-    cleanBundleData cleanBundleCache uninstallBundle getProcesses createShell writeShell
-    killShell dumpLayout getTopBundle getWebviews openHilog closeHilog pauseHilog resumeHilog`.split(/\s+/)
+    cleanBundleData cleanBundleCache uninstallBundle getProcesses createShell activateShell writeShell
+    killShell dumpLayout getTopBundle getWebviews openDeviceLogs closeDeviceLogs pauseDeviceLogs resumeDeviceLogs`.split(/\s+/)
   assert.deepEqual(Object.keys(bridge).sort(), [...fixedRequests.map(request => request.name), ...tools].sort())
   for (const { name, channel, args } of fixedRequests) {
     await checkInvoke(invoke, bridge[name], channel, args)
@@ -88,8 +88,8 @@ test('desktop methods keep their IPC channels and Android tool routing', async (
   assert.equal(invoke.mock.callCount(), 0)
   const failure = new Error('session closed')
   invoke.mock.mockImplementation(async () => { throw failure })
-  await assert.rejects(bridge.closeHilog('android:session'), error => error === failure)
-  assert.deepEqual(invoke.mock.calls.map(call => [...call.arguments]), [['android:closeHilog', 'android:session']])
+  await assert.rejects(bridge.closeDeviceLogs('android:session'), error => error === failure)
+  assert.deepEqual(invoke.mock.calls.map(call => [...call.arguments]), [['android:closeDeviceLogs', 'android:session']])
 })
 
 test('file drops resolve native File objects in preload and never trust a renderer path', async () => {

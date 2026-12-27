@@ -168,13 +168,13 @@ async function fixture(
       './store': store,
       'share/renderer/lib/util': { notify() {} },
       '../lib/usePackageDrop': Empty,
-      './components/common/loading': { PannelLoading: Empty },
+      './components/common/loading': { PanelLoading: Empty },
       './components/webview/Webview': Webview,
     }
     for (const panel of [
       'devices/Devices', 'overview/Overview', 'screenshot/Screenshot',
       'application/Application', 'process/Process', 'shell/Shell', 'layout/Layout',
-      'hilog/Hilog', 'settings/SettingsContent', 'ios/IosDeviceTools',
+      'deviceLogs/DeviceLogs', 'settings/SettingsContent', 'ios/IosDeviceTools',
       'ios/IosWdaTools', 'ios/IosWebTools',
     ]) appMocks[`./components/${panel}`] = Empty
     Entry = load('src/renderer/main/App.tsx', appMocks, { main }).default

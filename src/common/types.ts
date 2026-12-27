@@ -120,7 +120,7 @@ export interface IBundleInfo {
   launchEntry?: string
 }
 
-export interface IProcess {
+export interface DeviceProcess {
   name: string
   uid?: string
   pid?: string
@@ -184,12 +184,31 @@ export type IpcStopBundle = DeviceRequest<void, [bundleName: string, scope: AppO
 export type IpcCleanBundleData = IpcStopBundle
 export type IpcCleanBundleCache = IpcStopBundle
 export type IpcUninstallBundle = IpcStopBundle
-export type IpcGetProcesses = DeviceRequest<{ rows: IProcess[]; scope: AppOperationScope }, [query?: AppCatalogQuery]>
-export type IpcCreateShell = DeviceRequest<string>
-export type IpcActivateHarmonyShell = (sessionId: string) => void
-export type IpcResizeAndroidShell = (sessionId: string, rows: number, cols: number) => Promise<void>
-export type IpcWriteShell = (sessionId: string, data: string | Uint8Array) => Promise<void>
-export type IpcKillShell = (sessionId: string) => void
+export type IpcGetProcesses = DeviceRequest<{ rows: DeviceProcess[]; scope: AppOperationScope }, [query?: AppCatalogQuery]>
+
+// IDs are opaque to the renderer. Only preload interprets the transport prefix.
+export type ShellSessionId = string & { readonly stream: 'shell' }
+export type DeviceLogStreamId = string & { readonly stream: 'deviceLogs' }
+export type IpcCreateShell = DeviceRequest<ShellSessionId>
+export type IpcActivateShell = (sessionId: ShellSessionId) => Promise<void>
+export type IpcResizeAndroidShell = (sessionId: ShellSessionId, rows: number, cols: number) => Promise<void>
+export type IpcWriteShell = (sessionId: ShellSessionId, data: string | Uint8Array) => Promise<void>
+export type IpcKillShell = (sessionId: ShellSessionId) => void
+
+export interface DeviceLogEntry {
+  date: Date | string
+  pid: number
+  tid: number
+  level: number
+  type?: number
+  domain?: string
+  tag: string
+  processName?: string
+  message: string
+}
+export type IpcOpenDeviceLogs = DeviceRequest<DeviceLogStreamId>
+export type IpcControlDeviceLogs = (streamId: DeviceLogStreamId) => Promise<void>
+
 export type IpcDumpWindowHierarchy = DeviceRequest<string>
 export type IpcListForwards = DeviceRequest<DevicePortMapping[], [connectionGeneration?: number]>
 export type IpcListReverses = IpcListForwards
@@ -239,10 +258,6 @@ export type ScreencastInputAction =
   | { type: 'text'; text: string }
   | { type: 'keys'; keys: number[] }
 export type IpcScreencastInput = (sessionId: string, action: ScreencastInputAction) => Promise<void>
-export type IpcOpenHilog = DeviceRequest<string>
-export type IpcCloseHilog = (hilogId: string) => Promise<void>
-export type IpcPauseHilog = IpcCloseHilog
-export type IpcResumeHilog = IpcCloseHilog
 
 export interface UpdateDownload {
   phase: 'downloading' | 'waiting' | 'retrying' | 'verifying'

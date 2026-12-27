@@ -152,7 +152,7 @@ async function fixture(
       return null
     },
     '../common/loading': {
-      PannelLoading: () => h('div', { 'data-loading': true }),
+      PanelLoading: () => h('div', { 'data-loading': true }),
     },
     './BundleInfoModal': (props) => { details.push(props.bundleInfo.bundleName); return null },
     './Application.module.scss': {},

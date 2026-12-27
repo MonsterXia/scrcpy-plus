@@ -2,7 +2,7 @@
 
 ## 加载动画
 
-主窗口面板用 `PannelLoading` 居中显示投屏窗口的 `StatusIcon busy`。需要同时显示「正在加载…」时传入 `showLabel`。圆环、主题配色和减少动态效果规则由 [MirrorStatus](../../../../src/renderer/components/MirrorStatus.tsx) 与其样式表统一维护。
+主窗口面板用 `PanelLoading` 居中显示投屏窗口的 `StatusIcon busy`。需要同时显示「正在加载…」时传入 `showLabel`。圆环、主题配色和减少动态效果规则由 [MirrorStatus](../../../../src/renderer/components/MirrorStatus.tsx) 与其样式表统一维护。
 
 ## 弹窗与底部操作
 

@@ -149,7 +149,7 @@ test('App keeps application settings mounted across device changes and no-device
       React.createElement('div', null, children),
     './components/settings/SettingsContent': Settings,
     './components/common/loading': {
-      PannelLoading: () =>
+      PanelLoading: () =>
         React.createElement('div', { 'data-device-loading': true }),
     },
   }
@@ -160,7 +160,7 @@ test('App keeps application settings mounted across device changes and no-device
     ['shell', 'Shell'],
     ['layout', 'Layout'],
     ['screenshot', 'Screenshot'],
-    ['hilog', 'Hilog'],
+    ['deviceLogs', 'DeviceLogs'],
     ['webview', 'Webview'],
   ])
     mocks[`./components/${dir}/${name}`] = () => null

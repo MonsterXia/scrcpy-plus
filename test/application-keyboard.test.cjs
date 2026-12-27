@@ -50,7 +50,7 @@ async function fixture(t, listView, count = 1, label = '<Notes>', dictionary, be
   }
   const Application = load('src/renderer/main/components/application/Application.tsx', {
     '../../store': store,
-    '../common/loading': { PannelLoading: () => null },
+    '../common/loading': { PanelLoading: () => null },
     'common/util': { t: (key, values) => values?.name ? `${dictionary?.[key] || key}: ${values.name}` : dictionary?.[key] || key },
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args), isFileDrop() { return false } },
     'share/renderer/lib/hooks': { useWindowResize() {} },
