@@ -42,8 +42,11 @@ export class AutomationController {
   readonly attach: AutomationWindowHooks = source => {
     const { target, window, close } = source
     const contents = source.contents ?? window.webContents
-    let gui = source.gui, restoreMain = gui
-    const id = this.sessions.register(target, { close, hide: () => window.hide(), show: () => { window.show(); window.focus() } }, gui)
+    let restoreMain = source.gui
+    const id = this.sessions.register(target, {
+      close, cleanupState: source.cleanupState,
+      hide: () => window.hide(), show: () => { window.show(); window.focus() },
+    }, source.gui)
     this.sources.set(id, source)
     this.presentations.set(id, Symbol())
     let rendererFailureRevision: number | undefined
@@ -90,12 +93,15 @@ export class AutomationController {
     contents.on('did-start-navigation', navigation)
     return {
       state,
-      hasGui: () => gui,
-      guiOpened: (show = true) => { this.sessions.claimGui(id, show); gui = true; restoreMain = true },
+      hasGui: () => this.sessions.hasGui(id),
+      inUse: () => this.sessions.inUse(id),
+      closeBackend: () => this.sessions.terminate(id),
+      guiOpened: (show = true) => { this.sessions.claimGui(id, show); restoreMain = true },
       closeRequested: () => {
         mirrorRecording.interrupt(target.key)
+        const gui = this.sessions.hasGui(id)
         const retained = this.sessions.releaseGui(id)
-        restoreMain = gui && !retained; gui = false
+        restoreMain = gui && !retained
         return retained
       },
       closed: () => {

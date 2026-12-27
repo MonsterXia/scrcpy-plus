@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget, MirrorLayout, MirrorSession } from 'common/types'
+import { mirrorStartAction } from 'common/mirrorSession'
 import store from '../../store'
 import Style from './Devices.module.scss'
 import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
@@ -14,10 +15,11 @@ import AutomationPanel from './AutomationPanel'
 import CompareScreens from './CompareScreens'
 import { TapGroupDialog } from './TapGroupDialog'
 
-const retryable = (session: MirrorSession) => ['error', 'disconnected'].includes(session.state)
+type StartFailure = 'blocked' | 'failed'
 const ready = (device: ITarget) => device.transport !== 'receiver' && device.state === 'ready'
 const platformName = (platform?: string) => platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'HarmonyOS'
-function sessionStatus(state: MirrorSession['state']) {
+function sessionStatus({ state, cleanupOnly }: MirrorSession) {
+  if (cleanupOnly && state === 'error') return t('plusSessionStopFailed')
   switch (state) {
     case 'running': return t('plusNativeConnected')
     case 'authorizing': return t('plusAuthorizing')
@@ -47,7 +49,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
   const [editing, setEditing] = useState<{ profile: Profile; original: string }>()
   const [sessions, setSessions] = useState<MirrorSession[]>([])
   const [selected, setSelected] = useState<string[]>([])
-  const [failures, setFailures] = useState<string[]>([])
+  const [failures, setFailures] = useState(new Map<string, StartFailure>())
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [layout, setLayout] = useState<MirrorLayout>('independent')
@@ -60,11 +62,16 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
   const labels = deviceLabels(discovered)
   const favorite = (key: string) => Number(!!labels.get(key)?.favorite)
   const running = new Set(sessions.filter(session => session.state === 'running').map(session => session.deviceKey))
-  const available = discovered.filter(device => !sessions.some(session => session.deviceKey === device.key))
+  const byDevice = new Map(sessions.map(session => [session.deviceKey, session]))
+  const layoutCount = sessions.filter(session => !session.cleanupOnly && session.state !== 'stopping').length
+  const available = discovered.filter(device => !byDevice.has(device.key))
   available.sort((a, b) => favorite(b.key) - favorite(a.key))
   const selectable = available.filter(ready).map(device => device.key)
   const selection = selected.filter(key => selectable.includes(key))
-  const selectionScope = JSON.stringify(selectable)
+  // While the previous window is closing, keep the checkmark for the next
+  // explicit attempt, but never submit that device to other batch actions.
+  const selectionScope = JSON.stringify([...connected.keys()].filter(key =>
+    !byDevice.has(key) || mirrorStartAction(byDevice.get(key)) === 'blocked'))
 
   useEffect(() => {
     alive.current = true
@@ -131,20 +138,32 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     await run('start', 'plusStartFailed', async () => {
       await store.refreshTargets()
       const current = await main.getMirrorSessions()
-      const failed: string[] = [], succeeded: string[] = []
+      const failed = new Map<string, StartFailure>()
       await Promise.all(keys.map(async key => {
-        const existing = current.find(session => session.deviceKey === key)
-        if (existing && !retryable(existing)) { succeeded.push(key); return }
+        const action = mirrorStartAction(current.find(session => session.deviceKey === key))
+        if (action === 'reuse') return
+        if (action === 'blocked') { failed.set(key, 'blocked'); return }
         const device = store.targets.find(device => device.key === key)
-        if (!device || !ready(device)) { failed.push(key); return }
-        try { await main.showScreencast(key); succeeded.push(key) }
-        catch { failed.push(key) }
+        if (!device || !ready(device)) { failed.set(key, 'failed'); return }
+        try { await main.showScreencast(key) }
+        catch { failed.set(key, 'failed') }
       }))
       if (!alive.current) return
-      setFailures(previous => [...previous.filter(key => !keys.includes(key)), ...failed])
-      setSelected(previous => previous.filter(key => !succeeded.includes(key)))
-      if (failed.some(key => !store.targets.some(device => device.key === key))) setError('targetNotConnected')
+      setFailures(previous => {
+        const next = new Map(previous)
+        for (const key of keys) next.delete(key)
+        for (const [key, failure] of failed) next.set(key, failure)
+        return next
+      })
+      setSelected(previous => previous.filter(key => !keys.includes(key) || failed.has(key)))
+      if ([...failed.keys()].some(key => !store.targets.some(device => device.key === key))) setError('targetNotConnected')
     })
+  }
+  function startFailure(key: string) {
+    const failure = failures.get(key)
+    if (failure) return <small className={Style.error} role="alert">
+      {t(failure === 'blocked' ? 'plusDeviceStartBlocked' : 'plusDeviceStartFailed')}
+    </small>
   }
   const focus = (key: string) => run('focus', 'plusFocusFailed', () => main.focusMirror(key))
   const stop = (id: string) => run(`stop:${id}`, 'plusStopFailed', () => {
@@ -204,7 +223,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
           <DeviceIcon device={connected.get(device.key)} />
           <div className={Style.identity}><strong>{labels.get(device.key)!.detail}</strong><small>{platformName(device.platform)}{device.transport ? ` · ${device.transport === 'usb' ? 'USB' : t('plusWireless')}` : ''}</small>
             <DeviceHint device={device} />
-            {failures.includes(device.key) && <small className={Style.error} role="alert">{t('plusDeviceStartFailed')}</small>}
+            {startFailure(device.key)}
           </div>
           {profileButton(device.key)}
           <span className={`${Style.status} ${ready(device) ? Style.connected : ''}`}><i />{deviceStatus(device)}</span>
@@ -220,13 +239,13 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     <section aria-labelledby="mirror-sessions-heading" className={Style.section}>
       <div className={Style.sectionHeading}>
         <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{sessions.length}</span></h2>
-        <div className={Style.layoutControls}><span>{t('plusLayoutScope', { count: sessions.length })}</span>
+        <div className={Style.layoutControls}><span>{t('plusLayoutScope', { count: layoutCount })}</span>
           {layout === 'merged' && <button type="button" data-action="sync-tap" disabled={!!busy || running.size < 2}
             onClick={() => setSync({ key: '' })}>{t('tapGroupTitle')}</button>}
           {activePanel && <CompareScreens sessions={sessions} disabled={!!busy} />}
           <div className={Style.segmented} role="group" aria-label={t('plusLayoutMode')}>
             {(['independent', 'merged'] as const).map(value => <button type="button" key={value} data-layout={value}
-              aria-pressed={layout === value} disabled={!!busy || !sessions.length} onClick={() => void applyLayout(value)}>
+              aria-pressed={layout === value} disabled={!!busy || !layoutCount} onClick={() => void applyLayout(value)}>
               {t(value === 'independent' ? 'plusLayoutIndependent' : 'plusLayoutMerged')}
             </button>)}
           </div>
@@ -236,13 +255,13 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
       {[...sessions].sort((a, b) => favorite(b.deviceKey) - favorite(a.deviceKey)).map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}>
         <DeviceIcon device={session.state === 'running' ? connected.get(session.deviceKey) : undefined} />
         <div className={Style.identity}><strong>{labels.get(session.deviceKey)?.detail || session.name}</strong><small>{platformName(session.platform)}</small>
-          {failures.includes(session.deviceKey) && <small className={Style.error} role="alert">{t('plusDeviceStartFailed')}</small>}
+          {startFailure(session.deviceKey)}
         </div>
         {profileButton(session.deviceKey)}
-        <span className={`${Style.status} ${session.state === 'running' ? Style.connected : retryable(session) ? Style.error : ''}`}><i />{sessionStatus(session.state)}</span>
+        <span className={`${Style.status} ${session.state === 'running' ? Style.connected : ['error', 'disconnected'].includes(session.state) ? Style.error : ''}`}><i />{sessionStatus(session)}</span>
         <div className={Style.rowActions}>
-          {retryable(session) && <button type="button" data-action="retry" disabled={!!busy || !store.targets.some(device => device.key === session.deviceKey && ready(device))} onClick={() => void start([session.deviceKey])}>{t('plusRetry')}</button>}
-          <button type="button" data-action="focus" disabled={!!busy || session.state === 'stopping'} onClick={() => void focus(session.deviceKey)}>{t('plusOpenWindow')}</button>
+          {mirrorStartAction(session) === 'retry' && <button type="button" data-action="retry" disabled={!!busy || !store.targets.some(device => device.key === session.deviceKey && ready(device))} onClick={() => void start([session.deviceKey])}>{t('plusRetry')}</button>}
+          <button type="button" data-action="focus" disabled={!!busy || session.state === 'stopping' || session.cleanupOnly} onClick={() => void focus(session.deviceKey)}>{t('plusOpenWindow')}</button>
           <button type="button" data-action="stop" className={Style.quiet} disabled={!!busy || session.state === 'stopping'} onClick={() => void stop(session.id)}>{t('stop')}</button>
         </div>
       </div>)}

@@ -125,14 +125,8 @@ jobs:
         CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
         APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     - name: Verify and package standalone CLI and MCP client
-      shell: bash
-      run: |
-        npm run check:automation-package
-        version=$(node -p 'require("./package.json").version')
-        mkdir -p "release/$version"
-        npm pack ./dist/cli --pack-destination "release/$version"
-        test -s "release/$version/scrcpy-plus-cli-$version.tgz"
-        node script/check-cli-notices.mjs "release/$version/scrcpy-plus-cli-$version.tgz"
+      id: cli
+      run: npm run check:automation-package -- --keep-archive
     - name: Verify trust, update metadata and installed app startup
       timeout-minutes: 10
       run: node script/check-macos-install.mjs --release
@@ -143,6 +137,8 @@ jobs:
       run: python script/ios-sign/kit.py verify release/*/ios-sign-relink-aarch64-apple-darwin.tar.gz
     - name: Verify all release attachments are present
       id: attachments
+      env:
+        CLI_ARCHIVE_SHA256: ${{ steps.cli.outputs.sha256 }}
       run: node script/check-release-attachments.mjs mac-arm64
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:

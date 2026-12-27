@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { ITarget, MirrorSession } from './types'
 import { deviceId } from './deviceIdentity'
+import { mirrorStartAction } from './mirrorSession'
 
 export type SavedLayout = 'independent' | 'merged'
 export interface MirrorGroup {
@@ -64,7 +65,7 @@ export function matchMember(id: string, targets: ITarget[], sessions: MirrorSess
       (session && session.platform !== target.platform)) return { id, key, status: 'ambiguous' as const }
   if (target.state === 'unauthorized') return { id, key, status: 'unauthorized' as const }
   if (target.state !== 'ready') return { id, key, status: 'unavailable' as const }
-  if (session && !['running', 'starting', 'authorizing'].includes(session.state)) {
+  if (session && mirrorStartAction(session) !== 'reuse') {
     return { id, key, status: 'occupied' as const }
   }
   const member: GroupMember = { id, generation: target.connectionGeneration, sessionId: session?.id }

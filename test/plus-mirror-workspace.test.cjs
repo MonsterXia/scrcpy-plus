@@ -105,6 +105,90 @@ test('a brand label requires a ready device and a running session when mirroring
   assert.deepEqual(labels(), ['Google'])
 })
 
+test('a batch start preserves a blocked selection through refresh and only starts it on explicit retry', async t => {
+  const language = require('./helpers/load-automation.cjs')('src/common/util.ts', { mobx: require('mobx') })
+  const targets = ['free', 'busy', 'running'].map(key => ({ key, platform: 'android', name: key, state: 'ready' }))
+  const store = observable({ targets, discoveryErrors: [], panel: 'devices', refreshTargets: async () => {} })
+  const started = []
+  let sessions = []
+  const main = {
+    getMirrorSessions: async () => sessions.slice(),
+    getMirrorLayout: async () => 'independent',
+    showScreencast: async key => started.push(key),
+  }
+  const Devices = load('src/renderer/main/components/devices/Devices.tsx', {
+    '../../store': store, 'common/util': language,
+  }, { main }).default
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  t.after(async () => { await act(async () => root.unmount()) })
+  const query = selector => container.querySelector(selector)
+  const click = selector => act(async () => { query(selector).click(); await tick() })
+  await act(async () => root.render(React.createElement(Devices)))
+  for (const { key } of targets) await click(`[data-device-row="${key}"] input`)
+  sessions = [
+    { id: 'b', deviceKey: 'busy', name: 'busy', platform: 'android', state: 'stopping' },
+    { id: 'r', deviceKey: 'running', name: 'running', platform: 'android', state: 'running' },
+  ]
+  await click('[data-action="start-selected"]')
+  assert.deepEqual(started, ['free'])
+  for (const locale of ['zh-CN', 'en-US']) {
+    await act(async () => language.i18n.locale(locale))
+    assert.equal(query('[data-session-row="busy"] [role="alert"]')?.textContent, language.t('plusDeviceStartBlocked'))
+    assert.ok(container.textContent.includes(language.t('plusLayoutScope', { count: 1 })))
+    assert.equal(query('[data-layout="merged"]').disabled, false)
+  }
+  sessions = [{ ...sessions[0], state: 'error', cleanupOnly: true }]
+  await click('[data-action="refresh-devices"]')
+  assert.equal(query('[data-session-row="busy"] [data-action="retry"]'), null)
+  assert.equal(query('[data-session-row="busy"] [data-action="focus"]').disabled, true)
+  assert.equal(query('[data-session-row="busy"] [data-action="stop"]').disabled, false)
+  assert.equal(query('[data-layout="merged"]').disabled, true)
+  assert.ok(container.textContent.includes(language.t('plusLayoutScope', { count: 0 })))
+  sessions = []
+  await click('[data-action="refresh-devices"]')
+  assert.equal(query('[data-device-row="free"] input').checked, false)
+  assert.equal(query('[data-device-row="running"] input').checked, false)
+  assert.equal(query('[data-device-row="busy"] input').checked, true)
+  assert.equal(query('[data-device-row="busy"] [role="alert"]').textContent, language.t('plusDeviceStartBlocked'))
+  assert.deepEqual(started, ['free'])
+  await click('[data-action="start-selected"]')
+  assert.deepEqual(started, ['free', 'busy'])
+  assert.equal(query('[data-device-row="busy"] input').checked, false)
+  assert.equal(query('[data-device-row="busy"] [role="alert"]'), null)
+})
+
+test('recording cannot restart a cleanup-only window but can retry a connection error', async t => {
+  const language = require('./helpers/load-automation.cjs')('src/common/util.ts', { mobx: require('mobx') })
+  language.i18n.locale('en-US')
+  const calls = []
+  const main = {
+    showScreencast: async key => calls.push(key),
+    phoneWorkflow: async request => { calls.push(request.command); return {} },
+  }
+  const Panel = load('src/renderer/main/components/devices/AutomationPanel.tsx', {
+    'common/util': language,
+  }, { main, getComputedStyle }).default
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  t.after(async () => { await act(async () => root.unmount()) })
+  const device = { key: 'android:fixture', name: 'Fixture', platform: 'android', state: 'ready' }
+  const record = async cleanupOnly => {
+    await act(async () => root.render(React.createElement(Panel, {
+      active: true, initial: [device.key], targets: [device], setBusy() {},
+      sessions: [{ id: 'window', deviceKey: device.key, state: 'error', cleanupOnly }],
+    })))
+    await act(async () => container.querySelector('[data-action="flow-record"]').click())
+  }
+  await record(true)
+  assert.equal(container.querySelector('[role="alert"]').textContent, language.t('plusDeviceStartBlocked'))
+  await act(async () => language.i18n.locale('zh-CN'))
+  assert.equal(container.querySelector('[role="alert"]').textContent, language.t('plusDeviceStartBlocked'))
+  assert.deepEqual(calls, [])
+  await record(undefined)
+  assert.deepEqual(calls, [device.key, 'record'])
+})
+
 test('device selection, partial failure, focus, retry and layout have independent scopes', async () => {
   const language = require('./helpers/load-automation.cjs')('src/common/util.ts', { mobx: require('mobx') })
   const targets = [
