@@ -100,6 +100,21 @@ export type IpcNativeMirrorInput = (input: NativeMirrorInput) => Promise<void>
 export type IpcNativeMirrorAck = (sequence: number, painted?: boolean | 'png') => Promise<void>
 export type IpcNativeMirrorFit = (width: number, height: number, verticalInset: number, horizontalInset: number) => Promise<void>
 export type IpcGetDevices = () => Promise<DeviceDiscovery>
+
+// Persist the stable identity and package only. Each key press supplies its
+// own discovery snapshot, never a saved transport generation or launch entry.
+export interface WorkspaceShortcut {
+  chord: string
+  deviceId: string
+  deviceLabel: string
+  kind: 'mirror' | 'app'
+  bundleId?: string
+  appLabel?: string
+  androidUserId?: string
+}
+export type IpcRunWorkspaceShortcut = (
+  binding: WorkspaceShortcut, expected: ITarget
+) => Promise<'started' | 'unavailable' | 'busy'>
 export interface DiagnosticStep {
   key?: string
   stage: 'usb' | 'adb' | 'identity' | 'hdc' | 'debug' | 'control' | 'capture' | 'paint'

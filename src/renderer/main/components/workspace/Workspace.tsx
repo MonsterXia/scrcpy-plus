@@ -10,6 +10,7 @@ import brandDark from '../../../assets/icon-dark.png'
 import StartMirrorIcon from './StartMirrorIcon'
 import MultiMirrorIcon from './MultiMirrorIcon'
 import WorkspaceSearch from './WorkspaceSearch'
+import WorkspaceShortcuts from './WorkspaceShortcuts'
 import { pageLabel } from './pageLabel'
 import { ApplicationJump, connectionKey, type AppDestination } from '../application/appSearch'
 import useMainFeedback from './useMainFeedback'
@@ -156,6 +157,7 @@ export default observer(function Workspace({
             <span className={Style.currentPage}>{label(visiblePage)}</span>
           </div>
           <WorkspaceSearch onJump={setJump} />
+          <WorkspaceShortcuts />
           {isToolPage(panel) && <StartMirroring ready={ready} device={mirrorDevice} />}
         </header>
         <div>{feedback}</div>

@@ -42,6 +42,7 @@ const named = bindNamed({
   updateAction: invoke<Desktop.IpcUpdateAction>,
 
   getDevices: invoke<Desktop.IpcGetDevices>,
+  runWorkspaceShortcut: invoke<Desktop.IpcRunWorkspaceShortcut>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
   openIosMirror: invoke<Desktop.IpcOpenIosMirror>,
   runDeviceFiles: (channel: string): RunDeviceFiles => {
