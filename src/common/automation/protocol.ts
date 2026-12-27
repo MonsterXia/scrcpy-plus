@@ -103,6 +103,7 @@ export const transportOperations: Record<string, OperationSchema> = {
     readOnly: false,
     parameters: {
       script: { type: 'string', minLength: 1, maxLength: 65536 },
+      source: { type: 'string', enum: ['recording'] },
       input: { type: 'boolean' },
       launch: { type: 'boolean' },
     },

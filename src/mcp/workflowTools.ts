@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { randomUUID } from 'node:crypto'
 import descriptions from '../common/automation/descriptions.json'
 import { workflowTools, type McpPolicy } from '../common/automation/mcp'
 import { AutomationFault, invalid, transportOperations, validateParameters } from '../common/automation/protocol'
@@ -25,9 +26,10 @@ const recordTool = {
   description: descriptions.phone_record,
   readOnly: false,
   parameters: {
-    command: { type: 'string', enum: ['start', 'status', 'stop', 'cancel'] },
+    command: { type: 'string', enum: ['start', 'status', 'stop', 'cancel', 'submit'] },
     device: { type: 'string', minLength: 1, maxLength: 1024 },
     preferLabels: { type: 'boolean' },
+    recordingId: { type: 'string', minLength: 1, maxLength: 128 },
   },
   required: ['command'],
 } as const
@@ -93,6 +95,11 @@ export function automationTools(policy: McpPolicy) {
 }
 
 type Start = (deadline: number, signal: AbortSignal) => Promise<void>
+interface Submission {
+  id: string
+  expiresAt: number
+  state: 'ready' | 'sending' | 'sent' | 'unknown'
+}
 export class PhoneAutomation {
   private readonly draftIdentity = createPhoneIdentity('workflow')
   private readonly ids = { next: 1 }
@@ -101,6 +108,8 @@ export class PhoneAutomation {
   private readonly discovery: PhoneController
   private active?: { device: string; recorder: Recording }
   private last?: Workflow
+  // Submission expires independently of the existing in-memory replay shortcut.
+  private submission?: Submission | 'empty' | 'truncated' | 'cancelled' | 'input-echo'
   private readonly shutdown = new AbortController()
 
   constructor(
@@ -137,20 +146,70 @@ export class PhoneAutomation {
   }
   close() {
     this.shutdown.abort()
-    this.active = this.last = undefined
+    this.active = this.last = this.submission = undefined
     this.discovery.close()
     for (const device of this.phones.keys()) this.discard(device)
   }
 
-  private record(params: Record<string, unknown>, timeout: unknown) {
+  private deliver(script: unknown, timeout: unknown, signal: AbortSignal, source?: 'recording') {
+    const { allow } = this.policy
+    const draft = {
+      script: JSON.stringify(parseDraft(script, allow)),
+      input: allow.includes('input'),
+      launch: allow.includes('launch'),
+      ...(source && { source }),
+    }
+    const duration = validateParameters(transportOperations['workflow.draft'], draft, timeout)
+    // Never start the desktop or acquire a device lease to deliver a draft.
+    return this.call('workflow.draft', draft, {
+      ...this.draftIdentity,
+      deadline: Date.now() + duration,
+      signal: AbortSignal.any([signal, this.shutdown.signal]),
+    })
+  }
+
+  private async submitRecording(id: unknown, timeout: unknown, signal: AbortSignal) {
+    if (!id) invalid('Submit requires recordingId from stop')
+    if (this.active) throw new AutomationFault('BUSY', 'Stop recording before submitting')
+    const ticket = this.submission
+    if (ticket === 'empty') invalid('The stopped recording is empty')
+    if (ticket === 'truncated') invalid('The stopped recording was truncated')
+    if (ticket === 'input-echo') invalid('A recorded step may repeat typed input')
+    if (ticket === 'cancelled') throw new AutomationFault('CANCELLED', 'Recording cancelled')
+    if (!ticket || ticket.id !== id || !this.last)
+      throw new AutomationFault('NOT_FOUND', 'No matching recording in this connection')
+    if (ticket.expiresAt <= Date.now()) throw new AutomationFault('NOT_FOUND', 'Recording ID expired')
+    if (ticket.state === 'sending') throw new AutomationFault('BUSY', 'Submission in progress')
+    if (ticket.state === 'sent') throw new AutomationFault('BUSY', 'Recording already submitted')
+    if (ticket.state === 'unknown')
+      throw new AutomationFault('OUTCOME_UNKNOWN', 'Check the desktop for this recording', 'unknown')
+    ticket.state = 'sending'
+    try {
+      const result = await this.deliver(this.last, timeout, signal, 'recording')
+      ticket.state = 'sent'
+      return result
+    } catch (error) {
+      // A lost acknowledgement may still have left a draft in the inbox.
+      ticket.state = error instanceof AutomationFault && error.outcome === 'not-started' ? 'ready' : 'unknown'
+      throw error
+    }
+  }
+
+  private record(params: Record<string, unknown>, timeout: unknown, signal: AbortSignal) {
     validateParameters(recordTool, params, timeout)
+    if (params.recordingId !== undefined && params.command !== 'submit')
+      invalid('Only submit accepts recordingId')
     if (params.preferLabels !== undefined && params.command !== 'stop')
       invalid('Only stop accepts preferLabels')
     if (params.command === 'start') {
       const [device] = parseDevices([params.device])
+      if (typeof this.submission === 'object' && this.submission.state === 'sending')
+        throw new AutomationFault('BUSY', 'Submission in progress')
       if (this.active || this.busy.has(device)) throw new AutomationFault('BUSY', 'Recording or device busy')
+      this.submission = undefined
       this.active = { device, recorder: new Recording() }
     } else if (params.device !== undefined) invalid('Only start accepts a device')
+    if (params.command === 'submit') return this.submitRecording(params.recordingId, timeout, signal)
     const active = this.active
     if (params.command === 'status' || params.command === 'start') {
       return active ? { active: true, device: active.device, ...active.recorder.status } : { active: false }
@@ -158,16 +217,30 @@ export class PhoneAutomation {
     if (!active) invalid('No active recording')
     if (this.busy.has(active.device)) throw new AutomationFault('BUSY', 'Wait for the active action')
     this.active = undefined
-    if (params.command === 'cancel') return { active: false, cancelled: true }
+    if (params.command === 'cancel') {
+      this.submission = 'cancelled'
+      return { active: false, cancelled: true }
+    }
     const recording = active.recorder.snapshot(params.preferLabels === true)
     const coordinateTaps = recording.steps.flatMap((step, i) =>
       step.action === 'tap' && 'x' in step ? [i + 1] : [],
     )
-    this.last = recording.steps.length && !active.recorder.status.full ? recording : undefined
+    const status = active.recorder.status
+    this.submission = status.full
+      ? 'truncated'
+      : !status.count
+      ? 'empty'
+      : active.recorder.hasInputEcho
+      ? 'input-echo'
+      : { id: randomUUID(), expiresAt: Date.now() + 15 * 60 * 1000, state: 'ready' }
+    this.last = status.count && !status.full ? structuredClone(recording) : undefined
     return {
       active: false,
-      ...active.recorder.status,
+      ...status,
       recording,
+      ...(typeof this.submission === 'object'
+        ? { recordingId: this.submission.id }
+        : { submissionUnavailable: this.submission }),
       ...(coordinateTaps.length
         ? {
             coordinateTaps,
@@ -189,22 +262,10 @@ export class PhoneAutomation {
   }
 
   async run(name: string, params: Record<string, unknown>, timeout: unknown, signal: AbortSignal) {
-    if (name === 'phone_record') return this.record(params, timeout)
+    if (name === 'phone_record') return this.record(params, timeout, signal)
     if (name === 'phone_draft') {
       if (Object.keys(params).some((key) => key !== 'script')) invalid('Only script is accepted')
-      const { allow } = this.policy
-      const draft = {
-        script: JSON.stringify(parseDraft(params.script, allow)),
-        input: allow.includes('input'),
-        launch: allow.includes('launch'),
-      }
-      const duration = validateParameters(transportOperations['workflow.draft'], draft, timeout)
-      // Never start the desktop or acquire a device lease to deliver a draft.
-      return this.call('workflow.draft', draft, {
-        ...this.draftIdentity,
-        deadline: Date.now() + duration,
-        signal: AbortSignal.any([signal, this.shutdown.signal]),
-      })
+      return this.deliver(params.script, timeout, signal)
     }
     if (!workflowTools.some((tool) => name === tool)) {
       const deadline = Date.now() + validatePhoneTool(name, params, timeout)
