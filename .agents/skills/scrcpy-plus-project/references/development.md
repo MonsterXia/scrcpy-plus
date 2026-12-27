@@ -120,7 +120,9 @@ main 的开发监听和生产构建都用精确别名将 `electron-updater` 的 
 
 该脚本同时记录阶段时序及最多 2000 条 shell 响应摘要，包含丢弃数、关闭和分类停用标志。响应观察器超限时仅停止分类，仍透传原始流；`output` 不是命令成功或退出码。USB 模式弹窗的人工等待须与实际命令耗时分开，见[重连诊断说明](../../../../docs/maintenance/M2-2-reconnect-diagnostics.md)。
 
-完整概览真机验收可在完整 build 后运行 `node script/check-overview-live.mjs <证据目录> --all-stages`。脚本在隔离的 Electron 配置中直接检查鸿蒙接口 `getHarmonyOverview`，并通过概览页检查跨平台入口 `getDeviceOverview`。只读命令代理逐阶段注入明确错误和无回复，验证详情清空、连接关闭及下一次恢复。省略 `--all-stages` 仅检查内存/屏幕。脚本需要一台已授权设备和已有 HDC 服务，不启动/停止服务或写入设备；报告只保留布尔结果、计数、耗时、源码及实际构建资产哈希。受控故障不等于物理断连、授权失败、负载或长期空闲验收，详见 [完整概览记录](../../../../docs/maintenance/M2-2-overview-live.md)。
+`script/check-overview-live.mjs` 是需要授权手机的概览验收脚本。它直接读取 `getHarmonyOverview`，并通过概览页检查 `getDeviceOverview`。`--all-stages` 尝试对五个读取阶段注入错误和超时。省略时只检查内存和屏幕。历史验收见[完整概览记录](../../../../docs/maintenance/M2-2-overview-live.md)。
+
+本轮未用真机复测此脚本。运行前须清除外部 `SCRCPY_PLUS_PROFILE`，避免应用优先使用该目录。旧断言假定概览失败后品牌与型号一律变为未知，当前界面仍可展示设备发现结果中的品牌和型号。应先修正隔离和断言，再用此脚本验收。
 
 `test/targets.test.cjs` 通过现有 esbuild/VM 测试方式加载真实 `hdc.ts` 并调用其注册的 `getHarmonyTargets` 处理器，只替换 HDC、Electron 和初始化副作用边界。覆盖逐设备失败、同步目标查找失败、版本格式/缺失值、显示字段归一化、空列表/全失败/枚举失败诊断及下一次刷新恢复。测试无需真机或真实共享模块初始化，不替代实际连接变化验证。
 
