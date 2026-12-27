@@ -32,6 +32,8 @@ export interface MirrorSession {
   brand?: string
   platform: string
   state: 'starting' | 'authorizing' | 'waiting' | 'running' | 'disconnected' | 'error' | 'stopping'
+  /** The window is reserved only to confirm a previous stop. */
+  cleanupOnly?: true
   connectionIssue?: 'usb-access' | 'ios-wda' | 'ios-wda-update' | 'ios-wda-busy' | 'ios-wda-stalled' | 'ios-cleanup-unknown'
   quality?: AndroidQuality
   videoMode?: 'screenshot' | 'video-starting' | 'video' | 'video-error'

@@ -285,7 +285,7 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
   handleEvent('getMirrorSessions', () => [...screencast.listSessions(), ...mirrorSessions.list()])
   handleEvent('stopMirrorSession', async (id: string) => {
     if (typeof id !== 'string') throw new Error('Invalid session')
-    if (!screencast.closeSession(id)) await mirrorSessions.stop(id, 'gui')
+    if (!(await screencast.closeSession(id))) await mirrorSessions.stop(id, 'gui')
   })
   const renewal = setInterval(() => {
     void getDevices().then(result => renewIos(result.targets.filter(t => t.platform === 'ios' && t.transport === 'usb' && t.state === 'ready').map(t => t.connectionId!))).catch(() => {})

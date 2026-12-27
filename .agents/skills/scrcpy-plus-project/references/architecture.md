@@ -168,6 +168,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 投屏组合由 `devices/DeviceGroups.tsx` 通过主窗口存储 `mirrorGroups` 管理，每组只保存名称、稳定身份和独立或合并布局。预览使用 `common/mirrorGroup.ts`，确认后刷新清单并经 `restoreMirrorGroup` 调用 `main/window/restoreGroup.ts`。主进程只接受预览中明确可用的成员，再核对当前身份、连接代次和会话编号。已占用窗口不重启，其他成员可部分成功。布局锁定该批窗口。合并会将组外窗口拆出，独立会拆开整个当前合并窗口，均不停止其他投屏。模拟步骤见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
+`common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
+
 多端投屏、概览选机和桌面自动化由 `devices/deviceProfiles.ts` 生成显示名。偏好经既有主窗口存储写入本机 `deviceProfiles`，仅含平台范围内的设备键、别名和收藏状态。`common/deviceIdentity.ts` 在无序列号的 USB 路径、已知占位、网络和身份冲突时禁止沿用偏好。三端应用收藏也在读写前检查身份，稳定设备沿用原有平台、设备键和 Android 用户分区。主进程发现重复身份后在本机 `deviceIdentityConflicts` 记住冲突键，拔掉其中一台或重启后仍禁用关联偏好。收藏排序作用于副本，启动、自动化与授权仍按设备键。换机、重启和清空偏好的模拟流程见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
 - `src/renderer/main/store/index.ts` 是主窗口 MobX store，持有 targets、target、panel，以及 settings/application/process/layout 子 store。
@@ -290,7 +292,9 @@ Android/Harmony 的 `automation/adapters/webTools.ts` 通过设备前台进程�
 
 自动化 Harmony 工具通过 `DeviceOperationContext` 把目标和有限 shell/host 调用传给原 hdc/bundle/base 业务函数。查询不另写解析器，apps.info 仅读设备元数据；应用写操作核对退出/成功标记，不自动重试。`hdc/hostCommand.ts` 使用参数数组、显式 endpoint/target 和有界子进程清理；`automation/adapters/installSource.ts` 从验证过的文件描述符创建私有 HAP 暂存。GUI 未传 context 时保留原业务路径。
 
-`installSource.ts` 返回设备结果 value 与独立 cleanupConfirmed，清理异常不覆盖设备结果；harmonyTools 将确认安装和清理状态分别交付。`sessions.ts` 按 leaseId 保留释放记录至少五分钟，并在后台关闭未结束时拒绝新 owner/操作授权。GUI 遥控器键仍经过统一输入门禁，保留既有方向、确定及应用切换键码。
+`installSource.ts` 返回设备结果 value 与独立 cleanupConfirmed，清理异常不覆盖设备结果；harmonyTools 将确认安装和清理状态分别交付。GUI 遥控器键仍经过统一输入门禁，保留既有方向、确定及应用切换键码。
+
+`AutomationSessions.inUse` 通过窗口观察器提供统一的使用权判断，覆盖 GUI、自动化租约和首次启动中等待取得租约的请求。最后一位使用者退出或强制停止时，`sessions.ts` 立即撤销输入并保留清理记录。即使后端关闭失败、状态回到 `error`，旧租约也只能用于重试释放。标题栏关闭、投屏页停止和最后一份租约释放都等待 `closeBackend` 对应的后端清理。`cleanupState` 同步等待与失败状态。超时后的重试等待同一项关闭操作，确认关闭后按 leaseId 保留重复释放记录五分钟。原生窗口和鸿蒙窗口通过 `getMirrorSessions` 的 `cleanupOnly` 标志区分待清理与连接失败。此时不再提供窗口聚焦、重连或布局入口，`stopMirrorSession` 可显式重试停止，原生窗口的 `nativeMirrorState` 也传递该标志。
 
 `CaptureScope.signal` 在 dispose 时取消原生视频启动/升档，传入 `NativeVideo.start` 与 `connectNativeVideo`；取消首帧等待仍走 onEnd 和 owned 资源清理。首帧已成功时取消监听不得抢先销毁返回的 stream。`SCRCPY_PLUS_CAPTURE_TRACE=1` 可启用 close/队列、首帧、onEnd、资源回收的时间点日志，默认关闭，不包含设备标识、命令、画面或原始错误；单设备隔离复现便于对应阶段。`onEnd-ended` 仅表示等待结束，必须看到 cleanup/close confirmed 才能确认释放。
 
@@ -363,10 +367,10 @@ USB iOS 原生投屏的运行画面与 Android 共用无内边距布局，不常
 
 USB iOS GUI 的 `NativeInputFlow` 在 renderer 保持一个在途输入 IPC，合并待发 wheel/move、保留 up/cancel；不允许前一个 release 未完成即开始新手势，失败丢弃队列且不重放。无 display metadata 仍允许释放。输入错误为不改变布局的底部提示；`nativeMirrorOpen(restart?: boolean)` 仅窗口 owner 可显式重建，先置 disconnected 废弃旧输入队列，再等待后端清理并打开；renderer 在连接状态换代时重建输入流，不能在 open Promise 返回时再次替换已承载手势的流。PNG 异步解码和 H.264 回调绑定连接 generation，旧回调不能绘制或发布新的帧元数据。
 
-`native-mirror/StatusCard.tsx` 统一连接状态的图标、标题、说明、可折叠准备清单和重试按钮；断连状态优先于输入错误展示，避免重复提示。深浅主题和窄窗口样式仍使用 SCSS Modules，状态与工具面板均不改变 Canvas 几何。
+`renderer/components/MirrorStatus.tsx` 的 `StatusCard` 统一连接状态的图标、标题、说明、可折叠准备清单和重试按钮。原生投屏停止失败时，该组件只提供重试停止。断连状态优先于输入错误展示，避免重复提示。深浅主题和窄窗口样式仍使用 SCSS Modules，状态与工具面板均不改变 Canvas 几何。
 
 
-成功的 iOS 发现结果由 `devices/index` 交给 `nativeMirrors.reconcileIos`。USB 缺席不销毁窗口，保留 cleanup 所有权；同一 ready device key 重现后串行关闭旧后端、重开并按之前模式恢复视频（共享输入队列）。旧后端迟到的 frame/state 不得更新新会话，关闭后的窗口不得因发现事件复活。视频 stop 失败必须由 ready + standalone GET 确认精确 capture ID 不存在，不能凭 404 或换了 WDA session 就假定资源已清理。自动化 connected 恢复只解除 error/disconnected 至 starting，仍等待新的 renderer presentation；renderer 同步重置失败输入流。
+成功的 iOS 发现结果由 `devices/index` 交给 `nativeMirrors.reconcileIos`。USB 缺席时保留在用窗口，同一 ready device key 重现后串行关闭旧后端、重开并按之前模式恢复视频（共享输入队列）。退出中的窗口和只待清理的记录不参与发现恢复。旧后端迟到的 frame/state 不得更新新会话。视频 stop 失败必须由 ready + standalone GET 确认精确 capture ID 不存在，不能凭 404 或换了 WDA session 就假定资源已清理。自动化 connected 恢复只解除 error/disconnected 至 starting，仍等待新的 renderer presentation；renderer 同步重置失败输入流。
 
 USB iPhone 概览由 `devices/ios-usbmux.getIosOverview` 处理，仅通过 lockdown 获取固定字段，8 秒总超时，和 WDA/投屏生命周期独立。Store 恢复和选择允许 USB iPhone，USB iPhone 使用独立的 iOS 设备工具，安卓七项工具按设备 key 走 ADB；实际未返回的字段显示未知，不猜测硬件参数。
 

@@ -33,6 +33,7 @@ export default observer(function App() {
   const presented = useRef(false)
   const [info, setInfo] = useState<NativeMirrorInfo>()
   const [status, setStatus] = useState<MirrorSession['state']>('starting')
+  const [cleanupOnly, setCleanupOnly] = useState(false)
   const [error, setError] = useState('')
   const [connectionIssue, setConnectionIssue] = useState<MirrorSession['connectionIssue']>()
   const [videoMode, setVideoMode] = useState<MirrorSession['videoMode']>('screenshot')
@@ -227,7 +228,8 @@ export default observer(function App() {
         if (videoStarting && !pendingVideoPaint) videoPainted = false
         pendingVideoPaint = videoStarting
         if (session.quality) setQuality(session.quality)
-        setStatus(session.state); setConnectionIssue(session.connectionIssue)
+        if (session.cleanupOnly) setCleanupOnly(true)
+        setStatus(session.state); setConnectionIssue(session.cleanupOnly ? undefined : session.connectionIssue)
         setVideoMode(session.videoMode || 'screenshot')
       }
     })
@@ -289,6 +291,19 @@ export default observer(function App() {
     }
     lastPoint.current = end
     send({ type: 'touch', action: event.type === 'pointerup' ? 'up' : 'cancel', ...lastPoint.current })
+  }
+  if (cleanupOnly && info) {
+    const stopping = status === 'stopping'
+    return <main className={`${Style.page} ${StatusStyle.theme}`}>
+      <div className={StatusStyle.statusOverlay}>
+        <StatusCard title={t(stopping ? 'plusSessionStopping' : 'plusSessionStopFailed')}
+          description={stopping ? '' : t('plusStopFailed')} busy={stopping} setup={false}
+          onRetry={stopping ? undefined : () => {
+            setStatus('stopping')
+            void main.stopMirrorSession(info.id).catch(() => setStatus('error'))
+          }} />
+      </div>
+    </main>
   }
   const failed = status === 'error' || status === 'disconnected'
   const restore = android && failed && quality.working && quality.working !== quality.requested ? quality.working : undefined
