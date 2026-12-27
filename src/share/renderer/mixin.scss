@@ -6,7 +6,7 @@ $palette: meta.module-variables(theme);
 
 @mixin publish-value($key, $value) {
   --#{$key}: #{$value};
-  --luna-#{$key}: #{$value};
+  --ui-#{$key}: #{$value};
 }
 
 @mixin theme-vars($tokens, $computed, $suffix: '') {

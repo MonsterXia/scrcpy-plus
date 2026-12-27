@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { Fragment, type ReactNode } from 'react'
-import stripAnsi from 'licia/stripAnsi'
+import stripAnsi from '@scrcpy-plus/utilities/stripAnsi'
 import { applicationLogPrefix } from '../../../common/applicationLogs'
 import Style from './Terminal.module.scss'
 

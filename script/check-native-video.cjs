@@ -42,7 +42,7 @@ if (!process.versions.electron) {
 } else {
   const { app, BrowserWindow, ipcMain } = require('electron')
   const { buildSync, build } = require('esbuild')
-  const { Hdc } = require('hdckit')
+  const { Hdc } = require('@scrcpy-plus/hdc-client')
   const dir = process.argv[2]
   app.setPath('userData', path.join(dir, 'profile'))
   // Match the application's existing Windows configuration.

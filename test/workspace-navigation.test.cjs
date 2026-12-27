@@ -208,8 +208,8 @@ test('Workspace retains the captured screenshot and its viewer when switching ta
     './components/common/loading': { PannelLoading: () => null },
     'common/util': { t: key => translations[language.current][key] },
     'share/renderer/lib/util': { notify: () => {} },
-    'licia/loadImg': (_, callback) => callback(null, { width: 360, height: 720 }),
-    'luna-image-viewer/react': ({ image, onCreate }) => {
+    '@scrcpy-plus/utilities/loadImg': (_, callback) => callback(null, { width: 360, height: 720 }),
+    '@scrcpy-plus/ui-image-viewer/react': ({ image, onCreate }) => {
       React.useEffect(() => onCreate(viewer), [])
       return React.createElement('img', { 'data-viewer': true, src: image })
     },

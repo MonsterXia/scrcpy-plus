@@ -41,7 +41,7 @@ const gridContext = vm.createContext({
 })
 vm.runInContext(
   buildSync({
-    entryPoints: [require.resolve('luna-data-grid/react')],
+    entryPoints: [require.resolve('@scrcpy-plus/ui-data-grid/react')],
     bundle: true,
     platform: 'browser',
     format: 'iife',
@@ -51,7 +51,7 @@ vm.runInContext(
   }).outputFiles[0].text,
   gridContext,
 )
-const LunaDataGrid = gridContext.GridWrapper.default
+const UiDataGrid = gridContext.GridWrapper.default
 const filename = path.resolve(
   __dirname,
   '../src/renderer/main/components/webview/Webview.tsx',
@@ -72,7 +72,7 @@ const page = (id = 'page', port = 1234) => ({
   desktopWebSocketDebuggerUrl: `ws://localhost:${port}/devtools/page/${id}`,
 })
 
-// Execute the real component with React hooks, MobX and Luna's actual grid.
+// Execute the real component with React hooks, MobX and Ui's actual grid.
 // IPC, toolbar widgets, layout APIs and the poll clock are substituted; tests drive registered
 // callbacks and explicitly settle promises, without copying polling logic.
 async function fixture(
@@ -120,17 +120,17 @@ async function fixture(
     'common/util': { t: (key) => key },
     'share/renderer/lib/util': { notify() {} },
     'share/renderer/lib/hooks': { useWindowResize() {} },
-    'luna-toolbar/react': {
+    '@scrcpy-plus/ui-toolbar/react': {
       __esModule: true,
       default: ({ children }) => h('div', null, children),
-      LunaToolbarInput: Empty,
-      LunaToolbarSpace: Empty,
-      LunaToolbarText: ({ text }) => h('span', { 'data-bundle': true }, text),
+      UiToolbarInput: Empty,
+      UiToolbarSpace: Empty,
+      UiToolbarText: ({ text }) => h('span', { 'data-bundle': true }, text),
     },
     'share/renderer/components/ToolbarIcon': ({ icon, onClick, disabled }) =>
       h('button', { 'data-action': icon, onClick, disabled }),
-    'luna-data-grid/react': (props) => {
-      return h(LunaDataGrid, {
+    '@scrcpy-plus/ui-data-grid/react': (props) => {
+      return h(UiDataGrid, {
         ...props,
         onCreate(instance) {
           grid = instance
@@ -464,11 +464,11 @@ test('Workspace shows ID-less rows without selecting them or enabling either act
     assert.equal(f.disabled('debug'), true)
     assert.equal(f.disabled('browser'), true)
     assert.equal(f.container.querySelector('[data-selected-url]'), null)
-    assert.equal(f.container.querySelector('.luna-data-grid-selected'), null)
+    assert.equal(f.container.querySelector('.ui-data-grid-selected'), null)
   }
   assert.equal(f.container.querySelector('#panel-webview').getAttribute('aria-hidden'), 'false')
   assertNoSelection()
-  const visibleRows = () => Array.from(f.container.querySelectorAll('#panel-webview .luna-data-grid-node'))
+  const visibleRows = () => Array.from(f.container.querySelectorAll('#panel-webview .ui-data-grid-node'))
   const initialRows = visibleRows()
   assert.equal(initialRows.length, 3)
   assert.equal(initialRows[0].tabIndex, -1)
@@ -480,7 +480,7 @@ test('Workspace shows ID-less rows without selecting them or enabling either act
   assert.deepEqual(visibleRows(), initialRows)
   assertNoSelection()
   await act(async () => visibleRows()[2].click())
-  assert.equal(f.container.querySelector('.luna-data-grid-selected'), visibleRows()[2])
+  assert.equal(f.container.querySelector('.ui-data-grid-selected'), visibleRows()[2])
   assert.equal(f.disabled('debug'), false)
   assert.equal(f.disabled('browser'), false)
   await f.tick()
@@ -494,8 +494,8 @@ for (const platform of ['harmony', 'android']) {
     const key = platform === 'android' ? 'android:fixture' : 'device-a'
     const id = platform === 'android' ? '123:page' : 'page'
     const f = await fixture(t, { workspace: true, target: { key, platform } })
-    const rows = () => Array.from(f.container.querySelectorAll('#panel-webview .luna-data-grid-node'))
-    const highlighted = () => f.container.querySelector('.luna-data-grid-selected')
+    const rows = () => Array.from(f.container.querySelectorAll('#panel-webview .ui-data-grid-node'))
+    const highlighted = () => f.container.querySelector('.ui-data-grid-selected')
     const assertNoSelection = () => {
       assert.equal(f.disabled('debug'), true, 'Inspect requires an unambiguous selection')
       assert.equal(f.disabled('browser'), true, 'Browser requires an unambiguous selection')
@@ -699,7 +699,7 @@ test('real WebView grid rows are keyboard reachable and keep focus on selection 
   const f = await fixture(t)
   await complete(f, 0)
   await act(async () => new Promise((resolve) => setTimeout(resolve, 40)))
-  const row = f.container.querySelector('.luna-data-grid-node')
+  const row = f.container.querySelector('.ui-data-grid-node')
   assert.equal(row.tabIndex, 0)
   row.focus()
   await act(async () =>

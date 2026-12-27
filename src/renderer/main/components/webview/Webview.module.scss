@@ -87,14 +87,14 @@
   margin-inline: var(--webview-gutter);
   border: 1px solid var(--workspace-line);
   border-radius: 9px;
-  > :global(.luna-data-grid) {
+  > :global(.ui-data-grid) {
     border: 0;
     color: var(--workspace-text);
 
-    :global(.luna-data-grid-header) {
+    :global(.ui-data-grid-header) {
       background: var(--workspace-bg);
     }
-    :global(.luna-data-grid-node):focus-visible {
+    :global(.ui-data-grid-node):focus-visible {
       outline: 2px solid var(--workspace-accent);
       outline-offset: -2px;
     }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { t } from 'common/util'
-import type DataGrid from 'luna-data-grid'
-import LunaDataGrid from 'luna-data-grid/react'
+import type DataGrid from '@scrcpy-plus/ui-data-grid'
+import UiDataGrid from '@scrcpy-plus/ui-data-grid/react'
 import { computed } from 'mobx'
 import { observer } from 'mobx-react-lite'
 import {
@@ -292,7 +292,7 @@ export default observer(function PortMappingModal({
               }
             }}
           >
-            <LunaDataGrid
+            <UiDataGrid
               columns={columns.get()}
               data={rows}
               theme={store.theme}

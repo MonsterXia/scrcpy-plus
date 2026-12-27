@@ -1,0 +1,28 @@
+@use './uiControls';
+
+:root {
+  --desktop-grid-highlight: #ddd;
+  --desktop-grid-stripe: #f2f7fd;
+}
+
+.-theme-with-dark-background {
+  --desktop-grid-highlight: #393939;
+  --desktop-grid-stripe: #0b2544;
+}
+
+:is(:root, .-theme-with-dark-background) {
+  .ui-data-grid-data-container {
+    tr:nth-child(even) {
+      background-color: var(--desktop-grid-stripe);
+    }
+
+    .ui-data-grid-node.ui-data-grid-selected,
+    .ui-data-grid-node.ui-data-grid-selectable:hover {
+      background-color: var(--desktop-grid-highlight);
+    }
+  }
+
+  .ui-data-grid:focus .ui-data-grid-node.ui-data-grid-selectable.ui-data-grid-selected {
+    background-color: var(--color-primary);
+  }
+}

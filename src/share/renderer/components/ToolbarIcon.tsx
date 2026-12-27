@@ -15,8 +15,8 @@ export default function ToolbarIcon({
   icon, title, onClick, className, pressed, disabled, state,
 }: ToolbarIconProps) {
   const itemClasses = [
-    'luna-toolbar-item luna-toolbar-item-button',
-    disabled && 'luna-toolbar-disabled',
+    'ui-toolbar-item ui-toolbar-item-button',
+    disabled && 'ui-toolbar-disabled',
     className,
   ]
 
@@ -24,7 +24,7 @@ export default function ToolbarIcon({
     <div className={itemClasses.filter(Boolean).join(' ')}>
       <button
         type="button"
-        className={state ? `luna-toolbar-${state}` : undefined}
+        className={state ? `ui-toolbar-${state}` : undefined}
         title={title}
         aria-label={title}
         aria-pressed={pressed}

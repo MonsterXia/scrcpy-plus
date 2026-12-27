@@ -10,8 +10,8 @@ async function fixture(t, name = '<renderer>') {
     setFilter(value) { this.filter = value }, refresh: async () => {} })
   const killed = [], inspected = []
   const Component = load('src/share/renderer/process/components/Toolbar.tsx', {
-    'luna-toolbar/react': { __esModule: true, default: ({children}) => React.createElement('div', null, children), LunaToolbarInput: () => React.createElement('input'), LunaToolbarText: () => null, LunaToolbarSpace: () => null, LunaToolbarSeparator: () => null },
-    '../../components/ToolbarIcon': () => React.createElement('span'), 'luna-modal': { confirm: async () => false },
+    '@scrcpy-plus/ui-toolbar/react': { __esModule: true, default: ({children}) => React.createElement('div', null, children), UiToolbarInput: () => React.createElement('input'), UiToolbarText: () => null, UiToolbarSpace: () => null, UiToolbarSeparator: () => null },
+    '../../components/ToolbarIcon': () => React.createElement('span'), '@scrcpy-plus/ui-modal': { confirm: async () => false },
     '../../common/i18n': { t: key => key },
     '../store': store, '../../../common/i18n': { t: (key, values) => values?.name ? `${key}: ${values.name}` : key },
     '../../../common/util': { isDev: () => false },

@@ -9,7 +9,7 @@
 
 ## UI-02 紧接退出会丢失工作区设置或最后窗口位置
 
-- **P2 · 隔离子进程复现设置丢失。** 主窗口和投屏工作区的 `FileStore` 先更新内存，再延迟 300 毫秒异步写盘，写入和删除回调忽略错误。移动窗口另外经历一秒延迟，窗口关闭时直接取消计时器。隔离子进程将面板从 `overview` 改到 `files`，读取内存确认后立即退出，磁盘仍为 `overview`。窗口时间差与写入异常为静态证据，正常 Electron 退出流程仍待验收。[工作区存储](../../../src/main/lib/store.ts#L17-L28)、[写入实现](../../../vendor/packages/licia/src/FileStore.ts#L31-L53)、[窗口位置保存](../../../src/share/main/lib/window.ts#L212-L241)
+- **P2 · 隔离子进程复现设置丢失。** 主窗口和投屏工作区的 `FileStore` 先更新内存，再延迟 300 毫秒异步写盘，写入和删除回调忽略错误。移动窗口另外经历一秒延迟，窗口关闭时直接取消计时器。隔离子进程将面板从 `overview` 改到 `files`，读取内存确认后立即退出，磁盘仍为 `overview`。窗口时间差与写入异常为静态证据，正常 Electron 退出流程仍待验收。[工作区存储](../../../src/main/lib/store.ts#L17-L28)、[写入实现](../../../vendor/packages/utilities/src/FileStore.ts#L31-L53)、[窗口位置保存](../../../src/share/main/lib/window.ts#L212-L241)
 - **处理与验收。** 关闭窗口时在仍可读边界的阶段保存最终状态，正常退出等待提交存储。串行并原子发布配置文件，让失败可诊断。验证修改后立即退出、连续写入、不可写目录与中途退出。使用隔离配置核对重启后的数据和较早的有效配置。
 
 ## UI-03 更新通道保存失败后菜单显示错误的勾选状态
@@ -24,17 +24,17 @@
 
 ## UI-05 导出日志、截图和布局后未释放 Blob URL
 
-- **P2 · 合成 DOM 与本机 URL 接口复现。** 下载工具创建 Blob URL，点击和移除临时链接后没有释放。主窗口常驻，重复下载时 URL 及其数据可持续留在内存。本机合成调用十次，100 毫秒后十个 URL 仍可读取。活跃入口包括 HiLog、截图、布局和投屏工具栏。[下载实现](../../../vendor/packages/licia/src/download.ts#L7-L14)、[URL 创建](../../../vendor/packages/licia/src/createUrl.ts#L11-L15)、[截图入口](../../../src/renderer/main/components/screenshot/Screenshot.tsx#L130-L137)
+- **P2 · 合成 DOM 与本机 URL 接口复现。** 下载工具创建 Blob URL，点击和移除临时链接后没有释放。主窗口常驻，重复下载时 URL 及其数据可持续留在内存。本机合成调用十次，100 毫秒后十个 URL 仍可读取。活跃入口包括 HiLog、截图、布局和投屏工具栏。[下载实现](../../../vendor/packages/utilities/src/download.ts#L7-L14)、[URL 创建](../../../vendor/packages/utilities/src/createUrl.ts#L11-L15)、[截图入口](../../../src/renderer/main/components/screenshot/Screenshot.tsx#L130-L137)
 - **处理与验收。** 让下载派发结束后释放本次创建的 URL。测试多次导出的创建与释放数量，实际 Electron 中保存 PNG、布局和多份日志后核对字节及内存。
 
 ## UI-06 复制的布局 XPath 无法处理引号和重复 ID
 
-- **P3 · 合成 XML 与仓内 Licia 复现。** XPath 快捷路径将设备 ID 直接放进双引号，并假定 ID 唯一。用生成的依赖和 JSDOM 验证，双引号 ID 产生 XPath 异常，两个重复 ID 产生相同路径并匹配两个节点。布局树复制所用的正是该优化路径。[XPath 生成](../../../vendor/packages/licia/src/xpath.ts#L47-L54)、[设备 XML 属性](../../../src/main/lib/hdc/layoutXml.ts#L11-L15)、[复制入口](../../../src/renderer/main/components/layout/Tree.tsx#L90-L92)
+- **P3 · 合成 XML 与仓内 Licia 复现。** XPath 快捷路径将设备 ID 直接放进双引号，并假定 ID 唯一。用生成的依赖和 JSDOM 验证，双引号 ID 产生 XPath 异常，两个重复 ID 产生相同路径并匹配两个节点。布局树复制所用的正是该优化路径。[XPath 生成](../../../vendor/packages/utilities/src/xpath.ts#L47-L54)、[设备 XML 属性](../../../src/main/lib/hdc/layoutXml.ts#L11-L15)、[复制入口](../../../src/renderer/main/components/layout/Tree.tsx#L90-L92)
 - **处理与验收。** 只在可正确编码且唯一时使用 ID 路径，其余回退到结构路径。在应用导出的原始层级中验证每个复制的路径恰好选中原节点，保留 `/Layout` 前缀约定。
 
 ## UI-07 应用列表慢双击会先打开详情并干扰启动
 
-- **P3 · 合成事件复现双重派发，实际点击命中待验。** 数据表格和图标列表把单击延迟固定为 200 毫秒。两次点击相隔 250 毫秒并收到双击事件时，两个组件均已先派发单击。产品把单击绑定到详情，把双击绑定到启动。详情遮罩可截住真实的第二次点击，令启动动作丢失。[数据表格](../../../vendor/packages/luna-data-grid/src/data-grid/index.ts#L238-L264)、[图标列表](../../../vendor/packages/luna-icon-list/src/icon-list/index.ts#L254-L287)、[应用列表绑定](../../../src/renderer/main/components/application/ApplicationCollection.tsx#L127-L141)
+- **P3 · 合成事件复现双重派发，实际点击命中待验。** 数据表格和图标列表把单击延迟固定为 200 毫秒。两次点击相隔 250 毫秒并收到双击事件时，两个组件均已先派发单击。产品把单击绑定到详情，把双击绑定到启动。详情遮罩可截住真实的第二次点击，令启动动作丢失。[数据表格](../../../vendor/packages/ui-data-grid/src/data-grid/index.ts#L238-L264)、[图标列表](../../../vendor/packages/ui-icon-list/src/icon-list/index.ts#L254-L287)、[应用列表绑定](../../../src/renderer/main/components/application/ApplicationCollection.tsx#L127-L141)
 - **处理与验收。** 调整详情与启动手势，使其在系统双击速度下相容。验证两种列表布局、不同双击速度和键盘操作，双击只触发一次启动。
 
 ## UI-08 开发版把 HarmonyOS Shell 的输入写进应用日志

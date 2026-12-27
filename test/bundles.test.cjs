@@ -29,7 +29,7 @@ async function loadBundles(entries, online = async (name) => ({ data: { name: `L
         if (id === 'share/main/lib/util') return { handleEvent: (name, handler) => handlers.set(name, handler) }
         if (id === 'share/common/log') return () => logger
         if (id === 'axios') return { post: async (_url, data, config) => { lookups.push(data.pkgName); return online(data.pkgName, config) } }
-        if (id.startsWith('licia/')) return require(id)
+        if (id.startsWith('@scrcpy-plus/utilities/')) return require(id)
         throw new Error(`Unexpected import: ${id}`)
       },
     })

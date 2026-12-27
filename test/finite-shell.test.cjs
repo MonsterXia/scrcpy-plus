@@ -117,9 +117,9 @@ async function fixture(t, { greet = true, greeting = hello(), onCommand, connect
   const scopedNet = { Socket: ScopedSocket, isIP: net.isIP, connect: (options) => new ScopedSocket().connect(options) }
   let run
   if (process.env.HDC_FINITE_BASELINE === '1') {
-    // Reproduce the contract failure on the actual old base/hdckit path. Its
+    // Reproduce the contract failure on the actual old base/hdcClient path. Its
     // process boundary is forbidden, even when teardown causes a late retry.
-    const dir = path.dirname(require.resolve('hdckit'))
+    const dir = path.dirname(require.resolve('@scrcpy-plus/hdc-client'))
     const Connection = load(path.join(dir, 'hdc/Connection.js'), {
       'node:net': scopedNet,
       'node:child_process': { execFile() { throw new Error('HDC launch forbidden') } },
@@ -148,11 +148,11 @@ async function fixture(t, { greet = true, greeting = hello(), onCommand, connect
 }
 
 for (const size of [16, 44]) {
-  test(`accepts ${size}-byte hello and replies exactly as locked hdckit`, async (t) => {
+  test(`accepts ${size}-byte hello and replies exactly as locked hdcClient`, async (t) => {
     const greeting = hello(size)
     const f = await fixture(t, { greeting, fragmentReads: true })
     assert.equal(await f.run(), 'value\n')
-    const { default: ChannelHandShake } = require(path.join(path.dirname(require.resolve('hdckit')), 'hdc/ChannelHandShake.js'))
+    const { default: ChannelHandShake } = require(path.join(path.dirname(require.resolve('@scrcpy-plus/hdc-client')), 'hdc/ChannelHandShake.js'))
     const reference = new ChannelHandShake()
     reference.deserialize(greeting.subarray(4)); reference.connectKey = key
     assert.equal(reference.channelId, 123)

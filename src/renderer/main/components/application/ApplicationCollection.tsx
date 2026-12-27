@@ -2,12 +2,12 @@
 import { computed } from 'mobx'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Grid from 'luna-data-grid/react'
-import type DataGrid from 'luna-data-grid'
-import Icons from 'luna-icon-list/react'
-import type { Icon } from 'luna-icon-list'
-import escape from 'licia/escape'
-import dateFormat from 'licia/dateFormat'
+import Grid from '@scrcpy-plus/ui-data-grid/react'
+import type DataGrid from '@scrcpy-plus/ui-data-grid'
+import Icons from '@scrcpy-plus/ui-icon-list/react'
+import type { Icon } from '@scrcpy-plus/ui-icon-list'
+import escape from '@scrcpy-plus/utilities/escape'
+import dateFormat from '@scrcpy-plus/utilities/dateFormat'
 import type { IBundleInfo } from 'common/types'
 import { t } from 'common/util'
 import { isFileDrop } from 'share/renderer/lib/util'
@@ -65,7 +65,7 @@ export default observer(function ApplicationCollection({ entries, visible, match
   const [dropping, setDropping] = useState(false)
   const [pulse, setPulse] = useState<{ x: number; y: number; size: number }>()
   const { listView, itemSize } = store.application
-  // Luna associates pending single/double clicks with these objects across metadata batches.
+  // UI associates pending single/double clicks with these objects across metadata batches.
   const cache = useRef(new WeakMap<IBundleInfo, ReturnType<typeof iconFor>>())
   const icons = useMemo(() => entries.map(info => {
     const previous = cache.current.get(info)
@@ -76,13 +76,13 @@ export default observer(function ApplicationCollection({ entries, visible, match
   }), [entries])
   const data = useMemo(() => listView ? visible.map(gridRow) : [], [listView, visible])
   const filter = useCallback((icon: Icon) => matches(bundleOf(icon)), [matches])
-  useWindowResize(() => { if (host.current?.querySelector('.luna-data-grid')) grid.current?.fit() })
+  useWindowResize(() => { if (host.current?.querySelector('.ui-data-grid')) grid.current?.fit() })
 
   useEffect(() => {
     const container = host.current!
     function annotate() {
-      container.querySelector('.luna-data-grid')?.setAttribute('tabindex', '-1')
-      for (const el of container.querySelectorAll<Item>('.luna-data-grid-node, .luna-icon-list-item')) {
+      container.querySelector('.ui-data-grid')?.setAttribute('tabindex', '-1')
+      for (const el of container.querySelectorAll<Item>('.ui-data-grid-node, .ui-icon-list-item')) {
         const info = (el.icon || el.dataGridNode)?.data.info
         if (!info) continue
         el.tabIndex = 0

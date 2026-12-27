@@ -46,9 +46,9 @@ try {
   const errors = []
   page.on('pageerror', err => { errors.push(err.message); console.error(err.message) })
   const panel = page.locator('[data-application]')
-  const list = panel.locator('.luna-icon-list')
+  const list = panel.locator('.ui-icon-list')
   const icon = panel.locator('[data-application-item="io.example.app.0"]')
-  const name = icon.locator('.luna-icon-list-name-wrapper')
+  const name = icon.locator('.ui-icon-list-name-wrapper')
   await page.waitForFunction(() => document.querySelectorAll('[data-application-item]').length === 120)
   await name.waitFor()
   for (const language of ['en-US','zh-CN']) {
@@ -62,7 +62,7 @@ try {
         contents.send('updateLanguage',language)
       }, [language,theme])
       await panel.getByRole('heading',{name:dict.application, exact:true}).waitFor()
-      await page.waitForFunction(theme => document.querySelector('.luna-icon-list-theme-' + theme) &&
+      await page.waitForFunction(theme => document.querySelector('.ui-icon-list-theme-' + theme) &&
         document.body.classList.contains('-theme-with-dark-background') === (theme === 'dark'), theme)
       assert.equal(await list.locator('[data-application-item]').count(),120)
       assert.equal(await name.textContent(),label)
@@ -126,9 +126,9 @@ try {
       assert.ok(await list.evaluate(el => el.scrollTop > 0))
       const search = panel.getByRole('searchbox')
       await search.fill('A&B')
-      await page.waitForFunction(() => document.querySelectorAll('.luna-icon-list-item').length === 1)
+      await page.waitForFunction(() => document.querySelectorAll('.ui-icon-list-item').length === 1)
       await search.fill('')
-      await page.waitForFunction(() => document.querySelectorAll('.luna-icon-list-item').length === 120)
+      await page.waitForFunction(() => document.querySelectorAll('.ui-icon-list-item').length === 120)
       await panel.locator('[data-action=list-view]').click()
       await list.waitFor({state:'detached'})
       await panel.locator('[data-action=grid-view]').click()

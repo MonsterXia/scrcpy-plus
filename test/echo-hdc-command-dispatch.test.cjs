@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { once } = require('node:events')
 const { createServer } = require('node:net')
-const { Client } = require('hdckit')
+const { Client } = require('@scrcpy-plus/hdc-client')
 const { frame, load, outcome, KEY, READY } = require('./helpers/overview-fixture.cjs')
 
 const bundle = 'com.example.fixture'

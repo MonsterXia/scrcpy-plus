@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import hotkey from 'licia/hotkey'
+import hotkey from '@scrcpy-plus/utilities/hotkey'
 import { getPlatform, isDev } from '../common/util'
 
 document.body.classList.add(`platform-${getPlatform()}`)

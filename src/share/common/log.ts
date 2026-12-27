@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import Logger from 'licia/Logger'
+import Logger from '@scrcpy-plus/utilities/Logger'
 import { applicationLogTimestamp } from './applicationLogs'
 import { isDev } from './util'
 

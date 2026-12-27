@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import escape from 'licia/escape'
+import escape from '@scrcpy-plus/utilities/escape'
 import { getLocale, t } from '../../common/util'
 import { invalid } from '../../common/automation/protocol'
 import type {

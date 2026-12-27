@@ -4,23 +4,23 @@
 
 ## LICIA-AI-01 Channel 销毁跳过同伴
 
-- **P3 · 已修复。** 销毁遍历当前数组，而断开操作同步缩短该数组。有多个同伴时数组下标移动，留下仍可接收消息的连接。使用销毁开始时的同伴快照，按原顺序解除各条双向连接。 [实现](../../../../vendor/packages/licia/src/Channel.ts#L55)
-- 合成三个同伴，修复前有连接残留，修复后均解除并保留其他同伴之间的连接。已验证重复销毁及原有同步消息行为。 [回归](../../../../test/licia-infrastructure-rewrite.test.cjs#L168)
+- **P3 · 已修复。** 销毁遍历当前数组，而断开操作同步缩短该数组。有多个同伴时数组下标移动，留下仍可接收消息的连接。使用销毁开始时的同伴快照，按原顺序解除各条双向连接。 [实现](../../../../vendor/packages/utilities/src/Channel.ts#L55)
+- 合成三个同伴，修复前有连接残留，修复后均解除并保留其他同伴之间的连接。已验证重复销毁及原有同步消息行为。 [回归](../../../../test/utilities-infrastructure-rewrite.test.cjs#L168)
 
 ## LICIA-AI-02 isPrime 遇到正无穷时无法结束
 
-- **P3 · 已修复。** 正无穷作为试除上限永远无法到达。当前直接返回 false。原有分数与有限输入行为继续由历史用例校验。 [实现](../../../../vendor/packages/licia/src/isPrime.ts#L7)
-- 本机使用有独立超时的进程运行原构建并观察到超时。修复后在相同进程隔离下确认返回 false。 [回归](../../../../test/licia-bounded-numbers.test.cjs#L7)
+- **P3 · 已修复。** 正无穷作为试除上限永远无法到达。当前直接返回 false。原有分数与有限输入行为继续由历史用例校验。 [实现](../../../../vendor/packages/utilities/src/isPrime.ts#L7)
+- 本机使用有独立超时的进程运行原构建并观察到超时。修复后在相同进程隔离下确认返回 false。 [回归](../../../../test/utilities-bounded-numbers.test.cjs#L7)
 
 ## LICIA-AI-03 chunk 可计算出无法装入返回数组的组数
 
-- **P3 · 已修复。** 例如以 `Number.MIN_VALUE` 拆分一个元素，所需分组是正无穷。越过 JavaScript 数组最大长度的请求在分配循环前抛出 `RangeError`。 [实现](../../../../vendor/packages/licia/src/chunk.ts#L3)
-- 原构建在有独立超时的进程内未完成。修复后验证快速失败、零值默认分组，并保留既有分数宽度和稀疏数组用例。 [数值回归](../../../../test/licia-bounded-numbers.test.cjs#L7)、[数组回归](../../../../test/licia-array-access.test.cjs#L50)
+- **P3 · 已修复。** 例如以 `Number.MIN_VALUE` 拆分一个元素，所需分组是正无穷。越过 JavaScript 数组最大长度的请求在分配循环前抛出 `RangeError`。 [实现](../../../../vendor/packages/utilities/src/chunk.ts#L3)
+- 原构建在有独立超时的进程内未完成。修复后验证快速失败、零值默认分组，并保留既有分数宽度和稀疏数组用例。 [数值回归](../../../../test/utilities-bounded-numbers.test.cjs#L7)、[数组回归](../../../../test/utilities-array-access.test.cjs#L50)
 
 ## LICIA-AI-04 fill 可在不推进的数值索引上反复写入
 
-- **P3 · 已修复。** 起点为负无穷或超过整数精度后加一不改变索引，终点为正无穷时循环也没有有限终点。按实际进入的写入范围拒绝这些边界，正常区间保持原地写入。 [实现](../../../../vendor/packages/licia/src/fill.ts#L6)
-- 原构建在独立进程中命中超时。修复后的进程覆盖正负无穷、精度上限、零写入及同一数组返回。 [回归](../../../../test/licia-bounded-numbers.test.cjs#L7)
+- **P3 · 已修复。** 起点为负无穷或超过整数精度后加一不改变索引，终点为正无穷时循环也没有有限终点。按实际进入的写入范围拒绝这些边界，正常区间保持原地写入。 [实现](../../../../vendor/packages/utilities/src/fill.ts#L6)
+- 原构建在独立进程中命中超时。修复后的进程覆盖正负无穷、精度上限、零写入及同一数组返回。 [回归](../../../../test/utilities-bounded-numbers.test.cjs#L7)
 
 ## 验证范围
 

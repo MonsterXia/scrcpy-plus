@@ -1,0 +1,19 @@
+{
+  "name": "@scrcpy-plus/hdc-client",
+  "version": "0.12.1",
+  "description": "A pure Node.js client for the OpenHarmony Device Connector",
+  "main": "dist/index.js",
+  "files": [
+    "dist"
+  ],
+  "keywords": [
+    "hdc"
+  ],
+  "author": "surunzi",
+  "license": "MIT",
+  "dependencies": {
+    "execa": "^5.1.1",
+    "@scrcpy-plus/utilities": "^1.47.0"
+  },
+  "private": true
+}

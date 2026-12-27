@@ -29,7 +29,7 @@ npm --version
 npm ci --no-audit --no-fund
 ```
 
-`src/share` 和 `src/renderer/icon` 现在都是本仓普通目录，源码 ZIP 也包含它们。HDC、Licia 和 Luna 源码位于 `vendor/packages`，不再从 npm 下载这些包；`npm ci` 的 postinstall 会编译本地依赖。如果使用了 `--ignore-scripts`，先执行 `npm run build:vendor`。修改源码后可重新执行此命令，`npm run build`、`npm test` 和 `npm run dev` 也会准备本地编译产物，详见[本地依赖维护](../vendor/README.md)。
+`src/share` 和 `src/renderer/icon` 现在都是本仓普通目录，源码 ZIP 也包含它们。HDC 客户端、工具库和 UI 组件 源码位于 `vendor/packages`，不再从 npm 下载这些包；`npm ci` 的 postinstall 会编译本地依赖。如果使用了 `--ignore-scripts`，先执行 `npm run build:vendor`。修改源码后可重新执行此命令，`npm run build`、`npm test` 和 `npm run dev` 也会准备本地编译产物，详见[本地依赖维护](../vendor/README.md)。
 
 恢复公开 v1.0.3 时请在独立目录检出 `v1.0.3`，然后执行 `git submodule update --init --recursive` 与该 tag 的构建流程；该版本仍需要外部依赖。不要在有未保存修改的迁移目录直接切回旧 tag。
 
@@ -78,7 +78,7 @@ npm run build
 npm run pack -- --no-publish
 ```
 
-`npm test` 先编译本地依赖，再执行应用回归及 Licia 生产/fallback 两种 Node 测试模式。每种 Licia 模式有同样 4 项外部夹具用例明确 pending；上游浏览器/manual 测试不在此流程中。单模块可运行 `npm run test:licia -- cloneDeep`，或追加 `--fallback cloneDeep` 检查兼容实现；详见 [Licia 维护说明](../vendor/packages/licia/MAINTENANCE.md)。
+`npm test` 先编译本地依赖，再执行应用回归及工具库生产/fallback 两种 Node 测试模式。每种工具库模式有同样 4 项外部夹具用例明确 pending；上游浏览器/manual 测试不在此流程中。单模块可运行 `npm run test:utilities -- cloneDeep`，或追加 `--fallback cloneDeep` 检查兼容实现；详见 [工具库维护说明](../vendor/packages/utilities/MAINTENANCE.md)。
 
 [1.0.5](releases/1.0.5.md) 的 Windows 发行前预检运行 `npm run pack:mit -- --no-publish`，macOS arm64 追加 `--adhoc-sign`。普通打包也检查已知的许可阻断项。`pack:mit` 还会拒绝 `--publish`。两条构建路径共用[暂存步骤](../script/lib/desktop-distribution.mjs)，将 `LICENSES/MIT.txt` 复制到 `dist/LICENSE`，在 `THIRD_PARTY_NOTICES.txt` 保留 Echo 的 AGPL 正文和第三方声明。预检通过后仍需[正式成品验收](maintenance/mit-runbook.md#mit-发行收口)。
 
@@ -130,7 +130,7 @@ React 页面使用 preload 注入的全局 `main`，经 Electron IPC 调用主�
 | --- | --- |
 | Node engine 不符合要求 | 检查实际 `node --version` 与 npm 所在终端的 PATH，使用满足要求的 Node 22 环境 |
 | 找不到 `share/*` | 检查当前源码是否完整，恢复 `src/share` 跟踪文件；只有 v1.0.3 及更早 tag 使用子模块初始化 |
-| 找不到 hdckit/Luna/Licia 生成文件 | 确认 `vendor/packages` 原始文件完整，运行 `npm run build:vendor`；使用 `npm ci --ignore-scripts` 后尤其需要手动生成 |
+| 找不到 本地依赖 生成文件 | 确认 `vendor/packages` 原始文件完整，运行 `npm run build:vendor`；使用 `npm ci --ignore-scripts` 后尤其需要手动生成 |
 | 本地依赖修改未生效 | 修改原始 `src`，不要修改生成文件；等 `build:vendor` 完成与 Vite 重启就绪，刷新 renderer 或重启 Electron，不要并行运行 build/test/dev |
 | Windows 找不到 curl | 用 `Get-Command curl.exe` 检查 PATH，然后重试 `npm run init` |
 | 资源复制失败或 EPERM | 停止重建，退出本检出启动的应用并确认资源是否被占用；共享 HDC 服务可能仍在使用文件，先协调占用方，不要批量杀 HDC 或其他任务进程 |
@@ -139,7 +139,7 @@ React 页面使用 preload 注入的全局 `main`，经 Electron IPC 调用主�
 
 桌面构建完成后可运行 `npm run verify:desktop`，五个场景使用隔离配置与模拟设备，其中 `-- mcp` 使用内置命令测试真实 stdio 连接。三端测试程序的 SDK、签名和设备预检见[真机回归指南](../test/device-regression/README.md)。`npm run verify:devices -- --plan` 可在没有 SDK 和手机时查看计划。
 
-`npm test` 无需真机：应用回归替换设备等外部边界，Licia 测试运行本地生成模块并使用临时目录夹具。lint 检查源码，Vite 成功只表示构建通过，均不能替代真机投屏、输入和连接验收；类型检查使用 `npm run check:types`。
+`npm test` 无需真机：应用回归替换设备等外部边界，工具库测试运行本地生成模块并使用临时目录夹具。lint 检查源码，Vite 成功只表示构建通过，均不能替代真机投屏、输入和连接验收；类型检查使用 `npm run check:types`。
 
 PR 和 `master` push 的 CI 会检查整次变更。若只改根目录的项目说明、`docs/` 内的 Markdown 或截图、项目开发 skill 的 Markdown，只运行轻量文档检查（`git diff --check`，允许 Markdown 行尾换行空格）。具体路径见[分类脚本](../script/check-ci-docs.sh)。随 CLI 分发的自动化 skill、原生组件 README 和升级验收使用的 JSON 都走常规验证。
 

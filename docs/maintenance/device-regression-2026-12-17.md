@@ -139,7 +139,7 @@ Electron 主进程、预加载脚本和渲染进程构建通过，ESLint、词�
 
 ## 复验入口
 
-- 完整构建、本机临时签名打包、类型检查、ESLint、国际化、桌面第三方清单及 44 个自动化工具的离线安装检查通过。设置 `LICIA_TEST_CHROME` 为本机 Chrome 可执行文件后运行 `npm test`，Node 通过 3053 项、失败 0 项，6 项 Windows 专属用例跳过。Licia 默认和回退路径各通过 606 项，各保留 [4 项外部依赖排除](../../script/test-licia.mjs)。
+- 完整构建、本机临时签名打包、类型检查、ESLint、国际化、桌面第三方清单及 44 个自动化工具的离线安装检查通过。设置 `LICIA_TEST_CHROME` 为本机 Chrome 可执行文件后运行 `npm test`，Node 通过 3053 项、失败 0 项，6 项 Windows 专属用例跳过。Licia 默认和回退路径各通过 606 项，各保留 [4 项外部依赖排除](../../script/test-utilities.mjs)。
 - 两套 Electron 界面脚本通过，覆盖中英文概览、五向按键，以及使用模拟设备 IPC 的 PNG、H.264 与 180° 元数据。独立验证技能的启动、外观、概览和多端投屏场景均通过。
 - [WebView 传输和打包](../../test/automation-webviews.test.cjs)、[鸿蒙应用事件](../../test/bundles.test.cjs)、[真实 TCP 断连与拒绝恢复场景](../../test/echo-uitest-bootstrap.test.cjs)。
 - [iPhone 路由和坐标](../../test/plus-ios-mirror.test.cjs)、[输入排队与确认](../../test/automation-controller.test.cjs)、[截图生命周期](../../test/automation-frame-source.test.cjs)、[合并与并排](../../test/plus-mirror-modes.test.cjs)。

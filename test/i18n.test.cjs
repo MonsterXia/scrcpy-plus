@@ -81,14 +81,14 @@ test('main-process language selection respects persisted choices and resolves sy
   }
 })
 
-test('renderer language setup keeps document and Luna dialogs in sync with application translations', () => {
+test('renderer language setup keeps document and UI dialogs in sync with application translations', () => {
   const common = load('src/common/util.ts'), module = { exports: {} }
   const document = { documentElement: {} }, locales = []
   vm.runInNewContext(transformSync(fs.readFileSync('src/renderer/lib/language.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
     module, exports: module.exports, document,
     require(id) {
       if (id === 'common/util') return common
-      if (id === 'luna-modal') return { i18n: { locale: value => locales.push(value) } }
+      if (id === '@scrcpy-plus/ui-modal') return { i18n: { locale: value => locales.push(value) } }
       throw new Error(id)
     },
   })
@@ -134,7 +134,7 @@ test('translation consumers react to locale changes without remounting', () => {
 })
 
 test('saved language changes update main translations and broadcast resolved locale', () => {
-  const Store = require('licia/Store')
+  const Store = require('@scrcpy-plus/utilities/Store')
   const store = new Store({ language: 'en-US' })
   const common = load('src/share/common/i18n.ts')
   const module = { exports: {} }, events = []
@@ -176,7 +176,7 @@ test('renderer subscribes before its initial read and ignores a stale startup re
     module, exports: module.exports, document, main,
     require(id) {
       if (id === 'common/util') return common
-      if (id === 'luna-modal') return { i18n: { locale() {} } }
+      if (id === '@scrcpy-plus/ui-modal') return { i18n: { locale() {} } }
       throw new Error(id)
     },
   })

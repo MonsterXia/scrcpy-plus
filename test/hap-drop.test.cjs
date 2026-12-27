@@ -426,7 +426,7 @@ test('notifications follow fullscreen entry and exit, including first notificati
   }
   vm.runInNewContext(transformSync(fs.readFileSync('src/share/renderer/lib/util.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
     module: box, exports: box.exports, document, window,
-    require: name => name === 'luna-notification' ? Notification : require(name),
+    require: name => name === '@scrcpy-plus/ui-notification' ? Notification : require(name),
   })
   fullscreen = host
   box.exports.notify('first')

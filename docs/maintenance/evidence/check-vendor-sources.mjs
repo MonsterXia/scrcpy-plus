@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Run from the repository root after installing locked npm dependencies.
 // Compare the reviewed source inputs, not a newly generated notice file.
+import { localPackage } from '../../../script/lib/local-packages.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -63,18 +64,18 @@ assert.equal(headers, 25)
 assert.equal(credits.size, 21)
 assert.equal(sha([...credits].sort().join('\n') + '\n'), '8cbdf561466fed6feb346b02139fab8fb564adaf379ab4c6a43f62883d25fe10')
 
-const vendor = json('vendor/manifest.json').packages
+const vendor = json('vendor/manifest.json').packages.map(localPackage)
 const tango = json('vendor/tango/SOURCE.json').packages
 assert.deepEqual([vendor.length, tango.length], [18, 9])
 for (const item of [...vendor, ...tango]) {
-  const directory = item.importedFiles ? 'vendor/packages/' + item.name : 'vendor/tango/' + item.name.split('/')[1]
+  const directory = item.directory ?? 'vendor/tango/' + item.name.split('/')[1]
   const pkg = json(directory + '/package.json')
   assert.deepEqual([pkg.name, pkg.version, pkg.license], [item.name, item.version, 'MIT'], directory)
   const license = read(directory + '/LICENSE')
   assert.equal(sha(license), reviewed[directory].LICENSE, directory)
   if (item.importedFiles) {
     const extra = 'Copyright (c) 2026 Scrcpy Plus contributors (replacement implementation)\n'
-    const original = ['luna-modal', 'luna-toolbar'].includes(item.name) ? license.replace(extra, '') : license
+    const original = ['luna-modal', 'luna-toolbar'].includes(item.upstreamName) ? license.replace(extra, '') : license
     assert.equal(sha(original), item.importedFiles.LICENSE, directory + ' upstream attribution')
   }
 }

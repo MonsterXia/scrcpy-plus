@@ -32,7 +32,7 @@
 
 ## 内嵌测试材料
 
-[格式识别测试](../../vendor/packages/licia/test/fileType.js)的 10 个 Base64 样本来自 [Mathias Bynens 的 small](https://github.com/mathiasbynens/small/tree/267b39f682598eebb0dafe7590b1504be79b5cad)。对应 `jpeg.jpg`、`png-truncated.png`、`gif.gif`、`webp.webp`、`bmp.bmp`、`gzip.gz`、`zip.zip`、`rar4.rar`、`pdf.pdf` 和 `dosexecutable.exe`。共 517 字节，逐项核对去空白的 Base64 和解码后的 Git blob，10 项均吻合，未执行样本。按[上游声明](https://github.com/mathiasbynens/small/blob/267b39f682598eebb0dafe7590b1504be79b5cad/README.md#L11-L13)，作者在法律允许范围内放弃版权和相关或邻接权。保留原出处，单独记录该声明。
+[格式识别测试](../../vendor/packages/utilities/test/fileType.js)的 10 个 Base64 样本来自 [Mathias Bynens 的 small](https://github.com/mathiasbynens/small/tree/267b39f682598eebb0dafe7590b1504be79b5cad)。对应 `jpeg.jpg`、`png-truncated.png`、`gif.gif`、`webp.webp`、`bmp.bmp`、`gzip.gz`、`zip.zip`、`rar4.rar`、`pdf.pdf` 和 `dosexecutable.exe`。共 517 字节，逐项核对去空白的 Base64 和解码后的 Git blob，10 项均吻合，未执行样本。按[上游声明](https://github.com/mathiasbynens/small/blob/267b39f682598eebb0dafe7590b1504be79b5cad/README.md#L11-L13)，作者在法律允许范围内放弃版权和相关或邻接权。保留原出处，单独记录该声明。
 
 另检索固定图片数据 URI 和 PNG 签名。六份脚本和测试中的七处 1×1 PNG 及一处 PNG 头用于测试。下拉控件内联同一折线的两种颜色，文件图标复用现有 SVG。动态设备截图由运行时提供。
 

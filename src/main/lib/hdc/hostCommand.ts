@@ -22,7 +22,7 @@ function executeHost(endpoint: Endpoint,key: string,args: string[],context: Auto
     let reason: AutomationFault | undefined, settled=false, stopping=false, truncated=false, captured=false
     let force: ReturnType<typeof setTimeout> | undefined, duration: ReturnType<typeof setTimeout> | undefined
     const began=Date.now(),maximum=capture?.maxBytes ?? MAX_REQUEST_BYTES
-    // Match hdckit's execa launcher for configured Windows batch wrappers.
+    // Match hdcClient's execa launcher for configured Windows batch wrappers.
     const windowsWrapper = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(endpoint.bin)
     const launch: typeof spawn = windowsWrapper ? crossSpawn : spawn
     const child=launch(endpoint.bin,['-s',`${endpoint.host}:${endpoint.port}`,'-t',key,...args],{shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']})

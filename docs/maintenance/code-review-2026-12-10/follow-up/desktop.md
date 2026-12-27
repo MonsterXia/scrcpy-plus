@@ -4,12 +4,12 @@
 
 ## UI2-01 进程 PID 复用会把已选中行移交给另一个应用
 
-- **P2 · React 与生成的 Luna DataGrid 复现。** 进程面板按 PID 保存选中项，列表刷新后再按该 PID 查找当前进程。先选中合成应用 Alpha 的 PID 42，再刷新为 Beta 使用 PID 42。原行仍是选中状态，停止确认显示 Beta，点确认会对 Beta 发出操作。真实进程没有被操作。[进程选择及确认](../../../../src/renderer/main/components/process/Process.tsx#L38-L94)、[列表行身份](../../../../src/renderer/main/components/process/Process.tsx#L139-L154)、[网格数据更新](../../../../vendor/packages/luna-data-grid/src/data-grid/index.ts#L196-L225)
+- **P2 · React 与生成的 Luna DataGrid 复现。** 进程面板按 PID 保存选中项，列表刷新后再按该 PID 查找当前进程。先选中合成应用 Alpha 的 PID 42，再刷新为 Beta 使用 PID 42。原行仍是选中状态，停止确认显示 Beta，点确认会对 Beta 发出操作。真实进程没有被操作。[进程选择及确认](../../../../src/renderer/main/components/process/Process.tsx#L38-L94)、[列表行身份](../../../../src/renderer/main/components/process/Process.tsx#L139-L154)、[网格数据更新](../../../../vendor/packages/ui-data-grid/src/data-grid/index.ts#L196-L225)
 - **处理与验收。** 将选中项和确认绑定到设备代际、用户、包及可用的进程身份，刷新发现替换或无法核对时取消旧选择。提示实际是停止应用还是单个进程。覆盖 PID 复用、所选进程退出、菜单仍打开、正常刷新及正常确认。
 
 ## UI2-02 正常结束的 HarmonyOS HiLog 尾记录仍可能在桌面丢失
 
-- **P2 · 生成的解析器和生产会话发布器端到端复现。** 第一轮 DEV-03 让解析器在正常结束前发送完整尾记录。如果末条 PID 未缓存，桌面发布函数先等待取进程名。随后到来的结束事件让该发布失效。合成实际解析器在 EOF 发出末行并启动 PID 查询，Renderer 只收到 `hilogEnded`，查询完成后也没有收到对应行。[结束前提交记录](../../../../vendor/packages/hdckit/src/hdc/Hilog.ts#L71-L77)、[桌面发布与结束监听](../../../../src/main/lib/hdc/hilogSessions.ts#L40-L76)、[第一轮 DEV-03](../devices.md#dev-03-harmonyos-hilog-延迟或丢失最后一条记录并截断多行消息)
+- **P2 · 生成的解析器和生产会话发布器端到端复现。** 第一轮 DEV-03 让解析器在正常结束前发送完整尾记录。如果末条 PID 未缓存，桌面发布函数先等待取进程名。随后到来的结束事件让该发布失效。合成实际解析器在 EOF 发出末行并启动 PID 查询，Renderer 只收到 `hilogEnded`，查询完成后也没有收到对应行。[结束前提交记录](../../../../vendor/packages/hdc-client/src/hdc/Hilog.ts#L71-L77)、[桌面发布与结束监听](../../../../src/main/lib/hdc/hilogSessions.ts#L40-L76)、[第一轮 DEV-03](../devices.md#dev-03-harmonyos-hilog-延迟或丢失最后一条记录并截断多行消息)
 - **处理与验收。** 正常结束前用 PID 兜底提交已完成记录，或按有界规则排空最后一批并补齐标签。显式取消和换代继续撤回旧记录。测试 PID 未缓存、正常 EOF、查找失败及换代。
 
 ## UI2-03 并排布局会将未搬动的全屏窗口计为成功
@@ -39,12 +39,12 @@
 
 ## UI2-08 剪贴板写入失败后仍可能提示已复制
 
-- **P3 · 合成 DOM 复现。** Licia 的兼容复制路径忽略 `execCommand` 返回的 false。应用详情在调用后无条件提示已复制。让合成 DOM 的复制返回 false，应用仍走成功路径。[兼容复制](../../../../vendor/packages/licia/src/copy.ts#L22-L26)、[应用详情反馈](../../../../src/renderer/main/components/application/BundleInfoModal.tsx#L44-L54)、[现有剪贴板结果接口](../../../../src/share/renderer/lib/clipboard.ts#L4-L30)
+- **P3 · 合成 DOM 复现。** Licia 的兼容复制路径忽略 `execCommand` 返回的 false。应用详情在调用后无条件提示已复制。让合成 DOM 的复制返回 false，应用仍走成功路径。[兼容复制](../../../../vendor/packages/utilities/src/copy.ts#L22-L26)、[应用详情反馈](../../../../src/renderer/main/components/application/BundleInfoModal.tsx#L44-L54)、[现有剪贴板结果接口](../../../../src/share/renderer/lib/clipboard.ts#L4-L30)
 - **处理与验收。** 将活跃调用迁移到已有的结果感知复制接口，只有成功才提示。覆盖权限拒绝、浏览器兼容路径、应用详情、HiLog 和 Shell 中的复制。
 
 ## UI2-09 共享网格排序及分隔条调整缺少键盘入口
 
-- **P3 · 网格实装合成复现，分隔条静态确认。** Luna 可排序表头只有指针点击，实际进程表头不能用 Tab 到达，向表头派发 Enter 也不会更新排序状态，鼠标点击则可以。布局分隔条只监听指针拖动，无键盘尺寸调整。涉及使用相同网格的应用、进程、网页和端口列表。[表头 DOM 和事件](../../../../vendor/packages/luna-data-grid/src/data-grid/index.ts#L364-L398)、[分隔条交互](../../../../vendor/packages/luna-split-pane/src/split-pane/index.ts#L87-L94)
+- **P3 · 网格实装合成复现，分隔条静态确认。** Luna 可排序表头只有指针点击，实际进程表头不能用 Tab 到达，向表头派发 Enter 也不会更新排序状态，鼠标点击则可以。布局分隔条只监听指针拖动，无键盘尺寸调整。涉及使用相同网格的应用、进程、网页和端口列表。[表头 DOM 和事件](../../../../vendor/packages/ui-data-grid/src/data-grid/index.ts#L364-L398)、[分隔条交互](../../../../vendor/packages/ui-split-pane/src/split-pane/index.ts#L87-L94)
 - **处理与验收。** 在可排序表头内使用有标签的按钮，保留表头上的 `aria-sort`。为分隔条提供语义、焦点与箭头调整。复核 Tab、Enter、Space、方向键及原有行操作。
 
 ## UI2-10 移动窗口后立即最大化或全屏，仍可能丢失普通窗口位置
@@ -57,14 +57,14 @@
 | 编号 | 已验证结果 | 定向测试 |
 | --- | --- | --- |
 | UI2-01 | 同一 PID 的名称、包或用户变化会撤销选择。轮询发现进程退出后关闭确认，传入停止操作的连接代际及 Android 用户来自已显示的进程快照。HarmonyOS 当前进程 API 无启动时间，完全相同的身份字段无法区分两次启动。 | [进程工作区](../../../../test/debug-workspaces.test.cjs) |
-| UI2-02 | 未查到名称时有限等待，队列上限为 128 条，等待上限为 150 毫秒。正常结束前按顺序写入完整记录，未知归属使用 PID。主动取消、暂停、传输错误和换代继续丢弃尚未提交的旧批次。 | [HiLog 会话](../../../../test/hilog-lifecycle.test.cjs)、[解析器](../../../../test/hdckit-hilog.test.cjs) |
+| UI2-02 | 未查到名称时有限等待，队列上限为 128 条，等待上限为 150 毫秒。正常结束前按顺序写入完整记录，未知归属使用 PID。主动取消、暂停、传输错误和换代继续丢弃尚未提交的旧批次。 | [HiLog 会话](../../../../test/hilog-lifecycle.test.cjs)、[解析器](../../../../test/hdc-client-hilog.test.cjs) |
 | UI2-03 | 两个并排入口在任何选定镜像仍处于原生全屏时返回明确错误。验证拒绝发生在窗口移动和原布局清理之前。 | [并排布局](../../../../test/automation-layout.test.cjs) |
 | UI2-04 | 显式刷新读取应用清单，安装通知立即使清单过期，在活动进程页以 30 秒上限重读。临时失败保留上次清单并显示读取错误。 | [进程工作区](../../../../test/debug-workspaces.test.cjs) |
 | UI2-05 | 离开应用页会撤销访问代际，阻止延迟菜单显示及已经生成的旧菜单操作。切回应用页后新菜单可用。 | [应用目录与菜单](../../../../test/application-refresh.test.cjs) |
 | UI2-06 | 主进程取得保存位置，用同目录独立临时区域写入并原子替换。模拟写到一半失败时原文件完整，取消不写文件，成功后仅有目标文件。 | [iOS WDA 工具 IPC](../../../../test/ios-wda-tools.test.cjs) |
 | UI2-07 | 通过读取层级前后的相同画面验证组合快照。两张截图不同则保留之前可用的快照并显示双语重试提示。Android、HarmonyOS 接口分开采集，期间发生且恢复的画面变化仍可能无法检测。 | [布局工作区](../../../../test/layout-workspace.test.cjs) |
-| UI2-08 | 应用详情仅在剪贴板回报成功时告知用户。HiLog 与 Shell 使用相同的结果接口，兼容复制的 `false` 分支按失败处理。 | [应用键盘与剪贴板](../../../../test/application-keyboard.test.cjs)、[Licia DOM](../../../../test/licia-renderer-dom.test.cjs)、[日志与终端](../../../../test/debug-workspaces.test.cjs) |
-| UI2-09 | 真实 Luna 生成包的表头以内置按钮提供键盘焦点和排序，语言切换保留按钮身份。分隔条具备焦点、尺寸和方向语义，方向键调整面板宽度。 | [DataGrid](../../../../test/data-grid-height.test.cjs)、[布局控件](../../../../test/luna-layout-runtime.test.cjs) |
+| UI2-08 | 应用详情仅在剪贴板回报成功时告知用户。HiLog 与 Shell 使用相同的结果接口，兼容复制的 `false` 分支按失败处理。 | [应用键盘与剪贴板](../../../../test/application-keyboard.test.cjs)、[Licia DOM](../../../../test/utilities-renderer-dom.test.cjs)、[日志与终端](../../../../test/debug-workspaces.test.cjs) |
+| UI2-09 | 真实 Luna 生成包的表头以内置按钮提供键盘焦点和排序，语言切换保留按钮身份。分隔条具备焦点、尺寸和方向语义，方向键调整面板宽度。 | [DataGrid](../../../../test/data-grid-height.test.cjs)、[布局控件](../../../../test/ui-layout-runtime.test.cjs) |
 | UI2-10 | 特殊窗口状态保留上次有效的普通窗口位置，关闭时写入该位置和 Windows 最大化状态。 | [共享窗口生命周期](../../../../test/shared-window-lifecycle.test.cjs) |
 
 ## 辅助窗口追加发现

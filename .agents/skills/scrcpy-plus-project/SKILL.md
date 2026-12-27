@@ -9,7 +9,7 @@ description: Use when analyzing, developing, debugging, reviewing, or building t
 
 ## 快速定位
 
-这是单包 Electron 应用，不是原生 scrcpy C/Java 服务端，也不是独立 Web 服务。核心依赖是 React、MobX，以及 `vendor/packages/` 中本地维护的 Luna UI、Licia 和 `hdckit`，详见 `vendor/README.md`。
+这是单包 Electron 应用，不是原生 scrcpy C/Java 服务端，也不是独立 Web 服务。核心依赖是 React、MobX，以及 `vendor/packages/` 中本地维护的 `@scrcpy-plus/ui-*`、`@scrcpy-plus/utilities` 和 `@scrcpy-plus/hdc-client`，详见 `vendor/README.md`。
 
 | 要处理的内容 | 优先入口 |
 | --- | --- |
@@ -39,11 +39,11 @@ description: Use when analyzing, developing, debugging, reviewing, or building t
 
 ## 关键约束
 
-- HarmonyOS 的 HDC 调用链为 renderer 的全局 `main` → preload `invoke` → 主进程 `handleEvent` → `hdckit`。新增接口时一并检查类型、桥接和处理器；事件名称需两端一致。
+- HarmonyOS 的 HDC 调用链为 renderer 的全局 `main` → preload `invoke` → 主进程 `handleEvent` → `@scrcpy-plus/hdc-client`。新增接口时一并检查类型、桥接和处理器；事件名称需两端一致。
 - `share/*` 来自本仓库跟踪的 `src/share`；图标源 `src/renderer/icon` 也为普通目录。v1.0.3 及更早 tag 才需要初始化子模块。`common/*` 对应 `src/common`，两者都是 Vite 别名。
 - HarmonyOS 投屏 JPEG 帧尺寸、CSS 显示尺寸和设备触摸尺寸是三个坐标空间。触摸使用 `getDisplaySize()` 的结果，不用请求的 `scale` 反推。
 - 主窗口切换标签后，已访问面板仍挂载；异步任务和监听的清理不能只依赖标签切换。设备切换另有按 target key 重建机制。
-- UI 延续 MobX + `observer`、Luna 组件、SCSS Modules；业务文案通过 `common/util.ts` 的 `t()`，同步维护 `src/common/langs/{en-US,zh-CN}.json`。共享文案在 `src/share/common/langs/`；不得把英文映射到中文字典或依靠 fallback 代替翻译。提交前运行 `npm run check:i18n`；修改布局或语言流程时补双语 UI 验证。
+- UI 延续 MobX + `observer`、`@scrcpy-plus/ui-*` 组件、SCSS Modules；业务文案通过 `common/util.ts` 的 `t()`，同步维护 `src/common/langs/{en-US,zh-CN}.json`。共享文案在 `src/share/common/langs/`；不得把英文映射到中文字典或依靠 fallback 代替翻译。提交前运行 `npm run check:i18n`；修改布局或语言流程时补双语 UI 验证。
 - 验证报告区分静态检查、无真机单测、Electron 运行与设备验证，不把其中一种当作其余几种已通过。
 
 ## 使用与维护

@@ -16,7 +16,7 @@ window.matchMedia = () => ({
 global.Node = window.Node
 global.ShadowRoot = window.ShadowRoot
 const filename = path.resolve(
-  'node_modules/luna-dom-viewer/esm/dom-viewer/react.js',
+  'node_modules/@scrcpy-plus/ui-dom-viewer/esm/dom-viewer/react.js',
 )
 const moduleCode = buildSync({
   entryPoints: [filename],
@@ -31,7 +31,7 @@ const widgetModule = new Module(filename)
 widgetModule.paths = require.resolve.paths('react')
 widgetModule._compile(moduleCode, filename)
 
-test('layout tree exposes a keyboard entry point and retains Luna arrow selection', async (t) => {
+test('layout tree exposes a keyboard entry point and retains UI arrow selection', async (t) => {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   const selections = []
@@ -43,7 +43,7 @@ test('layout tree exposes a keyboard entry point and retains Luna arrow selectio
   const Tree = load('src/renderer/main/components/layout/Tree.tsx', {
     '../../store': store,
     'common/util': { t: (key) => key },
-    'luna-dom-viewer/react': widgetModule.exports,
+    '@scrcpy-plus/ui-dom-viewer/react': widgetModule.exports,
   }).default
   await act(async () =>
     root.render(
@@ -103,7 +103,7 @@ test('layout tree exposes a keyboard entry point and retains Luna arrow selectio
     ),
   )
   assert.equal(
-    host.querySelectorAll('.luna-dom-viewer-selected').length,
+    host.querySelectorAll('.ui-dom-viewer-selected').length,
     1,
     'selected component remains highlighted after toggling attributes',
   )
@@ -130,7 +130,7 @@ test('layout tree projects XML text and metadata while retaining focus and XPath
   const Tree = load('src/renderer/main/components/layout/Tree.tsx', {
     '../../store': store,
     'common/util': { t: (key) => key },
-    'luna-dom-viewer/react': widgetModule.exports,
+    '@scrcpy-plus/ui-dom-viewer/react': widgetModule.exports,
   }).default
   const { parseLayoutXml, prepareLayoutElements } = load(
     'src/renderer/main/lib/layoutHierarchy.ts',
@@ -152,7 +152,7 @@ test('layout tree projects XML text and metadata while retaining focus and XPath
       ),
     )
   const attributes = () =>
-    [...host.querySelectorAll('.luna-dom-viewer-attribute-name')].map(
+    [...host.querySelectorAll('.ui-dom-viewer-attribute-name')].map(
       (name) => name.textContent,
     )
   const copyButton = () => host.querySelector('button[aria-label="copy"]')
@@ -160,7 +160,7 @@ test('layout tree projects XML text and metadata while retaining focus and XPath
   await render(null)
   assert.deepEqual(attributes(), ['class'])
   assert.equal(copyButton().disabled, true)
-  const text = host.querySelector('.luna-dom-viewer-text')
+  const text = host.querySelector('.ui-dom-viewer-text')
   assert.equal(text.textContent, '<literal>')
   assert.equal(host.querySelector('literal'), null)
   await act(async () => text.click())

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-import convertBin from 'licia/convertBin'
-import LunaNotification, { type INotifyOptions } from 'luna-notification'
+import convertBin from '@scrcpy-plus/utilities/convertBin'
+import UiNotification, { type INotifyOptions } from '@scrcpy-plus/ui-notification'
 import { isObservable, toJS } from 'mobx'
 import type { DragEvent } from 'react'
 
-let notifications: LunaNotification | undefined
+let notifications: UiNotification | undefined
 
 function createNotifications() {
   const host = document.createElement('div')
@@ -14,7 +14,7 @@ function createNotifications() {
   }
   mount()
   document.addEventListener('fullscreenchange', mount)
-  return new LunaNotification(host, { position: { x: 'center', y: 'top' } })
+  return new UiNotification(host, { position: { x: 'center', y: 'top' } })
 }
 
 export function notify(content: string, options?: INotifyOptions) {

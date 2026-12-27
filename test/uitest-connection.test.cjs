@@ -55,7 +55,7 @@ function loadHdcModule(name) {
   mod.filename = file
   mod.paths = Module._nodeModulePaths(path.dirname(file))
   const originalRequire = mod.require.bind(mod)
-  mod.require = name => name === 'hdckit' ? { UiDriver: Driver } :
+  mod.require = name => name === '@scrcpy-plus/hdc-client' ? { UiDriver: Driver } :
     name === './nativeVideoRecovery' ? loadHdcModule('nativeVideoRecovery') : originalRequire(name)
   mod._compile(transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code, file)
   return mod.exports

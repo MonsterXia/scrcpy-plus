@@ -8,11 +8,11 @@ const fs = require('node:fs')
 const vm = require('node:vm')
 const { transformSync } = require('esbuild')
 
-// Real base.ts -> hdckit Client/Target/Connection -> TCP on an ephemeral loopback
+// Real base.ts -> hdcClient Client/Target/Connection -> TCP on an ephemeral loopback
 // port. Only logging/IPC registration and process launch are replaced. No HDC
 // executable, device, device identifier, or installed-application data is used.
 const fixtureKey = 'SYNTHETIC_TARGET'
-const hdckitDir = path.dirname(require.resolve('hdckit'))
+const hdcClientDir = path.dirname(require.resolve('@scrcpy-plus/hdc-client'))
 const basePath = path.resolve(__dirname, '../src/main/lib/hdc/base.ts')
 
 function loadModule(filename, overrides = {}, typescript = false) {
@@ -115,7 +115,7 @@ async function fixture(t, { handshake = true, ready = true } = {}) {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const port = server.address().port
-  const Connection = loadModule(path.join(hdckitDir, 'hdc/Connection.js'), {
+  const Connection = loadModule(path.join(hdcClientDir, 'hdc/Connection.js'), {
     'node:net': { connect(options) {
       assert.equal(stopping, false, 'fixture is stopping')
       assert.equal(options.host, '127.0.0.1')
@@ -127,7 +127,7 @@ async function fixture(t, { handshake = true, ready = true } = {}) {
   class ObservedConnection extends Connection {
     constructor(options) { super(options); connections.push(this) }
   }
-  const Client = loadModule(path.join(hdckitDir, 'hdc/Client.js'), {
+  const Client = loadModule(path.join(hdcClientDir, 'hdc/Client.js'), {
     './Connection': { default: ObservedConnection, __esModule: true },
   }).default
   const client = new Client({ host: '127.0.0.1', port, bin: 'FORBIDDEN_TEST_BINARY' })
@@ -181,7 +181,7 @@ test('fixture teardown closes a TCP peer accepted after its socket snapshot', { 
   assert.deepEqual(f.commands, [])
 })
 
-test('hdckit getTarget is synchronous and opens no transport', { timeout: 3000 }, async (t) => {
+test('hdcClient getTarget is synchronous and opens no transport', { timeout: 3000 }, async (t) => {
   const f = await fixture(t)
   const target = f.client.getTarget(fixtureKey)
   assert.equal(typeof target.shell, 'function')

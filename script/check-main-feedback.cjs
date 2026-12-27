@@ -22,19 +22,19 @@ async function main() {
           const page = await app.firstWindow()
           const refresh = page.locator('[data-action="refresh-devices"]')
           await refresh.click()
-          await page.locator('.luna-notification-item').waitFor()
+          await page.locator('.ui-notification-item').waitFor()
           await refresh.focus()
           await page.keyboard.press('Enter')
-          await page.waitForFunction(() => document.querySelectorAll('.luna-notification-item').length === 2)
+          await page.waitForFunction(() => document.querySelectorAll('.ui-notification-item').length === 2)
           const message = language === 'zh-CN' ? '设备已刷新' : 'Devices refreshed'
-          assert.deepEqual(await page.locator('.luna-notification-content').allTextContents(), [message, message])
+          assert.deepEqual(await page.locator('.ui-notification-content').allTextContents(), [message, message])
           assert.equal(await refresh.evaluate(button => button === document.activeElement), true)
           await page.keyboard.press('Tab')
-          assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('.luna-notification'))), false)
+          assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('.ui-notification'))), false)
           const evidence = await page.evaluate(() => {
-            const cards = [...document.querySelectorAll('.luna-notification-item')]
+            const cards = [...document.querySelectorAll('.ui-notification-item')]
             const style = getComputedStyle(cards[0])
-            const icon = getComputedStyle(cards[0].querySelector('.luna-notification-icon-container'))
+            const icon = getComputedStyle(cards[0].querySelector('.ui-notification-icon-container'))
             const bounds = cards.map(card => { const r = card.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, bottom: r.bottom } })
             return { radius: style.borderRadius, background: style.backgroundColor, fontSize: style.fontSize, shadow: style.boxShadow, iconBackground: icon.backgroundColor, gap: bounds[1].y - bounds[0].bottom, bounds }
           })
@@ -52,25 +52,25 @@ async function main() {
           assert.ok(evidence.bounds.every(r => r.height >= 40 && r.x >= 16 && r.x + r.width <= 944))
           // Preserve the real card for style-only variants while actual timers expire.
           await page.evaluate(() => {
-            const template = document.querySelector('.luna-notification-item').cloneNode(true)
-            const host = template.ownerDocument.querySelector('.luna-notification')
+            const template = document.querySelector('.ui-notification-item').cloneNode(true)
+            const host = template.ownerDocument.querySelector('.ui-notification')
             for (const kind of ['success', 'error', 'warning', 'info']) {
               const card = template.cloneNode(true)
               card.removeAttribute('id')
               card.dataset.feedbackFixture = kind
-              const icon = card.querySelector('.luna-notification-icon-container')
-              icon.className = `luna-notification-icon-container luna-notification-${kind}`
-              icon.firstElementChild.className = `luna-notification-icon luna-notification-icon-${kind === 'success' ? 'check' : kind === 'warning' ? 'warn' : kind}`
-              card.querySelector('.luna-notification-content').textContent = ({ success: 'Saved successfully · 已保存', error: 'Unable to refresh devices · 无法刷新设备', warning: 'Check the device connection · 请检查设备连接', info: 'Application-package-with-a-long-name-'.repeat(8) })[kind]
+              const icon = card.querySelector('.ui-notification-icon-container')
+              icon.className = `ui-notification-icon-container ui-notification-${kind}`
+              icon.firstElementChild.className = `ui-notification-icon ui-notification-icon-${kind === 'success' ? 'check' : kind === 'warning' ? 'warn' : kind}`
+              card.querySelector('.ui-notification-content').textContent = ({ success: 'Saved successfully · 已保存', error: 'Unable to refresh devices · 无法刷新设备', warning: 'Check the device connection · 请检查设备连接', info: 'Application-package-with-a-long-name-'.repeat(8) })[kind]
               host.append(card)
             }
           })
-          await page.waitForFunction(() => [...document.querySelectorAll('.luna-notification-item')].every(card => card.dataset.feedbackFixture))
+          await page.waitForFunction(() => [...document.querySelectorAll('.ui-notification-item')].every(card => card.dataset.feedbackFixture))
           await page.screenshot({ path: path.join(output, `${language}-${theme}-variants.png`) })
           const variants = await page.evaluate(() => [...document.querySelectorAll('[data-feedback-fixture]')].map(card => {
             const r = card.getBoundingClientRect()
-            const icon = card.querySelector('.luna-notification-icon-container').getBoundingClientRect()
-            const content = card.querySelector('.luna-notification-content')
+            const icon = card.querySelector('.ui-notification-icon-container').getBoundingClientRect()
+            const content = card.querySelector('.ui-notification-content')
             const message = content.getBoundingClientRect()
             return {
               kind: card.dataset.feedbackFixture, x: r.x, right: r.right,
@@ -89,7 +89,7 @@ async function main() {
           // Removing the opt-in emulates a different window: old styles must remain.
           const unscopedRadius = await page.evaluate(() => {
             delete document.documentElement.dataset.workspaceWindow
-            const radius = getComputedStyle(document.querySelector('.luna-notification-item')).borderRadius
+            const radius = getComputedStyle(document.querySelector('.ui-notification-item')).borderRadius
             document.documentElement.dataset.workspaceWindow = 'true'
             return radius
           })
@@ -98,11 +98,11 @@ async function main() {
           await page.locator('[data-navigation="application"]').click()
           await page.getByRole('button', { name: language === 'en-US' ? 'Install' : '安装', exact: true }).click()
           const installed = page.getByText((language === 'zh-CN' ? '安装成功：' : 'Installed successfully: ') + file, { exact: true })
-          const installCard = page.locator('.luna-notification-item').filter({ has: installed })
+          const installCard = page.locator('.ui-notification-item').filter({ has: installed })
           await installCard.waitFor()
           const actual = await installCard.evaluate(card => {
-            const icon = card.querySelector('.luna-notification-icon-container').getBoundingClientRect()
-            const content = card.querySelector('.luna-notification-content')
+            const icon = card.querySelector('.ui-notification-icon-container').getBoundingClientRect()
+            const content = card.querySelector('.ui-notification-content')
             const text = content.getBoundingClientRect()
             return {
               textHeight: text.height, lineHeight: parseFloat(getComputedStyle(content).lineHeight),

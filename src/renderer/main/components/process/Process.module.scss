@@ -63,9 +63,9 @@
   flex: 1;
   border: 1px solid var(--workspace-line);
   border-radius: 10px;
-  :global(.luna-data-grid) { block-size: 100%; border-width: 0; color: inherit; }
-  :global(.luna-data-grid-header) { background-color: var(--workspace-bg); }
-  :global(.luna-data-grid-node):focus-visible {
+  :global(.ui-data-grid) { block-size: 100%; border-width: 0; color: inherit; }
+  :global(.ui-data-grid-header) { background-color: var(--workspace-bg); }
+  :global(.ui-data-grid-node):focus-visible {
     outline: 2px solid var(--workspace-accent);
     outline-offset: -2px;
   }

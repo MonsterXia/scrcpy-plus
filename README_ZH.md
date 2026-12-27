@@ -119,9 +119,9 @@ macOS 需要 **13 或更新版本**。当前未提供 Linux 安装包。
 | `src/main/`、`src/preload/` | Electron 主进程、设备操作与 IPC 桥接 |
 | `src/renderer/`、`src/common/` | React 窗口、应用类型、国际化和主题 |
 | `src/share/`、`src/renderer/icon/` | 共享 Electron 代码与图标源，均为普通跟踪目录 |
-| `vendor/packages/hdckit/src/` | HDC 客户端 TypeScript，含 Scrcpy Plus 的设备发现实现 |
-| `vendor/packages/licia/src/`、`vendor/packages/licia/test/` | Licia 独立 TypeScript 模块、保留的内嵌类型 JavaScript 模块及测试 |
-| `vendor/packages/luna-*/src/` | Luna 组件 TypeScript、React 包装、样式与各版本共享代码 |
+| `vendor/packages/hdc-client/src/` | HDC 客户端 TypeScript，含 Scrcpy Plus 的设备发现实现 |
+| `vendor/packages/utilities/src/`、`vendor/packages/utilities/test/` | 456 个 TypeScript 工具模块及其测试 |
+| `vendor/packages/ui-*/src/` | UI 组件、React 包装、样式与共享代码 |
 | `script/`、`test/`、`.github/workflows/` | 本地生成器、应用回归、构建与 CI |
 | `build/`、`docs/` | 已跟踪的应用图标和项目文档 |
 
@@ -138,7 +138,7 @@ npm ci
 npm run init
 ```
 
-`npm ci` 安装工具链并编译本地 hdckit、Licia 和 Luna 包。上述源码、共享 Electron 代码及图标源已纳入本仓库，当前源码无需初始化子模块。`npm run init` 优先复用 `resources/hdc` 或 `resources/hdc-cache` 中校验通过的文件。缺件时自动下载当前平台的 [OpenHarmony 官方 SDK Toolchains](vendor/harmony-host/sdk.json)，校验归档并提取预编译 HDC 和配套 USB 库。UITest 代理单独准备。源码修改与重编译见[本地依赖维护](vendor/README.md)。已发布的 v1.0.3 恢复 tag 保留旧依赖及子模块结构。
+`npm ci` 安装工具链并编译本地 HDC 客户端、工具库和 UI 组件。上述源码、共享 Electron 代码及图标源已纳入本仓库，当前源码无需初始化子模块。`npm run init` 优先复用 `resources/hdc` 或 `resources/hdc-cache` 中校验通过的文件。缺件时自动下载当前平台的 [OpenHarmony 官方 SDK Toolchains](vendor/harmony-host/sdk.json)，校验归档并提取预编译 HDC 和配套 USB 库。UITest 代理单独准备。源码修改与重编译见[本地依赖维护](vendor/README.md)。已发布的 v1.0.3 恢复 tag 保留旧依赖及子模块结构。
 
 在第一个终端启动开发构建：
 
@@ -156,15 +156,15 @@ npm start
 
 ### 修改本地依赖
 
-hdckit 客户端和 Luna 从本地源码编译。HDC 客户端沿用部分上游命令，客户端入口、设备发现、主机通道、目标 shell、端口映射、原生文件及应用包命令、连续 HiLog 与 UITest 主机 RPC 已接入 [Scrcpy Plus 实现](docs/maintenance/hdckit-migration.md)。Licia 从独立 TypeScript 模块和保留的内嵌依赖与类型定义的 JavaScript 模块生成现有包入口。应用仍使用 `hdckit`、`licia/trim`、`luna-setting` 等导入，通过 `file:` 依赖解析到本仓源码。
+应用通过 `file:` 依赖从本仓源码导入 `@scrcpy-plus/hdc-client`、`@scrcpy-plus/utilities/trim`、`@scrcpy-plus/ui-setting` 等模块。HDC 客户端沿用部分上游命令，客户端入口、设备发现、主机通道、目标 shell、端口映射、原生文件及应用包命令、连续 HiLog 与 UITest 主机 RPC 已接入 [Scrcpy Plus 实现](docs/maintenance/hdckit-migration.md)。
 
 ```sh
 npm run build:vendor
-npm run test:licia -- cloneDeep
-npm run test:licia -- --fallback cloneDeep
+npm run test:utilities -- cloneDeep
+npm run test:utilities -- --fallback cloneDeep
 ```
 
-第一条命令重建全部 18 个本地包，不下载它们的源码；后两条分别测试单个 Licia 模块的生产实现和兼容分支。源码归属、生成文件与上游更新规则见[本地依赖维护](vendor/README.md)和 [Licia 工作流](vendor/packages/licia/MAINTENANCE.md)。
+第一条命令重建全部 18 个本地包，不下载它们的源码；后两条分别测试单个工具模块的生产实现和兼容分支。源码归属、生成文件与上游更新规则见[本地依赖维护](vendor/README.md)和[工具库工作流](vendor/packages/utilities/MAINTENANCE.md)。
 
 常用验证与打包命令：
 
@@ -175,7 +175,7 @@ npm run build
 npm run pack -- --no-publish
 ```
 
-`npm test` 执行应用回归和 Licia 两种 Node 测试模式；每种模式明确跳过 4 项依赖外部夹具的用例。上游浏览器/manual 测试、完整类型检查和真机验收分别处理。安装包输出到 `release/<version>/`，包含许可证声明；通用工具链和设备/打包原生资源仍需安装或下载。
+`npm test` 执行应用回归和工具库的两种 Node 测试模式；每种模式明确跳过 4 项依赖外部夹具的用例。上游浏览器/manual 测试、完整类型检查和真机验收分别处理。安装包输出到 `release/<version>/`，包含许可证声明；通用工具链和设备/打包原生资源仍需安装或下载。
 
 构建后运行 `npm run verify:desktop`，用模拟设备验证 Electron 界面。按[三端测试指南](test/device-regression/README.md)运行 `npm run build:test-apps` 并配置本机签名。用 `npm run verify:devices -- --plan` 离线查看流程，`npm run verify:devices` 预检指定测试机，显式追加 `-- --run` 才会安装、交互和清理。
 
@@ -195,7 +195,7 @@ npm run pack -- --no-publish
 
 Echo 和其他第三方材料保留各自条款。[桌面包元数据](package.json)描述的是组合应用。再分发时请核对[组件索引](NOTICE.md)和相应版本的随包声明。
 
-核心依赖包括 [hdckit](https://github.com/liriliri/hdckit)（HDC 客户端）、[Luna](https://github.com/liriliri/luna)（UI 组件）和 [Licia](https://github.com/liriliri/licia)（工具库）。
+本地包保留以下上游项目的来源和署名信息，包括 [hdckit](https://github.com/liriliri/hdckit)（HDC 客户端）、[Luna](https://github.com/liriliri/luna)（UI 组件）和 [Licia](https://github.com/liriliri/licia)（工具库）。
 
 - [Scrcpy Plus 1.0.5 安装与升级](docs/releases/1.0.5.md) · [Scrcpy Harmony 1.0.4 用户指南](docs/user-guide.md)
 - [构建指南](docs/build-guide.md)：从干净检出准备依赖，在 Windows/macOS 构建与启动 Electron。

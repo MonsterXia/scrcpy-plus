@@ -21,7 +21,7 @@ Test-Path resources/uitestkit_sdk
 
 `src/share` 来源见 `vendor/manifest.json`。界面图标维护在 `src/renderer/icon`，生成器只依赖 Node。只有检出 v1.0.3 或更早 tag 才需要按该版本指南初始化子模块。
 
-源码工具链支持 Node 22.22.2 或更新的 22.x、24.15.0 或更新的 24.x，以及 26 及以上版本。CI 使用 Node 22。`package-lock.json` 随仓库跟踪，日常安装使用 `npm ci`，postinstall 自动编译本地 HDC/Licia/Luna。更改依赖时使用 `npm install` 并同时提交锁文件。Electron 固定为 45.0.0，标题栏依赖使用兼容它的 4.4.1 系列。
+源码工具链支持 Node 22.22.2 或更新的 22.x、24.15.0 或更新的 24.x，以及 26 及以上版本。CI 使用 Node 22。`package-lock.json` 随仓库跟踪，日常安装使用 `npm ci`，postinstall 自动编译本地 HDC 客户端、工具库和 UI 组件。更改依赖时使用 `npm install` 并同时提交锁文件。Electron 固定为 45.0.0，标题栏依赖使用兼容它的 4.4.1 系列。
 
 发行目录以根锁文件为基准生成与精简清单配套的 `dist/package-lock.json`，并执行 `npm ci --omit=dev`。应用类型检查运行 `npm run check:types`，由 CI 和本地验证共用。Scrcpy Plus 的安装版更新验收使用 `.github/workflows/plus-update-acceptance.yml`，输入两次成功的发行构建及稳定、Beta 期望版本。候选版还会通过本地夹具检查下载失败、重试和发布页交接。验收早于应用内下载功能的历史候选版时，勾选 `candidate_check_only`。Windows 原位升级前与样本清理前，验收脚本在确认桌面正常退出后调用安装目录中的 HDC 释放文件。此操作限 GitHub 托管的一次性 Windows 运行器。
 
@@ -46,7 +46,7 @@ npm ci
 npm run init
 ```
 
-`npm run init` 调用 `npm run resources`，运行 `script/resources.mjs`。Windows/macOS 优先复用校验通过的 `resources/hdc` 或 `resources/hdc-cache/<目标>`。两处均不可用时通过 curl 自动下载[固定版本的 OpenHarmony 官方 SDK Toolchains](../../../../vendor/harmony-host/sdk.json)。HDC 与配套 libusb 由 `script/lib/pinned-zip.mjs` 按成员大小和摘要提取。Windows 初始化及 macOS 显式签名封装使用项目重建的 libusb。Hypium ARM64 1.1.3 与视频共用华为云 xdevice-devicetest 26.0.0.500 wheel。初始化按完整成员路径、长度和摘要提取代理与 wheel 许可，视频准备器独立核验六库。SDK JAR 仅用于视频。设备归档与离线升级回放见[设备交付核验](../../../../docs/maintenance/harmony-native-audit.md#任务-d-设备组件复验)。仓内 hdckit 的默认路径与开发版共用 `resources/uitestkit_sdk`，不再内置另一份代理。桌面和投屏探针显式传入路径与 `UiDriver.bundledAgentSha256`。若需离线准备 HOScrcpy，运行 `node script/native-video-resources.mjs --archive <路径>`，支持[清单](../../../../vendor/native-video/manifest.json)固定的华为云 wheel（默认下载源）和 SDK JAR。升级旧缓存重跑 init，单独使用探针前执行 `npm run build:vendor`。旧版升级基线按对应 tag 准备。[设备资源准备](../../../../docs/maintenance/echo-migration.md#设备资源准备)
+`npm run init` 调用 `npm run resources`，运行 `script/resources.mjs`。Windows/macOS 优先复用校验通过的 `resources/hdc` 或 `resources/hdc-cache/<目标>`。两处均不可用时通过 curl 自动下载[固定版本的 OpenHarmony 官方 SDK Toolchains](../../../../vendor/harmony-host/sdk.json)。HDC 与配套 libusb 由 `script/lib/pinned-zip.mjs` 按成员大小和摘要提取。Windows 初始化及 macOS 显式签名封装使用项目重建的 libusb。Hypium ARM64 1.1.3 与视频共用华为云 xdevice-devicetest 26.0.0.500 wheel。初始化按完整成员路径、长度和摘要提取代理与 wheel 许可，视频准备器独立核验六库。SDK JAR 仅用于视频。设备归档与离线升级回放见[设备交付核验](../../../../docs/maintenance/harmony-native-audit.md#任务-d-设备组件复验)。仓内 HDC 客户端 的默认路径与开发版共用 `resources/uitestkit_sdk`，不再内置另一份代理。桌面和投屏探针显式传入路径与 `UiDriver.bundledAgentSha256`。若需离线准备 HOScrcpy，运行 `node script/native-video-resources.mjs --archive <路径>`，支持[清单](../../../../vendor/native-video/manifest.json)固定的华为云 wheel（默认下载源）和 SDK JAR。升级旧缓存重跑 init，单独使用探针前执行 `npm run build:vendor`。旧版升级基线按对应 tag 准备。[设备资源准备](../../../../docs/maintenance/echo-migration.md#设备资源准备)
 
 开发需要两个终端：
 
@@ -79,10 +79,10 @@ npm start
 | `npm run build:cli -- --metafile-dir dist/cli-audit` | 导出两个 bin 的 esbuild 输入图。`npm run check:automation-package` 核对 tgz 成员、许可、空缓存离线安装和 stdio，默认清理临时包。追加 `-- --keep-archive` 保留通过验收的同一文件。追加 `-- --desktop-profile <已运行桌面的测试配置绝对路径>` 可通过两个安装后的 bin 比对服务状态。独立包构建通过 ESM 重导出替换指定的 Zod 格式，并为仅提供工具的 MCP 服务选择 Node shim，嵌套许可和旧客户端互通见[组件记录](../../../../docs/maintenance/cli-mcp-migration.md)。 |
 | `npm run build:backends` | 从源码构建 Android 设备端服务，刷新资源哈希。无线 AirPlay 已临时停用。CI 的可选 `verify_dev5_upgrade` 检查旧接收器在 NSIS 同目录升级及 DMG 整包替换后的清理。 |
 | `npm run pack:mit -- --no-publish` | 候选命令禁止 `--publish`。它和普通 `pack` 都对 `npm run build` 生成的 dist 检查桌面许可、AirPlay、暂存 iOS 签名器和 USB 流库的根包声明，并从 USB 助手清单与实际暂存文件、目录名识别已知阻断项，通过后才调用封装器。完整验收还须解包同源的两平台成品和 CLI。 |
-| `npm run build:vendor` | 从本仓源码编译 HDC/Licia/Luna；不联网、不运行上游安装脚本；不等于完整类型检查 |
-| `npm test` | 预先编译本地包，执行 `test/*.test.cjs` 应用回归，再运行 Licia 生产和隔离 fallback 两种 Node 测试模式 |
-| `npm run test:licia -- cloneDeep` | 预先编译本地包，再运行指定 Licia 模块测试；省略模块名运行全部可用 Node 测试 |
-| `npm run test:licia -- --fallback cloneDeep` | 在临时目录生成并验证指定模块的兼容实现，不改生产产物 |
+| `npm run build:vendor` | 从本仓源码编译 HDC 客户端、工具库和 UI 组件；不联网、不运行上游安装脚本；不等于完整类型检查 |
+| `npm test` | 预先编译本地包，执行 `test/*.test.cjs` 应用回归，再运行工具库生产和隔离 fallback 两种 Node 测试模式 |
+| `npm run test:utilities -- cloneDeep` | 预先编译本地包，再运行指定工具库模块测试；省略模块名运行全部可用 Node 测试 |
+| `npm run test:utilities -- --fallback cloneDeep` | 在临时目录生成并验证指定模块的兼容实现，不改生产产物 |
 | `npm run verify:desktop` | 构建 main、preload 和 renderer 后，按[桌面验证技能](../../verify-scrcpy-plus/SKILL.md)执行真实 Electron 与模拟设备场景。可加 `-- doctor`、`-- appearance`、`-- mcp`、`-- overview`、`-- mirrors` 或 `-- workflows`。 |
 | `npm run build:test-apps` | 基于 [Android、iOS 和鸿蒙样本](../../../../test/device-apps/)构建 SP Check。用 `-- --unsigned` 只检查编译。按平台选择 SDK，本机签名材料不入库。 |
 | `npm run verify:devices` | 先读[三端测试指南](../../../../test/device-regression/README.md)。`-- --plan` 离线查看。默认预检，显式 `-- --run` 才安装、操作、卸载测试应用。测试桌面以 `SCRCPY_PLUS_WDA_MODE=external` 使用已运行的 WDA，不准备或续签。单独传 `-- --run --platform ios --ios-stability` 验证 24 次旋转、状态事件和转屏后 30 分钟取帧。Android 的应用操作以预检用户为前提。多机自动化专项使用 `--run --workflows` 并显式指定至少两个不同的 `--platform`，只在 SP Check 内验证并行点击、断言、失败隔离和录制回放。更新后重建桌面、CLI 和样本。 |
@@ -114,7 +114,7 @@ main 的开发监听和生产构建都用精确别名将 `electron-updater` 的 
 
 投屏性能验证脚本：`node script/check-native-video.cjs <报告.json>` 在真实 Electron 中使用生产 CaptureUiDriver/ScreencastClient 测量 H.264 输入/绘制，验证缩放重启和重开；`node script/check-screencast-stream.cjs <报告.json>` 对照 JPEG 原/修复 TCP 解析器。关闭主应用、只连接一台手机并保持动态画面；先运行 `npm run resources` 准备原生资源，H.264 探针与应用一样自动部署。可追加 `--without-preinstalled` 临时移走原有库以验证独立部署，脚本先写恢复记录，子进程 finally 与父进程超时恢复共用校验逻辑；恢复失败保留记录并报错。普通运行不移动原有库。两者只保存统计，不保存屏幕帧；复用的 HDC 转发不可被探针删除。无设备回归包括 native-video-protocol、native-video-stream、native-video-resources、native-video-archive、native-video-deployment、native-video-command、probe-backup、h264-decoder、uitest-stream、capture-sessions 和 screencast-lifecycle。实时采样不能替代长期性能/旋转/拔插验收，资源来源和兼容范围见 `docs/maintenance/native-video-deployment.md`，早期流接入记录见 `docs/maintenance/screencast-video-design.md`。
 
-本地依赖回归见 `test/vendor.test.cjs`；Licia 原始用例位于 `vendor/packages/licia/test/`，由 `script/test-licia.mjs` 选择 Node 适用模块，在临时目录运行。生产/fallback 两种模式均明确保留 4 项外部夹具测试为 pending；浏览器/manual 用例保留但不自动运行。修改流程、排除原因及生成器边界见 [Licia 维护说明](../../../../vendor/packages/licia/MAINTENANCE.md)，目录和构建职责见[仓库结构指南](../../../../docs/repository-guide.md)。
+本地依赖回归见 `test/vendor.test.cjs`；工具库的原始用例位于 `vendor/packages/utilities/test/`，由 `script/test-utilities.mjs` 选择 Node 适用模块，在临时目录运行。生产/fallback 两种模式均明确保留 4 项外部夹具测试为 pending；浏览器/manual 用例保留但不自动运行。修改流程、排除原因及生成器边界见 [Licia 维护说明](../../../../vendor/packages/utilities/MAINTENANCE.md)，目录和构建职责见[仓库结构指南](../../../../docs/repository-guide.md)。
 
 物理断连和空闲后概览验证使用 `node script/check-overview-physical-idle.mjs <证据目录> 600`（先完整 build）。按脚本阶段提示人工拔插 USB，检查真实 tracker/选择/详情清空与重连，再保持指定秒数无业务操作，记录正常 tracker 轮询及进程资源采样，最后验证 IPC 与实际刷新。报告分别标记自动恢复与一次手动刷新恢复；总通过不等于自动恢复稳定，必须并列保留失败轮次。脚本不模拟断连，不输出设备标识或原始日志；有限时长不替代原始长期空闲问题验收。边界与记录见 [物理断连及空闲报告](../../../../docs/maintenance/M2-2-physical-idle.md)。
 
@@ -142,7 +142,7 @@ Windows 中文字体与界面素材验收：手动 CI 勾选 `verify_ui_assets`�
 
 `test/screencast.test.cjs` 使用 Node 内置 `node:test`、`esbuild` 和 `node:vm` 加载真实 `ScreencastClient`。仅替换 Electron bridge、store、DOM Canvas 和图像加载边界，不需要启动 Electron、连接设备或准备 HDC 资源，也不依赖真实共享模块初始化。
 
-`test/screencast-window-lifecycle.test.cjs` 验证真实主进程窗口模块关闭、直接销毁和重开；`test/capture-sessions.test.cjs` 验证 sender/frame/session 隔离、主进程每设备队列、本地精确退订、迟到 start 补偿、stop 拒绝及初始化去重，保留真实 hdckit 捕获方法。`node script/audit-capture-close.cjs` 已升级为当前合成本地释放探针，要求关窗等边界监听及旧帧投递为 0；其成功不代表设备端停止。上述测试不依赖 `src/share`、Electron runtime 或设备。真实 Electron 无设备脚本、源码哈希与边界见 [Electron 验收](../../../../docs/maintenance/M2-3-capture-electron.md)，设计和剩余限制见 [捕获会话报告](../../../../docs/maintenance/M2-3-capture-ownership.md)。
+`test/screencast-window-lifecycle.test.cjs` 验证真实主进程窗口模块关闭、直接销毁和重开；`test/capture-sessions.test.cjs` 验证 sender/frame/session 隔离、主进程每设备队列、本地精确退订、迟到 start 补偿、stop 拒绝及初始化去重，保留真实 HDC 客户端 捕获方法。`node script/audit-capture-close.cjs` 已升级为当前合成本地释放探针，要求关窗等边界监听及旧帧投递为 0；其成功不代表设备端停止。上述测试不依赖 `src/share`、Electron runtime 或设备。真实 Electron 无设备脚本、源码哈希与边界见 [Electron 验收](../../../../docs/maintenance/M2-3-capture-electron.md)，设计和剩余限制见 [捕获会话报告](../../../../docs/maintenance/M2-3-capture-ownership.md)。
 
 当前 8 个用例覆盖：半尺寸帧到全尺寸触摸、请求 scale 与流尺寸不一致、全尺寸帧、请求 scale 改变而画面尚未改变、横竖屏尺寸更新、边缘释放的坐标夹取、首帧前无触摸、无效设备尺寸无触摸。用例数量可能随源码变化，以实际测试输出为准。
 

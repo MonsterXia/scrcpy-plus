@@ -34,7 +34,7 @@ async function fixture(t, capture = 'aGVsbG8=') {
   const shared = load(
     'src/share/renderer/lib/util.ts',
     {
-      'luna-notification': class {
+      '@scrcpy-plus/ui-notification': class {
         notify(...args) {
           notices.push(args)
         }
@@ -56,10 +56,10 @@ async function fixture(t, capture = 'aGVsbG8=') {
           return 'data:image/png;base64,aGVsbG8='
         },
       },
-      'licia/download': (...args) => downloads.push(args),
-      'licia/loadImg': (_, callback) =>
+      '@scrcpy-plus/utilities/download': (...args) => downloads.push(args),
+      '@scrcpy-plus/utilities/loadImg': (_, callback) =>
         callback(null, { width: 360, height: 720 }),
-      'luna-image-viewer/react': () =>
+      '@scrcpy-plus/ui-image-viewer/react': () =>
         React.createElement('div', { 'data-viewer': true }),
     },
     globals,

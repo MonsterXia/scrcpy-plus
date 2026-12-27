@@ -1,0 +1,28 @@
+{
+  "name": "@scrcpy-plus/ui-image-viewer",
+  "version": "1.1.0",
+  "description": "Single image viewer",
+  "main": "cjs/image-viewer/index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liriliri/luna.git"
+  },
+  "keywords": [
+    "ui"
+  ],
+  "author": "redhoodsu",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/liriliri/luna/issues"
+  },
+  "homepage": "https://github.com/liriliri/luna#readme",
+  "module": "esm/image-viewer/index.js",
+  "exports": {
+    ".": "./esm/image-viewer/index.js",
+    "./css": "./ui-image-viewer.css",
+    "./ui-image-viewer.css": "./ui-image-viewer.css",
+    "./package.json": "./package.json",
+    "./react": "./esm/image-viewer/react.js"
+  },
+  "private": true
+}

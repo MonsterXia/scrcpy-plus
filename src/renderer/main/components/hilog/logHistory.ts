@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import dateFormat from 'licia/dateFormat'
-import type { IEntry } from 'luna-logcat'
+import dateFormat from '@scrcpy-plus/utilities/dateFormat'
+import type { IEntry } from '@scrcpy-plus/ui-logcat'
 
 export interface DeviceEntry {
   date: Date | string

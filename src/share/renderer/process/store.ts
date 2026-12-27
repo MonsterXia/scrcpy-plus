@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { action, computed, makeObservable, observable, runInAction } from 'mobx'
 import type { IProcess } from '../../common/types'
-import fileSize from 'licia/fileSize'
+import fileSize from '@scrcpy-plus/utilities/fileSize'
 import BaseStore from '../store/BaseStore'
 
 

@@ -1,4 +1,4 @@
-import convertBin from 'licia/convertBin'
+import convertBin from '@scrcpy-plus/utilities/convertBin'
 
 export { parseLayoutXml as xmlToDom } from './layoutHierarchy'
 export { normalizePort } from './portEndpoint'

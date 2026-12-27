@@ -7,7 +7,7 @@ import {
   ITarget,
 } from 'common/types'
 import { handleEvent, resolveResources } from 'share/main/lib/util'
-import Hdc, { Client } from 'hdckit'
+import Hdc, { Client } from '@scrcpy-plus/hdc-client'
 import log from 'share/common/log'
 import os from 'node:os'
 import process from 'node:process'
@@ -28,7 +28,7 @@ import { getSettingsStore } from './store'
 import { app } from 'electron'
 import * as window from 'share/main/lib/window'
 import childProcess from 'node:child_process'
-import Emitter from 'licia/Emitter'
+import Emitter from '@scrcpy-plus/utilities/Emitter'
 
 export const deviceEvents = new Emitter()
 
@@ -269,7 +269,7 @@ async function readTargets(includeUnavailable: boolean, signal?: AbortSignal): P
   return { targets, isCurrent, ownsTarget }
 }
 
-// Probe the existing endpoint directly. A normal hdckit list can start HDC.
+// Probe the existing endpoint directly. A normal hdcClient list can start HDC.
 export async function diagnoseHdc(targets: ITarget[]): Promise<DiagnosticStep[]> {
   const route = endpoint
   if (!await hasServerGreeting(route.port) || endpoint !== route) {

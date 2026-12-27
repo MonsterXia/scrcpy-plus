@@ -55,7 +55,7 @@ test('the real video route accepts updates during language initialization and re
     'common/util': { t: key => key },
     './lib/language': { initLanguage: () => language },
     'share/renderer/video/store': store,
-    'licia/getUrlParam': key => win.location.searchParams.get(key),
+    '@scrcpy-plus/utilities/getUrlParam': key => win.location.searchParams.get(key),
     'share/renderer/main': {},
     'share/renderer/video/App.js': 'video player',
     './main/App.js': 'workspace',
@@ -114,7 +114,7 @@ for (const [page, expectedModule, title] of windowCases) {
       'common/util': { t: key => locale.get() + '/' + key },
       './lib/language': { initLanguage: () => language },
       'share/renderer/video/store': { startVideoSession() { assert.equal(page, 'video') } },
-      'licia/getUrlParam': () => page,
+      '@scrcpy-plus/utilities/getUrlParam': () => page,
       'share/renderer/main': {},
       [expectedModule]: 'selected window',
     })

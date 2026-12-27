@@ -23,7 +23,7 @@ const widgetContext = vm.createContext({
   getComputedStyle, setTimeout, clearTimeout, setInterval, clearInterval,
 })
 vm.runInContext(buildSync({
-  stdin: { contents: "export { default as Grid } from 'luna-data-grid/react'; export * as Toolbar from 'luna-toolbar/react'", resolveDir: process.cwd() },
+  stdin: { contents: "export { default as Grid } from '@scrcpy-plus/ui-data-grid/react'; export * as Toolbar from '@scrcpy-plus/ui-toolbar/react'", resolveDir: process.cwd() },
   bundle: true, platform: 'browser', format: 'iife', globalName: 'Widgets', write: false,
   external: ['react', 'react/jsx-runtime'],
 }).outputFiles[0].text, widgetContext)
@@ -33,7 +33,7 @@ const source = transformSync(readFileSync(filename, 'utf8'), {
   loader: 'tsx', format: 'cjs', jsx: 'automatic',
 }).code
 
-// Actual Webview, React/MobX, installed Luna grid and toolbar. Shared icon and
+// Actual Webview, React/MobX, installed UI grid and toolbar. Shared icon and
 // resize hook are presentation adapters so CI needs no src/share checkout.
 async function fixture(t, metadata) {
   const opened = []
@@ -51,12 +51,12 @@ async function fixture(t, metadata) {
     '../../store': store, './Webview.module.scss': {},
     'common/util': { t: key => key },
     'share/renderer/lib/hooks': { useWindowResize() {} },
-    'luna-toolbar/react': { __esModule: true, ...Toolbar },
+    '@scrcpy-plus/ui-toolbar/react': { __esModule: true, ...Toolbar },
     'share/renderer/lib/util': { notify() {} },
-    'share/renderer/components/ToolbarIcon': props => h(Toolbar.LunaToolbarButton,
+    'share/renderer/components/ToolbarIcon': props => h(Toolbar.UiToolbarButton,
       { onClick: props.onClick, disabled: props.disabled },
       h('span', { className: `icon-${props.icon}` })),
-    'luna-data-grid/react': props => h(Grid, { ...props, onCreate(instance) {
+    '@scrcpy-plus/ui-data-grid/react': props => h(Grid, { ...props, onCreate(instance) {
       grid = instance
       props.onCreate(instance)
     } }),
@@ -64,7 +64,7 @@ async function fixture(t, metadata) {
   const module = { exports: {} }
   vm.runInNewContext(source, {
     module, exports: module.exports, document, window,
-    // Only the component's poll clock is inert; Luna runs its actual lifecycle.
+    // Only the component's poll clock is inert; UI runs its actual lifecycle.
     setTimeout: () => 1, clearTimeout() {},
     main: {
       async getHarmonyWebviewBundle(key) {

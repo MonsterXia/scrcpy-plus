@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
-const Emitter = require('licia/Emitter')
+const Emitter = require('@scrcpy-plus/utilities/Emitter')
 const fs = require('node:fs')
 const vm = require('node:vm')
 const { transformSync } = require('esbuild')
@@ -39,7 +39,7 @@ async function harness() {
         if (id === 'share/main/lib/util') return { handleEvent: (name, fn) => handlers.set(name, fn) }
         if (id === 'share/main/lib/window') return { sendTo: (...args) => sent.push(args) }
         if (id === 'share/common/log') return () => logger
-        if (id.startsWith('licia/')) return require(id)
+        if (id.startsWith('@scrcpy-plus/utilities/')) return require(id)
         throw new Error(`Unexpected import: ${id}`)
       },
     })

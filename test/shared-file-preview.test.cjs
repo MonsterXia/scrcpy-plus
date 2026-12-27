@@ -7,7 +7,7 @@ test('file preview cancels obsolete reads, shows the text cutoff and revokes PDF
   const requests = new Map()
   const revoked = []
   const Preview = load('src/share/renderer/components/FilePreview.tsx', {
-    'luna-image-viewer': class {},
+    '@scrcpy-plus/ui-image-viewer': class {},
     'share/common/i18n': { t: key => key },
   }, {
     AbortController, TextDecoder,

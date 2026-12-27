@@ -51,7 +51,7 @@ npm run verify:desktop -- workflows
 
 按[各功能入口](features/README.md)检查操作和断言。用 `playwright-core` 的 `_electron` 和真实控件执行 `click`、`selectOption`、`check`、`fill`。优先使用可访问名称和 `data-*`。面板访问后会保留，限定 `[aria-hidden="false"]` 并等待新内容。扩展流程时用 `act` 记录动作、`capture` 保存结果，不调用 store、IPC setter 或测试接口代替点击。复制操作通过 `isolatedCopy` 在渲染进程接收本次点击的新写入，保持系统剪贴板不变。
 
-沿用 `script/check-luna-grid.mjs` 的启动前设备隔离和 `script/check-plus-ui.mjs` 的会话边界。仅在临时进程中替换设备发现和概览读取，`mirrors` 另模拟启动、停止、会话及布局 IPC。`workflows` 使用模拟投屏窗口和设备操作，复用真实的编排、参数校验和脚本库。主进程 HDC 跟踪器连接本次监听的 `127.0.0.1` 随机端口，返回空列表。每个进程限时 45 秒，避免到达 60 秒的后台真机发现定时器。超时退出码 124 视为失败。不要延长时限来绕过隔离。
+沿用 `script/check-ui-grid.mjs` 的启动前设备隔离和 `script/check-plus-ui.mjs` 的会话边界。仅在临时进程中替换设备发现和概览读取，`mirrors` 另模拟启动、停止、会话及布局 IPC。`workflows` 使用模拟投屏窗口和设备操作，复用真实的编排、参数校验和脚本库。主进程 HDC 跟踪器连接本次监听的 `127.0.0.1` 随机端口，返回空列表。每个进程限时 45 秒，避免到达 60 秒的后台真机发现定时器。超时退出码 124 视为失败。不要延长时限来绕过隔离。
 
 ## Evidence
 

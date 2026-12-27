@@ -23,7 +23,7 @@ async function fixture(t, options = {}) {
     },
     'share/renderer/lib/util': { notify() {} },
     '../../../assets/default-icon.svg': 'default.png',
-    'luna-modal/react': ({children}) => React.createElement('div', null, children),
+    '@scrcpy-plus/ui-modal/react': ({children}) => React.createElement('div', null, children),
   }).default
   let closes = 0
   function Harness() {

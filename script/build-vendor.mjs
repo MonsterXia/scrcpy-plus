@@ -1,11 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { localPackage } from './lib/local-packages.mjs'
 import { buildPackage } from './lib/vendor-build.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'vendor/manifest.json'), 'utf8'))
-const packages = manifest.packages.map(({ name }) => path.join(root, 'vendor/packages', name))
+const packages = manifest.packages.map(source => path.join(root, localPackage(source).directory))
 async function build() {
   for (const dir of packages) await buildPackage(dir)
   fs.writeFileSync(path.join(root, 'vendor/.build-stamp'), String(Date.now()))

@@ -9,12 +9,12 @@
 
 ## DEV-02 打开 HarmonyOS HiLog 会清空设备日志
 
-- **P1 · 静态调用链与现有协议测试确认。** 首次访问日志面板和重启读取都会打开流，桌面入口固定传 `clear: true`。hdckit 在建立读取通道前运行设备侧 `hilog -r`，导致设备日志缓冲丢失。界面提示只提到重启。首次访问、重新挂载和更换设备也走此入口。[面板挂载](../../../src/renderer/main/components/workspace/Panel.tsx#L9-L22)、[打开日志流](../../../src/renderer/main/components/hilog/useLogStream.ts#L39-L60)、[旧缓冲清除请求](../../../src/main/lib/hdc/hilogSessions.ts#L16-L23)、[设备命令](../../../vendor/packages/hdckit/src/hdc/Target.ts#L95-L103)、[日志专项](../M3-3-hilog.md)
+- **P1 · 静态调用链与现有协议测试确认。** 首次访问日志面板和重启读取都会打开流，桌面入口固定传 `clear: true`。hdckit 在建立读取通道前运行设备侧 `hilog -r`，导致设备日志缓冲丢失。界面提示只提到重启。首次访问、重新挂载和更换设备也走此入口。[面板挂载](../../../src/renderer/main/components/workspace/Panel.tsx#L9-L22)、[打开日志流](../../../src/renderer/main/components/hilog/useLogStream.ts#L39-L60)、[旧缓冲清除请求](../../../src/main/lib/hdc/hilogSessions.ts#L16-L23)、[设备命令](../../../vendor/packages/hdc-client/src/hdc/Target.ts#L95-L103)、[日志专项](../M3-3-hilog.md)
 - **处理与验收。** 启动读取保持设备缓冲。界面清空本地行，设备缓冲重置如需保留则单独明确确认。用假设备断言打开和重启都未调用清除，再在允许写日志的测试设备用合成标记验证读前读后都能查到标记。
 
 ## DEV-03 HarmonyOS HiLog 延迟或丢失最后一条记录并截断多行消息
 
-- **P2 · 合成数据流复现。** 解析器需要下一条头部才发送前一条，关闭时直接清空尾部。最后一条完整记录在设备静默时一直不可见，正常结束也会丢失。使用合成 UTF-8 流输入两条记录，首条附续行，收到的只有首条的第一行。现有回归把保留尾部并在结束时丢弃作为预期。[头部解析和消息](../../../vendor/packages/hdckit/src/hdc/Hilog.ts#L7-L25)、[读取和收尾](../../../vendor/packages/hdckit/src/hdc/Hilog.ts#L43-L77)、[既有帧边界测试](../../../test/hdckit-hilog.test.cjs#L104-L131)
+- **P2 · 合成数据流复现。** 解析器需要下一条头部才发送前一条，关闭时直接清空尾部。最后一条完整记录在设备静默时一直不可见，正常结束也会丢失。使用合成 UTF-8 流输入两条记录，首条附续行，收到的只有首条的第一行。现有回归把保留尾部并在结束时丢弃作为预期。[头部解析和消息](../../../vendor/packages/hdc-client/src/hdc/Hilog.ts#L7-L25)、[读取和收尾](../../../vendor/packages/hdc-client/src/hdc/Hilog.ts#L43-L77)、[既有帧边界测试](../../../test/hdc-client-hilog.test.cjs#L104-L131)
 - **处理与验收。** 用真实 HiLog 样本确认行边界、续行和正常 EOF 的语义，保留多行消息并交付已完成记录。测试独立最后一条、安静期间、正常结束、断连、部分头部及 UTF-8 跨包。
 
 ## DEV-04 HarmonyOS Shell 和 HiLog 未在丢失发起文档时回收
@@ -69,12 +69,12 @@
 
 ## DEV-14 hdckit 连接只触发 close 时读取无法结束
 
-- **P2 · 本机回环套接字复现。** 定长读取监听 `readable`、`end`、`error`。套接字在无错误销毁时只发 `close`，正在读的 Promise 和监听仍保留。回环测试验证关闭后 `readValue` 仍挂起。调用方用带错误的销毁绕过了部分路径，底层通用读取仍受到影响。[定长读取](../../../vendor/packages/hdckit/src/hdc/Connection.ts#L19-L54)、[已知读等待回归](../../../test/shell-timeout.test.cjs#L275-L294)
+- **P2 · 本机回环套接字复现。** 定长读取监听 `readable`、`end`、`error`。套接字在无错误销毁时只发 `close`，正在读的 Promise 和监听仍保留。回环测试验证关闭后 `readValue` 仍挂起。调用方用带错误的销毁绕过了部分路径，底层通用读取仍受到影响。[定长读取](../../../vendor/packages/hdc-client/src/hdc/Connection.ts#L19-L54)、[已知读等待回归](../../../test/shell-timeout.test.cjs#L275-L294)
 - **处理与验收。** 统一处理关闭事件和开始时已销毁的套接字，释放所有监听并完成正在等待读取的队列。覆盖完整帧交付、部分帧关闭、仅 `close`、带错误关闭及关闭后重连。
 
 ## DEV-15 HDC 发现超时后会继续复用挂起的底层请求
 
-- **P2 · 静态调用链确认。** HDC 枚举通过 `listTargets` 打开连接并等待握手和目标列表回执。应用的 6.5 秒发现期限只拒绝当前调用，缓存的 `harmonyRead` 要等原始请求结算才清除。如果已连接的 HDC 服务停止回复而没有关闭连接，后续发现继续等待同一个请求。目标 Shell 的就绪探测另有类似缺口，其十秒期限只在等待探测返回后检查。[枚举调用](../../../src/main/lib/hdc.ts#L130-L149)、[枚举传输](../../../vendor/packages/hdckit/src/hdc/Client.ts#L10-L16)、[握手](../../../vendor/packages/hdckit/src/hdc/Connection.ts#L89-L110)、[目标探测](../../../vendor/packages/hdckit/src/hdc/Target.ts#L33-L47)、[应用发现缓存](../../../src/main/lib/devices/index.ts#L15-L29)
+- **P2 · 静态调用链确认。** HDC 枚举通过 `listTargets` 打开连接并等待握手和目标列表回执。应用的 6.5 秒发现期限只拒绝当前调用，缓存的 `harmonyRead` 要等原始请求结算才清除。如果已连接的 HDC 服务停止回复而没有关闭连接，后续发现继续等待同一个请求。目标 Shell 的就绪探测另有类似缺口，其十秒期限只在等待探测返回后检查。[枚举调用](../../../src/main/lib/hdc.ts#L130-L149)、[枚举传输](../../../vendor/packages/hdc-client/src/hdc/Client.ts#L10-L16)、[握手](../../../vendor/packages/hdc-client/src/hdc/Connection.ts#L89-L110)、[目标探测](../../../vendor/packages/hdc-client/src/hdc/Target.ts#L33-L47)、[应用发现缓存](../../../src/main/lib/devices/index.ts#L15-L29)
 - **处理与验收。** 给握手和目标探测传入可取消的期限，超时后关闭此次拥有的套接字，允许下一次刷新重新发现。测试回环服务第一次接受连接但保持静默、第二次正常应答，并验证迟到结果不覆盖新的目标代际。
 
 ## 2026-12-10 修复交接

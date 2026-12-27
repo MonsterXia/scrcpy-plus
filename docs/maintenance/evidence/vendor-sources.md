@@ -7,7 +7,7 @@
 | 范围 | 仓内依据和处理 |
 | --- | --- |
 | 四项桌面改编 | [mz、VS Code、async-limiter 和 dd-plist](../desktop-notices.md#许可原文和待核事项)均已定位到直接发布包、文件及使用入口。保留[补充声明](../../../vendor/desktop-notices/)和较早版本的出处。 |
-| hdckit、Licia、16 个 Luna 包 | 对照 [18 份原始清单](../../../vendor/manifest.json)的名称、版本、来源和许可摘要。16 个 LICENSE 与首次导入的原文一致。luna-modal 和 luna-toolbar 各增加一行本项目替代实现的署名，移除该行后均与原文一致。另保留 [Luna 共享控件](../../../vendor/luna-controls/LICENSE)及 [Licia 构建辅助代码](../../../script/lib/licia-build.mjs)的来源。 |
+| hdckit、Licia、16 个 Luna 包 | 对照 [18 份原始清单](../../../vendor/manifest.json)的名称、版本、来源和许可摘要。16 个 LICENSE 与首次导入的原文一致。luna-modal 和 luna-toolbar 各增加一行本项目替代实现的署名，移除该行后均与原文一致。另保留 [Luna 共享控件](../../../vendor/ui-controls/LICENSE)及 [Licia 构建辅助代码](../../../script/lib/utilities-build.mjs)的来源。 |
 | Tango 的 9 个包 | 逐项比对锁定 npm 版本，保留各自的 MIT 正文、Simon Chan 署名及本地修改记录，详见下表。 |
 | Android 服务端 | [scrcpy 3.3.3](../../../vendor/scrcpy-server/SOURCE.json) 保留 [Apache-2.0](../../../vendor/scrcpy-server/LICENSE) 和 [AOSP 与修改说明](../../../vendor/scrcpy-server/ATTRIBUTION.txt)。许可与[上游](https://github.com/Genymobile/scrcpy/blob/e5e58b1b307d92cbe3432431a9e22cd648f8d4d1/LICENSE) Git blob 均为 `1196b3dae0a3b16c21457f7a923417a3ee6fbc58`。保留[六改一增的标记](../android-delivery-audit.md#固定版本的许可与署名)。 |
 | iOS 签名器 | [四个上游 fork](../../../native/ios-sign/forks/) 中 isideload、idevice 保留 MIT，srp 保留 MIT 与 Apache-2.0，apple-codesign-quick 保留 LGPL-2.1-or-later 和两份修改文件头。复核 [idevice](https://github.com/jkcoxson/idevice/blob/d32c8189c51c2789496b0768039419c3705498c3/LICENSE.txt)、[isideload](https://github.com/nab138/isideload/blob/a733f536f4f24611a9971a62285bfbff869f92c9/LICENSE) 两份原文，Git blob 分别与本仓 `bae7492b`、`78a8b6b5` 相同。另见[签名器注册表声明](../ios-sign-notices.md)、[原生流库清单](../../../vendor/ios-usb-stream/manifest.json)和 [Apple 证书](../ios-signing-migration.md#apple-公共证书)。 |
@@ -17,11 +17,11 @@
 
 ## Licia 历史来源
 
-在 [456 个现用 TypeScript 模块](../../../vendor/packages/licia/src/)中复查外部来源注释。保留 Licia 1.49.0 的 MIT 原文、原始测试和历史对照。以下材料给出来源和使用边界，原作者未记录的修订没有补填为实际版本。
+在 [456 个现用 TypeScript 模块](../../../vendor/packages/utilities/src)中复查外部来源注释。保留 Licia 1.49.0 的 MIT 原文、原始测试和历史对照。以下材料给出来源和使用边界，原作者未记录的修订没有补填为实际版本。
 
 - [Lodash](../../../vendor/desktop-notices/licia-lodash.txt) 涵盖 castPath、deburr。[其他工具声明](../../../vendor/desktop-notices/licia-utilities.txt)覆盖 ini、isFullWidth、slugify、morphDom。上游在 `727cd1e5` 的六个文件均对上原始清单。参考版 npm 原文均与对应 GitHub 版本核对。
-- [浏览器与小程序声明](../../../vendor/desktop-notices/licia-browser.txt)记录 cssPriority、easing、highlight、selector、wx 以及 parseHtml 的历史来源。旧 HTML 解析器所引 [John Resig 版本](https://johnresig.com/files/htmlparser.js)还标注 Erik Arvidsson 的 MPL 来源。现用 [parseHtml](../../../vendor/packages/licia/src/parseHtml.ts)改用本地逐字符读取标签及属性，保留回调接口和历史出处。9,360 种组合的新旧行为相同。额外测试覆盖属性末尾反斜线、引号、空属性和自闭合分隔。以反斜线结尾的引号属性不会再吞掉后一个属性。部分缺少属性分隔符的畸形标签可能与旧实现解析不同。
-- [morse](../../../vendor/packages/licia/src/morse.ts) 保留 [Licia 的 54 项兼容码值](https://github.com/liriliri/licia/blob/727cd1e5f92af3da75dc6c0767fd647d21aa5ec0/src/morse.js)。其中 45 项直接对应 [ITU-R M.1677-1](https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.1677-1-200910-I!!PDF-E.pdf#page=4)。另有五个重音字母、分号、下划线、合并括号和七点表示空格的兼容处理。保留旧注中的 calguire 网址，原网页本次不可访问，未引入其页面或声明该网页采用 MIT。[seedRandom](../../../vendor/packages/licia/src/seedRandom.ts) 的问答链接用于说明递推常数，保留本地闭包实现及算法出处。
+- [浏览器与小程序声明](../../../vendor/desktop-notices/licia-browser.txt)记录 cssPriority、easing、highlight、selector、wx 以及 parseHtml 的历史来源。旧 HTML 解析器所引 [John Resig 版本](https://johnresig.com/files/htmlparser.js)还标注 Erik Arvidsson 的 MPL 来源。现用 [parseHtml](../../../vendor/packages/utilities/src/parseHtml.ts)改用本地逐字符读取标签及属性，保留回调接口和历史出处。9,360 种组合的新旧行为相同。额外测试覆盖属性末尾反斜线、引号、空属性和自闭合分隔。以反斜线结尾的引号属性不会再吞掉后一个属性。部分缺少属性分隔符的畸形标签可能与旧实现解析不同。
+- [morse](../../../vendor/packages/utilities/src/morse.ts) 保留 [Licia 的 54 项兼容码值](https://github.com/liriliri/licia/blob/727cd1e5f92af3da75dc6c0767fd647d21aa5ec0/src/morse.js)。其中 45 项直接对应 [ITU-R M.1677-1](https://www.itu.int/dms_pubrec/itu-r/rec/m/R-REC-M.1677-1-200910-I!!PDF-E.pdf#page=4)。另有五个重音字母、分号、下划线、合并括号和七点表示空格的兼容处理。保留旧注中的 calguire 网址，原网页本次不可访问，未引入其页面或声明该网页采用 MIT。[seedRandom](../../../vendor/packages/utilities/src/seedRandom.ts) 的问答链接用于说明递推常数，保留本地闭包实现及算法出处。
 - 两个桌面目标的以上模块中仅 `castPath.js` 参与当前构建。[生成器](../../../script/lib/desktop-materials.mjs)按实际输入选择补充声明，使用新组时需要复核摘要。[回归](../../../test/desktop-notices.test.cjs)覆盖未使用、缺件和内容变化。
 
 ## Tango 源码比对

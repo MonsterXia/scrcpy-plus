@@ -1,5 +1,5 @@
 import type { ReactNode, SelectHTMLAttributes } from 'react'
-import LunaToolbar, { LunaToolbarSpace } from 'luna-toolbar/react'
+import UiToolbar, { UiToolbarSpace } from '@scrcpy-plus/ui-toolbar/react'
 import Style from './Toolbar.module.scss'
 
 interface Props {
@@ -13,13 +13,13 @@ export default function MirrorToolsPanel({ id, expanded, children, footer }: Pro
   return (
     <div id={id} className={Style.panel} data-visible={expanded}
       aria-hidden={!expanded} inert={!expanded}>
-      <LunaToolbar className={Style.container}>
+      <UiToolbar className={Style.container}>
         {children}
         {footer && <>
-          <LunaToolbarSpace />
+          <UiToolbarSpace />
           <div className={Style.details}>{footer}</div>
         </>}
-      </LunaToolbar>
+      </UiToolbar>
     </div>
   )
 }

@@ -2,10 +2,10 @@
 import type { Document, Element as XmlElement } from '@xmldom/xmldom'
 import { observer } from 'mobx-react-lite'
 import { useCallback, useRef } from 'react'
-import type DomViewer from 'luna-dom-viewer'
-import LunaDomViewer from 'luna-dom-viewer/react'
+import type DomViewer from '@scrcpy-plus/ui-dom-viewer'
+import UiDomViewer from '@scrcpy-plus/ui-dom-viewer/react'
 import { copyPanelText } from '../../lib/util'
-import xpath from 'licia/xpath'
+import xpath from '@scrcpy-plus/utilities/xpath'
 import { t } from 'common/util'
 import store from '../../store'
 import styles from './Tree.module.scss'
@@ -103,7 +103,7 @@ export default observer(function LayoutTree({
         }}
       >
         {root && (
-          <LunaDomViewer
+          <UiDomViewer
             key={detailed ? 'with-metadata' : 'summary'}
             node={viewerNode(root)}
             theme={store.theme}

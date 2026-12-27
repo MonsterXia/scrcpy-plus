@@ -55,7 +55,7 @@ body {
 }
 
 .platform-windows {
-  --luna-font-family: system-ui, 'Segoe UI', 'Microsoft YaHei UI', sans-serif !important;
+  --ui-font-family: system-ui, 'Segoe UI', 'Microsoft YaHei UI', sans-serif !important;
 }
 
 body.platform-windows,
@@ -63,7 +63,7 @@ body.platform-windows,
 .platform-windows input,
 .platform-windows button,
 .platform-windows .cet-titlebar {
-  font-family: var(--luna-font-family) !important;
+  font-family: var(--ui-font-family) !important;
 }
 
 ::-webkit-scrollbar {

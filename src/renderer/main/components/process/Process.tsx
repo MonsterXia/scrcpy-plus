@@ -2,9 +2,9 @@
 import { observer } from 'mobx-react-lite'
 import { computed } from 'mobx'
 import { useRef, useEffect, useState, useMemo } from 'react'
-import type DataGrid from 'luna-data-grid'
-import Grid from 'luna-data-grid/react'
-import fileSize from 'licia/fileSize'
+import type DataGrid from '@scrcpy-plus/ui-data-grid'
+import Grid from '@scrcpy-plus/ui-data-grid/react'
+import fileSize from '@scrcpy-plus/utilities/fileSize'
 import { t } from 'common/util'
 import type { IAppDeviceScope } from 'common/types'
 import { useWindowResize } from 'share/renderer/lib/hooks'
@@ -72,8 +72,8 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
   useEffect(() => {
     const host = surfaceRef.current!
     function labelRows() {
-      host.querySelector('.luna-data-grid')?.setAttribute('tabindex', '-1')
-      for (const el of host.querySelectorAll<HTMLElement & { dataGridNode?: { data: DeviceProcess } }>('.luna-data-grid-node')) {
+      host.querySelector('.ui-data-grid')?.setAttribute('tabindex', '-1')
+      for (const el of host.querySelectorAll<HTMLElement & { dataGridNode?: { data: DeviceProcess } }>('.ui-data-grid-node')) {
         const row = el.dataGridNode?.data
         if (row) {
           el.tabIndex = 0

@@ -8,19 +8,23 @@
 
 ## 修改与编译
 
+应用使用项目作用域下的私有包。HDC 协议客户端从 `@scrcpy-plus/hdc-client` 导入，通用工具按需从 `@scrcpy-plus/utilities/trim` 等子路径导入。16 个 UI 组件使用 `@scrcpy-plus/ui-*`，三个组件共享 `@scrcpy-plus/ui-controls`。样式文件和选择器都使用 `ui-` 前缀。
+
+[名称映射](../script/lib/local-packages.mjs)把导入清单中的上游名转换为本地包名与目录。构建、源码核验和发行声明共用这份映射。上游包名、原始哈希与许可证仍按导入时的信息记录。
+
 | 内容 | 可维护源码 | 生成结果 |
 | --- | --- | --- |
-| HDC 客户端（[独立重写进度与接口](../docs/maintenance/hdckit-migration.md)） | `packages/hdckit/src/**/*.ts` | `packages/hdckit/dist/` |
-| Luna 组件和 React 包装 | `packages/luna-*/src/`，Tab、Setting、Command Palette 共用 `luna-controls/` | 对应包的 `cjs/`、`esm/` 与声明文件 |
-| Luna 组件样式 | 对应包的 `src/<组件>/style.scss` | 包根目录 `luna-*.css` |
-| Licia 工具 | `packages/licia/src/*.ts` 独立模块及 `*.js` 遗留模块，配套 `test/` | 包根目录 JS、声明及 Node/browser 入口索引 |
+| HDC 客户端（[独立重写进度与接口](../docs/maintenance/hdckit-migration.md)） | `packages/hdc-client/src/**/*.ts` | `packages/hdc-client/dist/` |
+| UI 组件和 React 包装 | `packages/ui-*/src/`，Tab、Setting、Command Palette 共用 `ui-controls/` | 对应包的 `cjs/`、`esm/` 与声明文件 |
+| UI 组件样式 | 对应包的 `src/<组件>/style.scss` | 包根目录 `ui-*.css` |
+| 通用工具 | `packages/utilities/src/*.ts` 独立模块，配套 `test/` | 包根目录 JS、声明及 Node/browser 入口索引 |
 | 共享 Electron 和图标源 | 仓库 `src/share`、`src/renderer/icon` | 随应用构建；不再是 Git 子模块 |
 
 直接编辑这些源码并提交到本仓库即可，不要改 `node_modules` 或被忽略的生成文件。
 
-16 个 Luna 包的独立实现均已合入。逐批 PR、生产调用、旧字体核对、保留的 Licia 依赖及剩余安装包验收见[组件清单](../docs/maintenance/luna-migration.md)。
+16 个 UI 包的独立实现均已合入。逐批 PR、生产调用、旧字体核对、保留的 Licia 依赖及剩余安装包验收见[组件清单](../docs/maintenance/luna-migration.md)。
 
-Luna ImageViewer 的图片过渡仅覆盖尺寸、位置和旋转属性，避免 `transition: all` 延迟继承的 `visibility`、在工作台切页后残留。复现脚本与边界见[截图切页验证](../docs/maintenance/screenshot-navigation.md)。
+`@scrcpy-plus/ui-image-viewer` 的图片过渡仅覆盖尺寸、位置和旋转属性，避免 `transition: all` 延迟继承的 `visibility`、在工作台切页后残留。复现脚本与边界见[截图切页验证](../docs/maintenance/screenshot-navigation.md)。
 
 ```text
 npm ci
@@ -30,33 +34,33 @@ npm run build
 npm run pack -- --no-publish
 ```
 
-`npm ci` 的 postinstall 编译本地包；使用 `--ignore-scripts` 安装后，手动运行 `build:vendor`。三个 `build:*`、`test` 和 `dev` 入口会先准备源码产物。`npm run dev` 监听 HDC/Licia/Luna 的原始源码与样式；成功重编译后刷新 renderer 的依赖缓存。等编译和 Vite 重启就绪再加载窗口；renderer 的 HMR 当前关闭，需要手动刷新，主进程/preload 改动需重启 Electron。不要同时在同一检出运行会重写生成目录的 build/test/dev，使用独立检出并行验证。
+`npm ci` 的 postinstall 编译本地包；使用 `--ignore-scripts` 安装后，手动运行 `build:vendor`。三个 `build:*`、`test` 和 `dev` 入口会先准备源码产物。`npm run dev` 监听 HDC 客户端、工具库和 UI 组件 的原始源码与样式；成功重编译后刷新 renderer 的依赖缓存。等编译和 Vite 重启就绪再加载窗口；renderer 的 HMR 当前关闭，需要手动刷新，主进程/preload 改动需重启 Electron。不要同时在同一检出运行会重写生成目录的 build/test/dev，使用独立检出并行验证。
 
-Licia 已迁移模块使用 `src/<模块>.ts`，遗留模块继续使用含类型片段的 JS。两者共同生成原有深路径与环境索引。`npm run test:licia -- cloneDeep` 可重建并运行单模块测试，`--fallback cloneDeep` 在隔离目录测试兼容实现。`npm test` 运行应用回归及两种模式的全部可用 Node 测试。完整流程和 4 项外部夹具排除见 [Licia 维护说明](packages/licia/MAINTENANCE.md)。
+工具库的 456 个模块全部使用 `src/<模块>.ts`，编译时生成单模块入口和环境索引。`npm run test:utilities -- cloneDeep` 可重建并运行单模块测试，`--fallback cloneDeep` 在隔离目录测试兼容实现。`npm test` 运行应用回归及两种模式的全部可用 Node 测试。完整流程和 4 项外部夹具排除见 [工具库维护说明](packages/utilities/MAINTENANCE.md)。
 
-TypeScript 编译使用 `noCheck` 生成模块与声明。Luna 重写沿用项目使用的包名、CJS/ESM、React 和 CSS 入口，按组件维护生命周期、兼容适配和类型测试。原始快照和发布版本可从 manifest 与各包的 `upstream-package.json` 追溯。
+TypeScript 编译使用 `noCheck` 生成模块与声明。UI 组件保留 CJS/ESM、React 和 CSS 入口，按组件维护生命周期、兼容适配和类型测试。原始快照和发布版本可从 manifest 与各包的 `upstream-package.json` 追溯。
 
-## Luna DataGrid 本地适配
+## 数据表格 本地适配
 
-`luna-data-grid` 的可选 `rowHeight` 同时驱动单元格 CSS、高度/总空间与虚拟滚动偏移，默认仍为 20px。只接受 16–80 的有限数值并取整；无效输入恢复 20px。React 包装支持创建与后续属性更新。主工作区显式采用应用列表 32px、进程/WebView/端口列表 28px，独立进程工具窗口采用 28px；其他使用者保持原默认，不得仅用 CSS 拉高虚拟行。表头继续使用引擎测量值。`columns` 选项更新会按 id 同步 title，供运行时语言切换使用，无需重建网格、数据行或选择。回归见 `test/data-grid-height.test.cjs`，包含真实引擎的非默认高度滚动、动态切换与默认兼容性；`npm run build:vendor` 重建生成入口与样式。
+`@scrcpy-plus/ui-data-grid` 的可选 `rowHeight` 同时驱动单元格 CSS、高度/总空间与虚拟滚动偏移，默认仍为 20px。只接受 16–80 的有限数值并取整；无效输入恢复 20px。React 包装支持创建与后续属性更新。主工作区显式采用应用列表 32px、进程/WebView/端口列表 28px，独立进程工具窗口采用 28px；其他使用者保持原默认，不得仅用 CSS 拉高虚拟行。表头继续使用引擎测量值。`columns` 选项更新会按 id 同步 title，供运行时语言切换使用，无需重建网格、数据行或选择。回归见 `test/data-grid-height.test.cjs`，包含真实引擎的非默认高度滚动、动态切换与默认兼容性；`npm run build:vendor` 重建生成入口与样式。
 
 进程页在失活、读取失败或目标身份失效时调用 `clearSelection()`，使复用行的高亮和 React 保存的选择同步。恢复后可直接重新选择同一进程。回归见 `test/debug-workspaces.test.cjs`。
 
-## Tango 与 Licia 本地适配
+## Tango 与工具库 本地适配
 
 Tango ADB 的 [modInverse](tango/adb/src/daemon/mod-inverse.ts) 是 Scrcpy Plus 自有 MIT 实现。[crypto.ts](tango/adb/src/daemon/crypto.ts) 保留原导出和公钥写入逻辑。函数接收安全整数，模数至少为 2，参数无效或逆元不存在时返回 `NaN`。ADB 使用模数 `2 ** 32`。更新 Tango 时保留此替换，重建后用 `node --test test/tango-mod-inverse.test.cjs test/desktop-vite.test.cjs` 核对公钥编码及实际主进程输入。
 
 Tango 的来源版本见 [SOURCE.json](tango/SOURCE.json)。修改 `tango/*/src/` 后运行 `npm run build:tango`，导出契约变更需同步跟踪的 `esm/*.d.ts` 声明。直连 ADB 在收到 OKAY 时登记通道，同时等待本地 OPEN 写入完成。远端关闭保留已接收的排队数据，本地关闭或取消会唤醒等待者。分片写入在等待额度前后检查取消和关闭状态。SYNC 的 LIST、LIS2 提前退出时先读完本次响应，无法恢复协议边界时关闭通道。共享 ADB 按订阅状态计算可见设备变化，旧版服务的断开等待检查初始清单并响应取消。回归见 `test/tango-delivery.test.cjs`。
 
-Licia 的 `cacheRequire` 为每份编译缓存附加包装源码、编译选项、Node 版本和 V8 缓存版本的 SHA-256 摘要。可选的源文本缓存 `code` 保持独立。加权轮询器 `Wrr` 使用非负安全整数，存在小数权重时统一按百万分之一换算，不能精确换算或换算后超出安全整数范围的更新会抛出 `RangeError` 并保留原轮转状态。回归见 `test/licia-platform-rewrite.test.cjs` 和 `test/licia-structures-rewrite.test.cjs`。
+工具库的 `cacheRequire` 为每份编译缓存附加包装源码、编译选项、Node 版本和 V8 缓存版本的 SHA-256 摘要。可选的源文本缓存 `code` 保持独立。加权轮询器 `Wrr` 使用非负安全整数，存在小数权重时统一按百万分之一换算，不能精确换算或换算后超出安全整数范围的更新会抛出 `RangeError` 并保留原轮转状态。回归见 `test/utilities-platform-rewrite.test.cjs` 和 `test/utilities-structures-rewrite.test.cjs`。
 
 ## 来源、许可证与更新
 
-本地 `hdckit/UiDriver.ts` 已修复 TCP 粘包消费及控制请求生命周期：RPC 默认 10 秒、捕获停止回复 3 秒、TCP 连接 3 秒截止，断开/超时结束全部等待并丢弃旧连接；采用递增请求 ID，禁止因未知回复自动重发输入。测试入口为 `test/uitest-stream.test.cjs`、`test/uitest-connection.test.cjs`，动机和真机边界见[首帧恢复记录](../docs/maintenance/screencast-first-frame-recovery.md)。SDK检查兼容旧`UITEST_AGENT_LIBRARY@v1.1.0`及新`@v0.0.0#1.2.5`标记，后者使用`#`后的实际版本；按主/次版本匹配协议族，当前1.1 TCP客户端不因1.2 Unix agent数字更大而直接复用。同族较新补丁保留，畸形/重复标记拒绝，升级仍经过现有控制进程保护。这些是本地适配，不修改原始导入 manifest 哈希。 若有活动 UITest daemon 且协议族不同，拒绝自动恢复/替换并提示关闭其他调试工具；无 daemon 时才切换异族代理。
+本地 `packages/hdc-client/src/hdc/UiDriver.ts` 已修复 TCP 粘包消费及控制请求生命周期：RPC 默认 10 秒、捕获停止回复 3 秒、TCP 连接 3 秒截止，断开/超时结束全部等待并丢弃旧连接；采用递增请求 ID，禁止因未知回复自动重发输入。测试入口为 `test/uitest-stream.test.cjs`、`test/uitest-connection.test.cjs`，动机和真机边界见[首帧恢复记录](../docs/maintenance/screencast-first-frame-recovery.md)。SDK检查兼容旧`UITEST_AGENT_LIBRARY@v1.1.0`及新`@v0.0.0#1.2.5`标记，后者使用`#`后的实际版本；按主/次版本匹配协议族，当前1.1 TCP客户端不因1.2 Unix agent数字更大而直接复用。同族较新补丁保留，畸形/重复标记拒绝，升级仍经过现有控制进程保护。这些是本地适配，不修改原始导入 manifest 哈希。 若有活动 UITest daemon 且协议族不同，拒绝自动恢复/替换并提示关闭其他调试工具；无 daemon 时才切换异族代理。
 
-`manifest.json` 记录 18 个包的版本、npm integrity、发布 gitHead、源码归档及导入文件的 SHA-256。Licia 的 `publishedFiles` 记录原 npm 产物哈希，`upstream/` 留存原生成规则供对照。本地构建输入和分批替换路径见[平台工具迁移记录](../docs/maintenance/licia-platform-migration.md)。HDC/Luna 从对应 TS/样式编译。`upstream-package.json` 是历史发布元数据，包内 `package.json` 定义实际构建使用的私有包入口。
+`manifest.json` 记录 18 个包的版本、npm integrity、发布 gitHead、源码归档及导入文件的 SHA-256。Licia 的 `publishedFiles` 记录原 npm 产物哈希，`upstream/` 留存原生成规则供对照。本地构建输入和分批替换路径见[平台工具迁移记录](../docs/maintenance/licia-platform-migration.md)。HDC 客户端与 UI 组件从对应 TS/样式编译。`upstream-package.json` 是历史发布元数据，包内 `package.json` 定义实际构建使用的私有包入口。
 
-[hdckit 客户端](packages/hdckit/LICENSE)、Licia、Luna 的 MIT 原文和作者信息保留在各包 LICENSE。两份共享源码的原始快照没有独立 LICENSE 文件，来源见 manifest。桌面候选版的自有部分采用 MIT，随包保留 Echo 历史署名和 AGPL-3.0 正文。应用发布元数据 author 为 MonsterXia，不覆盖第三方作者。完整构建将 LICENSE 和汇总 THIRD_PARTY_NOTICES.txt 放入发行包。
+[hdckit 客户端](packages/hdc-client/LICENSE)、Licia、Luna 的 MIT 原文和作者信息保留在各包 LICENSE。两份共享源码的原始快照没有独立 LICENSE 文件，来源见 manifest。桌面候选版的自有部分采用 MIT，随包保留 Echo 历史署名和 AGPL-3.0 正文。应用发布元数据 author 为 MonsterXia，不覆盖第三方作者。完整构建将 LICENSE 和汇总 THIRD_PARTY_NOTICES.txt 放入发行包。
 
 适配时记录修改动机和测试，更新本仓提交；manifest 的 importedFiles 代表首次导入原件，不要把本地修改冒充原始上游。升级上游时单独提交版本/来源变化、原件哈希和本地补丁差异，运行整个回归和三平台构建，禁止用上游最新分支覆盖当前源码。生成目录不提交，干净 npm ci 必须能够重建。
 

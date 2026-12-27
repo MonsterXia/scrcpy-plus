@@ -11,14 +11,14 @@ import LayoutPreview, { type LayoutImage } from './LayoutPreview'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import store from '../../store'
 import { copyPanelText } from '../../lib/util'
-import dataUrl from 'licia/dataUrl'
+import dataUrl from '@scrcpy-plus/utilities/dataUrl'
 import { parseLayoutXml, prepareLayoutElements } from '../../lib/layoutHierarchy'
 import { Document, Element } from '@xmldom/xmldom'
-import loadImg from 'licia/loadImg'
-import download from 'licia/download'
-import ImageViewer from 'luna-image-viewer'
-import DomViewer from 'luna-dom-viewer'
-import LunaSplitPane, { LunaSplitPaneItem } from 'luna-split-pane/react'
+import loadImg from '@scrcpy-plus/utilities/loadImg'
+import download from '@scrcpy-plus/utilities/download'
+import ImageViewer from '@scrcpy-plus/ui-image-viewer'
+import DomViewer from '@scrcpy-plus/ui-dom-viewer'
+import UiSplitPane, { UiSplitPaneItem } from '@scrcpy-plus/ui-split-pane/react'
 
 type ToolbarAction = ({ icon: string; id?: never } | { id: string; icon?: never }) & {
   label: string
@@ -212,7 +212,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
   }
 
   const panes = [
-    <LunaSplitPaneItem key="tree" minSize={200} weight={layout.weights[0]}>
+    <UiSplitPaneItem key="tree" minSize={200} weight={layout.weights[0]}>
       <Tree
         hierarchy={layoutDocument}
         selected={selected}
@@ -223,8 +223,8 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
           domViewerRef.current = viewer
         }}
       />
-    </LunaSplitPaneItem>,
-    <LunaSplitPaneItem key="preview" minSize={200} weight={layout.weights[1]}>
+    </UiSplitPaneItem>,
+    <UiSplitPaneItem key="preview" minSize={200} weight={layout.weights[1]}>
       <LayoutPreview
         image={image}
         hierarchy={layoutDocument}
@@ -232,13 +232,13 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
         onSelect={select}
         onImageViewerCreate={(viewer) => { imageViewerRef.current = viewer }}
       />
-    </LunaSplitPaneItem>,
+    </UiSplitPaneItem>,
   ]
   if (!compact) {
     panes.push(
-      <LunaSplitPaneItem key="properties" minSize={250} weight={layout.weights[2]}>
+      <UiSplitPaneItem key="properties" minSize={250} weight={layout.weights[2]}>
         <Detail selected={selected} copy={copyLayoutText} />
-      </LunaSplitPaneItem>,
+      </UiSplitPaneItem>,
     )
   }
 
@@ -336,7 +336,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
           </div>
         )}
         <div className={Style.results}>
-          <LunaSplitPane
+          <UiSplitPane
             key={compact ? 'compact' : 'wide'}
             separatorLabel={t('layoutResizePanes')}
             onResize={(weights) => {
@@ -344,7 +344,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
             }}
           >
             {panes}
-          </LunaSplitPane>
+          </UiSplitPane>
           {!hierarchy && !error && (
             <div className={Style.placeholder}>
               {key && isLoading ? <PannelLoading showLabel /> : (

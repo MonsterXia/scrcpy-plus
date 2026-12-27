@@ -5,7 +5,7 @@ const vm = require('node:vm')
 const { buildSync } = require('esbuild')
 
 const code = buildSync({
-  entryPoints: [path.resolve(__dirname, '../vendor/packages/hdckit/src/hdc/command/install.ts')],
+  entryPoints: [path.resolve(__dirname, '../vendor/packages/hdc-client/src/hdc/command/install.ts')],
   bundle: true, packages: 'external', platform: 'node', format: 'cjs', write: false,
 }).outputFiles[0].text
 function load(exec) {

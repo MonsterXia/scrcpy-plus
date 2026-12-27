@@ -146,7 +146,7 @@ try {
   inject = true
   await refresh.click()
   if (fault === 'enumeration') {
-    await page.locator('.luna-notification').getByText('设备读取失败，请检查 HDC 连接后刷新', { exact: true }).waitFor()
+    await page.locator('.ui-notification').getByText('设备读取失败，请检查 HDC 连接后刷新', { exact: true }).waitFor()
     const failed = await page.evaluate(async () => ({
       count: (await main.getMemStore('targets')).length,
       selectedIsNull: (await main.getMainStore('target')) === null,

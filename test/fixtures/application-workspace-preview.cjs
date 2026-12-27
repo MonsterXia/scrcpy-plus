@@ -63,7 +63,7 @@ async function preview(language, theme) {
       await pause()
       const restoredRow = document.activeElement === row
       find('[data-action="grid-view"]').click()
-      const icon = await waitFor('.luna-icon-list-item[data-application-item="com.example.notes"]')
+      const icon = await waitFor('.ui-icon-list-item[data-application-item="com.example.notes"]')
       return { title: find('h1').textContent, dark: document.body.classList.contains('-theme-with-dark-background'),
         matches, maintenanceFits, cancelFocused, buttonFits, restoredDrawer, restoredRow, icon: icon.tabIndex === 0 }
     })()`)

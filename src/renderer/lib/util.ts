@@ -26,7 +26,7 @@ const notificationEntities: Record<string, string> = {
 }
 
 function escapeNotification(text: string) {
-  // Luna interprets notification strings as HTML.
+  // UI interprets notification strings as HTML.
   return text.replace(/[&<>"'`]/g, (character) => notificationEntities[character])
 }
 

@@ -47,8 +47,8 @@ python3 -B docs/maintenance/code-review-2026-12-12/verify.py
 
 ## 额外检查与尚未排除的风险
 
-- **JavaScript 与 TypeScript**。对 2,481 个文件做语法树解析、39 条额外 ESLint 规则检查、带类型的 Promise 检查和相对引用解析，含 380 个声明文件。首轮 366 条诊断中，283 条涉及 Promise 构造回调返回值，36 条涉及稀疏数组，22 条涉及普通字符串中的模板符号。解析器对 [Licia 的八进制输入](../../../vendor/packages/licia/test/isNumeric.js#L6)重复报错，该测试特意使用旧式字面量。带类型检查另报 2,361 条未消费 Promise、31 条等待非 Promise、1 条相同的解析错误。未消费 Promise 提示中 2,358 条来自仓库测试与夹具，其余 3 条在 Licia 测试。常见情形为顶层注册 `test()`。按引用和执行路径复查，未将规则命中自动登记为产品故障。
-- **相对引用**。4,015 处通过路径候选或 Node 解析。另 3 处人工追踪到[从工作目录创建的 require](../../../script/check-release-source.mjs#L12)、[由 Vite 处理的 SVG 查询](../../../src/share/main/lib/fileIcon.ts#L7)和 [Licia 旧版上游构建入口](../../../vendor/packages/licia/upstream/build.js#L6)引用的 `index.json`。最后一处未接入当前生产构建，单独执行旧脚本需另备上游材料。
+- **JavaScript 与 TypeScript**。对 2,481 个文件做语法树解析、39 条额外 ESLint 规则检查、带类型的 Promise 检查和相对引用解析，含 380 个声明文件。首轮 366 条诊断中，283 条涉及 Promise 构造回调返回值，36 条涉及稀疏数组，22 条涉及普通字符串中的模板符号。解析器对 [Licia 的八进制输入](../../../vendor/packages/utilities/test/isNumeric.js#L6)重复报错，该测试特意使用旧式字面量。带类型检查另报 2,361 条未消费 Promise、31 条等待非 Promise、1 条相同的解析错误。未消费 Promise 提示中 2,358 条来自仓库测试与夹具，其余 3 条在 Licia 测试。常见情形为顶层注册 `test()`。按引用和执行路径复查，未将规则命中自动登记为产品故障。
+- **相对引用**。4,015 处通过路径候选或 Node 解析。另 3 处人工追踪到[从工作目录创建的 require](../../../script/check-release-source.mjs#L12)、[由 Vite 处理的 SVG 查询](../../../src/share/main/lib/fileIcon.ts#L7)和 [Licia 旧版上游构建入口](../../../vendor/packages/utilities/upstream/build.js#L6)引用的 `index.json`。最后一处未接入当前生产构建，单独执行旧脚本需另备上游材料。
 - **配置与嵌入代码**。检查 318 个 JSON 的语法和重复键，解析 18 份 YAML、6 份 TOML 或 Cargo 锁文件、59 份 XML 类文件。用 PostCSS 复核 70 份样式，用 JSDOM 提取 3 个 HTML 的内嵌脚本并交给 Node 解析，同时解析填入模块名后的 JS 模板。
 - **Python**。30 份源码和规格文件通过 AST 解析。额外执行 Ruff 的 `E9,F,B,ASYNC` 规则后返回非零，共 9 条。包括两处轮询、一次测试内同步路径操作、三处循环闭包、两处 `zip` 未声明严格匹配和一处异常链提示。已核对当前闭包调用顺序及输入长度约束。未从这些提示单独证实新的运行故障。
 - **多语言语法树**。Tree-sitter 覆盖 186 份 Rust、92 份 Java、70 份样式、3 个 HTML、2 份 Swift、4 份 Bash、1 份 PowerShell 和 605 份 C/C++ 源码或头文件。2,131 处语法提示中，2,045 处来自 C/C++，84 处来自 SCSS，另各 1 处来自 PowerShell 与 Bash。条件编译、宏与语法支持影响识别结果，使用实际编译、其他解析器和人工追踪交叉判断。C++ 另有两处同操作数提示。已补查 Nsis7z 应用本地补丁后的 174 个编译输入以及 Cppcheck 的清理路径提示，部分 Windows 宏需近似展开。未穷尽全部平台组合，详见[归档复核](delivery.md#归档与测试判读)。

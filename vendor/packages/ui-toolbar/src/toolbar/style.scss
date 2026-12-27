@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+.ui-toolbar {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 31px;
+  overflow-x: hidden;
+  white-space: nowrap;
+  user-select: none;
+  font: 12px var(--ui-font-family, system-ui, sans-serif);
+  color: var(--ui-color-text, #202124);
+  background: var(--ui-color-bg-container, #fff);
+  border-bottom: 1px solid var(--ui-color-border, #c9cdd1);
+}
+
+.ui-toolbar-theme-dark {
+  color-scheme: dark;
+  color: var(--ui-color-text, #ededed);
+  background-color: var(--ui-color-bg-container, #202124);
+  border-color: var(--ui-color-border, #515358);
+}
+.ui-toolbar-item { display: flex; align-items: center; min-width: 0; box-sizing: border-box; }
+.ui-toolbar-item-space { flex: 1 1 auto; }
+.ui-toolbar-item-separator { height: 18px; flex: 0 0 1px; margin: 0 4px; background: currentColor; opacity: .25; }
+.ui-toolbar-item-text, .ui-toolbar-item-checkbox { padding-inline: 4px; }
+.ui-toolbar-item-checkbox { gap: 4px; }
+
+.ui-toolbar-item :where(button, input, select) {
+  box-sizing: border-box;
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+}
+
+.ui-toolbar-item-button button {
+  height: 24px;
+  padding: 0 5px;
+  margin: 0 2px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover, &.ui-toolbar-hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+  &:active, &.ui-toolbar-active { background: color-mix(in srgb, currentColor 18%, transparent); }
+}
+
+.ui-toolbar-item-input input, .ui-toolbar-item-number input, .ui-toolbar-item-select select {
+  height: 23px;
+  margin-inline: 3px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  background: transparent;
+  border-radius: 3px;
+}
+.ui-toolbar-item-number input { width: 52px; }
+.ui-toolbar-item-input input { min-width: 0; }
+.ui-toolbar-item :focus-visible { outline: 2px solid var(--color-primary, Highlight); outline-offset: -2px; }
+.ui-toolbar-disabled { opacity: .5; pointer-events: none; }
+.ui-toolbar-hidden { display: none; }
+.ui-toolbar-invisible { visibility: hidden; }

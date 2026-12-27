@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { once } = require('node:events')
 const { createConnection, createServer } = require('node:net')
-const { Hdc } = require('hdckit')
+const { Hdc } = require('@scrcpy-plus/hdc-client')
 const { screencastMain } = require('./helpers/screencast-main.cjs')
 const { packet } = require('./helpers/uitest-stream.cjs')
 
@@ -574,7 +574,7 @@ for (const outcome of ['acknowledged', 'rejected', 'lost-mapped', 'lost-unmapped
 }
 
 const { NativeVideo } = require('./helpers/load-automation.cjs')('src/main/lib/hdc/nativeVideo.ts', {
-  'licia/getPort': async () => { throw Error('unexpected native video startup') },
+  '@scrcpy-plus/utilities/getPort': async () => { throw Error('unexpected native video startup') },
 })
 
 for (const scenario of ['timeout', 'socket', 'gui', 'replacement', 'peer', 'handshake', 'new-peer', 'route',

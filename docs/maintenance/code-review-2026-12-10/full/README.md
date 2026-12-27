@@ -55,7 +55,7 @@ npm run check:automation-package
 
 在 `master` 基线 `d38465aa` 上核对合入情况：131 组登记项的实现已随 [PR #322](https://github.com/MonsterXia/scrcpy-plus/pull/322) 和 [PR #323](https://github.com/MonsterXia/scrcpy-plus/pull/323) 合入。两份哈希清单对应审查结束时的快照；从 `e9f073f9` 的 Git 对象读取原始字节后，3,756 个文件和 704 个 ZIP 成员与清单逐项一致。[基线主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/48589353942) 的测试及 lint 通过，双平台打包任务按条件跳过。
 
-Windows 全量 Node 测试首轮发现一处 macOS 未暴露的回归测试故障：TypeScript 使用正斜杠请求内存中的测试文件，Licia 测试用反斜杠路径作精确匹配，导致声明契约未得到检查。统一解析为本机绝对路径后，2,673 项中 2,653 通过、20 跳过、0 失败，包括 macOS 跳过的 4 项 Windows HDC 包装器用例。复验命令为 `node --test --test-concurrency=4 test/*.test.cjs`。[声明契约用例](../../../../test/licia-j-r-contract.test.cjs)
+Windows 全量 Node 测试首轮发现一处 macOS 未暴露的回归测试故障：TypeScript 使用正斜杠请求内存中的测试文件，Licia 测试用反斜杠路径作精确匹配，导致声明契约未得到检查。统一解析为本机绝对路径后，2,673 项中 2,653 通过、20 跳过、0 失败，包括 macOS 跳过的 4 项 Windows HDC 包装器用例。复验命令为 `node --test --test-concurrency=4 test/*.test.cjs`。[声明契约用例](../../../../test/utilities-j-r-contract.test.cjs)
 
 本机缺少 MSBuild 和 Visual Studio Installer，原 Nsis7z 重建脚本在查找工具时直接报文件不存在。现在会检查 PATH 和标准安装位置，找不到工具时列出所需组件。已验证工具发现分支、缺少工具时的实际退出结果，以及锁定源码 ZIP 可应用补丁。原生 DLL 编译及安装、升级和卸载仍待具备工具链的 Windows 环境验证。[重建脚本](../../../../vendor/nsis/rebuild-nsis7z.py)
 

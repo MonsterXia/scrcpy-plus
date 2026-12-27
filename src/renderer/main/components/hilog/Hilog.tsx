@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
-import Viewer from 'luna-logcat/react'
-import type Logcat from 'luna-logcat'
-import type { IEntry, IFilter } from 'luna-logcat'
-import dateFormat from 'licia/dateFormat'
-import download from 'licia/download'
+import Viewer from '@scrcpy-plus/ui-logcat/react'
+import type Logcat from '@scrcpy-plus/ui-logcat'
+import type { IEntry, IFilter } from '@scrcpy-plus/ui-logcat'
+import dateFormat from '@scrcpy-plus/utilities/dateFormat'
+import download from '@scrcpy-plus/utilities/download'
 import { copyText } from 'share/renderer/lib/clipboard'
 import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
@@ -81,8 +81,8 @@ export default observer(function Hilog() {
     const current = stream.capture()
     const log = viewer.current
     if (!log) return
-    const row = (event.target as HTMLElement | null)?.closest?.('.luna-logcat-entry')
-    const displayed = row?.querySelector('.luna-logcat-message')?.textContent
+    const row = (event.target as HTMLElement | null)?.closest?.('.ui-logcat-entry')
+    const displayed = row?.querySelector('.ui-logcat-message')?.textContent
     const literal = android ? entry?.message ?? displayed : displayed ?? entry?.message
     contextMenu(event, [
       { label: t('copy'), click: () => {

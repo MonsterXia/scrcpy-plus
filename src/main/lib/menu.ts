@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { app, dialog, Menu, shell, webContents, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
-import isMac from 'licia/isMac'
-import isWindows from 'licia/isWindows'
+import isMac from '@scrcpy-plus/utilities/isMac'
+import isWindows from '@scrcpy-plus/utilities/isWindows'
 import { t } from 'common/util'
 import { isDev } from 'share/common/util'
 import { checkUpdate } from 'share/main/lib/updater'

@@ -1,6 +1,6 @@
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
 import type { IAppDeviceScope } from 'common/types'
-import getPort from 'licia/getPort'
+import getPort from '@scrcpy-plus/utilities/getPort'
 import log from 'share/common/log'
 import { handleEvent } from 'share/main/lib/util'
 import { readProcessList } from './processList'
@@ -214,7 +214,7 @@ export async function shell(
   // Public compatibility overload. Desktop batches execute in one device shell.
   const script = batched ? cmd.join('\necho "' + batchDelimiter + '"\n') : cmd
 
-  // The desktop contract includes hdckit's daemon startup and transport errors.
+  // The desktop contract includes hdcClient's daemon startup and transport errors.
   // Scoped callers supply their own finite command transport through the context.
   const startedOn = currentService()
   const { lifetime } = targetState(startedOn, connectKey)

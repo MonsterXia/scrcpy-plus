@@ -119,9 +119,9 @@ Report other problems through [Issues](https://github.com/MonsterXia/scrcpy-plus
 | `src/main/`, `src/preload/` | Electron main process, device operations and IPC bridge |
 | `src/renderer/`, `src/common/` | React windows, shared application types, translations and themes |
 | `src/share/`, `src/renderer/icon/` | Shared Electron code and icon sources, tracked as ordinary directories |
-| `vendor/packages/hdckit/src/` | HDC client TypeScript, including Scrcpy Plus target discovery |
-| `vendor/packages/licia/src/`, `vendor/packages/licia/test/` | Independent TypeScript modules, retained JavaScript modules with embedded types, and tests |
-| `vendor/packages/luna-*/src/` | Luna component TypeScript/React wrappers, styles and per-version shared code |
+| `vendor/packages/hdc-client/src/` | HDC client TypeScript, including Scrcpy Plus target discovery |
+| `vendor/packages/utilities/src/`, `vendor/packages/utilities/test/` | 456 TypeScript utilities and their tests |
+| `vendor/packages/ui-*/src/` | UI components, React wrappers, styles and shared code |
 | `script/`, `test/`, `.github/workflows/` | Local generators, application regression tests, builds and CI |
 | `build/`, `docs/` | Tracked application icons and project documentation |
 
@@ -138,7 +138,7 @@ npm ci
 npm run init
 ```
 
-`npm ci` installs the toolchain and compiles the local hdckit, Licia and Luna packages. These sources, shared Electron code and icons are tracked in the repository. Current builds need no submodule checkout. `npm run init` reuses verified HDC files in `resources/hdc` or the platform cache under `resources/hdc-cache`. On a cache miss it automatically downloads the [official OpenHarmony SDK Toolchains](vendor/harmony-host/sdk.json), verifies the archive and extracts HDC and its USB library. The UITest agent is prepared separately. See [local dependency maintenance](vendor/README.md) to edit and rebuild these sources. The published v1.0.3 recovery tag retains the old dependency/submodule structure.
+`npm ci` installs the toolchain and compiles the local HDC client, utilities and UI components. These sources, shared Electron code and icons are tracked in the repository. Current builds need no submodule checkout. `npm run init` reuses verified HDC files in `resources/hdc` or the platform cache under `resources/hdc-cache`. On a cache miss it automatically downloads the [official OpenHarmony SDK Toolchains](vendor/harmony-host/sdk.json), verifies the archive and extracts HDC and its USB library. The UITest agent is prepared separately. See [local dependency maintenance](vendor/README.md) to edit and rebuild these sources. The published v1.0.3 recovery tag retains the old dependency/submodule structure.
 
 Start the development build in one terminal:
 
@@ -156,15 +156,15 @@ The app depends on the Electron main process; the Vite page cannot run as a stan
 
 ### Editing local dependencies
 
-The hdckit client and Luna compile from local sources. The HDC client combines the remaining upstream commands with [Scrcpy Plus client entry points, target discovery, host transport, target shell, port mappings, native file/package commands, streaming HiLog and UITest RPC transport](docs/maintenance/hdckit-migration.md). Licia builds its existing entry points from independent TypeScript modules and retained JavaScript modules with embedded dependency and type definitions. Existing package imports such as `hdckit`, `licia/trim` and `luna-setting` resolve to local `file:` dependencies.
+Imports such as `@scrcpy-plus/hdc-client`, `@scrcpy-plus/utilities/trim` and `@scrcpy-plus/ui-setting` resolve to local `file:` dependencies. The HDC client combines the remaining upstream commands with [Scrcpy Plus client entry points, target discovery, host transport, target shell, port mappings, native file/package commands, streaming HiLog and UITest RPC transport](docs/maintenance/hdckit-migration.md).
 
 ```sh
 npm run build:vendor
-npm run test:licia -- cloneDeep
-npm run test:licia -- --fallback cloneDeep
+npm run test:utilities -- cloneDeep
+npm run test:utilities -- --fallback cloneDeep
 ```
 
-The first command rebuilds all 18 local packages without fetching their sources. The other commands test one Licia module against production and fallback implementations. See [dependency maintenance](vendor/README.md) and the [Licia workflow](vendor/packages/licia/MAINTENANCE.md) for source ownership, generated files and upstream updates.
+The first command rebuilds all 18 local packages without fetching their sources. The other commands test one utility module against production and fallback implementations. See [dependency maintenance](vendor/README.md) and the [utilities workflow](vendor/packages/utilities/MAINTENANCE.md) for source ownership, generated files and upstream updates.
 
 Common validation and packaging commands:
 
@@ -175,7 +175,7 @@ npm run build
 npm run pack -- --no-publish
 ```
 
-`npm test` runs application regressions and both Licia Node test modes; four fixture-dependent Licia cases are explicitly skipped in each mode. Browser-only/manual upstream tests, full type checking and real-device acceptance remain separate. Installers are written to `release/<version>/`, with license notices included. The general toolchain and native device/packaging resources still require installation or download.
+`npm test` runs application regressions and both Node test modes for the utilities. Four cases depend on external fixtures and remain pending in each mode. Browser-only/manual upstream tests, full type checking and real-device acceptance remain separate. Installers are written to `release/<version>/`, with license notices included. The general toolchain and native device/packaging resources still require installation or download.
 
 Run `npm run verify:desktop` after building to check Electron with simulated devices. The [device regression guide](test/device-regression/README.md) covers `npm run build:test-apps`, local signing and `npm run verify:devices`. Use `-- --plan` for an offline preview. Only `-- --run` enables installation, input and cleanup on explicitly configured test devices.
 
@@ -195,7 +195,7 @@ The [MIT License](LICENSE) covers the project's own code, tests, build scripts a
 
 Echo and other third-party materials retain their own terms. The desktop [package metadata](package.json) describes the combined application. Check [the component index](NOTICE.md) and the notices shipped with your release before redistributing it.
 
-Core dependencies include [hdckit](https://github.com/liriliri/hdckit) (HDC client), [Luna](https://github.com/liriliri/luna) (UI components), and [Licia](https://github.com/liriliri/licia) (utilities).
+The local packages retain source credits for [hdckit](https://github.com/liriliri/hdckit) (HDC client), [Luna](https://github.com/liriliri/luna) (UI components), and [Licia](https://github.com/liriliri/licia) (utilities).
 
 - [Scrcpy Plus 1.0.5 installation and upgrades](docs/releases/1.0.5.md#english) · [Scrcpy Harmony 1.0.4 user guide](docs/user-guide.md)
 - [Build guide](docs/build-guide.md): Set up a clean checkout, build, and launch Electron on Windows/macOS.

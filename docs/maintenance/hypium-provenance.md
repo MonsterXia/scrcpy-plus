@@ -41,7 +41,7 @@ Windows x64、Node 24.24.0 下，核验发现视频说明更新后缓存中的 `
 | 动作 | 已核对的事实 | 公开材料尚不能单独确认的范围 |
 | --- | --- | --- |
 | 拆出并随桌面安装包交付 | 原件与 `uitestkit_sdk/uitest_agent_v1.1.3.so` 的摘要一致。桌面[声明生成器](../../script/lib/harmony-native-notices.mjs)保留代理来源、wheel 许可与 cJSON 版权。 | 这个签名 ELF 及其静态编入材料是否均获适用许可覆盖，第三方发行者能否在 Windows 和 macOS 安装包中单独提供。 |
-| 将代理复制到设备 | [安装逻辑](../../vendor/packages/hdckit/src/hdc/agentInstall.ts)通过 HDC 发送代理到独立暂存目录，核对摘要后改名为 `/data/local/tmp/agent.so`。桌面端保留许可文件，设备端此步骤只发送 ELF。 | 向目标设备写入、升级和保留副本的许可覆盖范围，设备接收者如何取得适用许可和署名。 |
+| 将代理复制到设备 | [安装逻辑](../../vendor/packages/hdc-client/src/hdc/agentInstall.ts)通过 HDC 发送代理到独立暂存目录，核对摘要后改名为 `/data/local/tmp/agent.so`。桌面端保留许可文件，设备端此步骤只发送 ELF。 | 向目标设备写入、升级和保留副本的许可覆盖范围，设备接收者如何取得适用许可和署名。 |
 
 [Apache-2.0 第 1、2、4 条](https://www.apache.org/licenses/LICENSE-2.0)对获许可作品的目标码复制、分发及接收者取得许可副本作了规定。当前交付范围依据[项目方确认](harmony-native-audit.md#项目方确认)，继续保留上游许可和第三方署名。其他版本或同名异构建文件需重新核对。若需替换，优先核验可追溯授权的同协议代理。另一条候选为[系统命令路径](hypium-device-agent.md#替代和验收)，尚需补齐连续帧、分阶段触控和会话恢复并在真机验收。
 

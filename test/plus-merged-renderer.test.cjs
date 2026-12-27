@@ -13,7 +13,7 @@ test('attaching and detaching a live tile updates its accessible header', () => 
   load('src/share/preload/preload.ts', {
     './main': { on: (event, fn) => events.set(event, fn) },
     'custom-electron-titlebar': {}, 'common/theme': {}, electron: {},
-    'licia/$': {}, 'licia/isMac': false, 'licia/getUrlParam': () => '',
+    '@scrcpy-plus/utilities/$': {}, '@scrcpy-plus/utilities/isMac': false, '@scrcpy-plus/utilities/getUrlParam': () => '',
   })
   const heading = document.querySelector('h1')
   const root = document.documentElement

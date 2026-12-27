@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import castPath from 'licia/castPath'
-import strTpl from 'licia/strTpl'
+import castPath from '@scrcpy-plus/utilities/castPath'
+import strTpl from '@scrcpy-plus/utilities/strTpl'
 import { observable, runInAction } from 'mobx'
 import english from './langs/en-US.json'
 import chinese from './langs/zh-CN.json'

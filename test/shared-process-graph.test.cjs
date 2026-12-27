@@ -22,7 +22,7 @@ test('only successful samples appear in charts, with one CPU and two GB decimal 
   const requests = []
   const timers = new Set()
   const Graph = load('src/share/renderer/process/components/Graph.tsx', {
-    'luna-performance-monitor/react': ({ title, data }) =>
+    '@scrcpy-plus/ui-performance-monitor/react': ({ title, data }) =>
       React.createElement('output', { 'data-chart': title }, data()),
     '../store': { theme: 'light' },
     'common/theme': {},

@@ -16,7 +16,7 @@ async function fixture(target, getPort = async () => 43000) {
   const base = load('src/main/lib/hdc/base.ts', {
     'share/main/lib/util': { handleEvent() {} },
     'share/common/log': () => ({ debug() {} }),
-    'licia/getPort': getPort,
+    '@scrcpy-plus/utilities/getPort': getPort,
   })
   let options = { host: '127.0.0.1', port: 8710 }
   await base.init({

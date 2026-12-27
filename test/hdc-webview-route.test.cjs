@@ -39,7 +39,7 @@ async function fixture() {
   const base = load('src/main/lib/hdc/base.ts', {
     'share/main/lib/util': util,
     'share/common/log': () => ({ debug() {} }),
-    'licia/getPort': async () => hooks.allocate ? hooks.allocate() : nextPort++,
+    '@scrcpy-plus/utilities/getPort': async () => hooks.allocate ? hooks.allocate() : nextPort++,
   })
   await base.init({
     get options() { return selected },

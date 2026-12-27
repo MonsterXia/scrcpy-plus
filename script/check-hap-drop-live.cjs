@@ -9,6 +9,7 @@ const { execFileSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { setTimeout: delay } = require('node:timers/promises')
 const { _electron } = require('playwright-core')
+const widgets = require('./lib/installed-widget-selectors.cjs')
 const { measureNotice, freshListAfter } = require('./lib/hap-acceptance.cjs')
 const { applicationToolbarDropSelector } = require('./lib/application-probe-contract.cjs')
 const [baseArg, upgradeArg, outputArg] = process.argv.slice(2)
@@ -50,19 +51,19 @@ async function until(check, label, timeout = 60_000) {
   while (!await check()) { if (Date.now() > end) throw Error(label); await delay(100) }
 }
 async function observe(page) {
-  await page.evaluate(source => {
+  await page.evaluate(({ source, noticeItem }) => {
     const measure = (0, eval)('(' + source + ')')
     globalThis.hapNotices = []
     const seen = new Set()
     new MutationObserver(() => {
-      for (const el of document.querySelectorAll('.luna-notification-item')) {
+      for (const el of document.querySelectorAll(noticeItem)) {
         if (!seen.has(el.id)) {
           seen.add(el.id)
           globalThis.hapNotices.push({ text: el.textContent, at: Date.now(), ...measure(el) })
         }
       }
     }).observe(document.body, { subtree: true, childList: true })
-  }, measureNotice.toString())
+  }, { source: measureNotice.toString(), noticeItem: widgets.noticeItem })
 }
 async function drop(page, files, selector = 'canvas', point) {
   const cdp = await page.context().newCDPSession(page)
@@ -138,7 +139,7 @@ async function drop(page, files, selector = 'canvas', point) {
     const targets = await mainPage.evaluate(() => main.getTargets()); assert.equal(targets.length, 1); key = targets[0].key
     const panel = mainPage.locator('[data-application], .panel-with-toolbar').filter({ has: applicationSearch })
     const toolbarDropSelector = applicationToolbarDropSelector(await mainPage.locator('[data-application]').count() > 0)
-    const ready = () => panel.locator(`[title="${labels.refresh}"]`).evaluate(el => !el.disabled && !el.closest('.luna-toolbar-disabled'))
+    const ready = () => panel.locator(`[title="${labels.refresh}"]`).evaluate((el, disabled) => !el.disabled && !el.closest(disabled), widgets.disabledToolbar)
     await until(ready, 'Initial list not ready')
     const before = await mainPage.evaluate(key => main.getBundles(key, false), key)
     const hadSample = before.includes(bundleName)
@@ -190,13 +191,13 @@ async function drop(page, files, selector = 'canvas', point) {
       if (!expectedCalls) assert.ok(notices.some(n => n.text.startsWith(labels.unsupported)))
       if (expectedSuccess) {
         if (name.includes('screencast')) {
-          await page.locator('.luna-notification-item').filter({ hasText: labels.success }).last().screenshot({ path: path.join(output, name.replaceAll(' ', '-') + '.png') })
+          await page.locator(widgets.noticeItem).filter({ hasText: labels.success }).last().screenshot({ path: path.join(output, name.replaceAll(' ', '-') + '.png') })
         }
         const successSeq = Math.max(...current.filter(c => c.success).map(c => c.successSeq))
         await until(async () => !!freshListAfter(await queries(), successSeq), name + ': no fresh list request after installation', negativeControl ? 10000 : 60000)
-        await until(async () => await ready() && await panel.locator('.luna-data-grid-node').filter({ hasText: bundleName }).count() === 1,
+        await until(async () => await ready() && await panel.locator(widgets.row).filter({ hasText: bundleName }).count() === 1,
           name + ': main list not automatically refreshed')
-        const row = panel.locator('.luna-data-grid-node').filter({ hasText: bundleName })
+        const row = panel.locator(widgets.row).filter({ hasText: bundleName })
         assert.ok((await row.innerText()).includes(version), name + ': stale version')
       }
       report.cases.push({ name, calls: current.length, successful: expectedSuccess, failed: expectedFailures,
@@ -205,9 +206,9 @@ async function drop(page, files, selector = 'canvas', point) {
         refreshedAfterInstall: expectedSuccess > 0 ? freshListAfter(await queries(), Math.max(...current.filter(c => c.success).map(c => c.successSeq))) : null,
         controlledRefreshOverlap: overlap || null, version, fullscreen: await page.evaluate(() => !!document.fullscreenElement) })
       console.log(name + ': passed')
-      await until(() => page.locator('.luna-notification-item').count().then(n => n === 0), 'Notices did not expire', 10_000)
+      await until(() => page.locator(widgets.noticeItem).count().then(n => n === 0), 'Notices did not expire', 10_000)
     }
-    const bodySelector = '.luna-data-grid'
+    const bodySelector = widgets.grid
     await run('main application fresh drop', mainPage, [base], 1, 0, packages[0].versionName, bodySelector)
     await run('main toolbar upgrade drop', mainPage, [upgrade], 1, 0, packages[1].versionName, toolbarDropSelector)
     if (negativeControl) await app.evaluate(() => { globalThis.hapSuppressInstalled = true })
@@ -220,9 +221,9 @@ async function drop(page, files, selector = 'canvas', point) {
     assert.equal(await ready(), false, 'Refresh must visibly be in progress before the drop')
     await run('main drop during refresh', mainPage, [upgrade], 1, 0, packages[1].versionName, toolbarDropSelector, undefined, true)
     await run('main two valid HAPs', mainPage, [upgrade, uppercase], 2, 0, packages[1].versionName, bodySelector)
-    await mainPage.locator('[data-navigation="overview"], .luna-tab-item[data-id="overview"]').click()
+    await mainPage.locator('[data-navigation="overview"], ' + widgets.tab + '[data-id="overview"]').click()
     await run('main overview empty area', mainPage, [upgrade], 1, 0, packages[1].versionName, undefined, { x: 220, y: 260, width: 0, height: 0 })
-    await mainPage.locator('[data-navigation="application"], .luna-tab-item[data-id="application"]').click()
+    await mainPage.locator('[data-navigation="application"], ' + widgets.tab + '[data-id="application"]').click()
     await mainPage.evaluate(() => document.documentElement.requestFullscreen())
     await run('main fullscreen toolbar', mainPage, [upgrade], 1, 0, packages[1].versionName, toolbarDropSelector)
     await mainPage.bringToFront()
@@ -252,7 +253,7 @@ async function drop(page, files, selector = 'canvas', point) {
       await until(() => page.evaluate(prefix => globalThis.hapNotices.filter(n => n.text.startsWith(prefix)).length === 1, labels.success), 'Concurrent completion missing')
       const notices = await page.evaluate(prefix => globalThis.hapNotices.filter(n => n.text.startsWith(prefix)), labels.success)
       assert.ok(notices.every(n => n.visible && n.fits && n.insideFullscreen && n.noMarkupInjection), 'Concurrent notification not visible')
-      await until(() => page.locator('.luna-notification-item').count().then(n => n === 0), 'Concurrent notice not expired')
+      await until(() => page.locator(widgets.noticeItem).count().then(n => n === 0), 'Concurrent notice not expired')
     }
     report.cases.push({ name: 'concurrent main and screencast drops', calls: 2, successful: 2, failed: 0, notificationsVisible: true, latestInstallSuccessSeq: concurrentSuccessSeq, refreshedAfterInstall: freshListAfter(await queries(), concurrentSuccessSeq) })
     console.log('concurrent main and screencast drops: passed')

@@ -1,0 +1,41 @@
+{
+  "name": "@scrcpy-plus/ui-performance-monitor",
+  "version": "1.2.2",
+  "description": "Realtime counter used for displaying cpu, fps metrics",
+  "main": "cjs/performance-monitor/index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liriliri/luna.git"
+  },
+  "keywords": [
+    "ui"
+  ],
+  "author": "redhoodsu",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/liriliri/luna/issues"
+  },
+  "homepage": "https://github.com/liriliri/luna#readme",
+  "dependencies": {
+    "@scrcpy-plus/utilities": "^1.46.0"
+  },
+  "module": "esm/performance-monitor/index.js",
+  "exports": {
+    ".": {
+      "types": "./esm/performance-monitor/index.d.ts",
+      "import": "./esm/performance-monitor/index.js",
+      "require": "./cjs/performance-monitor/index.js",
+      "default": "./esm/performance-monitor/index.js"
+    },
+    "./css": "./ui-performance-monitor.css",
+    "./ui-performance-monitor.css": "./ui-performance-monitor.css",
+    "./package.json": "./package.json",
+    "./react": {
+      "types": "./esm/performance-monitor/react.d.ts",
+      "import": "./esm/performance-monitor/react.js",
+      "require": "./cjs/performance-monitor/react.js",
+      "default": "./esm/performance-monitor/react.js"
+    }
+  },
+  "private": true
+}

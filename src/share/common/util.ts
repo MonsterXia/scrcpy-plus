@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import detectOs from 'licia/detectOs'
+import detectOs from '@scrcpy-plus/utilities/detectOs'
 
 export function isDev(): boolean {
   return import.meta.env.MODE === 'development'

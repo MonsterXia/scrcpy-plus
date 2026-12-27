@@ -1,7 +1,7 @@
 import fs from 'fs-extra'
 import path from 'path'
 import { randomUUID } from 'crypto'
-import Store from 'licia/Store'
+import Store from '@scrcpy-plus/utilities/Store'
 
 // Profile writes commit before their change event or IPC acknowledgment.
 export default class SettingsStore extends Store {

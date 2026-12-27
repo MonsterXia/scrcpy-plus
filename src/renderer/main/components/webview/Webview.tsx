@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import type { IpcGetTopBundle, ITarget } from 'common/types'
 import { t } from 'common/util'
-import type DataGrid from 'luna-data-grid'
-import LunaDataGrid from 'luna-data-grid/react'
+import type DataGrid from '@scrcpy-plus/ui-data-grid'
+import UiDataGrid from '@scrcpy-plus/ui-data-grid/react'
 import { useWindowResize } from 'share/renderer/lib/hooks'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
@@ -85,9 +85,9 @@ function readyKey(target: ITarget | null | undefined) {
 const pageRow = '[data-webview-id]'
 
 function syncPageRows(surface: HTMLDivElement) {
-  surface.querySelector('.luna-data-grid')?.setAttribute('tabindex', '-1')
+  surface.querySelector('.ui-data-grid')?.setAttribute('tabindex', '-1')
   const rows = surface.querySelectorAll<HTMLElement & { dataGridNode?: { data: WebviewRow } }>(
-    '.luna-data-grid-node',
+    '.ui-data-grid-node',
   )
   for (const row of rows) {
     const page = row.dataGridNode?.data
@@ -342,7 +342,7 @@ export default observer(function Webview() {
         </div>
       )}
       <div className={Style.body} ref={surfaceRef} onKeyDown={navigatePageRows}>
-        <LunaDataGrid
+        <UiDataGrid
           rowHeight={28}
           key={JSON.stringify([bundle.pid, bundle.generation])}
           onSelect={(node) => select((Array.isArray(node) ? node[0] : node)?.data.id)}

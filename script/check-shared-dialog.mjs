@@ -24,7 +24,7 @@ try {
         import { Dialog, DialogFooter } from './src/share/renderer/dialog/Dialog'
         import Confirm from './src/share/renderer/dialog/ConfirmDialog'
 
-        import 'luna-data-grid/css'
+        import '@scrcpy-plus/ui-data-grid/css'
         import ToolWindow from './src/share/renderer/tool-window/ToolWindow'
         import port from './src/renderer/main/components/overview/PortMappingModal.module.scss'
 
@@ -43,7 +43,7 @@ try {
               footer={<DialogFooter><button id="remove" onClick={() => setConfirm(true)}>Remove</button></DialogFooter>}>
               <p>{'Item '.repeat(240)}</p>
             </Dialog>
-            {confirm && <div className="luna-data-grid-resizer" style={{left: '45%'}}/>}
+            {confirm && <div className="ui-data-grid-resizer" style={{left: '45%'}}/>}
             <Confirm visible={confirm} title="Remove item" message={'Long message 长消息 '.repeat(240)}
               onCancel={() => setConfirm(false)} onConfirm={() => { throw Error('Unexpected confirmation') }}/>
             <button id="parent" onClick={() => setParent(true)}>Port tool</button>
@@ -109,7 +109,7 @@ try {
       assert.ok(await page.locator('[role="dialog"][data-size="drawer"]').evaluate(el => el.inert))
       assert.ok(await confirm.getByRole('region').evaluate(el => el.scrollHeight > el.clientHeight))
       assert.ok(await confirm.evaluate(el => {
-        const separator = document.querySelector('.luna-data-grid-resizer').getBoundingClientRect()
+        const separator = document.querySelector('.ui-data-grid-resizer').getBoundingClientRect()
         const panel = el.getBoundingClientRect()
         return el.contains(document.elementFromPoint(separator.x + separator.width / 2, panel.top + panel.height / 2))
       }), 'A background column resize handle must stay behind the confirmation')

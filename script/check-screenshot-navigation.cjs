@@ -1,4 +1,4 @@
-// Real renderer/Luna/CSS in Electron; only device data and settings are simulated.
+// Real renderer/Ui/CSS in Electron; only device data and settings are simulated.
 // Run after npm run build:renderer. No phone frames or user profile are accessed.
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, '..')
 async function checkEditor(app, page, language, theme) {
   const labels = require('../src/common/langs/' + language + '.json')
   const open = page.locator('#panel-screenshot [data-action="annotate"]')
-  const source = page.locator('#panel-screenshot .luna-image-viewer-image')
+  const source = page.locator('#panel-screenshot .ui-image-viewer-image')
   const original = await source.getAttribute('src')
   const dialog = page.getByRole('dialog', { name: labels.markTitle })
   const button = name => dialog.getByRole('button', { name: labels[name], exact: true })
@@ -120,10 +120,10 @@ async function main() {
   const output = path.resolve(process.argv[2] || 'release/screenshot-navigation/report.json')
   await fs.mkdir(path.dirname(output), { recursive: true })
   const report = {
-    boundary: 'Real Electron, production renderer, Panel and Luna ImageViewer/CSS. Simulated device image/settings in an isolated profile; no real device or installed-app acceptance.',
+    boundary: 'Real Electron, production renderer, Panel and UI ImageViewer/CSS. Simulated device image/settings in an isolated profile; no real device or installed-app acceptance.',
     cases: [],
   }
-  const files = ['vendor/packages/luna-image-viewer/src/image-viewer/style.scss', 'src/renderer/main/components/workspace/Panel.tsx']
+  const files = ['vendor/packages/ui-image-viewer/src/image-viewer/style.scss', 'src/renderer/main/components/workspace/Panel.tsx']
   report.sourceHashes = Object.fromEntries(await Promise.all(files.map(async file => [file, createHash('sha256').update(await fs.readFile(path.join(root, file))).digest('hex')])))
   try {
     for (const language of ['en-US', 'zh-CN']) {
@@ -137,10 +137,10 @@ async function main() {
           const page = await app.firstWindow()
           const errors = []
           page.on('pageerror', error => errors.push(error.message))
-          const selector = '#panel-screenshot .luna-image-viewer-image'
+          const selector = '#panel-screenshot .ui-image-viewer-image'
           await page.waitForFunction(selector => {
             const img = document.querySelector(selector)
-            return img?.complete && img.naturalWidth && img.classList.contains('luna-image-viewer-image-transition')
+            return img?.complete && img.naturalWidth && img.classList.contains('ui-image-viewer-image-transition')
           }, selector)
           for (const width of [1180, 960]) {
             await app.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setSize(width, 800), width)

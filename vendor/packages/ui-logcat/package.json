@@ -1,0 +1,44 @@
+{
+  "name": "@scrcpy-plus/ui-logcat",
+  "version": "0.6.3",
+  "description": "Android logcat viewer",
+  "main": "cjs/logcat/index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liriliri/luna.git"
+  },
+  "keywords": [
+    "ui"
+  ],
+  "author": "redhoodsu",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/liriliri/luna/issues"
+  },
+  "homepage": "https://github.com/liriliri/luna#readme",
+  "dependencies": {
+    "@scrcpy-plus/utilities": "^1.46.0"
+  },
+  "module": "esm/logcat/index.js",
+  "peerDependencies": {
+    "@scrcpy-plus/ui-virtual-list": "^0.1.1"
+  },
+  "exports": {
+    ".": {
+      "types": "./esm/logcat/index.d.ts",
+      "import": "./esm/logcat/index.js",
+      "require": "./cjs/logcat/index.js",
+      "default": "./esm/logcat/index.js"
+    },
+    "./css": "./ui-logcat.css",
+    "./ui-logcat.css": "./ui-logcat.css",
+    "./package.json": "./package.json",
+    "./react": {
+      "types": "./esm/logcat/react.d.ts",
+      "import": "./esm/logcat/react.js",
+      "require": "./cjs/logcat/react.js",
+      "default": "./esm/logcat/react.js"
+    }
+  },
+  "private": true
+}

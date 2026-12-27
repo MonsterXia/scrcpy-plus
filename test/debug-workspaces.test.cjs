@@ -50,7 +50,7 @@ window.HTMLElement.prototype.getBoundingClientRect = () => ({
 })
 function realWidget(name) {
   const filename = path.resolve(
-    `node_modules/luna-${name}/esm/${name}/react.js`,
+    `node_modules/@scrcpy-plus/ui-${name}/esm/${name}/react.js`,
   )
   const result = buildSync({
     entryPoints: [filename],
@@ -72,7 +72,7 @@ const RealToolbar = realWidget('toolbar')
 const RealTab = realWidget('tab')
 const RealPalette = realWidget('command-palette')
 const ToolbarIcon = load('src/share/renderer/components/ToolbarIcon.tsx', {
-  'luna-toolbar/react': RealToolbar,
+  '@scrcpy-plus/ui-toolbar/react': RealToolbar,
 }).default
 const translate = (key, values) =>
   values?.name ? `${key}: ${values.name}` : key
@@ -128,13 +128,13 @@ async function fixture(
       'share/renderer/lib/hooks': { useWindowResize() {} },
       'share/renderer/lib/contextMenu': () => {},
       'share/renderer/lib/util': { notify() {} },
-      'luna-data-grid/react': RealGrid,
-      'luna-logcat/react': RealLogcat,
-      'luna-toolbar/react': RealToolbar,
-      'luna-tab/react': RealTab,
-      'luna-command-palette/react': RealPalette,
+      '@scrcpy-plus/ui-data-grid/react': RealGrid,
+      '@scrcpy-plus/ui-logcat/react': RealLogcat,
+      '@scrcpy-plus/ui-toolbar/react': RealToolbar,
+      '@scrcpy-plus/ui-tab/react': RealTab,
+      '@scrcpy-plus/ui-command-palette/react': RealPalette,
       'share/renderer/components/ToolbarIcon': ToolbarIcon,
-      'luna-modal': { confirm: async () => true },
+      '@scrcpy-plus/ui-modal': { confirm: async () => true },
       ...mocks,
     },
     { main: desktop, ResizeObserver: window.ResizeObserver, ...globals },
@@ -167,7 +167,7 @@ const processes = [
   { pid: '1', name: 'com.example.app', '%cpu': '1', res: '1M' },
   { pid: '2', name: 'system', '%cpu': '0', res: '2M' },
 ]
-test('process real Luna rows support keyboard selection, stop confirmation and immediate bundle filtering', async (t) => {
+test('process real UI rows support keyboard selection, stop confirmation and immediate bundle filtering', async (t) => {
   const stopped = [],
     f = await fixture(t, 'process/Process', {
       store: processStore(),
@@ -178,7 +178,7 @@ test('process real Luna rows support keyboard selection, stop confirmation and i
       },
     })
   await delay()
-  const row = f.host.querySelector('.luna-data-grid-node')
+  const row = f.host.querySelector('.ui-data-grid-node')
   assert.equal(row.tabIndex, 0)
   row.focus()
   await act(async () =>
@@ -194,7 +194,7 @@ test('process real Luna rows support keyboard selection, stop confirmation and i
   assert.deepEqual(JSON.parse(JSON.stringify(stopped)), [['A', 'com.example.app', {}]])
   await act(async () => f.host.querySelector('input[type="checkbox"]').click())
   await delay()
-  assert.equal(f.host.querySelectorAll('.luna-data-grid-node').length, 1)
+  assert.equal(f.host.querySelectorAll('.ui-data-grid-node').length, 1)
 })
 
 test('Android process sampling cancels stale reads on pause, selection change and page exit', async t => {
@@ -250,7 +250,7 @@ test('process stop is bound to the originating device and selected PID survives 
   await delay()
   await act(async () =>
     f.host
-      .querySelector('.luna-data-grid-node')
+      .querySelector('.ui-data-grid-node')
       .dispatchEvent(
         new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
       ),
@@ -282,11 +282,11 @@ test('process resets the real grid and stale confirmation on inactivity and fail
   const row = () => f.host.querySelector('[data-process-pid="1"]')
   const select = async () => {
     await act(async () => row().click())
-    assert.ok(row().classList.contains('luna-data-grid-selected'))
+    assert.ok(row().classList.contains('ui-data-grid-selected'))
     assert.equal(button(f.host, 'stop').disabled, false)
   }
   const cleared = () => {
-    assert.ok(!row().classList.contains('luna-data-grid-selected'))
+    assert.ok(!row().classList.contains('ui-data-grid-selected'))
     assert.equal(button(f.host, 'stop').disabled, true)
     assert.equal(f.host.querySelector('[data-confirm-accept]'), null)
   }
@@ -324,7 +324,7 @@ test('process refresh clears a reused PID and refreshes the Harmony bundle inven
   assert.ok(row)
   assert.match(row.getAttribute('aria-label'), /beta/)
   assert.equal(button(f.host, 'stop').disabled, true)
-  assert.equal(row.classList.contains('luna-data-grid-selected'), false)
+  assert.equal(row.classList.contains('ui-data-grid-selected'), false)
 })
 
 test('process CPU sorting compares decimal percentages numerically', async t => {
@@ -612,7 +612,7 @@ function terminalBoundary() {
       '@xterm/addon-webgl': { WebglAddon: class {} },
       '@xterm/addon-unicode11': { Unicode11Addon: class {} },
       'common/theme': {},
-      'licia/isHidden': () => false,
+      '@scrcpy-plus/utilities/isHidden': () => false,
       'share/renderer/lib/contextMenu': (_, template) => menus.push(template),
     },
     globals: {
@@ -774,11 +774,11 @@ async function logFixture(t, overrides = {}, onLogcat, mocks = {}) {
       ...overrides,
     },
     mocks: {
-      'licia/download': (...args) => downloads.push(args),
+      '@scrcpy-plus/utilities/download': (...args) => downloads.push(args),
       ...mocks,
       ...(onLogcat
         ? {
-            'luna-logcat/react': (props) =>
+            '@scrcpy-plus/ui-logcat/react': (props) =>
               React.createElement(RealLogcat.default || RealLogcat, {
                 ...props,
                 onCreate: (widget) => {
@@ -931,7 +931,7 @@ test('hilog filtering exposes no results while Save still exports hidden records
   assert.doesNotMatch(f.host.textContent, /hilogNoResults/)
 })
 
-test('hilog export retains the same bounded entries as real Luna, paused events do not enter the buffer, clear empties export', async (t) => {
+test('hilog export retains the same bounded entries as real Ui, paused events do not enter the buffer, clear empties export', async (t) => {
   let widget
   const copied = [],
     menus = []
@@ -958,7 +958,7 @@ test('hilog export retains the same bounded entries as real Luna, paused events 
       tag: 'test',
       message,
     })
-  // Luna removes 1,000 oldest records when the 10,000 limit + batch is reached.
+  // UI removes 1,000 oldest records when the 10,000 limit + batch is reached.
   await setLogFilter(f.host, 'hilogSearchMessage', 'message-0')
   await act(async () => {
     for (let i = 0; i < 10999; i++) emit(`message-${i}`)
@@ -980,21 +980,21 @@ test('hilog export retains the same bounded entries as real Luna, paused events 
   assert.equal(
     widget.entries.length,
     lines.length,
-    'real Luna retained buffer agrees with export',
+    'real UI retained buffer agrees with export',
   )
   assert.equal(
     widget.displayEntries.length,
     lines.length,
-    'real Luna display buffer agrees with export',
+    'real UI display buffer agrees with export',
   )
   assert.doesNotMatch(f.downloads[0][0], /paused-message/)
-  // Luna's stored data-idx predates batch eviction. The UI must copy the
+  // Ui's stored data-idx predates batch eviction. The UI must copy the
   // actual visible row, even when the engine's shifted entry lookup differs.
   // jsdom has no measured log heights. Materialize a real retained row in its
   // owning widget so its actual delegated context-menu handler can receive it.
   const row = widget.entries[0].container
   widget.container.appendChild(row)
-  const visibleMessage = row.querySelector('.luna-logcat-message').textContent
+  const visibleMessage = row.querySelector('.ui-logcat-message').textContent
   await act(async () =>
     row.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true })),
   )
@@ -1012,7 +1012,7 @@ test('hilog export retains the same bounded entries as real Luna, paused events 
   assert.equal(
     widget.displayEntries.length,
     0,
-    'clear must also reset Luna display bookkeeping before future eviction',
+    'clear must also reset UI display bookkeeping before future eviction',
   )
 })
 
@@ -1069,7 +1069,7 @@ test('Android logcat searches folded lines alongside PID, exports the original a
   await act(async () => f.listeners.get('hilogEntry')(id, {
     date: new Date(), pid: 42, tid: 43, level: 7, tag: 'CrashTag', bundleName: '42', message,
   }))
-  const preview = () => widget.displayEntries[0].container.querySelector('.luna-logcat-message').textContent
+  const preview = () => widget.displayEntries[0].container.querySelector('.ui-logcat-message').textContent
   assert.equal(preview(), '  first')
   await setLogFilter(f.host, 'hilogSearchMessage', ' SECOND ')
   assert.equal(preview(), 'second  ')

@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: MIT
+.ui-modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 1000;
+  color: var(--ui-color-text, #242424);
+  background: rgb(0 0 0 / 40%);
+  backdrop-filter: blur(2px);
+  font: 14px var(--ui-font-family, system-ui, sans-serif);
+  --modal-surface: var(--ui-color-bg-container, #fff);
+}
+.ui-modal-theme-dark {
+  color-scheme: dark;
+  color: var(--ui-color-text, #ededed);
+  --modal-surface: var(--ui-color-bg-container, #252629);
+}
+.ui-modal-hidden, .ui-modal [hidden] { display: none; }
+.ui-modal-invisible { visibility: hidden; }
+.ui-modal-body {
+  position: relative;
+  box-sizing: border-box;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--modal-surface);
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 24%);
+}
+.ui-modal-title { font-weight: 600; padding: 16px 38px 0 16px; overflow-wrap: anywhere; }
+.ui-modal-no-title .ui-modal-title { display: none; }
+.ui-modal-title, .ui-modal-footer { flex: none; }
+.ui-modal-content { min-height: 0; overflow: auto; padding: 16px; overflow-wrap: anywhere; }
+.ui-modal-footer { padding: 0 16px 16px; }
+.ui-modal-button-group { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.ui-modal-button, .ui-modal-input, .ui-modal-icon-close {
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+}
+.ui-modal-input {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  background: transparent;
+  border-radius: 4px;
+}
+.ui-modal-button {
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 4px;
+  min-height: 30px;
+  padding: 4px 14px;
+  cursor: pointer;
+  background: var(--modal-surface);
+}
+.ui-modal-primary { color: white; background: var(--ui-color-primary, #1677d2); }
+.ui-modal-icon-close {
+  position: absolute;
+  inset: 6px 6px auto auto;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  cursor: pointer;
+  background: transparent;
+}
+.ui-modal-icon-close::before, .ui-modal-icon-close::after {
+  content: '';
+  grid-area: 1 / 1;
+  width: 13px;
+  height: 1.5px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.ui-modal-icon-close::after { transform: rotate(-45deg); }
+.ui-modal :focus-visible { outline: 2px solid var(--color-primary, Highlight); outline-offset: 1px; }

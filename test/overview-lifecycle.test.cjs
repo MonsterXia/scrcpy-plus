@@ -20,7 +20,7 @@ const widgetContext = vm.createContext({
   require, window, document, navigator: window.navigator, console, setTimeout, clearTimeout,
 })
 vm.runInContext(buildSync({
-  entryPoints: [require.resolve('luna-toolbar/react')], bundle: true,
+  entryPoints: [require.resolve('@scrcpy-plus/ui-toolbar/react')], bundle: true,
   platform: 'browser', format: 'iife', globalName: 'Widgets', write: false,
   external: ['react', 'react/jsx-runtime'],
 }).outputFiles[0].text, widgetContext)
@@ -32,7 +32,7 @@ const details = name => ({
   physicalResolution: '1080x1920', memTotal: 1073741824,
 })
 
-// Real Overview, React hooks, MobX observer and Luna widgets. Only external
+// Real Overview, React hooks, MobX observer and UI widgets. Only external
 // IPC/notifications and unrelated modals are controlled. ToolbarIcon's thin
 // presentation adapter keeps this runnable in CI without src/share.
 async function fixture(t, { strict = false } = {}) {
@@ -49,11 +49,11 @@ async function fixture(t, { strict = false } = {}) {
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args) },
     'share/renderer/components/ToolbarIcon': props => {
       if (props.icon === 'refresh') onClick = props.onClick
-      return h(widgets.LunaToolbarButton,
+      return h(widgets.UiToolbarButton,
         { onClick: props.onClick, disabled: props.disabled },
         h('span', { className: `icon-${props.icon}` }))
     },
-    'luna-toolbar/react': widgets,
+    '@scrcpy-plus/ui-toolbar/react': widgets,
     '../common/loading': { PannelLoading: () => h('div', { 'data-loading': true }) },
     './PortMappingModal': ({ visible, deviceKey, isCurrentDevice }) => {
       toolVisibility.push(['port', store.overviewTarget?.key, visible, deviceKey, isCurrentDevice?.(deviceKey)])
@@ -75,7 +75,7 @@ async function fixture(t, { strict = false } = {}) {
     } },
     require(id) {
       if (Object.hasOwn(mocks, id)) return mocks[id]
-      if (id.startsWith('licia/') || ['react', 'react/jsx-runtime', 'mobx-react-lite'].includes(id)) return require(id)
+      if (id.startsWith('@scrcpy-plus/utilities/') || ['react', 'react/jsx-runtime', 'mobx-react-lite'].includes(id)) return require(id)
       throw new Error(`Unexpected import: ${id}`)
     },
   }, { filename })

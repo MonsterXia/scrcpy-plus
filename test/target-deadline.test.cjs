@@ -65,7 +65,7 @@ async function fixture(t, { wallClock = false, envPort = '18710' } = {}) {
     }
     return { Socket, isIP: net.isIP, connect: (options) => new Socket().connect(options) }
   }
-  const dir = path.dirname(require.resolve('hdckit'))
+  const dir = path.dirname(require.resolve('@scrcpy-plus/hdc-client'))
   const Connection = load(path.join(dir, 'hdc/Connection.js'), {
     'node:net': scoped('legacy'),
     'node:child_process': { execFile() { throw new Error('Real HDC startup forbidden') } },
@@ -82,7 +82,7 @@ async function fixture(t, { wallClock = false, envPort = '18710' } = {}) {
     '../../common/automation/protocol': {},
     './hdc/hostCommand': {},
     './hdc/serverPort': { detectServerPort: async () => undefined },
-    hdckit: { createClient(options) {
+    '@scrcpy-plus/hdc-client': { createClient(options) {
       endpoint = options
       const client = Hdc.createClient(options)
       client.trackTargets = async () => ({ on() {} })

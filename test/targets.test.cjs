@@ -25,7 +25,7 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
       if (id === '../../common/automation/protocol') return {}
       if (id === './hdc/serverPort') return { detectServerPort, stopLocalHdcServer: controls.stopServer, hasServerGreeting: controls.greeting }
       if (id === 'node:process') return { env: {} }
-      if (id === 'hdckit') return { createClient: options => ({
+      if (id === '@scrcpy-plus/hdc-client') return { createClient: options => ({
         options,
         trackTargets: async () => ({ on() {}, end() {} }), ...client,
       }) }
@@ -57,7 +57,7 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
       if (id === 'node:os' && controls.platform) return { platform: () => controls.platform }
       if (id === 'node:child_process' && controls.launch) return controls.launch
       if (id === 'fs-extra' && controls.exists) return { existsSync: controls.exists }
-      if (id.startsWith('node:') || id.startsWith('licia/') || id === 'fs-extra') return require(id)
+      if (id.startsWith('node:') || id.startsWith('@scrcpy-plus/utilities/') || id === 'fs-extra') return require(id)
       throw new Error(`Unexpected import: ${id}`)
     },
   })
@@ -620,7 +620,7 @@ test('a foreground HDC daemon with no -s is recognized by its greeting among its
 test('a delayed tracker inventory cannot retire a newer same-key connection', async t => {
   const { EventEmitter } = require('node:events')
   const { setImmediate: nextTurn } = require('node:timers/promises')
-  const { Hdc } = require('hdckit')
+  const { Hdc } = require('@scrcpy-plus/hdc-client')
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const client = Hdc.createClient()
   const replies = []

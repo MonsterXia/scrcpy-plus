@@ -129,5 +129,5 @@ test('renderer development prebundles linked packages and reloads on vendor buil
   assert.equal(config.server.port, 8080)
   assert.equal(config.server.hmr, false)
   assert.ok(config.plugins.some(plugin => plugin.name === 'local-dependency-reload'))
-  assert.ok(config.optimizeDeps.include.includes('licia/getUrlParam'))
+  assert.ok(config.optimizeDeps.include.includes('@scrcpy-plus/utilities/getUrlParam'))
 })
