@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { AutomationFault, checkContext, isRecord, MAX_IMAGE_BYTES } from '../common/automation/protocol'
-import type { DeviceReport, StepReport, WorkflowReport, WorkflowRun } from '../common/automation/workflow'
+import { appliesTo, type DeviceReport, type StepReport, type WorkflowReport, type WorkflowRun } from '../common/automation/workflow'
 import type { FailureImage, ReadCheckpoint, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
 import { phonePlatforms, type PhonePlatform } from '../common/automation/phone'
 import { PhoneController, type PhonePresentation } from './phone'
@@ -74,6 +74,7 @@ async function executeBatch(
     variables,
   } = run
   const { deadline, signal, checkpoint } = options
+  const scoped = steps.some(step => step.platform)
   const results: Result[] = new Array(devices.length)
   let next = 0
   let bytesLeft = MAX_IMAGE_BYTES
@@ -120,6 +121,7 @@ async function executeBatch(
       skipped: steps.length,
     }
     let phone: PhoneController | undefined
+    let last = steps.length - 1
     try {
       options.progress?.(index, 0)
       for (const [i, step] of steps.entries()) {
@@ -133,14 +135,28 @@ async function executeBatch(
         try {
           checkContext({ clientId: '', deadline, signal })
           phone ??= controller(device)
-          const image = run.image && i === steps.length - 1
+          // Discover from the allowed inventory, never from the key or an earlier run.
+          // A fully excluded device takes no lease and never waits for a step delay.
+          if (scoped && !result.platform) {
+            result.platform = await phone.workflowPlatform(device, deadline, signal)
+            while (last >= 0 && !appliesTo(steps[last], result.platform)) last--
+          }
+          if (step.platform && step.platform !== result.platform) {
+            result.platformSkips ??= []
+            result.platformSkips.push({ index: entry.index, action: step.action, platform: step.platform, reason: 'platform-mismatch' })
+            if (checkpoint?.index === entry.index) checkpoint.frames[index].shot = { status: 'platform' }
+            options.progress?.(index, entry.index)
+            continue
+          }
+          const image = run.image && i === last
           const screen: Record<string, unknown> | undefined = await phone.step(step, {
+            platform: result.platform,
             device,
             variables,
             image,
             deadline,
             signal,
-            pinned: i > 0,
+            pinned: result.steps.length > 0,
             returnScreen: interactive || image,
           })
           if (isRecord(screen) && screen.observed === false)
@@ -175,10 +191,11 @@ async function executeBatch(
         entry.elapsedMs = Date.now() - since
         result.steps.push(entry)
         result.skipped--
-        options.progress?.(index, result.steps.length)
+        options.progress?.(index, entry.index)
         if (!entry.ok) return result
       }
-      result.passed = true
+      if (result.steps.length) result.passed = true
+      else result.noApplicableSteps = true
       return result
     } finally {
       if (phone && !interactive) {

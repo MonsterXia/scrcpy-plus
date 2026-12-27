@@ -21,6 +21,7 @@ export interface PhonePresentation {
 }
 
 interface StepOptions {
+  platform?: PhonePlatform
   device: string
   variables: Record<string, string>
   image: boolean
@@ -89,6 +90,16 @@ export class PhoneController {
   ) {
     this.session = new PhoneSession(call, platforms, options.role ?? 'interactive')
     this.ids = options.ids ?? { next: 1 }
+  }
+  workflowPlatform(device: string, deadline: number, signal: AbortSignal) {
+    return this.exclusive(deadline, signal, async c => {
+      const { devices } = await this.session.list(c)
+      checkContext(c)
+      const matches = devices.filter(item => item.device === device)
+      if (matches.length !== 1) throw new AutomationFault('NOT_FOUND', 'Workflow target unavailable')
+      if (matches[0].state !== 'ready') throw new AutomationFault('UNAVAILABLE', 'Workflow target not ready')
+      return matches[0].platform
+    })
   }
   async evidence(device: string, deadline: number, signal: AbortSignal) {
     return this.exclusive(deadline, signal, async (c) => {
@@ -201,6 +212,8 @@ export class PhoneController {
       if (step.delayMs) await pause(step.delayMs, c)
       const lease = await this.session.ensure(device, c, pinned)
       checkContext(c)
+      if (options.platform && lease.platform !== options.platform)
+        throw new AutomationFault('UNAVAILABLE', 'Workflow target platform changed')
       const p: StepParams = { device, image }
       switch (step.action) {
         case 'observe':

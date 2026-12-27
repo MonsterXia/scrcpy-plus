@@ -8,7 +8,7 @@ import type {
   WorkflowRunInfo,
 } from '../../common/automation/desktopWorkflow'
 import type { WorkflowReport, WorkflowStep } from '../../common/automation/workflow'
-import { isAssertion, skippedAssertions, workflowVerdict } from '../../common/automation/workflowVerdict'
+import { isAssertion, reportSteps, skippedAssertions, workflowVerdict } from '../../common/automation/workflowVerdict'
 import { actionNames, reason, verdictLabel } from '../../common/automation/workflowLabels'
 
 // Take only structured outcome fields. Never retain identifiers, names,
@@ -27,14 +27,12 @@ function redact(report: WorkflowReport, script: WorkflowStep[], info: WorkflowRu
           skipped: row.skipped,
           unchecked: skippedAssertions(row, script),
           cleanupFailed: row.cleanupFailed,
-          steps: row.steps.map(({ index, action, ok, elapsedMs, code, outcome }) => ({
-            index,
-            action,
-            ok,
-            elapsedMs,
-            code,
-            outcome,
-          })),
+          steps: reportSteps(row).map(step => {
+            const { index, action } = step
+            if ('reason' in step) return { index, action, platform: step.platform, reason: step.reason }
+            const { ok, elapsedMs, code, outcome } = step
+            return { index, action, ok, elapsedMs, code, outcome }
+          }),
         } as const),
     ),
   }
@@ -48,7 +46,7 @@ function preview(data: ReturnType<typeof redact>): ReportPreview {
     language: getLocale(),
     title: t('flowHtmlTitle'),
     summary: t(data.checks ? 'flowSummary' : 'flowExecutionSummary', {
-      passed: devices.filter((d) => d.verdict === 'executed' || d.verdict === 'verified').length,
+      passed: devices.filter((d) => d.verdict === (data.checks ? 'verified' : 'executed')).length,
       total: devices.length,
       ms: data.elapsedMs,
     }),
@@ -60,8 +58,8 @@ function preview(data: ReturnType<typeof redact>): ReportPreview {
       steps: row.steps.map((step) => ({
         action: step.index + ' · ' + labels[step.action],
         result: reason(step),
-        time: time(step.elapsedMs),
-        ok: step.ok,
+        time: step.reason ? '' : time(step.elapsedMs),
+        ...(step.reason ? {} : { ok: step.ok }),
       })),
       notes: [
         t('flowRemaining', { count: row.skipped }),
@@ -78,7 +76,7 @@ export function reportHtml(data: ReportPreview) {
       const steps = row.steps
         .map(
           (step) =>
-            `<li${step.ok ? '' : ' class="failed"'}><span>${escape(step.action)}</span><span>${escape(
+            `<li${step.ok === false ? ' class="failed"' : ''}><span>${escape(step.action)}</span><span>${escape(
               step.result,
             )}</span><small>${escape(step.time)}</small></li>`,
         )

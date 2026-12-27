@@ -71,7 +71,7 @@ export type ReadCheckpoint = (id: string, context: AutomationContext) =>
 export interface WorkflowCheckpoint {
   runId: number
   index: number
-  frames: { device: string; shot: ComparisonFrame | { status: 'missed' | 'failed' } }[]
+  frames: { device: string; shot: ComparisonFrame | { status: 'missed' | 'failed' | 'platform' } }[]
 }
 export interface ReportPreview {
   language: string
@@ -82,7 +82,7 @@ export interface ReportPreview {
     name: string
     verdict: string
     time: string
-    steps: { action: string; result: string; time: string; ok: boolean }[]
+    steps: { action: string; result: string; time: string; ok?: boolean }[]
     notes: string[]
   }[]
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { t } from 'common/util'
-import type { StepReport, WorkflowStep } from './workflow'
+import type { PlatformSkip, StepReport, WorkflowStep } from './workflow'
+import type { PhonePlatform } from './phone'
 import { isAssertion, type workflowVerdict } from './workflowVerdict'
 
 export function actionNames(): Record<WorkflowStep['action'], string> {
@@ -24,6 +25,7 @@ export function actionNames(): Record<WorkflowStep['action'], string> {
 
 export function verdictLabel(verdict: ReturnType<typeof workflowVerdict>) {
   return {
+    notApplicable: t('flowNotApplicable'),
     unknown: t('flowUnknown'),
     completed: t('flowLostScreen'),
     cancelled: t('flowCancelled'),
@@ -34,7 +36,12 @@ export function verdictLabel(verdict: ReturnType<typeof workflowVerdict>) {
   }[verdict]
 }
 
-export function reason(step: StepReport) {
+export function platformName(platform: PhonePlatform) {
+  return { android: t('mcpAndroid'), harmony: t('mcpHarmony'), ios: 'iOS' }[platform]
+}
+
+export function reason(step: StepReport | PlatformSkip) {
+  if ('reason' in step) return t('flowPlatformSkip', { platform: platformName(step.platform) })
   if (step.ok) return t(isAssertion(step) ? 'flowPassed' : 'flowExecuted')
   if (step.outcome === 'unknown' || step.code === 'OUTCOME_UNKNOWN') return t('flowUncertain')
   if (step.outcome === 'completed') return t('flowAfterAction')
@@ -55,6 +62,8 @@ export function reason(step: StepReport) {
       return t('flowBusy')
     case 'UNSUPPORTED':
       return t('flowUnsupported')
+    case 'UNAUTHORIZED':
+      return t('flowUnauthorized')
     case 'INVALID_ARGUMENT':
       return t('flowRunError')
     default:

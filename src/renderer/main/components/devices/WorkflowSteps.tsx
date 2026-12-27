@@ -2,7 +2,8 @@
 import { useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { WorkflowTap } from './WorkflowTap'
-import { actionNames } from 'common/automation/workflowLabels'
+import { actionNames, platformName } from 'common/automation/workflowLabels'
+import { phonePlatforms } from 'common/automation/phone'
 import { t } from 'common/util'
 import { desktopAccess, directions, maxSteps, parseStep, workflowKeys } from 'common/automation/workflow'
 import type { WorkflowStep } from 'common/automation/workflow'
@@ -174,6 +175,16 @@ export const WorkflowSteps = observer(function WorkflowSteps({
   const labels = actionNames()
   const [editing, setEditing] = useState<number>()
   const selected = editing === undefined ? undefined : steps[editing]
+  const setPlatform = (index: number, value: string) => {
+    const current = steps[index]
+    const next = { ...current }
+    const platform = phonePlatforms.find(item => item === value)
+    if (platform) next.platform = platform
+    else delete next.platform
+    const suggestion = suggestions.get(current)
+    if (suggestion) suggestions.set(next, suggestion)
+    change(steps.map((step, i) => i === index ? next : step))
+  }
   const move = (index: number, by: number) => {
     const next = steps.slice()
     const [step] = next.splice(index, 1)
@@ -198,6 +209,18 @@ export const WorkflowSteps = observer(function WorkflowSteps({
                 )}
               </span>
               {!!step.delayMs && <small>{t('flowDelay', { ms: step.delayMs })}</small>}
+              <select
+                data-flow="step-platform"
+                aria-label={t('flowStepPlatform', { index: index + 1 })}
+                title={t('flowStepPlatform', { index: index + 1 })}
+                value={step.platform ?? ''}
+                onChange={event => setPlatform(index, event.currentTarget.value)}
+              >
+                <option value="">{t('flowAllPlatforms')}</option>
+                {phonePlatforms.map(platform => (
+                  <option key={platform} value={platform}>{platformName(platform)}</option>
+                ))}
+              </select>
               <div className={Style.order}>
                 {step.action === 'tap' && (
                   <button type="button" data-action="flow-edit-tap" onClick={() => setEditing(index)}>

@@ -35,12 +35,27 @@ export function workflowJUnit(report: WorkflowReport) {
   suite.setAttribute('time', seconds(report.elapsedMs))
   let failures = 0
   let errors = 0
+  let skipped = 0
   for (const [i, result] of report.results.entries()) {
     const test = doc.createElement('testcase')
     test.setAttribute('classname', 'ScrcpyPlus.workflow')
     test.setAttribute('name', `Device ${i + 1}`)
     test.setAttribute('time', seconds(result.elapsedMs))
     suite.appendChild(test)
+    if (result.noApplicableSteps && !result.cleanupFailed) {
+      const excluded = doc.createElement('skipped')
+      excluded.setAttribute('message', 'NO_APPLICABLE_STEPS')
+      test.appendChild(excluded)
+      skipped++
+    }
+    if (result.platformSkips?.length) {
+      const info = doc.createElement('system-out')
+      info.appendChild(doc.createTextNode(result.platformSkips.map(step =>
+        `Step ${step.index} (${step.action}) skipped: ${step.reason}, requires ${step.platform}`,
+      ).join('\n')))
+      test.appendChild(info)
+    }
+    if (result.noApplicableSteps && !result.cleanupFailed) continue
     if (result.passed && !result.cleanupFailed) continue
 
     // Only include the runner's structured fields. Free text, device keys,
@@ -57,10 +72,10 @@ export function workflowJUnit(report: WorkflowReport) {
     problem.setAttribute('type', reason)
     problem.setAttribute('message', message)
     problem.appendChild(doc.createTextNode(message))
-    test.appendChild(problem)
+    test.insertBefore(problem, test.firstChild)
   }
   suite.setAttribute('failures', String(failures))
   suite.setAttribute('errors', String(errors))
-  suite.setAttribute('skipped', '0')
+  suite.setAttribute('skipped', String(skipped))
   return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(doc) + '\n'
 }
