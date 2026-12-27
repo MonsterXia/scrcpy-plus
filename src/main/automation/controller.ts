@@ -37,6 +37,7 @@ export class AutomationController {
   private frames = new FrameLedger()
   private bridge: AutomationFrameBridge
   private presentations = new Map<string, symbol>()
+  private videoConnections = new Map<string, symbol>()
   private sources = new Map<string, MirrorSource>()
   constructor(private options: ControllerOptions) {
     this.sessions = new AutomationSessions(options.instanceId)
@@ -51,6 +52,7 @@ export class AutomationController {
       hide: () => window.hide(), show: () => { window.show(); window.focus() },
     }, source.gui)
     this.sources.set(id, source)
+    this.videoConnections.set(id, Symbol())
     this.presentations.set(id, Symbol())
     let rendererFailureRevision: number | undefined
     const state = (value: string, origin: 'backend' | 'renderer' | 'navigation' = 'backend') => {
@@ -68,6 +70,8 @@ export class AutomationController {
         value = 'starting'
       }
       if (!['starting','authorizing','waiting','error','disconnected','stopping'].includes(value)) return
+      // A decoder reset during rotation may resume. A new connection or document may not.
+      if (origin !== 'renderer' || value !== 'starting') this.videoConnections.set(id, Symbol())
       this.presentations.set(id, Symbol())
       this.bridge.invalidate(contents)
       this.frames.invalidate(id)
@@ -116,6 +120,7 @@ export class AutomationController {
         contents.removeListener('render-process-gone', crash)
         contents.removeListener('did-start-navigation', navigation)
         unregister(); this.frames.invalidate(id); this.queue.discard(target.key)
+        this.videoConnections.delete(id)
         this.presentations.delete(id); this.sources.delete(id); this.sessions.closed(id)
         return restoreMain
       },
@@ -225,6 +230,29 @@ export class AutomationController {
       release: () => {
         const cleanup = { ...client, signal: new AbortController().signal, deadline: Date.now() + 17000 }
         void this.sessions.release(id, lease.leaseId, cleanup).catch(() => {})
+      },
+    }
+  }
+  videoColumn(key: string, mirrorId: string) {
+    const id = this.sessions.forDevice(key)
+    if (!id || this.sessions.get(id).state !== 'running') return
+    const source = this.sources.get(id)
+    if (!source || source.mirrorId !== mirrorId || !this.sessions.hasGui(id)) return
+    const contents = source.contents ?? source.window.webContents
+    const connection = this.videoConnections.get(id)
+    const generation = source.target.connectionGeneration
+    const current = () => this.videoConnections.get(id) === connection && this.sources.get(id) === source &&
+      this.sessions.forDevice(key) === id && this.sessions.hasGui(id) && !contents.isDestroyed() &&
+      source.target.connectionGeneration === generation
+    return {
+      contents, current,
+      read: async (signal: AbortSignal) => {
+        if (!current() || this.sessions.get(id).state !== 'running') return null
+        const presentation = this.presentations.get(id)
+        const { metadata, rgba } = await this.bridge.request(contents, 'video', {
+          clientId: 'desktop-merged-video', deadline: Date.now() + 500, signal,
+        })
+        return current() && presentation === this.presentations.get(id) && currentDisplay(source, metadata) ? rgba! : null
       },
     }
   }

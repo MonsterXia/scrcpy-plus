@@ -1,4 +1,11 @@
 #merged-tap-primary { display: none; }
+#merged-video-stop {
+  position: fixed; z-index: 100002; right: 6px; bottom: 6px;
+  border: 1px solid white; border-radius: 14px; padding: 5px 10px;
+  background: #a62632; color: white; font: 12px/1.3 system-ui;
+  max-width: calc(100% - 12px); overflow-wrap: anywhere; cursor: pointer;
+  -webkit-app-region: no-drag;
+}
 // Each merged tile is the same live document used in its independent window.
 html[data-mirror-label] {
   .cet-titlebar { display: none !important; }
