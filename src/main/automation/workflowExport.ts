@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: MIT
 import escape from '@scrcpy-plus/utilities/escape'
+import { createHash } from 'node:crypto'
+import { reportDocument } from '../lib/reportDocument'
+import { failureSummary, imageNote } from '../../common/automation/workflowIssue'
 import { getLocale, t } from '../../common/util'
 import { invalid } from '../../common/automation/protocol'
 import type {
+  FailureImage,
   ReportPreview,
   WorkflowResponse,
   WorkflowRunInfo,
@@ -20,19 +24,18 @@ function redact(report: WorkflowReport, script: WorkflowStep[], info: WorkflowRu
     elapsedMs: report.elapsedMs,
     checks: script.some(isAssertion),
     devices: report.results.map(
-      (row) =>
+      (row, index) =>
         ({
+          missing: info.missingImages?.[index],
           verdict: workflowVerdict(row, script),
           elapsedMs: row.elapsedMs,
           skipped: row.skipped,
           unchecked: skippedAssertions(row, script),
           cleanupFailed: row.cleanupFailed,
-          steps: reportSteps(row).map(step => {
-            const { index, action } = step
-            if ('reason' in step) return { index, action, platform: step.platform, reason: step.reason }
-            const { ok, elapsedMs, code, outcome } = step
-            return { index, action, ok, elapsedMs, code, outcome }
-          }),
+          steps: row.steps.map(({ index, action, ok, elapsedMs, code, outcome }) =>
+            ({ index, action, ok, elapsedMs, code, outcome })),
+          platformSkips: row.platformSkips?.map(({ index, action, platform, reason }) =>
+            ({ index, action, platform, reason })),
         } as const),
     ),
   }
@@ -55,11 +58,10 @@ function preview(data: ReturnType<typeof redact>): ReportPreview {
       name: t('flowAnonymousDevice', { number: i + 1 }),
       verdict: verdictLabel(row.verdict),
       time: time(row.elapsedMs),
-      steps: row.steps.map((step) => ({
+      steps: reportSteps(row).map((step) => ({
         action: step.index + ' · ' + labels[step.action],
         result: reason(step),
-        time: step.reason ? '' : time(step.elapsedMs),
-        ...(step.reason ? {} : { ok: step.ok }),
+        ...('reason' in step ? { time: '' } : { time: time(step.elapsedMs), ok: step.ok }),
       })),
       notes: [
         t('flowRemaining', { count: row.skipped }),
@@ -105,13 +107,62 @@ ${devices}</main></body></html>`
 export class WorkflowExport {
   private data?: ReturnType<typeof redact>
   private preview?: ReportPreview
+  private originals?: Map<number, string>
+  private reviewed?: string
   private saving = false
   clear() {
     this.data = this.preview = undefined
+    this.originals = this.reviewed = undefined
   }
-  capture(report: WorkflowReport, steps: WorkflowStep[], info: WorkflowRunInfo) {
+  capture(report: WorkflowReport, steps: WorkflowStep[], info: WorkflowRunInfo, images?: FailureImage[]) {
     this.clear()
     this.data = redact(report, steps, info)
+    if (!images) return
+    const originals = new Map<number, string>()
+    this.originals = originals
+    report.results.forEach((row, index) => {
+      const failed = row.steps.find(step => !step.ok)
+      if (failed?.code !== 'ASSERTION_FAILED') return
+      const image = images.find(item => item.device === row.device && item.index === failed.index)
+      if (image) originals.set(index, createHash('sha256').update(image.png).digest('hex'))
+    })
+  }
+
+  async issue(value: Record<string, unknown>, save?: (html: string) => Promise<boolean>): Promise<WorkflowResponse> {
+    const { row, runId, description, screenshot, omitted } = value
+    if (!this.data || this.saving || runId !== this.data.id ||
+        typeof row !== 'number' || !Number.isInteger(row) ||
+        typeof description !== 'string' || description.length > 16000 ||
+        (omitted !== undefined && omitted !== 'broken' && omitted !== 'released')) invalid()
+    const result = this.data.devices[row]
+    if (!result || result.verdict === 'verified' || result.verdict === 'executed' ||
+        result.verdict === 'notApplicable') invalid()
+    const available = !!this.originals?.has(row) && !omitted
+    if (screenshot !== undefined && (!available || typeof screenshot !== 'string')) invalid()
+    const text = [
+      failureSummary(runId, result), '', t('flowIssueDescription'), description, '',
+      imageNote(result, !!this.originals, available, !!screenshot, omitted),
+    ].join('\n')
+    let html: string
+    try {
+      html = reportDocument({ text, screenshot })
+    } catch {
+      invalid()
+    }
+    if (screenshot) {
+      const bytes = Buffer.from(screenshot.slice('data:image/png;base64,'.length), 'base64')
+      const digest = createHash('sha256').update(bytes).digest('hex')
+      if (this.originals?.values().some(original => original === digest)) invalid()
+    }
+    // Bind the save to exactly what was previewed, without keeping a second
+    // copy of user text or image bytes after the dialog is closed.
+    const digest = createHash('sha256').update(String(row)).update(html).digest('hex')
+    if (value.command === 'preview-issue') {
+      this.reviewed = digest
+      return { issueText: text }
+    }
+    if (!save || this.reviewed !== digest) invalid()
+    return this.write(html, save)
   }
   async handle(
     command: 'preview-report' | 'save-report',
@@ -124,9 +175,12 @@ export class WorkflowExport {
       return { preview: this.preview }
     }
     if (!this.preview || !save) invalid()
+    return this.write(reportHtml(this.preview), save)
+  }
+  private async write(html: string, save: (html: string) => Promise<boolean>): Promise<WorkflowResponse> {
     this.saving = true
     try {
-      const saved = await save(reportHtml(this.preview))
+      const saved = await save(html)
       return { exportStatus: saved ? 'saved' : 'cancelled' }
     } catch {
       return { exportStatus: 'failed' }

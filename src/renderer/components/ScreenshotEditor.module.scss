@@ -21,7 +21,11 @@
   }
   button:enabled { cursor: pointer; }
   button:disabled { opacity: 0.5; }
-  button[aria-pressed=true] { color: var(--dialog-on-accent); background: var(--dialog-accent); }
+  // Keep the selected tool legible inside the workspace, including on hover.
+  .editor & button[aria-pressed=true] {
+    color: var(--dialog-on-accent);
+    &, &:hover { background: var(--dialog-accent); }
+  }
   input { flex: 1 0 100%; box-sizing: border-box; }
 }
 .stage {

@@ -5,7 +5,7 @@ export function isAssertion({ action }: Pick<WorkflowStep, 'action'>) {
   return action === 'assert_text' || action === 'assert_not_text' || action === 'assert_app'
 }
 
-export function reportSteps(row: DeviceReport) {
+export function reportSteps(row: Pick<DeviceReport, 'steps' | 'platformSkips'>) {
   return [...row.steps, ...(row.platformSkips ?? [])].sort((a, b) => a.index - b.index)
 }
 

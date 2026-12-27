@@ -9,6 +9,7 @@ import { copyText } from 'share/renderer/lib/clipboard'
 import { exampleText } from 'common/automation/workflowExample'
 import { actionNames, reason, verdictLabel } from 'common/automation/workflowLabels'
 import { WorkflowExport } from './WorkflowExport'
+import { WorkflowIssue } from './WorkflowIssue'
 import Style from './AutomationPanel.module.scss'
 
 function exampleAdvice(row: DeviceReport) {
@@ -114,7 +115,7 @@ export const WorkflowResults = observer(function WorkflowResults({
         </p>
       )}
       {copied !== undefined && <p role="status">{t(copied ? 'flowReportCopied' : 'flowCopyFailed')}</p>}
-      {rows.map(({ row, verdict, advice }) => (
+      {rows.map(({ row, verdict, advice }, index) => (
         <details
           key={row.device}
           open={!row.passed}
@@ -155,6 +156,10 @@ export const WorkflowResults = observer(function WorkflowResults({
           {skippedAssertions(row, steps) && <p>{t('flowUnchecked')}</p>}
           {!row.passed && advice && <p>{advice}</p>}
           {row.cleanupFailed && <p role="alert">{t('flowCleanup')}</p>}
+          {runInfo && !row.passed && !row.noApplicableSteps && (
+            <WorkflowIssue key={runInfo.id} runId={runInfo.id} index={index} row={row}
+              verdict={verdict} images={images} missingImages={runInfo.missingImages} />
+          )}
         </details>
       ))}
     </section>

@@ -994,6 +994,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   const excluded = field('report').locator('[data-result="skipped"]')
   await excluded.getByText('无适用步骤').waitFor()
   assert.match(await excluded.innerText(), /已跳过.*Android/)
+  assert.equal(await excluded.locator('[data-action="flow-issue"]').count(), 0)
   assert.equal(await flow.locator('[data-retry-device]').count(), 0)
   const scopedCalls = (await audit()).commands.slice(offset)
   for (const op of ['sessions.start', 'checkpoint'])
