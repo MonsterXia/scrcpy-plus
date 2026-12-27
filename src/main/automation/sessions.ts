@@ -1,4 +1,4 @@
-import { isWorkflowClient } from './phoneClients'
+import { clientRole, type ClientIdentity } from '../../automation/clientIdentity'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { ITarget } from '../../common/types'
@@ -8,7 +8,7 @@ import type { AutomationContext } from '../../common/automation/protocol'
 export type SessionState = 'starting' | 'authorizing' | 'waiting' | 'running' | 'disconnected' | 'error' | 'stopping' | 'stopped'
 export interface SessionInfo { sessionId: string; deviceKey: string; platform: string; name: string; state: SessionState; revision: number }
 export interface SessionControls { close(): Promise<void>; hide(): void; show(): void }
-interface Lease { exclusive?: boolean; leaseId: string; clientId: string; active: boolean; input: AbortController }
+interface Lease extends Required<ClientIdentity> { exclusive?: boolean; leaseId: string; active: boolean; input: AbortController }
 interface Entry { info: SessionInfo; controls: SessionControls; gui: boolean; leases: Map<string, Lease>; released: Map<string, { lease: Lease; at: number }>; stoppedAt?: number; stopping?: Promise<void>; cleanup?: Promise<void> }
 export class AutomationSessions {
   private entries = new Map<string, Entry>()
@@ -35,13 +35,13 @@ export class AutomationSessions {
   private workflow(device: string) {
     const id = this.devices.get(device)
     if (!id) return
-    return [...this.entry(id).leases.values()].find(lease => lease.active && isWorkflowClient(lease.clientId))
+    return [...this.entry(id).leases.values()].find(lease => lease.active && lease.clientRole === 'workflow')
   }
-  assertInputOwner(device: string, clientId: string) {
+  assertInputOwner(device: string, client: ClientIdentity) {
     const owner = this.workflow(device)
-    if (owner && owner.clientId !== clientId)
+    if (owner && owner.clientId !== client.clientId)
       throw new AutomationFault('BUSY', 'A workflow is using this device')
-    if (isWorkflowClient(clientId) && (!owner || owner.input.signal.aborted))
+    if (clientRole(client) === 'workflow' && (!owner || owner.input.signal.aborted))
       throw new AutomationFault('CANCELLED', 'Workflow interrupted')
     return owner?.input.signal
   }
@@ -104,11 +104,13 @@ export class AutomationSessions {
   }
   // A tap group only borrows an existing visible session. Claim synchronously
   // so another client cannot join between checking occupancy and taking input.
-  claimTap(id: string, clientId: string) {
+  claimTap(id: string, client: ClientIdentity) {
     const entry = this.entry(id)
-    if (!isWorkflowClient(clientId) || !entry.gui || entry.info.state !== 'running' ||
+    const { clientId } = client
+    const role = clientRole(client)
+    if (role !== 'workflow' || !entry.gui || entry.info.state !== 'running' ||
         entry.cleanup || entry.stopping || this.hasLeases(id) || this.claimants.has(entry.info.deviceKey)) return
-    const lease = { clientId, leaseId: randomUUID(), exclusive: true, active: true, input: new AbortController() }
+    const lease: Lease = { clientId, clientRole: role, leaseId: randomUUID(), exclusive: true, active: true, input: new AbortController() }
     entry.leases.set(clientId, lease)
     return { leaseId: lease.leaseId, signal: lease.input.signal }
   }
@@ -144,13 +146,14 @@ export class AutomationSessions {
     checkContext(context)
     if (['stopping','stopped'].includes(entry.info.state) || entry.stopping || entry.cleanup) throw new AutomationFault('BUSY', 'Session cleanup is in progress')
     if (this.workflow(target.key)?.exclusive) throw new AutomationFault('BUSY', 'Tap group active')
-    if (isWorkflowClient(context.clientId)) {
+    const role = clientRole(context)
+    if (role === 'workflow') {
       const owner = this.workflow(target.key)
       if (owner && owner.clientId !== context.clientId) throw new AutomationFault('BUSY', 'Device already running a workflow')
     }
     let lease = entry.leases.get(context.clientId)
     if (!lease?.active) {
-      lease = { leaseId: randomUUID(), clientId: context.clientId, active: true, input: new AbortController() }
+      lease = { leaseId: randomUUID(), clientId: context.clientId, clientRole: role, active: true, input: new AbortController() }
       entry.leases.set(context.clientId, lease)
     }
     return { ...entry.info, leaseId: lease.leaseId, created }

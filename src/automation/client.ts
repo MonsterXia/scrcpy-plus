@@ -1,12 +1,12 @@
 import { decodeResult, BLOB_CONTENT_TYPE, FRAME_CONTENT_TYPE, MAX_WIRE_BYTES } from '../common/automation/wire'
 import { request as httpRequest } from 'node:http'
 import { randomUUID } from 'node:crypto'
-import { HostFilePublishError, publishDownloadedFile } from '../main/lib/devices/deviceFileSave'
+import { HostFilePublishError, publishDownloadedFile } from '../common/hostFilePublish'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import { AutomationFault, isRecord, MAX_REQUEST_BYTES, operations, parseRequest, snapshotOutcomeUnknown } from '../common/automation/protocol'
 import type { AutomationRequest, AutomationResult, ErrorCode } from '../common/automation/protocol'
-import { readDiscovery, readPrivateJson, secureDirectory } from '../main/automation/discovery'
+import { readDiscovery, readPrivateJson, secureDirectory } from './discovery'
 
 export interface ClientOptions { profilePath: string; deadline: number; signal: AbortSignal }
 export async function resolveClientId(profilePath: string, name: string) {

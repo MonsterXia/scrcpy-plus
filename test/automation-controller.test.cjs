@@ -85,7 +85,7 @@ test('sync taps claim only an existing GUI and stop on manual input or a new dis
   const owner = await f.controller.start(target.key, ctx())
   const win = f.windows[0]
   const client = 'phone.workflow.' + require('node:crypto').randomUUID()
-  const claim = () => f.controller.claimTap({ key: target.key, id: 'test' }, client, () => ({
+  const claim = () => f.controller.claimTap({ key: target.key, id: 'test' }, { clientId: client }, () => ({
     current: () => true, read: async () => ({}),
   }))
   f.present(win)

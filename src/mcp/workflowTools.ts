@@ -13,11 +13,11 @@ import {
   variablePattern,
   type Workflow,
 } from '../common/automation/workflow'
-import { PhoneController } from './phone'
+import { PhoneController } from '../automation/phone'
 import type { annotateFrame } from './phoneImage'
-import type { PhoneRequest } from './phoneSession'
+import type { PhoneRequest } from '../automation/phoneSession'
 import { phoneTools, validatePhoneTool } from './phoneTools'
-import { runWorkflow } from './workflowRunner'
+import { runParallelStep, runWorkflow } from '../automation/workflowRunner'
 
 const recordTool = {
   description: descriptions.phone_record,
@@ -228,21 +228,17 @@ export class PhoneAutomation {
       throw new AutomationFault('BUSY', 'Stop recording on this device first')
     return this.reserve(run.devices, async () => {
       await this.start(deadline, signal)
+      const context = { deadline, signal: AbortSignal.any([signal, this.shutdown.signal]) }
+      if (interactive) return runParallelStep(run, context, (device) => this.controller(device))
       // A script owns a separate lease until its last step. Keep any prior
       // interactive mirror open but retire IDs issued before the run.
-      if (!interactive) run.devices.forEach((d) => this.phones.get(d)?.forgetScreen())
+      run.devices.forEach((d) => this.phones.get(d)?.forgetScreen())
       return runWorkflow(run, {
-        deadline,
-        signal: AbortSignal.any([signal, this.shutdown.signal]),
-        interactive,
-        controller: (d) =>
-          interactive
-            ? this.controller(d)
-            : new PhoneController(this.call, this.policy.platforms, {
-                annotate: this.annotate,
-                ids: this.ids,
-                workflow: true,
-              }),
+        ...context,
+        requestFor: () => this.call,
+        platforms: this.policy.platforms,
+        annotate: this.annotate,
+        ids: this.ids,
       })
     })
   }

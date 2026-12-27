@@ -5,8 +5,8 @@ const os = require('node:os')
 const path = require('node:path')
 const { createServer } = require('node:http')
 const load = require('./helpers/load-automation.cjs')
-const { callAutomation } = load('src/cli/client.ts')
-const { secureDirectory, publishDiscovery, discoveryDirectory } = load('src/main/automation/discovery.ts')
+const { callAutomation } = load('src/automation/client.ts')
+const { secureDirectory, publishDiscovery, discoveryDirectory } = load('src/automation/discovery.ts')
 
 async function fixture(t, reply) {
   const profilePath = await fs.mkdtemp(path.join(os.tmpdir(), 'plus-outcome-'))

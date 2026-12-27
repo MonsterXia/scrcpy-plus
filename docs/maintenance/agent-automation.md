@@ -38,7 +38,7 @@ M1—M5 的下列入口已创建。
 
 | 症状 | 需求 | 规划入口 | 现有入口 |
 | --- | --- | --- | --- |
-| 服务找不到/版本不匹配/鉴权失败 | AUTO-02/07 | `src/main/automation/{server,discovery,auth}.ts`、`src/cli/client.ts` | `src/main/index.ts` |
+| 服务找不到/版本不匹配/鉴权失败 | AUTO-02/07 | `src/main/automation/{server,auth}.ts`、`src/automation/{discovery,client}.ts` | `src/main/index.ts` |
 | 设备遗漏/能力误报/目标错乱 | AUTO-01/06 | `src/common/automation/capabilities.ts`、平台 adapters | `src/main/lib/devices/index.ts`、`src/common/types.ts` |
 | 会话假 running/重复连接/误停其他窗口 | AUTO-03 | `src/main/automation/sessions.ts` | `src/main/window/{nativeMirror,screencast}.ts`、`hdc/captureSessions.ts` |
 | 黑图/旧图/方向错误/截图失败 | AUTO-04 | `src/main/automation/frames.ts` | `src/renderer/native-mirror/App.tsx`、`ScreencastClient.ts` |

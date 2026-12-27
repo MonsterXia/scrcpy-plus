@@ -28,7 +28,7 @@ async function fixture(t, execute) {
   const file = path.join(dir, 'report.xml')
   const controller = new AbortController()
   const { runCli } = load('src/cli/index.ts', {
-    '../mcp/workflowRunner': { runWorkflow: run => execute(run, file, controller) },
+    '../automation/workflowRunner': { runWorkflow: run => execute(run, file, controller) },
   })
   const invoke = async (args, operation = 'run') => {
     let stdout = ''

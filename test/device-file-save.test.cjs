@@ -8,7 +8,7 @@ const { test } = require('node:test')
 const { buildSync } = require('esbuild')
 
 const code = buildSync({
-  entryPoints: ['src/main/lib/devices/deviceFileSave.ts'],
+  entryPoints: ['src/common/hostFilePublish.ts'],
   bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent',
 }).outputFiles[0].text
 

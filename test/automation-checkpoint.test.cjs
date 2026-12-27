@@ -111,3 +111,29 @@ test('an explicit retry has the new run ID and only captures that attempt’s fa
   assert.deepEqual(retry.checkpoint.frames.map(row => [row.device, row.shot.status]), [[keys[1], 'captured']])
   assert.deepEqual(reads.map(([device]) => device), [keys[1]])
 })
+
+test('checkpoint and assertion images share 32 MiB per run without changing the failing verdict', async () => {
+  const bytes = new Uint8Array(8 * 1024 * 1024)
+  const devices = ['android:first', 'android:second', 'android:third']
+  const { run, calls } = fixture(devices, async (op, key) => {
+    if (op === 'apps.top') return { name: 'org.demo' }
+    if (op === 'screen.capture') return {
+      frame: { sessionId: key, frameId: 'latest', width: 1, height: 1, stale: false }, bytes,
+    }
+  }, async () => ({ metadata: { width: 1, height: 1 }, png: bytes }))
+  const script = [steps[0], { action: 'assert_app', name: 'missing' }, steps[0]]
+  const options = { checkpoint: 1, captureFailures: true, parallelism: 1 }
+  const { checkpoint, failureImages, report } = await run(script, options)
+  assert.deepEqual(checkpoint.frames.map(row => row.shot.status), ['captured', 'captured', 'unavailable'])
+  assert.deepEqual(failureImages.map(row => row.device), devices.slice(0, 2))
+  const captured = checkpoint.frames.flatMap(({ shot }) => shot.png ? [shot] : [])
+  assert.equal([...failureImages, ...captured].reduce((n, row) => n + row.png.byteLength, 0), 32 * 1024 * 1024)
+  for (const row of report.results) {
+    assert.equal(row.steps[1].code, 'ASSERTION_FAILED')
+    assert.equal(row.skipped, 1)
+  }
+  assert.deepEqual(calls.filter(([op]) => op === 'sessions.release').map(([, key]) => key), devices)
+  const next = await run(script, { ...options, devices: devices.slice(2) })
+  assert.equal(next.checkpoint.frames[0].shot.status, 'captured')
+  assert.equal(next.failureImages.length, 1)
+})

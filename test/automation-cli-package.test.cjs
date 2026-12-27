@@ -6,7 +6,7 @@ const os = require('node:os')
 const path = require('node:path')
 
 const requiredMcpInputs = [
-  'src/common/automation/wireReader.ts', 'src/main/lib/devices/deviceFileSave.ts',
+  'src/common/automation/wireReader.ts', 'src/common/hostFilePublish.ts',
   'src/mcp/base64-format.mjs', 'src/mcp/iso-formats.mjs', 'src/mcp/tools-only-shim.mjs',
 ]
 
@@ -92,22 +92,31 @@ test('built CLI package runs outside repository with no application or native de
   assert.deepEqual(Object.keys(report.dependencies).sort(), [
     '@modelcontextprotocol/core', '@modelcontextprotocol/server', '@xmldom/xmldom', 'esbuild', 'pngjs', 'zod',
   ])
-  const save = 'src/main/lib/devices/deviceFileSave.ts'
+  const save = 'src/common/hostFilePublish.ts'
   const reader = 'src/common/automation/wireReader.ts'
   const encoder = 'src/common/automation/wire.ts'
   for (const bin of ['index.cjs', 'mcp.cjs']) {
     assert.ok(report.local[reader][bin] > 0)
     assert.ok(report.local[save][bin] > 0)
+    for (const name of ['client', 'phone', 'phoneSession', 'workflowRunner', 'clientIdentity']) {
+      assert.ok(report.local['src/automation/' + name + '.ts'][bin] > 0, name + ' in ' + bin)
+    }
+  }
+  for (const [file, bins] of Object.entries(report.local)) {
+    assert.ok(!file.startsWith('src/main/'), file)
+    if (file.startsWith('src/mcp/')) assert.equal(bins['index.cjs'], undefined, file)
+    if (file.startsWith('src/cli/')) assert.equal(bins['mcp.cjs'], undefined, file)
   }
   assert.equal(report.local[encoder], undefined)
   assert.deepEqual(report.mit.sort(), [...requiredMcpInputs,
-    'src/cli/client.ts', 'src/cli/files.ts', 'src/cli/index.ts', 'src/cli/output.ts',
-    'src/cli/profile.ts', 'src/cli/start.ts', 'src/common/automation/descriptions.json',
-    'src/common/automation/protocol.ts', 'src/main/automation/discovery.ts', 'src/mcp/index.ts',
-    'src/common/automation/mcp.ts', 'src/mcp/options.ts', 'src/mcp/phone.ts', 'src/mcp/phoneImage.ts',
-    'src/mcp/phoneHit.ts', 'src/mcp/phoneLayout.ts', 'src/mcp/phoneSession.ts', 'src/mcp/phoneTools.ts',
+    'src/automation/clientIdentity.ts', 'src/common/automation/phone.ts',
+    'src/automation/client.ts', 'src/cli/files.ts', 'src/cli/index.ts', 'src/cli/output.ts',
+    'src/automation/profile.ts', 'src/automation/start.ts', 'src/common/automation/descriptions.json',
+    'src/common/automation/protocol.ts', 'src/automation/discovery.ts', 'src/mcp/index.ts',
+    'src/common/automation/mcp.ts', 'src/mcp/options.ts', 'src/automation/phone.ts', 'src/mcp/phoneImage.ts',
+    'src/automation/phoneHit.ts', 'src/automation/phoneLayout.ts', 'src/automation/phoneSession.ts', 'src/mcp/phoneTools.ts',
     'src/cli/workflow.ts', 'src/cli/junit.ts', 'src/common/automation/recording.ts', 'src/common/automation/workflow.ts',
-    'src/mcp/phoneClient.ts', 'src/mcp/phoneSteps.ts', 'src/mcp/workflowRunner.ts', 'src/mcp/workflowTools.ts',
+    'src/automation/phoneClient.ts', 'src/automation/phoneSteps.ts', 'src/automation/workflowRunner.ts', 'src/mcp/workflowTools.ts',
   ].sort())
   assert.deepEqual(report.stale, [])
   assert.deepEqual(report.missing, [], 'Unlisted MIT inputs in the current build')

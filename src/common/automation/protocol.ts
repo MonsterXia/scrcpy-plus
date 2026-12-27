@@ -9,8 +9,11 @@ export interface AutomationError { code: ErrorCode; message: string; retryable: 
 export type AutomationResult<T = unknown> =
   | { apiVersion: 1; requestId: string; ok: true; data: T }
   | { apiVersion: 1; requestId: string; ok: false; error: AutomationError }
+export type ClientRole = 'persistent' | 'interactive' | 'workflow'
 export interface AutomationContext {
   clientId: string
+  // Local execution metadata only. The v1 request schema never accepts a role.
+  clientRole?: ClientRole
   deadline: number
   signal: AbortSignal
   // The HTTP deadline can elapse while the snapshot's Windows wrapper is still being stopped.

@@ -37,14 +37,14 @@ if (sdkPackage.version !== '2.4.0' || createHash('sha256').update(shim).digest('
 }
 const toolsShim = 'src/mcp/tools-only-shim.mjs'
 const requiredMcpInputs = [
-  'src/common/automation/wireReader.ts', 'src/main/lib/devices/deviceFileSave.ts',
+  'src/common/automation/wireReader.ts', 'src/common/hostFilePublish.ts',
   'src/mcp/base64-format.mjs', 'src/mcp/iso-formats.mjs', toolsShim,
 ]
 // Scrcpy Plus inputs without file-level markers. See docs/maintenance/cli-mcp-migration.md.
 const reviewedSources = new Set([
-  'src/cli/client.ts', 'src/cli/files.ts', 'src/cli/index.ts', 'src/cli/output.ts',
-  'src/cli/profile.ts', 'src/cli/start.ts', 'src/common/automation/descriptions.json',
-  'src/common/automation/protocol.ts', 'src/main/automation/discovery.ts', 'src/mcp/index.ts',
+  'src/automation/client.ts', 'src/cli/files.ts', 'src/cli/index.ts', 'src/cli/output.ts',
+  'src/automation/profile.ts', 'src/automation/start.ts', 'src/common/automation/descriptions.json',
+  'src/common/automation/protocol.ts', 'src/automation/discovery.ts', 'src/mcp/index.ts',
 ])
 const localInputs = new Set()
 const notices = new Map()

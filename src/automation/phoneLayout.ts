@@ -2,7 +2,7 @@
 import { DOMParser } from '@xmldom/xmldom'
 import { createHash } from 'node:crypto'
 import { AutomationFault, isRecord, MAX_REQUEST_BYTES } from '../common/automation/protocol'
-import type { PhonePlatform } from '../common/automation/mcp'
+import type { PhonePlatform } from '../common/automation/phone'
 import { compatibleFrame, frameBounds, projectedTap, type TapFrame } from './phoneHit'
 
 export type Bounds = [number, number, number, number]

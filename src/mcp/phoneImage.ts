@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { PNG } from 'pngjs'
 import { MAX_IMAGE_BYTES } from '../common/automation/protocol'
-import type { Bounds, PhoneElement } from './phoneLayout'
+import type { Bounds, PhoneElement } from '../automation/phoneLayout'
 
 // A small digit alphabet keeps labels identical without host fonts or native canvas.
 const digits = [

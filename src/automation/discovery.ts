@@ -4,8 +4,8 @@ import * as path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { AutomationFault, isRecord } from '../../common/automation/protocol'
-import { HostFilePublishError, publishDownloadedFile } from '../lib/devices/deviceFileSave'
+import { AutomationFault, isRecord } from '../common/automation/protocol'
+import { HostFilePublishError, publishDownloadedFile } from '../common/hostFilePublish'
 
 export interface Discovery { apiVersion: 1; endpoint: string; instanceId: string; token: string; pid: number }
 export function discoveryDirectory(profilePath: string) { return path.join(profilePath, 'automation') }

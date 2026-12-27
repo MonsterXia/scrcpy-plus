@@ -4,7 +4,18 @@ import { orientationOf, type RecordedAction } from '../common/automation/recordi
 import type { Direction, WorkflowStep } from '../common/automation/workflow'
 import { center, projectedTap, type TapFrame } from './phoneHit'
 import type { PhoneElement, PhoneLayout } from './phoneLayout'
-import type { PhoneParams } from './phoneTools'
+
+export interface PhoneParams {
+  device?: string
+  id?: number
+  x?: number
+  y?: number
+  image?: boolean
+  direction?: string
+  text?: string
+  name?: string
+  statusOnly?: boolean
+}
 
 interface Screen extends TapFrame {
   layout?: PhoneLayout

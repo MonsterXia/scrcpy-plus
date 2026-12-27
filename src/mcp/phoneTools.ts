@@ -72,17 +72,6 @@ export const phoneTools: Record<string, OperationSchema> = {
     timeoutMs: 15000,
   },
 }
-export type PhoneParams = {
-  device?: string
-  id?: number
-  x?: number
-  y?: number
-  image?: boolean
-  direction?: string
-  text?: string
-  name?: string
-  statusOnly?: boolean
-}
 
 export function validatePhoneTool(name: string, params: Record<string, unknown>, timeout?: unknown) {
   if (!Object.hasOwn(phoneTools, name)) invalid('Unknown phone tool')

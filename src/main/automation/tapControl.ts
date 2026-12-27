@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { TapCandidate, TapPoint } from '../../common/automation/tapGroup'
-import { portableTarget, type PhoneLayout } from '../../mcp/phoneLayout'
-import { contains, layoutPoint, projectedTap, type TapFrame } from '../../mcp/phoneHit'
+import { portableTarget, type PhoneLayout } from '../../automation/phoneLayout'
+import { contains, layoutPoint, projectedTap, type TapFrame } from '../../automation/phoneHit'
 
 interface Screen {
   layout: PhoneLayout

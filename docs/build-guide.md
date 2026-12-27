@@ -59,7 +59,7 @@ GitHub Actions 的[跨作业缓存](../.github/actions/hdc-cache/action.yml)默�
 
 ## 编译、检查与打包
 
-`npm run build:main` 和 `npm run dev` 的预处理会生成 `dist/cli/`。改动 `src/mcp/`、`src/cli/` 或共用脚本模块后运行 `npm run build:cli` 刷新开发目录，重新连接 MCP。安装包将 `cli/index.cjs`、`cli/mcp.cjs` 和 `cli/THIRD_PARTY_LICENSES.txt` 纳入 ASAR，利用 Electron 内置运行环境。打包前在临时目录独立重建并逐字节比对这三个文件。内置命令行调用见[多设备测试与回放](scrcpy-plus/automation/workflows.md)。独立 CLI 的 npm 包仍需 Node.js。开发与打包检查见 [MCP 接入](scrcpy-plus/automation/mcp.md)。
+`npm run build:main` 和 `npm run dev` 的预处理会生成 `dist/cli/`。改动 `src/mcp/`、`src/cli/` 或共用的 `src/automation/` 模块后运行 `npm run build:cli` 刷新开发目录，重新连接 MCP。安装包将 `cli/index.cjs`、`cli/mcp.cjs` 和 `cli/THIRD_PARTY_LICENSES.txt` 纳入 ASAR，利用 Electron 内置运行环境。打包前在临时目录独立重建并逐字节比对这三个文件。内置命令行调用见[多设备测试与回放](scrcpy-plus/automation/workflows.md)。独立 CLI 的 npm 包仍需 Node.js。开发与打包检查见 [MCP 接入](scrcpy-plus/automation/mcp.md)。
 
 CI 和 Release Build 通过[共享作业](../.github/workflows/ios-wda-artifact.yml)用 Xcode 27.2 构建一次未签名的 `WDA.ipa`，供 Windows 和 macOS 打包使用。该版本的 Xcode 仅用于构建 WDA。新版 Runner 的[最低安装要求为 iOS 17.0](scrcpy-plus/ios-usb-wda.md#系统要求与升级)。
 
