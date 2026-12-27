@@ -20,8 +20,9 @@ import { CheckpointResults } from './CheckpointResults'
 import { actionNames } from 'common/automation/workflowLabels'
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowExample } from './WorkflowExample'
-import { WorkflowJson, WorkflowLibrary } from './WorkflowLibrary'
 import { ProjectEditor, ProjectIssues } from './WorkflowProject'
+import { WorkflowLibrary } from './WorkflowLibrary'
+import { WorkflowJson } from './WorkflowJson'
 import { WorkflowResults } from './WorkflowResults'
 import { RetryFailures } from './RetryFailures'
 import { WorkflowHistoryDialog } from './WorkflowHistory'
@@ -471,7 +472,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         {panel === 'project' ? (
           <ProjectEditor script={script} change={replace} close={() => setPanel(undefined)} />
         ) : panel === 'json' ? (
-          <WorkflowJson script={script} change={replace} close={() => setPanel(undefined)} />
+          <WorkflowJson active={active} script={script} change={replace} close={() => setPanel(undefined)} />
         ) : (
           <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current} />
         )}

@@ -2,8 +2,7 @@
 import { useEffect, useState } from 'react'
 import { t } from 'common/util'
 import { maxSaved, type SavedWorkflow, type WorkflowCommand } from 'common/automation/desktopWorkflow'
-import { parseWorkflow, type Workflow } from 'common/automation/workflow'
-import { copyText } from 'share/renderer/lib/clipboard'
+import type { Workflow } from 'common/automation/workflow'
 import Style from './AutomationPanel.module.scss'
 
 interface Props {
@@ -106,54 +105,5 @@ export function WorkflowLibrary({ script, change }: Props) {
         </div>
       ))}
     </fieldset>
-  )
-}
-
-export function WorkflowJson({ script, change, close }: Props & { close: () => void }) {
-  const [value, setValue] = useState(JSON.stringify(script, null, 2))
-  const [error, setError] = useState('')
-  const [copied, setCopied] = useState(false)
-  const apply = () => {
-    try {
-      const parsed = parseWorkflow(JSON.parse(value))
-      change(parsed)
-      close()
-    } catch {
-      setError(t('flowBadJson'))
-    }
-  }
-  const copy = async () => {
-    if (await copyText(value)) setCopied(true)
-    else setError(t('flowCopyFailed'))
-  }
-  return (
-    <div className={Style.raw}>
-      <p>{t('flowRawHint')}</p>
-      <textarea
-        value={value}
-        spellCheck={false}
-        aria-label={t('flowRawLabel')}
-        data-flow="json"
-        maxLength={262144}
-        onChange={(e) => {
-          setValue(e.currentTarget.value)
-          setError('')
-          setCopied(false)
-        }}
-      />
-      <div className={Style.bar}>
-        <button type="button" data-action="flow-apply" className={Style.primary} onClick={apply}>
-          {t('flowApply')}
-        </button>
-        <button type="button" data-action="flow-copy" onClick={() => void copy()}>
-          {t('flowCopy')}
-        </button>
-        <button type="button" data-action="flow-close-json" onClick={close}>
-          {t('cancel')}
-        </button>
-      </div>
-      {!!error && <p role="alert">{error}</p>}
-      {copied && <p role="status">{t('flowCopied')}</p>}
-    </div>
   )
 }
