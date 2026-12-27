@@ -27,7 +27,7 @@ Test-Path resources/uitestkit_sdk
 
 根包的 npm overrides 用于开发和打包工具。`vendor/glob-legacy-api` 将 ASAR 与旧版 rimraf 的回调接口接到修复版 glob。Electron 原生模块重建使用支持 tar 8 流式 API 的 node-gyp，锁文件测试通过本地镜像验证空缓存下载和解包 Electron 头文件。修改解析规则后运行 `npm ci`、`npm audit`、`node --test test/desktop-production-lock.test.cjs` 和完整构建。发行清单省略这些开发期覆盖规则。
 
-桌面候选版的自有部分采用 MIT，`stageDesktopPackage` 为完整构建与隔离检查复制 `LICENSES/MIT.txt`。随包声明单列 Echo 署名和 `LICENSES/AGPL-3.0.txt` 正文。自有实现（含独立 CLI/MCP、iOS 签名器主包）及 [#87、#109 的原创贡献](../../../../docs/maintenance/external-contributions.md)采用 `LICENSES/MIT.txt`，详见[根许可](../../../../LICENSE)。发行流程用 `node script/check-cli-notices.mjs <tgz>` 复查实际上传包。桌面声明还包括 Android 服务端署名、鸿蒙原生材料及 WDA 许可，核对范围见[来源记录](../../../../docs/maintenance/mit-source-audit.md)。
+桌面候选版的自有部分采用 MIT，`stageDesktopPackage` 为完整构建与隔离检查复制 `LICENSES/MIT.txt`。随包声明单列 Echo 署名和 `LICENSES/AGPL-3.0.txt` 正文。自有实现（含独立 CLI/MCP、iOS 签名器主包）及 [#87、#109 的原创贡献](../../../../docs/maintenance/external-contributions.md)采用 `LICENSES/MIT.txt`，详见[根许可](../../../../LICENSE)。可用 `node script/check-cli-notices.mjs <tgz>` 对已有独立包复查成员和声明，检查时不执行包内代码。桌面声明还包括 Android 服务端署名、鸿蒙原生材料及 WDA 许可，核对范围见[来源记录](../../../../docs/maintenance/mit-source-audit.md)。
 
 iOS 签名器的 `src/main.rs` 分发请求，协议读写、请求解析、账号、会话、交互确认、签装和错误映射分别由同目录模块处理。预制助手的 `build-info.json` 保存主包、许可和本地依赖的输入摘要，复用前与工作区和附件对照。本地 Rust 依赖位于 `native/ios-sign/forks/`，各目录的 `UPSTREAM.md` 记录上游来源和本地改动。更新时核对 `cargo tree --locked -i rsa --manifest-path native/ios-sign/Cargo.toml`，验证签名器测试及离线重新链接。
 
@@ -75,7 +75,7 @@ npm start
 | 命令 | 作用 / 前提 |
 | --- | --- |
 | `npm run build:main` / `npm run dev` | 预处理同步生成 `dist/cli/{index,mcp}.cjs`。改动 CLI、MCP 或脚本模块后用 `npm run build:cli` 更新入口并重连。桌面 ASAR 嵌入这两个入口和同目录依赖声明。`npm run verify:desktop -- mcp` 验证配置和子进程，`npm run verify:desktop -- workflows` 验证录制、编辑、脚本持久化和测试结果。 |
-| `npm run build:cli -- --metafile-dir dist/cli-audit` | 导出两个 bin 的 esbuild 输入图。`npm run check:automation-package` 核对 tgz 安装、许可与 stdio。追加 `-- --desktop-profile <已运行桌面的测试配置绝对路径>` 可通过两个安装后的 bin 比对服务状态。独立包构建通过 ESM 重导出替换指定的 Zod 格式，并为仅提供工具的 MCP 服务选择 Node shim，嵌套许可和旧客户端互通见[组件记录](../../../../docs/maintenance/cli-mcp-migration.md)。 |
+| `npm run build:cli -- --metafile-dir dist/cli-audit` | 导出两个 bin 的 esbuild 输入图。`npm run check:automation-package` 核对 tgz 成员、许可、空缓存离线安装和 stdio，默认清理临时包。追加 `-- --keep-archive` 保留通过验收的同一文件。追加 `-- --desktop-profile <已运行桌面的测试配置绝对路径>` 可通过两个安装后的 bin 比对服务状态。独立包构建通过 ESM 重导出替换指定的 Zod 格式，并为仅提供工具的 MCP 服务选择 Node shim，嵌套许可和旧客户端互通见[组件记录](../../../../docs/maintenance/cli-mcp-migration.md)。 |
 | `npm run build:backends` | 从源码构建 Android 设备端服务，刷新资源哈希。无线 AirPlay 已临时停用。CI 的可选 `verify_dev5_upgrade` 检查旧接收器在 NSIS 同目录升级及 DMG 整包替换后的清理。 |
 | `npm run pack:mit -- --no-publish` | 候选命令禁止 `--publish`。它和普通 `pack` 都对 `npm run build` 生成的 dist 检查桌面许可、AirPlay、暂存 iOS 签名器和 USB 流库的根包声明，并从 USB 助手清单与实际暂存文件、目录名识别已知阻断项，通过后才调用封装器。完整验收还须解包同源的两平台成品和 CLI。 |
 | `npm run build:vendor` | 从本仓源码编译 HDC/Licia/Luna；不联网、不运行上游安装脚本；不等于完整类型检查 |
@@ -266,7 +266,7 @@ macOS 无证书开发包可运行 `npm run pack:mit -- --no-publish --adhoc-sign
 
 两平台设备助手使用 `native/ios-device/ios-device.spec` 冻结。使用精简的 `requirements.lock` 和独立 Python 3.13 环境。`notices.py` 核对服务源码、PYZ、标准库归档、原生扩展和元数据，再按冻结实物生成声明。旧设备库、旧镜像库、pyimg4 和 pmd 网络库不应进入交付目录。即使预置签名器，也须运行 `script/build-ios-usb-stream.mjs` 的 `buildUsbStream()`。流库核验通过后立即按原文件名复制到本次构建的 `build/ios-provisioning/publish-*` 暂存目录。`IOS_USB_STREAM_LIBRARY` 只向 PyInstaller 传入该副本的绝对路径，避免共享 Cargo 输出目录时拿到其他构建的库。测试源码前从项目根运行 `cargo build --release --locked --manifest-path native/ios-usb-stream/Cargo.toml`。安装验收使用助手的 `--check-usb-stream` 检查动态库及 ABI，不连接设备。两平台还用本次构建的 venv 对已安装目录与对应安装器运行 [冻结清点](../../../../docs/maintenance/ios-frozen-inventory.md#安装验收接入)，读取 CI 日志的 `Installed iOS helper inventory:` 记录。变更 spec 会使设备助手构建缓存失效。Windows 冻结助手时排除 PyAV 的 `av` 模块。WDA 截图由渲染器绘制 PNG，ReplayKit 的 H.264 由 WebCodecs 解码。解开 Windows 安装器的 `app-64.7z` 后，用构建 venv 执行 `python script/audit-windows-ios-media.py <解包根目录> <清单.tsv> --expect-no-pyav`，可核对实际 DLL 导入、PYZ 模块及逐文件哈希。
 
-`Release Build` 在 macOS arm64 桌面打包后验证独立 CLI/MCP 包，只有该平台上传通用 tgz。两个桌面平台各自生成安装包、更新元数据及验证报告。
+macOS arm64 的 PR 打包检查和 `Release Build` 均运行 `npm run check:automation-package -- --keep-archive`。脚本将验收通过的原文件移入 `release/<版本>/scrcpy-plus-cli-<版本>.tgz`。PR 不上传该包。发行时，`cli` 步骤输出的 `sha256` 通过 `CLI_ARCHIVE_SHA256` 传给 `node script/check-release-attachments.mjs mac-arm64`。摘要缺失或不匹配时不会输出上传清单。仅 macOS 作业上传该通用 tgz。两个桌面平台各自生成安装包、更新元数据及验证报告。
 
 CI 与 Release Build 共用 [ios-wda-artifact.yml](../../../../.github/workflows/ios-wda-artifact.yml)。仅 WDA 作业使用 `xcode-27` 和局部 `DEVELOPER_DIR` 选择 Xcode 27.2。构建前运行 `npm run ios:wda -- check-sockets`，在 Mac 上编译固定源码中的监听器，交替验证 128 次正常关闭与 TCP 重置，核对断开回调和套接字计数。上传前运行 `validate_ipa.py <IPA> --require-branding` 和 `audit-wda-materials.py` 的 `--ipa-only --no-bundled-testing` 检查。检查失败会阻止两个平台打包。两平台共用 `unsigned-wda`，桌面包只带未签名 IPA 和助手，不带 WDA 源码或本机签名缓存。详见[构建与验收边界](../../../../docs/maintenance/wda-apple-materials.md#xcode-272-构建复验)。
 

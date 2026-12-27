@@ -1,15 +1,14 @@
 // Compare an npm pack tarball to a fresh standalone build, without running the tarball.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { list } from 'tar'
+import { sha256 } from './lib/cli-archive.mjs'
 
 const read = file => readFileSync(file, 'utf8')
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 const entries = { 'index.cjs': 'src/cli/index.ts', 'mcp.cjs': 'src/mcp/index.ts' }
 const skill = 'skills/scrcpy-plus-automation'
 const files = [...Object.keys(entries), 'package.json', 'LICENSE', 'THIRD_PARTY_LICENSES.txt',

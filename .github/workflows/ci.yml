@@ -237,11 +237,7 @@ jobs:
           CSC_FOR_PULL_REQUEST: 'true'
         run: npm run pack:mit -- --no-publish --adhoc-sign
       - name: Verify standalone CLI and MCP tarball
-        run: |
-          npm run check:automation-package
-          version=$(node -p 'require("./package.json").version')
-          npm pack ./dist/cli --pack-destination "release/$version"
-          node script/check-cli-notices.mjs "release/$version/scrcpy-plus-cli-$version.tgz"
+        run: npm run check:automation-package -- --keep-archive
       - name: Verify and stage dev.5 upgrade baseline
         if: github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade
         run: node script/prepare-dev5-upgrade.mjs
