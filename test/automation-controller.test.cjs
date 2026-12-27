@@ -12,8 +12,47 @@ function fixture(device = target, inputRevision, paintedEpoch = device.platform 
  },input:()=>({touch:async phase=>{calls.push(phase)},text:async()=>{},key:async()=>{},scroll:async()=>{}})})
  function present(win,sequence=1,rotation=0){win.meta={sequence,width:2,height:3,capturedAt:Date.now(),rotation,generation:1,geometryEpoch:paintedEpoch?.()};handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state:'presented',metadata:win.meta})}
  function report(win,state){handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state})}
- return {controller,windows,present,calls,report}
+ return {controller,windows,present,calls,report,handlers}
 }
+test('video columns follow rotation but cannot follow a new connection, document or GUI owner', async () => {
+  for (const change of ['generation', 'reconnect', 'document', 'closed']) {
+    const device = { ...target, connectionGeneration: 5 }
+    const f = fixture(device)
+    await f.controller.start(device.key, ctx())
+    const win = f.windows[0], sender = win.webContents
+    const pin = () => f.controller.videoColumn(device.key, 'test')
+    f.present(win)
+    assert.equal(pin(), undefined)
+    win.hook.guiOpened()
+    assert.equal(f.controller.videoColumn(device.key, 'other'), undefined)
+    const column = pin()
+    const signal = new AbortController().signal
+    let size = 360 * 640 * 4
+    sender.send = (name, request) => {
+      assert.equal(name, 'automationFrameRequest')
+      assert.equal(request.method, 'video')
+      f.handlers.get('automationFrameResult')({ sender, senderFrame: sender.mainFrame }, request.requestId,
+        { ok: true, metadata: win.meta, rgba: new Uint8Array(size) })
+    }
+    assert.equal((await column.read(signal)).length, size)
+    f.report(win, 'starting')
+    assert.equal(await column.read(signal), null)
+    f.present(win, 2, 90)
+    assert.equal((await column.read(signal)).length, size)
+    size++
+    await assert.rejects(column.read(signal), { code: 'INTERNAL' })
+    size--
+    const pending = column.read(signal)
+    if (change === 'generation') device.connectionGeneration++
+    if (change === 'closed') win.hook.closeRequested()
+    if (change === 'document') sender.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    if (change === 'reconnect') { win.hook.state('disconnected'); win.hook.state('connected') }
+    f.present(win, 3)
+    assert.equal(await pending, null, change)
+    assert.equal(column.current(), false)
+    assert.equal(await column.read(signal), null)
+  }
+})
 function png(meta){const b=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(b);b.write('IHDR',12);b.writeUInt32BE(meta.width,16);b.writeUInt32BE(meta.height,20);return b}
 test('controller shares GUI and automation ownership and only a presentation makes a session running',async()=>{
  const f=fixture();const a=await f.controller.start(target.key,ctx());const b=await f.controller.start(target.key,ctx('b'))

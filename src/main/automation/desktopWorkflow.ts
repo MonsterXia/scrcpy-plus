@@ -17,6 +17,7 @@ import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
 import { WorkflowRepair } from './workflowRepair'
 import { WorkflowExport } from './workflowExport'
+import { checkpointIdentity, CheckpointBaselines } from './checkpointBaselines'
 import { WorkflowDrafts } from './workflowDraft'
 import type { workflowFiles } from './workflowFiles'
 import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
@@ -25,6 +26,7 @@ import { workflowLibrary, type LibraryStore } from './workflowLibrary'
 interface Dependencies {
   draftAccess?: () => readonly McpAccess[]
   historyStore?: HistoryStore
+  baselineDirectory?: string
   call: PhoneRequest
   readCheckpoint?: ReadCheckpoint
   ready(): Promise<boolean>
@@ -38,6 +40,8 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 }
 
 export class DesktopWorkflow {
+  private baselines?: CheckpointBaselines
+  private checkpoint?: WorkflowCheckpoint
   private drafts: WorkflowDrafts
   private exports = new WorkflowExport()
   private retries = new WorkflowRetry()
@@ -46,6 +50,7 @@ export class DesktopWorkflow {
   private history?: LocalWorkflowHistory
   constructor(private deps: Dependencies) {
     if (deps.historyStore) this.history = new LocalWorkflowHistory(deps.historyStore)
+    if (deps.baselineDirectory) this.baselines = new CheckpointBaselines(deps.baselineDirectory)
     this.drafts = new WorkflowDrafts(deps.draftAccess)
     this.repairs = new WorkflowRepair(deps.call, deps.store)
   }
@@ -56,6 +61,7 @@ export class DesktopWorkflow {
 
   reset() {
     this.drafts.clear()
+    this.checkpoint = undefined
     this.exports = new WorkflowExport()
     this.retries.clear()
     this.repairs.clear()
@@ -81,6 +87,28 @@ export class DesktopWorkflow {
         case 'reject-repair':
           fields(value, 'runId', 'row')
           return this.repairs.reject(value)
+        case 'checkpoint-discard':
+          fields(value, 'runId')
+          if (!Number.isSafeInteger(value.runId)) invalid()
+          if (value.runId === this.checkpoint?.runId) this.checkpoint = undefined
+          return {}
+        case 'baseline-list':
+          fields(value)
+          if (!this.baselines) invalid()
+          return { baselines: await this.baselines.list() }
+        case 'baseline-read':
+          fields(value, 'id')
+          if (!this.baselines) invalid()
+          return { baseline: await this.baselines.read(value.id) }
+        case 'baseline-delete':
+          fields(value, 'id')
+          if (!this.baselines) invalid()
+          await this.baselines.delete(value.id)
+          return {}
+        case 'baseline-save':
+          fields(value, 'runId', 'frame', 'note', 'replace')
+          if (!this.baselines || !this.checkpoint || value.runId !== this.checkpoint.runId) invalid()
+          return { baseline: await this.baselines.save(this.checkpoint, value.frame, value.note, value.replace) }
         case 'drafts':
           fields(value)
           return { drafts: this.drafts.list() }
@@ -156,6 +184,7 @@ export class DesktopWorkflow {
           if (!this.deps.canRecord(device)) throw new AutomationFault('UNAVAILABLE', 'Open a mirror first')
           this.retries.clear()
           this.repairs.clear()
+          this.checkpoint = undefined
           this.exports.clear()
           const source = this.deps.recordingSource
           const layouts = source && new RecordingLayouts(device, source)
@@ -193,9 +222,10 @@ export class DesktopWorkflow {
           const attempt = this.retries.begin(run, value.retryOf, this.deps.call)
           this.repairs.clear()
           const output = this.exports
+          this.checkpoint = undefined
           output.clear()
           const checkpoint: WorkflowCheckpoint | undefined = index === undefined ? undefined : {
-            runId: attempt.id, index,
+            runId: attempt.id, index, identity: checkpointIdentity(run.script, index),
             frames: run.devices.map(device => ({ device, shot: { status: 'missed' } })),
           }
           const status = {
@@ -232,6 +262,7 @@ export class DesktopWorkflow {
             }
             output.capture(report, run.script.steps, runInfo, failureImages)
             if (!abort.signal.aborted) this.repairs.capture(run, report, runInfo)
+            if (this.baselines && output === this.exports) this.checkpoint = checkpoint
             let historyFailed = false
             try {
               this.history?.record(run.script, report, runInfo, startedAt, started)

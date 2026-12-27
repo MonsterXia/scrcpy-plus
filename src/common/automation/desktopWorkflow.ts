@@ -2,6 +2,8 @@
 import type { AutomationContext, ErrorCode } from './protocol'
 import type { ComparisonFrame, FrameMetadata } from './frames'
 import type { Workflow, WorkflowReport } from './workflow'
+import type { PhonePlatform } from './phone'
+import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpointBaseline'
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
 import type { RepairPreview } from './workflowRepair'
@@ -37,6 +39,7 @@ export type WorkflowCommand =
   | { command: 'preview-repair'; runId: number; row: number; script: Workflow }
   | { command: 'save-repair'; runId: number; row: number; script: Workflow; id: string; name: string }
   | { command: 'reject-repair'; runId: number; row: number }
+  | BaselineCommand
   | { command: 'drafts' }
   | { command: 'reject-draft'; id: string }
   | ({ command: 'save-draft'; id: string } & SavedWorkflow)
@@ -94,6 +97,8 @@ export interface TapSuggestion {
 }
 export interface WorkflowResponse {
   repair?: RepairPreview
+  baselines?: BaselineEntry[]
+  baseline?: BaselineImage
   drafts?: WorkflowDraft[]
   imported?: Workflow
   history?: WorkflowHistory
@@ -118,9 +123,10 @@ export interface WorkflowResponse {
 export type ReadCheckpoint = (id: string, context: AutomationContext) =>
   Promise<{ metadata: FrameMetadata; png: Uint8Array }>
 export interface WorkflowCheckpoint {
+  identity: string
   runId: number
   index: number
-  frames: { device: string; shot: ComparisonFrame | { status: 'missed' | 'failed' } }[]
+  frames: { device: string; platform?: PhonePlatform; shot: ComparisonFrame | { status: 'missed' | 'failed' } }[]
 }
 export interface ReportPreview {
   language: string
