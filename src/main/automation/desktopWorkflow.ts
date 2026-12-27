@@ -16,6 +16,7 @@ import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
 import { WorkflowExport } from './workflowExport'
+import type { workflowFiles } from './workflowFiles'
 import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
 
 interface Dependencies {
@@ -92,11 +93,23 @@ export class DesktopWorkflow {
     return { saved }
   }
 
-  async handle(value: unknown, saveReport?: (html: string) => Promise<boolean>): Promise<WorkflowResponse> {
+  async handle(
+    value: unknown,
+    saveReport?: (html: string) => Promise<boolean>,
+    files?: ReturnType<typeof workflowFiles>,
+  ): Promise<WorkflowResponse> {
     const { recorder } = this.deps
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'import-file':
+          fields(value)
+          if (!files) invalid()
+          return await files.importFile()
+        case 'export-file':
+          fields(value, 'script')
+          if (!files) invalid()
+          return await files.exportFile(parseWorkflow(value.script))
         case 'history': {
           fields(value, 'script')
           if (!this.history) throw new AutomationFault('UNAVAILABLE', 'History unavailable')
