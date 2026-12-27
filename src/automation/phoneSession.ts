@@ -182,7 +182,7 @@ export class PhoneSession {
   }
 }
 
-export async function resolveApp(call: PhoneRequest, lease: PhoneLease, name: string, c: AutomationContext) {
+export async function resolveApp(call: PhoneRequest, lease: PhoneLease, name: string, c: AutomationContext, exact = false) {
   const device = lease.device
   const query = name.trim()
   // Pin the active Android user from the first inventory read through the
@@ -206,6 +206,7 @@ export async function resolveApp(call: PhoneRequest, lease: PhoneLease, name: st
   if (!Array.isArray(bundles)) malformed()
   let bundle = query
   if (!bundles.includes(query)) {
+    if (exact) throw new AutomationFault('NOT_FOUND', 'Mapped app is not installed')
     const matches = await call('apps.list', { ...apps, matchLabel: query }, c)
     if (!Array.isArray(matches)) malformed()
     if (!matches.length)

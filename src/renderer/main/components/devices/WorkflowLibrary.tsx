@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import { maxSaved, type SavedWorkflow, type WorkflowCommand, type WorkflowFolder } from 'common/automation/desktopWorkflow'
-import type { Workflow, WorkflowStep } from 'common/automation/workflow'
+import type { Workflow } from 'common/automation/workflow'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
 import { deletionMessage, libraryPaths, parentOf, WorkflowLibraryEditor, type Entry, type Library } from './WorkflowLibraryEditor'
 import Style from './AutomationPanel.module.scss'
@@ -12,7 +12,7 @@ import Layout from './WorkflowLibrary.module.scss'
 interface Props {
   active: boolean
   script: Workflow
-  change: (steps: WorkflowStep[]) => void
+  change: (script: Workflow) => void
 }
 
 type Prompt =
@@ -75,7 +75,7 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
   }, [])
   useEffect(() => {
     reset()
-  }, [script.steps])
+  }, [script])
 
   const { saved: scripts, folders } = library
   const paths = libraryPaths(folders)
@@ -140,7 +140,7 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
                   onClick={() => {
                     navigate(directory ? item.id : parent)
                     if (!directory) {
-                      change(item.script.steps)
+                      change(item.script)
                       setName(item.name)
                     }
                   }}>

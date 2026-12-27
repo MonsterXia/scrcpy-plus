@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import { parseWorkflow, variableNames, type Workflow, type WorkflowStep } from 'common/automation/workflow'
+import { parseWorkflow, variableNames, type Workflow } from 'common/automation/workflow'
 import { copyText } from 'share/renderer/lib/clipboard'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import Style from './AutomationPanel.module.scss'
@@ -10,7 +10,7 @@ import Style from './AutomationPanel.module.scss'
 interface Props {
   active: boolean
   script: Workflow
-  change: (steps: WorkflowStep[]) => void
+  change: (script: Workflow) => void
   close: () => void
 }
 
@@ -35,7 +35,7 @@ export const WorkflowJson = observer(function WorkflowJson({ active, script, cha
   const importButton = useRef<HTMLButtonElement>(null)
 
   const replace = (next: Workflow) => {
-    change(next.steps)
+    change(next)
     close()
   }
   const readDraft = (exporting: boolean) => {

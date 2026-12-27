@@ -41,6 +41,7 @@ export function assertText(layout: PhoneLayout, text: string, present: boolean) 
 }
 
 export interface StepParams extends PhoneParams {
+  exactBundle?: boolean
   resourceId?: string
   key?: string
   gesture?: { toX: number; toY: number; durationMs: number } | { dx: number; dy: number }

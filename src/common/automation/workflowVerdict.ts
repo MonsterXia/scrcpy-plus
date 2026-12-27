@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { appliesTo, type DeviceReport, type WorkflowStep } from './workflow'
+import { appliesTo } from './phone'
+import type { DeviceReport, WorkflowStep } from './workflow'
 
 export function isAssertion({ action }: Pick<WorkflowStep, 'action'>) {
   return action === 'assert_text' || action === 'assert_not_text' || action === 'assert_app'

@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { ITarget, NativeMirrorInput } from 'common/types'
 import { AutomationFault } from '../../../common/automation/protocol'
+import { iosKeyCodes } from '../../../common/automation/phone'
 import { UnsafeInputFault, type InputAction } from '../../automation/input'
 import type { NativeFrame } from './media'
 import { WdaClient, WdaRejected, pngSize } from './ios-wda'
@@ -456,8 +457,7 @@ export class IosMirror {
       guard()
       if (action.type === 'text') return this.text(action.text, signal, dispatch)
       if (action.type === 'key') {
-        const codes: Record<string, number> = { home: 3, enter: 66, backspace: 67, tab: 61, 'volume-up': 24, 'volume-down': 25 }
-        return this.key(codes[action.key], signal, dispatch)
+        return this.key(iosKeyCodes[action.key], signal, dispatch)
       }
       const geometry = this.geometry
       if (!geometry || !expected) throw new Error('iOS display unavailable')

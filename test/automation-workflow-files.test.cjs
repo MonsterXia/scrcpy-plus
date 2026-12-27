@@ -57,6 +57,14 @@ test('export and re-open preserve assigned platforms and omitted scopes without 
   assert.deepEqual(await desktop()(read), { imported: scoped })
 })
 
+test('a project keeps its platform mappings across desktop export and fresh-profile import', async t => {
+  const { file, handle, desktop } = await fixture(t)
+  const script = require('../docs/scrcpy-plus/automation/sp-check-project.json')
+  assert.deepEqual(await handle({ command: 'export-file', script }), { exportStatus: 'saved' })
+  assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), script)
+  assert.deepEqual(await desktop()(read), { imported: script })
+})
+
 test('one desktop file previews in a fresh profile and passes CLI and MCP validation offline', async t => {
   const { dir, file, handle, desktop, calls } = await fixture(t)
   assert.deepEqual(await handle(save), { exportStatus: 'saved' })

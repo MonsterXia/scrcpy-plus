@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { AutomationFault, checkContext, isRecord, MAX_IMAGE_BYTES } from '../common/automation/protocol'
-import { appliesTo, type DeviceReport, type StepReport, type WorkflowReport, type WorkflowRun } from '../common/automation/workflow'
+import type { DeviceReport, StepReport, WorkflowReport, WorkflowRun } from '../common/automation/workflow'
 import type { FailureImage, MissingImage, ReadCheckpoint, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
-import { phonePlatforms, type PhonePlatform } from '../common/automation/phone'
+import { appliesTo, phonePlatforms, type PhonePlatform } from '../common/automation/phone'
 import { PhoneController, type PhonePresentation } from './phone'
 import type { PhoneRequest, WorkflowTarget } from './phoneSession'
 import { StepFailure } from './phoneSteps'
+import { createPhoneIdentity } from './clientIdentity'
+import { preflightProject } from './projectPreflight'
 
 interface RunContext {
   deadline: number
@@ -44,10 +46,26 @@ function failedStep(error: unknown): Pick<StepReport, 'code' | 'message' | 'outc
 
 // Each device owns one temporary client and lease from the first step
 // through diagnostics and cleanup. Nothing from a previous run is reused.
-export function runWorkflow(run: WorkflowRun, options: ScriptOptions) {
+export async function runWorkflow(run: WorkflowRun, options: ScriptOptions): Promise<WorkflowReport> {
   const { requestFor, platforms = phonePlatforms, annotate, ids } = options
+  let targets: Map<string, WorkflowTarget> | undefined
+  if (run.script.steps.some(step => 'app' in step)) {
+    const start = Date.now()
+    const plan = await preflightProject(run, platforms, requestFor(run.devices[0]), {
+      ...createPhoneIdentity('workflow'), signal: options.signal, deadline: options.deadline,
+    })
+    if (plan.issues.length) return {
+      preflight: plan.issues,
+      passed: false, total: run.devices.length, succeeded: 0, elapsedMs: Date.now() - start,
+      results: run.devices.map(device => ({
+        device, passed: false, elapsedMs: 0, steps: [], skipped: run.script.steps.length,
+      })),
+    }
+    targets = plan.targets
+  }
   return executeBatch(run, options, (device) =>
     new PhoneController(requestFor(device), platforms, { role: 'workflow', annotate, ids }),
+    false, targets,
   )
 }
 
@@ -66,6 +84,7 @@ async function executeBatch(
   options: BatchOptions,
   controller: (device: string) => PhoneController,
   interactive = false,
+  targets?: ReadonlyMap<string, WorkflowTarget>,
 ): Promise<WorkflowReport> {
   const started = Date.now()
   const {
@@ -128,7 +147,7 @@ async function executeBatch(
       skipped: steps.length,
     }
     let phone: PhoneController | undefined
-    let target: WorkflowTarget | undefined
+    let target = targets?.get(device)
     let last = steps.length - 1
     try {
       options.progress?.(index, 0)
@@ -146,12 +165,12 @@ async function executeBatch(
             phone = controller(device)
             // Keep the initial attachment through acquisition. An excluded device takes no lease.
             if (scoped) {
-              target = await phone.workflowTarget(device, deadline, signal)
+              target ??= await phone.workflowTarget(device, deadline, signal)
               result.platform = target.platform
               while (last >= 0 && !appliesTo(steps[last], result.platform)) last--
             }
           }
-          if (step.platform && step.platform !== result.platform) {
+          if (step.platform && !appliesTo(step, result.platform)) {
             result.platformSkips ??= []
             result.platformSkips.push({ index: entry.index, action: step.action, platform: step.platform, reason: 'platform-mismatch' })
             if (checkpoint?.index === entry.index) checkpoint.frames[index].shot = { status: 'platform' }
@@ -162,6 +181,7 @@ async function executeBatch(
           const image = run.image && i === last
           const screen: Record<string, unknown> | undefined = await phone.step(step, {
             target,
+            project: run.script.project,
             device,
             variables,
             image,

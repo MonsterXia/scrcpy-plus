@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "project": {
+    "apps": {
+      "check": {
+        "android": "io.scrcpyplus.verify.android",
+        "harmony": "io.scrcpyplus.verify.harmony",
+        "ios": "io.scrcpyplus.verify.ios"
+      }
+    }
+  },
+  "steps": [
+    { "action": "open_app", "app": "check" },
+    { "action": "assert_app", "app": "check" },
+    { "action": "wait", "text": "SPProof", "timeoutMs": 10000 }
+  ]
+}
