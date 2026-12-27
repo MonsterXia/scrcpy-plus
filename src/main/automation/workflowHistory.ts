@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: MIT
+import { createHash } from 'node:crypto'
+import { invalid, isRecord } from '../../common/automation/protocol'
+import { maxDevices, maxSteps } from '../../common/automation/workflow'
+import type { Workflow, WorkflowReport } from '../../common/automation/workflow'
+import type { WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
+import { isAssertion, workflowVerdict } from '../../common/automation/workflowVerdict'
+import { historyLimits, outcomes } from '../../common/automation/workflowHistory'
+import type { HistoryEntry, HistoryLimit, WorkflowHistory } from '../../common/automation/workflowHistory'
+import type JsonFileStore from '../lib/JsonFileStore'
+
+export type HistoryStore = Pick<JsonFileStore, 'getForUpdate' | 'set'>
+
+// Hash the validated script, never its bindings, device selection or run options.
+// Object property order may differ between an imported file and the editor.
+export function scriptVersion(script: Workflow) {
+  const canonical = JSON.stringify(script, (_, value) => isRecord(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+    : value)
+  return createHash('sha256').update(canonical).digest('hex')
+}
+
+function limitOf(value: unknown): HistoryLimit {
+  const limit = historyLimits.find(item => item === value)
+  if (limit === undefined) invalid()
+  return limit
+}
+
+function integer(value: unknown, max = Number.MAX_SAFE_INTEGER, min = 0) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) invalid()
+  return value
+}
+
+// Project only the summary fields, even when the profile was edited externally.
+function readEntry(value: unknown): HistoryEntry {
+  if (!isRecord(value) || typeof value.version !== 'string' || !/^[a-f0-9]{64}$/.test(value.version) ||
+      typeof value.assertions !== 'boolean' || !Array.isArray(value.failures) || value.failures.length > maxDevices) invalid()
+  const id = integer(value.id, Number.MAX_SAFE_INTEGER - 1, 1)
+  const steps = integer(value.steps, maxSteps, 1)
+  const entry: HistoryEntry = {
+    id, steps, version: value.version, assertions: value.assertions,
+    startedAt: integer(value.startedAt, 8640000000000000),
+    elapsedMs: integer(value.elapsedMs),
+    verified: integer(value.verified, maxDevices),
+    executed: integer(value.executed, maxDevices),
+    failed: integer(value.failed, maxDevices),
+    cancelled: integer(value.cancelled, maxDevices),
+    unrun: integer(value.unrun, maxDevices),
+    skipped: integer(value.skipped, steps * maxDevices),
+    failures: value.failures.map(index => integer(index, steps, 1)),
+  }
+  if (value.retryOf !== undefined) entry.retryOf = value.retryOf === null ? null : integer(value.retryOf, id - 1, 1)
+  const size = outcomes.reduce((sum, key) => sum + entry[key], 0)
+  if (!size || size > maxDevices || entry.failures.length > entry.failed || (!entry.assertions && entry.verified)) invalid()
+  return entry
+}
+
+export class LocalWorkflowHistory {
+  // Session run numbers restart with the application. Only this live mapping
+  // can link a retry to the previous persisted entry.
+  private previous?: { run: number; entry: number }
+  constructor(private store: HistoryStore) {}
+
+  read(): WorkflowHistory {
+    const value = this.store.getForUpdate('history')
+    if (value === undefined) return { limit: 0, entries: [] }
+    if (!isRecord(value) || !Array.isArray(value.entries)) invalid()
+    const limit = limitOf(value.limit)
+    if (value.entries.length > (limit || Math.max(...historyLimits))) invalid()
+    const entries = value.entries.map(readEntry)
+    if (entries.some((entry, i) => i > 0 && entry.id <= entries[i - 1].id)) invalid()
+    return { limit, entries }
+  }
+
+  configure(limit: unknown) {
+    const next = limitOf(limit)
+    const { entries } = this.read()
+    const history = { limit: next, entries: next ? entries.slice(-next) : entries }
+    this.store.set('history', history)
+    return history
+  }
+
+  clear() {
+    const value = this.store.getForUpdate('history')
+    const limit = historyLimits.find(item => isRecord(value) && item === value.limit) ?? 0
+    const history = { limit, entries: [] }
+    this.store.set('history', history)
+    this.previous = undefined
+    return history
+  }
+
+  record(script: Workflow, report: WorkflowReport, info: WorkflowRunInfo, startedAt: number, started: Set<string>) {
+    const previous = this.previous
+    this.previous = undefined
+    const { limit, entries } = this.read()
+    if (!limit) return
+    const entry: HistoryEntry = {
+      id: (entries.at(-1)?.id ?? 0) + 1,
+      startedAt, elapsedMs: Math.max(0, report.elapsedMs),
+      steps: script.steps.length, version: scriptVersion(script), assertions: script.steps.some(isAssertion),
+      verified: 0, executed: 0, failed: 0, cancelled: 0, unrun: 0, skipped: 0, failures: [],
+    }
+    if (info.retryOf !== undefined) entry.retryOf = previous?.run === info.retryOf ? previous.entry : null
+    for (const row of report.results) {
+      // The runner reports a synthetic first-step cancellation for queued devices.
+      if (!started.has(row.device) || !row.steps.length) {
+        entry.unrun++
+        entry.skipped += entry.steps
+        continue
+      }
+      entry.skipped += row.skipped
+      const verdict = workflowVerdict(row, script.steps)
+      if (verdict === 'verified' || verdict === 'executed' || verdict === 'cancelled') entry[verdict]++
+      else {
+        entry.failed++
+        const failure = row.steps.find(step => !step.ok)
+        if (failure) entry.failures.push(failure.index)
+      }
+    }
+    this.store.set('history', { limit, entries: [...entries, readEntry(entry)].slice(-limit) })
+    this.previous = { run: info.id, entry: entry.id }
+  }
+}
