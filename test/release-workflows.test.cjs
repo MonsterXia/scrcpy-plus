@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
-const { spawnSync } = require('node:child_process')
+const { execFileSync, execSync, spawnSync } = require('node:child_process')
+const { createHash } = require('node:crypto')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -52,8 +53,9 @@ test('PR installers use the non-publishing MIT preflight and verify the CLI tarb
   const mac = jobs['macos-package'].steps
   assert.equal(byName(win, 'Package Windows installer').run, 'npm run pack:mit -- --no-publish')
   assert.equal(byName(mac, 'Package macOS disk image').run, 'npm run pack:mit -- --no-publish --adhoc-sign')
-  const cli = byName(mac, 'Verify standalone CLI and MCP tarball').run
-  assert.match(cli, /npm run check:automation-package[\s\S]+npm pack .\/dist\/cli[\s\S]+node script\/check-cli-notices\.mjs/)
+  assert.equal(byName(mac, 'Verify standalone CLI and MCP tarball').run, 'npm run check:automation-package -- --keep-archive')
+  assert.ok(!uses(mac, 'actions/upload-artifact'))
+  assert.ok(!mac.some(step => /npm (pack|publish)\b/.test(step.run)))
 })
 
 test('CI and release share the Xcode 27.2 Runner and check the IPA before upload', () => {
@@ -131,9 +133,15 @@ test('desktop release preserves its protected runner and platform verification s
   assert.match(byName(windows.steps, 'Record Windows signature and hash').run, /Get-AuthenticodeSignature[\s\S]+Get-FileHash/)
   assert.equal(mac.environment, 'macos-release')
   assert.match(byName(mac.steps, 'Prepare temporary notarization keychain').run, /notarytool store-credentials/)
-  const cli = byName(mac.steps, 'Verify and package standalone CLI and MCP client').run
-  assert.match(cli, /check:automation-package[\s\S]+npm pack .\/dist\/cli/)
-  assert.ok(cli.trimEnd().endsWith('node script/check-cli-notices.mjs "release/$version/scrcpy-plus-cli-$version.tgz"'))
+  const cli = byName(mac.steps, 'Verify and package standalone CLI and MCP client')
+  assert.equal(cli.run, 'npm run check:automation-package -- --keep-archive')
+  assert.equal(cli.id, 'cli')
+  assert.ok(!mac.steps.some(step => /npm pack\b/.test(step.run)))
+  const upload = uses(mac.steps, 'actions/upload-artifact')
+  const attachments = mac.steps[mac.steps.indexOf(upload) - 1]
+  assert.equal(attachments.id, 'attachments')
+  assert.equal(attachments.env.CLI_ARCHIVE_SHA256, '${{ steps.cli.outputs.sha256 }}')
+  assert.ok(mac.steps.indexOf(cli) < mac.steps.indexOf(attachments))
   assert.equal(mac.steps.at(-1).if, 'always()')
   assert.match(mac.steps.at(-1).run, /security delete-keychain/)
 })
@@ -228,11 +236,13 @@ for (const [target, files] of [
     fs.writeFileSync(path.join(workspace, 'package.json'), JSON.stringify({
       productName: 'Fixture App', version: '1.2.3-dev.4',
     }))
-    for (const name of [...files, 'builder-debug.yml']) fs.writeFileSync(path.join(release, name), 'fixture')
+    for (const name of [...files, 'builder-debug.yml', 'scrcpy-plus-cli-old.tgz']) fs.writeFileSync(path.join(release, name), 'fixture')
     fs.mkdirSync(path.join(workspace, 'release', '1.2.2'), { recursive: true })
     fs.writeFileSync(path.join(workspace, 'release', '1.2.2', 'latest.yml'), 'previous build')
-    const check = () => spawnSync(process.execPath, [path.join(root, 'script/check-release-attachments.mjs'), target], {
-      cwd: workspace, encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: output },
+    const digest = createHash('sha256').update('fixture').digest('hex')
+    const check = (sha256 = digest) => spawnSync(process.execPath, [path.join(root, 'script/check-release-attachments.mjs'), target], {
+      cwd: workspace, encoding: 'utf8',
+      env: { ...process.env, GITHUB_OUTPUT: output, CLI_ARCHIVE_SHA256: target === 'mac-arm64' ? sha256 : undefined },
     })
     const good = check()
     assert.equal(good.status, 0, good.stderr)
@@ -250,5 +260,85 @@ for (const [target, files] of [
       assert.equal(fs.existsSync(output), false)
       fs.writeFileSync(file, 'fixture')
     }
+    if (target === 'mac-arm64') {
+      const archive = path.join(release, 'scrcpy-plus-cli-1.2.3-dev.4.tgz')
+      fs.writeFileSync(archive, 'changed')
+      for (const sha256 of [digest, '', 'not-a-digest']) {
+        const replaced = check(sha256)
+        assert.equal(replaced.status, 1, 'Replaced CLI archive must block the upload')
+        assert.match(replaced.stderr, /SHA-256/)
+        assert.equal(fs.existsSync(output), false)
+      }
+    }
   })
 }
+
+test('offline CLI and MCP acceptance keeps only the installed archive and exports its digest', t => {
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'cli 测试-'))
+  t.after(() => fs.rmSync(workspace, { recursive: true, force: true }))
+  for (const name of ['script', 'LICENSES', '.agents', 'node_modules', 'vendor']) {
+    fs.symlinkSync(path.join(root, name), path.join(workspace, name), 'junction')
+  }
+  fs.copyFileSync(path.join(root, 'package-lock.json'), path.join(workspace, 'package-lock.json'))
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+  const { version } = pkg
+  // Observe the real npm calls. The second run changes only the gzip header after installation.
+  pkg.scripts['check:automation-package'] = 'node --require ./trace.cjs script/check-automation-package.mjs'
+  fs.writeFileSync(path.join(workspace, 'package.json'), JSON.stringify(pkg))
+  fs.writeFileSync(path.join(workspace, 'trace.cjs'), `
+    if (require.main === module) {
+      const fs = require('node:fs')
+      const args = process.argv.slice(2)
+      fs.appendFileSync(process.env.CLI_TRACE, JSON.stringify(args) + '\\n')
+      require('node:child_process').execFileSync(process.execPath, [process.env.REAL_NPM, ...args], { stdio: 'inherit' })
+      if (args[0] === 'install' && process.env.REPLACE_CLI === '1') {
+        const file = args.find(arg => arg.endsWith('.tgz'))
+        const bytes = fs.readFileSync(file)
+        bytes[4] ^= 1
+        fs.writeFileSync(file, bytes)
+      }
+    } else {
+      process.env.REAL_NPM = process.env.npm_execpath
+      process.env.npm_execpath = __filename
+    }
+  `)
+  const release = path.join(workspace, 'release', version)
+  const output = path.join(workspace, 'github-output')
+  const trace = path.join(workspace, 'npm.jsonl')
+  execFileSync(process.execPath, ['script/build-cli.mjs', '--out', 'dist/cli'], { cwd: workspace })
+  const run = replace => execSync('npm run --silent check:automation-package -- --keep-archive', {
+    cwd: workspace, encoding: 'utf8', stdio: 'pipe',
+    env: { ...process.env, GITHUB_OUTPUT: output, CLI_TRACE: trace, REPLACE_CLI: replace ? '1' : '0',
+      npm_config_cache: path.join(workspace, 'empty-cache'), npm_config_offline: 'true' },
+  })
+  const result = JSON.parse(run(false))
+  assert.equal(result.status, 'passed')
+  assert.equal(result.tools, 44)
+  assert.equal(result.cliOffline, true)
+  assert.equal(result.mcpInstalled, true)
+  const filename = 'scrcpy-plus-cli-' + version + '.tgz'
+  assert.deepEqual(fs.readdirSync(release), [filename])
+  const digest = createHash('sha256').update(fs.readFileSync(path.join(release, filename))).digest('hex')
+  assert.equal(result.sha256, digest)
+  assert.equal(fs.readFileSync(output, 'utf8').trim(), 'sha256=' + digest)
+  fs.unlinkSync(output)
+  fs.unlinkSync(path.join(release, filename))
+  assert.throws(() => run(true), /SHA-256 mismatch/)
+  assert.deepEqual(fs.readdirSync(release), [])
+  assert.equal(fs.existsSync(output), false)
+  const elsewhere = fs.mkdtempSync(path.join(workspace, 'elsewhere-'))
+  fs.rmdirSync(release)
+  fs.symlinkSync(elsewhere, release, 'junction')
+  assert.throws(() => run(false), /Expected release directory/)
+  assert.deepEqual(fs.readdirSync(elsewhere), [])
+  assert.equal(fs.existsSync(output), false)
+  const calls = fs.readFileSync(trace, 'utf8').trim().split('\n').map(JSON.parse)
+  assert.deepEqual(calls.map(args => args[0]), ['pack', 'install', 'pack', 'install'])
+  for (const [pack, install] of [calls.slice(0, 2), calls.slice(2)]) {
+    const staging = pack[pack.indexOf('--pack-destination') + 1]
+    assert.ok(install.includes(path.join(staging, filename)))
+    assert.ok(install.includes('--offline') && install.includes('--ignore-scripts'))
+    assert.equal(fs.existsSync(staging), false)
+    assert.equal(fs.existsSync(install[install.indexOf('--prefix') + 1]), false)
+  }
+})

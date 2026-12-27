@@ -284,6 +284,8 @@ Android 和鸿蒙只在前台投屏时请求保持亮屏。`devices/android.ts` 
 
 Android/Harmony 的 `automation/adapters/webTools.ts` 通过设备前台进程列出可检查页面，`devices/webviewDom.ts` 读取选定页面并输出有大小上限的 HTML。iOS 使用设备助手的 Web Inspector。`directoryListing.ts` 解析设备 shell 的目录条目，USB iPhone 由 AFC 或共享文稿服务提供目录。`usbPorts.ts` 跟踪每个实例创建的 Android/iOS 回环 TCP 映射，在断连和退出时回收。独立 CLI 包携带[可随包复制的 Agent 文档](../../scrcpy-plus-automation/SKILL.md)，装包测试逐项检查命令表。
 
+独立 CLI/MCP 的交付入口是 `script/check-automation-package.mjs`。它只运行一次 `npm pack`，先由 `script/check-cli-notices.mjs` 根据干净构建和输入图核对包内成员与许可，再由 `script/lib/automation-package-check.mjs` 比对离线安装后的文件摘要并运行两个入口。`script/check-release-attachments.mjs` 在列出上传文件前复查同一份 tgz 的 SHA-256。桌面 ASAR 仍由 `script/pack.mjs` 单独调用 `checkEmbeddedMcp` 比对暂存的两个入口和依赖声明。
+
 鸿蒙前台应用查询与桌面 WebView 共用 `hdc/foregroundBundle.ts`。部分系统的 `aa dump -a` 只有 AbilityRecord，缺少进程记录时会在同一设备连接上补查 `aa dump -r`，从同一条前台进程记录取应用名和 PID。
 
 自动化 Harmony 工具通过 `DeviceOperationContext` 把目标和有限 shell/host 调用传给原 hdc/bundle/base 业务函数。查询不另写解析器，apps.info 仅读设备元数据；应用写操作核对退出/成功标记，不自动重试。`hdc/hostCommand.ts` 使用参数数组、显式 endpoint/target 和有界子进程清理；`automation/adapters/installSource.ts` 从验证过的文件描述符创建私有 HAP 暂存。GUI 未传 context 时保留原业务路径。
