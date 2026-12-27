@@ -73,6 +73,7 @@ test('defaults, writes, reads, iteration and change listeners cannot mutate comm
   assert.deepEqual(changes, [[{ names: ['saved'] }, { names: ['default'] }]])
   input.names.push('writer')
   store.get('groups').names.push('reader')
+  store.getForUpdate('groups').names.push('editor')
   const selected = store.get(['groups', 'missing'])
   assert.deepEqual(selected, { groups: { names: ['saved'] }, missing: undefined })
   selected.groups.names.push('selection')
