@@ -10,11 +10,11 @@
   background-color: var(--workspace-surface);
   color: var(--workspace-text);
 
-  header { padding-block: var(--gutter) 20px; }
+  > header { padding-block: var(--gutter) 20px; }
   h1 { margin: 0; font-size: 23px; font-weight: 650; }
-  header p { margin: 7px 0 0; font-size: 13px; }
-  header p, footer, .empty { line-height: 1.5; color: var(--workspace-secondary); }
-  footer { padding-block: 10px 14px; font-size: 11px; }
+  > header p { margin: 7px 0 0; font-size: 13px; }
+  > header p, > footer, .empty { line-height: 1.5; color: var(--workspace-secondary); }
+  > footer { padding-block: 10px 14px; font-size: 11px; }
 }
 
 .tools, .commands, .tools label {
@@ -90,5 +90,5 @@
 }
 @media (max-width: 1099px) {
   .panel { --gutter: 20px; }
-  .panel header { padding-block-end: 16px; }
+  .panel > header { padding-block-end: 16px; }
 }

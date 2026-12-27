@@ -10,6 +10,7 @@ import { exampleText } from 'common/automation/workflowExample'
 import { actionNames, reason, verdictLabel } from 'common/automation/workflowLabels'
 import { WorkflowExport } from './WorkflowExport'
 import { ProjectIssues } from './WorkflowProject'
+import { WorkflowIssue } from './WorkflowIssue'
 import Style from './AutomationPanel.module.scss'
 
 function exampleAdvice(row: DeviceReport) {
@@ -116,7 +117,7 @@ export const WorkflowResults = observer(function WorkflowResults({
       )}
       {copied !== undefined && <p role="status">{t(copied ? 'flowReportCopied' : 'flowCopyFailed')}</p>}
       {!!report.preflight?.length && <ProjectIssues issues={report.preflight} name={name} stopped />}
-      {rows.map(({ row, verdict, advice }) => (
+      {rows.map(({ row, verdict, advice }, index) => (
         <details
           key={row.device}
           open={!row.passed}
@@ -152,6 +153,10 @@ export const WorkflowResults = observer(function WorkflowResults({
           {skippedAssertions(row, steps) && <p>{t('flowUnchecked')}</p>}
           {!row.passed && advice && <p>{advice}</p>}
           {row.cleanupFailed && <p role="alert">{t('flowCleanup')}</p>}
+          {runInfo && !row.passed && (
+            <WorkflowIssue key={runInfo.id} runId={runInfo.id} index={index} row={row}
+              verdict={verdict} images={images} missingImages={runInfo.missingImages} />
+          )}
         </details>
       ))}
     </section>
