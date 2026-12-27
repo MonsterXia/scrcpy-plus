@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { PhonePlatform } from '../common/automation/phone'
+import { iosKeyCodes, type PhonePlatform } from '../common/automation/phone'
 import { checkContext, isRecord, type AutomationContext } from '../common/automation/protocol'
 import type { WorkflowRun } from '../common/automation/workflow'
 import { missingMappings, type ProjectIssue } from '../common/automation/workflowProject'
@@ -18,7 +18,8 @@ function supported({ script, image }: WorkflowRun, platform: PhonePlatform, capa
     if (step.action === 'wait' || step.action === 'assert_text' || step.action === 'assert_not_text')
       operations.add('layout.dump')
     if (step.action === 'observe' || step.action === 'wait') operations.add('screen.capture')
-    if (step.action === 'back' && platform === 'ios') return false
+    if (platform === 'ios' && (step.action === 'back' ||
+        (step.action === 'key' && !Object.hasOwn(iosKeyCodes, step.key)))) return false
     if ('resourceId' in step) {
       if (platform !== 'android') return false
       operations.add('apps.top').add('layout.dump')

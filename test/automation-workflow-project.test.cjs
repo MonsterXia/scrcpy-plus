@@ -14,7 +14,7 @@ const { automationTools } = load('src/mcp/workflowTools.ts')
 const platforms = ['android', 'harmony', 'ios']
 const devices = ['android:fixture-a', 'fixture-h', 'ios:fixture-i']
 const enabled = new Set([
-  'sessions.start', 'apps.list', 'apps.info', 'apps.start', 'apps.top', 'layout.dump', 'screen.capture',
+  'sessions.start', 'apps.list', 'apps.info', 'apps.start', 'apps.top', 'layout.dump', 'screen.capture', 'input.key',
 ])
 const ability = { android: apps.android.bundle + '/.MainActivity', harmony: 'EntryAbility' }
 const size = { width: 390, height: 844 }
@@ -110,6 +110,7 @@ function fixture(t, { wrong, absent, allowed = platforms } = {}) {
         sessions.assertInputOwner(params.device, context)
         return { completed: true }
       case 'apps.top': return { name: platform === wrong ? 'org.example.other' : apps[platform].bundle }
+      case 'input.key': return { observationToken: 'key' }
       case 'layout.dump': return layout(platform)
       case 'screen.capture': return {
         frame: { ...size, sessionId: params.session, frameId: String(calls.length), stale: false },
@@ -124,7 +125,7 @@ function fixture(t, { wrong, absent, allowed = platforms } = {}) {
     call, recorder: {}, ready: async () => true,
     store: { get: k => disk.get(k), set: (k, v) => disk.set(k, structuredClone(v)) },
   })
-  const policy = { mode: 'automation', platforms: allowed, allow: ['view', 'launch'] }
+  const policy = { mode: 'automation', platforms: allowed, allow: ['view', 'launch', 'input'] }
   const automation = new PhoneAutomation(call, policy, bytes => bytes, async () => {})
   t.after(() => {
     automation.close()
@@ -221,6 +222,32 @@ test('MCP rejects disallowed project targets before running any device', async t
   const report = await f.run('phone_replay')
   assert.deepEqual(report.preflight, [{ device: devices[2], reason: 'unsupported' }])
   assert.equal(f.requests('sessions.start').length, 0)
+})
+
+test('iOS rejects all directional keys and Back before even an earlier mapped launch', async t => {
+  for (const step of [
+    ...['up', 'down', 'left', 'right'].map(key => ({ action: 'key', key })),
+    { action: 'back' },
+  ]) {
+    const f = fixture(t)
+    const script = { ...example, steps: [example.steps[0], step] }
+    const report = await f.run('phone_test', script)
+    assert.deepEqual(report.preflight, [{ device: devices[2], reason: 'unsupported' }])
+    assert.deepEqual(f.calls.map(([op]) => op), ['devices.list'])
+  }
+})
+
+test('the same preflight allows iOS text keys and directional input on Android and HarmonyOS', async t => {
+  for (const [targets, keys] of [
+    [[devices[2]], ['enter', 'backspace', 'tab']],
+    [devices.slice(0, 2), ['up', 'down', 'left', 'right']],
+  ]) {
+    const f = fixture(t)
+    const steps = [example.steps[1], ...keys.map(key => ({ action: 'key', key }))]
+    const report = await f.run('desktop', { ...example, steps }, targets)
+    assert.equal(report.passed, true)
+    assert.equal(f.requests('input.key').length, targets.length * keys.length)
+  }
 })
 
 test('MCP checks final screen support even for a mapped assertion alone', async t => {

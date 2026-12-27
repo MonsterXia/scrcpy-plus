@@ -32,6 +32,8 @@ node dist/cli/index.cjs workflow validate --file docs/scrcpy-plus/automation/sp-
 - CLI 将完整文件传给 `workflow run --file`，每个目标重复一次 `--device`。MCP 的 `phone_replay` 将完整对象放到 `recording`，`phone_test` 在 `devices` 旁传入同一份 `project` 和 `steps`。单步交互 `phone_parallel` 不读取项目。启动仍需 `launch` 权限。
 - 使用映射时，各入口在申请会话前按本轮发现结果检查全部目标。缺映射（`missing-app`）、目标离线、平台受限或缺少所需能力（`unsupported`）都会阻止整批执行。检查报告中的 `preflight`，补齐映射或重新选择设备后再试。离线校验不查询设备。预检不保证设备已安装应用、WDA 可用或前台已切换，运行时各设备独立报告失败。
 
+例如，同批选择 iPhone 时，映射脚本中的系统返回键或方向键会阻止整批启动。iOS 支持回车、退格和制表键。方向滑动与方向键是不同操作。
+
 ### SP Check 验证边界（#510）
 
 Windows x64 执行 `node --test test/automation-workflow-project.test.cjs`。桌面脚本库、CLI 标准输入、MCP 的 `phone_test` 和 `phone_replay` 都在同一批次通过三端启动、前台断言和等待 `SPProof`。使用仓库样本标识和模拟的应用清单、会话与层级。单独让鸿蒙返回其他前台应用后，该设备第 2 步断言失败，跳过第 3 步，另两台通过。缺鸿蒙标识且 iOS 缺前台能力时，三个目标都没有申请会话。
