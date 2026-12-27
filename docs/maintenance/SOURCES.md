@@ -1,5 +1,13 @@
 # 维护来源记录
 
+## 桌面验收与鸿蒙概览
+
+2026-12-27 复核 [#487](https://github.com/MonsterXia/scrcpy-plus/pull/487) 的[独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/487#issuecomment-8119579349)和 [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52103492931)。[配置隔离测试](../../test/desktop-probe-profile.test.cjs)覆盖临时路径、父进程环境和 Windows 变量名大小写。使用 Electron 45 运行配置初始化夹具时，三组外部测试目录均保持原样。
+
+两个验收入口共用[概览会话](../../script/lib/harmony-overview-session.mjs)。[只读代理测试](../../test/harmony-discovery-proxy.test.cjs)区分发现与详情请求。[概览测试](../../test/harmony-overview-probe.test.cjs)检查当前设备、九个字段、错误提示、复制状态及重试。[空闲测试](../../test/harmony-overview-idle.test.cjs)通过回环服务和模拟连接检查轮询、在途读取、报告脱敏和关闭。
+
+Windows x64 在 `test/` 下使用 `node --test --test-concurrency=1` 运行上述四个文件，以及 `harmony-target-probe`、`hdc-response-summary`、`hdc-response-trace`、`live-probe-lifecycle`、`overview-deadline`、`overview-lifecycle`、`overview-refresh`、`plus-overview`、`target-refresh-order` 的 `.test.cjs` 文件。共 172 项通过，无跳过。物理拔插及长期空闲另按[开发与验证指南](../../.agents/skills/scrcpy-plus-project/references/development.md#测试范围与验收)验收。
+
 ## 桌面接口与本地包
 
 2026-12-27 核对至主干 [`1139f148`](https://github.com/MonsterXia/scrcpy-plus/commit/1139f1482f52b8df916b238cd2c49928ae60e149)。第一列链接到对应的回归测试。审查记录标明各 PR 最后一次送审的提交，CI 链接指向该提交的合入前检查。

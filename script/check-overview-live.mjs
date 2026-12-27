@@ -2,224 +2,91 @@
 // node script/check-overview-live.mjs <evidence-directory> [--all-stages]
 // Real preload/IPC/handler/renderer; only an allowlisted transport proxy injects faults.
 import assert from 'node:assert/strict'
-import net from 'node:net'
-import { once } from 'node:events'
-import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import os from 'node:os'
+import { runOverviewProbe, readOverview } from './lib/harmony-overview-session.mjs'
 import { setTimeout as delay } from 'node:timers/promises'
-import { _electron as electron } from 'playwright-core'
+import zh from '../src/common/langs/zh-CN.json' with { type: 'json' }
+import { overviewCommands } from './lib/harmony-discovery-proxy.mjs'
+import { openDevicePicker } from './lib/harmony-target-probe.cjs'
+import {
+  readOverviewTarget, assertOverviewUi, overviewRefreshSelector,
+} from './lib/harmony-overview-probe.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 assert.ok(process.argv[2], 'Pass an evidence directory')
 assert.ok(!process.argv[3] || process.argv[3] === '--all-stages')
 const output = path.resolve(process.argv[2])
-const temporaryRoot = await realpath(os.tmpdir())
-const profile = await mkdtemp(path.join(temporaryRoot, 'scrcpy-overview-'))
-const upstreamPort = parseInt(process.env.OHOS_HDC_SERVER_PORT || '8710', 10)
-assert.ok(Number.isInteger(upstreamPort) && upstreamPort > 0 && upstreamPort < 65536)
-const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const report = {
   startedAt: new Date().toISOString(),
   sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim(),
-  scope: 'Real phone, full overview preload/IPC and UI; synthetic transport errors/stalls; no physical disconnection or device writes',
+  scope: 'Overview IPC and UI via the configured HDC server with synthetic errors and timeouts. Hardware not attested.',
   passed: false, successes: [], failures: [],
 }
-const commands = new Set(['alive', 'list targets', 'fport ls', 'shell echo ready\n', 'shell param get',
-  'shell SP_daemon -deviceinfo', 'shell uname -a',
-  'shell SP_daemon -deviceinfo\necho "echo_separator"\nuname -a',
-  'shell cat /proc/meminfo', 'shell hidumper -s RenderService -a screen'])
-const counts = Object.fromEntries([...commands].map(command => [command.trim(), 0]))
-const sockets = new Set()
-let blocked = 0, inject = null, application, child, deadline
-const server = net.createServer((downstream) => {
-  const upstream = net.connect({ host: '127.0.0.1', port: upstreamPort })
-  for (const socket of [downstream, upstream]) {
-    sockets.add(socket)
-    socket.on('close', () => sockets.delete(socket))
-    socket.on('error', () => { downstream.destroy(); upstream.destroy() })
-  }
-  downstream.on('close', () => upstream.destroy())
-  upstream.pipe(downstream)
-  let buffer = Buffer.alloc(0), handshake = true
-  downstream.on('data', (chunk) => {
-    buffer = Buffer.concat([buffer, chunk])
-    while (buffer.length >= 4) {
-      const length = buffer.readUInt32BE(0)
-      if (length > 4096) { blocked++; downstream.destroy(); upstream.destroy(); return }
-      if (buffer.length < length + 4) return
-      const frame = buffer.subarray(0, length + 4)
-      buffer = buffer.subarray(length + 4)
-      if (handshake) { handshake = false; upstream.write(frame); continue }
-      const command = frame.subarray(4).toString()
-      if (!commands.has(command)) {
-        // Never persist unapproved commands or their potentially private arguments.
-        blocked++; downstream.destroy(); upstream.destroy(); return
-      }
-      counts[command.trim()]++
-      if (inject?.command === command) {
-        const fault = inject
-        fault.hits++
-        upstream.unpipe(downstream)
-        upstream.destroy()
-        downstream.once('close', () => { fault.closed++ })
-        if (fault.mode === 'error') {
-          const body = Buffer.from('[Fail]Synthetic overview verification failure\n')
-          const size = Buffer.alloc(4); size.writeUInt32BE(body.length)
-          downstream.end(Buffer.concat([size, body]))
-        }
-        // Stall leaves only this verifier's downstream open until production timeout.
-        return
-      }
-      upstream.write(frame)
-    }
-  })
-})
 
-try {
-  report.hashes = {}
-  for (const file of ['src/main/lib/hdc.ts', 'src/main/lib/hdc/finiteShell.ts',
-    'src/main/lib/hdc/parameters.ts', 'src/renderer/main/components/overview/Overview.tsx',
-    'src/preload/main.ts', 'dist/main/index.js', 'dist/preload/index.js', 'script/check-overview-live.mjs']) {
-    report.hashes[file] = hash(await readFile(path.join(root, file)))
+async function verify({ page, proxy, target }) {
+  const requests = proxy.overviewRequests
+  async function validateIpc() {
+    const { details, evidence } = await readOverview(page, target, requests)
+    report.successes.push(evidence)
+    return details
   }
-  const rendererRoot = path.join(root, 'dist/renderer')
-  for (const entry of await readdir(rendererRoot, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue
-    const file = path.join(entry.parentPath, entry.name)
-    report.hashes[path.relative(root, file).replaceAll('\\', '/')] = hash(await readFile(file))
-  }
-  await mkdir(path.join(profile, 'data'))
-  await writeFile(path.join(profile, 'data/main.json'), JSON.stringify({ panel: 'settings' }))
-  const forbiddenBin = path.join(profile, 'forbidden-hdc.exe')
-  await writeFile(forbiddenBin, '')
-  await writeFile(path.join(profile, 'data/settings.json'), JSON.stringify({
-    hdcPath: forbiddenBin, killHdcWhenExit: false, theme: 'light', language: 'zh-CN',
-  }))
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  deadline = setTimeout(() => { for (const socket of sockets) socket.destroy(); child?.kill() }, 180_000)
-  application = await electron.launch({ executablePath: createRequire(import.meta.url)('electron'),
-    args: [path.join(root, 'dist'), `--user-data-dir=${profile}`],
-    env: { ...process.env, OHOS_HDC_SERVER_PORT: String(server.address().port) }, timeout: 30_000 })
-  child = application.process()
-  child.stdout?.resume(); child.stderr?.resume()
-  const page = await application.firstWindow({ timeout: 20_000 })
-  page.setDefaultTimeout(25_000)
-  await page.waitForURL('**/renderer/index.html')
-  assert.equal(await realpath(fileURLToPath(page.url())), await realpath(path.join(rendererRoot, 'index.html')))
-  const targetDeadline = Date.now() + 20_000
-  let targetReady = false
-  do {
-    targetReady = await page.evaluate(async () => {
-      const targets = await main.getMemStore('targets')
-      const target = await main.getMainStore('target')
-      return targets?.length === 1 && !!target && target.key === targets[0].key
-    })
-    if (!targetReady) await delay(100)
-  } while (!targetReady && Date.now() < targetDeadline)
-  assert.equal(targetReady, true)
-  report.runtime = await application.evaluate(({ app }) => ({ packaged: app.isPackaged,
-    electron: process.versions.electron, platform: process.platform, arch: process.arch }))
-  const validateIpc = async () => {
-    const result = await page.evaluate(async () => {
-      const start = performance.now()
-      const target = await main.getMainStore('target')
-      const overview = await main.getHarmonyOverview(target.key)
-      // Keep private expected values inside the renderer; return booleans only.
-      const suffix = Math.floor(Math.log(overview.memTotal) / Math.log(1024))
-      const memory = +((overview.memTotal / 1024 ** suffix).toFixed(2)) + ['', 'K', 'M', 'G', 'T'][suffix]
-      globalThis.overviewVerificationExpected = [overview.name, overview.brand, overview.model,
-        overview.serialNum || '未知', target.ohosVersion ? `OpenHarmony ${target.ohosVersion}${target.sdkVersion ? ` (API ${target.sdkVersion})` : ''}` : '未知',
-        overview.kernelVersion, overview.processor ? `${overview.processor}${overview.abi ? ` (${overview.abi})` : ''}` : (overview.abi || '未知'), overview.physicalResolution, memory]
-      return { elapsedMs: Math.round(performance.now() - start),
-        descriptiveFields: ['name', 'brand', 'model', 'abi', 'kernelVersion'].every(k => typeof overview[k] === 'string' && overview[k].length > 0),
-        resolutionValid: /^[1-9]\d*x[1-9]\d*$/.test(overview.physicalResolution),
-        memoryValid: overview.memTotal > 0 && overview.memUsed >= 0 && overview.memUsed <= overview.memTotal,
-        expectedKeys: ['name', 'brand', 'model', 'abi', 'serialNum', 'kernelVersion', 'processor', 'memTotal', 'memUsed', 'physicalResolution'].every(k => k in overview) }
-    })
-    for (const field of ['descriptiveFields', 'resolutionValid', 'memoryValid', 'expectedKeys']) assert.equal(result[field], true)
-    report.successes.push(result)
-  }
-  for (let i = 0; i < 3; i++) await validateIpc()
-  await page.locator('[data-navigation="overview"]').click()
-  const panel = page.locator('[data-panel="overview"]')
-  const refresh = panel.locator('[data-action="refresh"]')
-  const values = panel.locator('[data-overview-field]')
-  const uiValid = async () => {
-    await values.nth(8).waitFor()
-    await page.waitForFunction(() => {
-      const values = ['name', 'brand', 'model', 'serialNum', 'ohosVersion', 'kernelVersion', 'processor', 'physicalResolution', 'memory'].map(field => document.querySelector(`[data-overview-field="${field}"]`)?.textContent).filter(value => value !== undefined)
-      const expected = globalThis.overviewVerificationExpected
-      return values.length === 9 && expected?.length === 9 && values.every((value, i) => value === expected[i]) &&
-        /^[1-9]\d*x[1-9]\d*$/.test(values[7]) && /^\d+(?:\.\d+)?[KMGT]?$/.test(values[8]) && parseFloat(values[8]) > 0
-    })
-  }
-  await uiValid()
+  let expected
+  for (let i = 0; i < 3; i++) expected = await validateIpc()
+  const initial = requests.length
+  const { overview: panel } = await openDevicePicker(page)
+  const refresh = panel.locator(overviewRefreshSelector)
+  const alert = panel.getByRole('alert').getByText(zh.workspaceOverviewFailed, { exact: true })
+  const toast = page.locator('.ui-notification-item:has(.ui-notification-error)').getByText(zh.commonErr, { exact: true })
+  await assertOverviewUi(panel, target, expected)
+  assert.deepEqual(requests.slice(initial), overviewCommands)
+  await readOverviewTarget(page, target)
   report.initialUiValid = true
-  const stages = process.argv[3] ? ['shell param get', 'shell SP_daemon -deviceinfo', 'shell uname -a',
-    'shell cat /proc/meminfo', 'shell hidumper -s RenderService -a screen'] :
-    ['shell cat /proc/meminfo', 'shell hidumper -s RenderService -a screen']
-  for (const command of stages) {
+  for (const command of process.argv[3] ? overviewCommands : overviewCommands.slice(-2)) {
     for (const mode of ['error', 'stall']) {
+      await toast.waitFor({ state: 'hidden' })
       const fault = { command, mode, hits: 0, closed: 0 }
-      inject = fault
-      const before = { ...counts }
+      const before = requests.length
+      proxy.inject(fault)
       const start = Date.now()
       await refresh.click()
-      await page.getByText('出错了', { exact: true }).waitFor()
-      await values.nth(8).waitFor()
-      const clearedFields = await values.evaluateAll(nodes => {
-        const fields = ['name', 'brand', 'model', 'serialNum', 'ohosVersion', 'kernelVersion', 'processor', 'physicalResolution', 'memory']
-        const text = fields.map(field => nodes.find(n => n.dataset.overviewField === field)?.textContent)
-        return { descriptive: [0, 1, 2, 3, 5, 7].every(i => text[i] === '未知'),
-          processor: text[6] === '未知', memory: text[8] === '未知' }
-      })
-      report.lastClearedFields = clearedFields
-      const cleared = clearedFields.descriptive && clearedFields.processor && clearedFields.memory
-      assert.equal(cleared, true)
-      assert.equal(await panel.locator('.panel-loading').count(), 0)
+      await toast.waitFor()
+      const elapsedMs = Date.now() - start
+      await alert.waitFor()
+      report.lastClearedFields = await assertOverviewUi(panel, target)
+      assert.ok(Object.values(report.lastClearedFields).every(Boolean))
       const until = Date.now() + 2000
       while (!fault.closed && Date.now() < until) await delay(20)
       assert.equal(fault.hits, 1)
       assert.equal(fault.closed, 1)
-      const elapsedMs = Date.now() - start
       if (mode === 'stall') assert.ok(elapsedMs >= (command.includes('hidumper') || command.includes('SP_daemon') ? 14_500 : 9_500))
-      // Once this stage fails, later overview stages must not be sent.
-      for (const later of stages.slice(stages.indexOf(command) + 1)) assert.equal(counts[later], before[later])
-      inject = null
+      // A fault must stop exactly this overview read at the requested command.
+      assert.deepEqual(requests.slice(before), overviewCommands.slice(0, overviewCommands.indexOf(command) + 1))
+      proxy.inject()
+      await readOverviewTarget(page, target)
+      const retry = requests.length
       await refresh.click()
-      await uiValid()
-      await validateIpc()
-      report.failures.push({ stage: command.slice(6), mode, elapsedMs, cleared, closed: true, recovered: true, requestCount: fault.hits })
-      // Let the previous toast disappear before requiring a new failure notification.
-      await page.getByText('出错了', { exact: true }).waitFor({ state: 'hidden' })
+      await alert.waitFor({ state: 'hidden' })
+      await assertOverviewUi(panel, target, expected)
+      assert.deepEqual(requests.slice(retry), overviewCommands)
+      expected = await validateIpc()
+      await readOverviewTarget(page, target)
+      report.failures.push({ stage: command.slice(6), mode, elapsedMs, cleared: true, closed: true, recovered: true, requestCount: fault.hits })
     }
   }
-  assert.equal(blocked, 0)
-  report.pageErrorCount = (await page.pageErrors()).length
-  assert.equal(report.pageErrorCount, 0)
-  await application.close()
-  assert.equal(child.exitCode, 0)
+}
+
+try {
+  await runOverviewProbe(report, { files: ['script/check-overview-live.mjs'] }, verify)
   report.passed = true
 } catch (error) {
-  report.errorClass = error.name
-  report.failureLine = error.stack?.match(/check-overview-live\.mjs:(\d+):/)?.[1]
+  report.errorClass = ['AssertionError', 'TimeoutError', 'TypeError'].includes(error?.name) ? error.name : 'Error'
+  report.failureLine = error?.stack?.match(/check-overview-live\.mjs:(\d+):/)?.[1]
   report.failure = 'Verification assertion or runtime operation failed; raw IPC and logs intentionally omitted'
   process.exitCode = 1
 } finally {
-  if (child?.exitCode === null) await application.close().catch(() => child.kill())
-  clearTimeout(deadline)
-  for (const socket of sockets) socket.destroy()
-  if (server.listening) await new Promise(resolve => server.close(resolve))
-  assert.equal(path.dirname(profile), temporaryRoot)
-  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-  report.commands = counts
-  report.blockedCommandCount = blocked
   await mkdir(output, { recursive: true })
   await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   console.log(JSON.stringify(report))
