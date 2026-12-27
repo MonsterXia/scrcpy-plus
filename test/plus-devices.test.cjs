@@ -955,6 +955,24 @@ test('a rejected Android move cannot record a swipe when the old press is releas
   assert.equal(recorded.skipped, 1)
 })
 
+test('Android script recording releases at the last confirmed move when the queue is full', async t => {
+  const f = await androidPresentation(t)
+  f.recorder.start('android:a')
+  await f.manual(f.display)
+  const blocked = Promise.withResolvers()
+  f.mirror.inputTail = blocked.promise
+  const moves = Array.from({ length: 64 }, () => f.manual(f.display, 'move', .4))
+  const rejected = assert.rejects(f.manual(f.display, 'move', .9), { code: 'BUSY' })
+  const release = f.manual(f.display, 'up', .9)
+  try { await rejected } finally { blocked.resolve() }
+  await Promise.all([...moves, release])
+  const { script } = f.recorder.finish()
+  assert.deepEqual(f.client.calls.slice(-2).map(c => [c.action, c.pointerX]), [[2, 400], [1, 400]])
+  assert.equal(script.steps.length, 1)
+  assert.equal(script.steps[0].action, 'swipe')
+  assert.equal(script.steps[0].toX, .4)
+})
+
 test('Android keeps the in-band SPS dimensions until a new explicit configuration', async t => {
   const f = await androidPresentation(t)
   const headers = Buffer.from('000000016764001facd9405005bb011000000300100000030320f18319600000000168ebecb22c', 'hex')
@@ -976,15 +994,18 @@ test('Android keeps the in-band SPS dimensions until a new explicit configuratio
   assert.deepEqual([restored.width, restored.height], [1000, 2000])
 })
 
-test('Android ignores Annex B prefix changes in both inline and explicit parameter sets', async t => {
+for (const padding of [false, true]) test('Android ignores Annex B ' + (padding ? 'padding' : 'prefix changes') +
+  ' in both inline and explicit parameter sets', async t => {
   const f = await androidPresentation(t)
-  const short = Buffer.concat([config.subarray(1, ppsStart), config.subarray(ppsStart + 1)])
-  await f.packet({ type: 'data', data: Buffer.concat([short, key]), keyframe: true })
+  const headers = padding
+    ? Buffer.concat([config.subarray(0, ppsStart), Buffer.alloc(3), config.subarray(ppsStart), Buffer.alloc(2)])
+    : Buffer.concat([config.subarray(1, ppsStart), config.subarray(ppsStart + 1)])
+  await f.packet({ type: 'data', data: Buffer.concat([headers, key]), keyframe: true })
   const repeated = f.video().at(-1)
   assert.equal(repeated.geometryEpoch, f.display.geometryEpoch)
   assert.equal(repeated.reset, false)
   await f.ack(repeated.sequence)
-  await f.packet({ type: 'configuration', data: short })
+  await f.packet({ type: 'configuration', data: headers })
   const after = await f.keyframe()
   assert.equal(after.geometryEpoch, f.display.geometryEpoch)
   assert.equal(after.reset, false)

@@ -73,7 +73,7 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 同批 APK 共用一个 Android 用户。Android 应用页激活时由该页接管窗口拖放，拖放与文件选择沿用清单的 `connectionGeneration` 和 `androidUserId`。其他主窗口入口通过 `android:beginInstall` 在文件选择前固定连接和用户，用 `android:endInstall` 在结束、取消或失败时释放，窗口重载也会回收。投屏页面用 `nativeMirrorInstallUser` 读取所属后端用户。向 `installBundle` 或 `nativeMirrorInstallApk` 传入固定用户，遇到 `user-changed` 或 `connection-changed` 停止剩余批次。`discoverAndroid()` 返回 `targets`、`partial` 与 `canConfirmAbsence`，仅凭部分来源的枚举结果不能断定另一个来源的投屏已经离线。
 
-鸿蒙 `hdckit.Client.trackTargets` 可在每轮开始时取得发布清单的回调，与手动查询共用 `hdc.ts` 的枚举顺序。手动枚举须先等跟踪通道就绪，单次等待上限为 5 秒。跟踪握手失败、超时或断线均撤销旧路由。自动化工具按发现代际绑定 HDC 路由并重新核对派发。投屏输入把原租约信号合入排队操作，释放时中止未派发的输入，触点清理单独处理。Android 和鸿蒙适配器声明 `reportsDispatch` 后，须在首次设备写入前同步调用 `onDispatch`，回调抛错必须阻止写入。这样在派发前释放租约不会锁住其他所有者，派发后丢失确认仍隔离队列。鸿蒙首帧绘制后才接受同一指针的手势。画面聚焦时 Tab 发给设备，Shift+Tab 返回本机工具按钮。
+鸿蒙 `hdckit.Client.trackTargets` 可在每轮开始时取得发布清单的回调，与手动查询共用 `hdc.ts` 的枚举顺序。手动枚举须先等跟踪通道就绪，单次等待上限为 5 秒。跟踪握手失败、超时或断线均撤销旧路由。自动化工具按发现代际绑定 HDC 路由并重新核对派发。投屏输入把原租约信号合入排队操作，释放时中止未派发的输入，触点清理单独处理。Android 和鸿蒙适配器声明 `reportsDispatch` 后，除释放触点外，须在每次输入派发前同步调用 `onDispatch`，回调抛错必须阻止写入。这样在派发前释放租约不会锁住其他所有者，派发后丢失确认仍隔离队列。鸿蒙首帧绘制后才接受同一指针的手势。画面聚焦时 Tab 发给设备，Shift+Tab 返回本机工具按钮。
 
 Android 设备声音通过拥有投屏文档的 `androidAudio` 开关，在视频后端持有的 ADB 连接上创建独立 SCID 和套接字。`androidPlayback.ts` 只在 SDK 33 起请求 playback、audioDup 和原始立体声，`androidAudio.ts` 用 `androidAudioState` 报告状态，`androidAudioData` 与 `androidAudioAck` 限制在途 PCM。分栏内 `DevicePlayer` 独立调度和静音，重连不会自动开启。
 
@@ -83,9 +83,9 @@ Android 工具栏的 `androidQuality` 只接受 `common/androidQuality.ts` 中�
 
 Android 与 USB iOS 原生投屏通过 `nativeMirrorAck(sequence, painted)` 区分已消费的码流包与已绘制画面。省略第二个参数只释放帧槽，`true` 表示视频已经绘制，`'png'` 表示截图已画到画布上。截图回执不能替代视频首帧确认。Android 等待首张绘制帧后进入运行。ReplayKit 等待首张绘制视频后才从 PNG 预览切换。两条路径均为首帧等待设有截止。
 
-Android 视频尺寸或编码配置改变时，`AndroidMirror` 分配新的 `geometryEpoch`。`common/h264.ts` 供主进程、解码器和录屏复用，按参数内容判断变化，忽略 Annex B 起始码长度。`H264Stream` 在丢帧判断前解析配置包和视频数据内嵌的 SPS、PPS。尺寸以当前参数集的裁剪结果为准。`FrameGate` 与录制器复用解析结果，原始分包信息只留在主进程。`FrameGate` 只用实际转发的序号关联代次。渲染器绘制后先发 `nativeMirrorAck`，再把同一份 `MirrorDisplay` 用于手动输入和 `AutomationFrameSource`。控制器确认后端已接受当前代次的绘制回执，才登记画面并将会话置为 `running`。
+Android 视频尺寸或编码配置改变时，`AndroidMirror` 分配新的 `geometryEpoch`。`common/h264.ts` 供主进程、解码器和录屏复用，按参数内容判断变化，忽略 Annex B 起始码长度和参数集后的零填充。`H264Stream` 在丢帧判断前解析配置包和视频数据内嵌的 SPS、PPS。尺寸以当前参数集的裁剪结果为准。`FrameGate` 与录制器复用解析结果，原始分包信息只留在主进程。`FrameGate` 只用实际转发的序号关联代次。渲染器绘制后先发 `nativeMirrorAck`，再把同一份 `MirrorDisplay` 用于手动输入和 `AutomationFrameSource`。控制器确认后端已接受当前代次的绘制回执，才登记画面并将会话置为 `running`。
 
-手动输入和自动化输入都通过 `AndroidMirror.hasPaintedDisplay` 核对已绘制画面，后端输入队列在写入前再次核对。即使编码配置不变，渲染器重置也会使排队中的旧操作失效。自动化的 `generation` 标记渲染器重置，`displayRevision` 同时跟踪宽高、方向和显示代次。旧截图和动作后观察令牌随显示变化失效。解码器过载后需重新确认绘制。自动滑动在每次移动前复核画面，失效后只释放已按下的触点。队列按手势区分触点，旧释放不会清掉新手势。录制器丢弃包含被拒绝移动的手势。首次派发前确认过期的操作不触发输入隔离。丢失释放回执时仍隔离队列。USB iPhone 继续核对 WDA 方向和绘制回执，鸿蒙按采集会话及设备实际触摸尺寸校验。见[截图与会话契约](../../../../docs/scrcpy-plus/automation/protocol.md#截图与会话契约)。
+手动输入和自动化输入都通过 `AndroidMirror.hasPaintedDisplay` 核对已绘制画面，后端输入队列在写入前再次核对。即使编码配置不变，渲染器重置也会使排队中的旧操作失效。自动化的 `generation` 标记渲染器重置，`displayRevision` 同时跟踪宽高、方向和显示代次。旧截图和动作后观察令牌随显示变化失效。解码器过载后需重新确认绘制。自动滑动在每次移动前复核画面，失效后只释放已按下的触点。队列按手势区分触点，旧释放不会清掉新手势。录制器丢弃派发时已失效的手势。队列满时未能入队的移动不改变录制终点，Android 以最后确认的位置为准。首次派发前确认过期的操作不触发输入隔离。丢失释放回执时仍隔离队列。USB iPhone 继续核对 WDA 方向和绘制回执，鸿蒙按采集会话及设备实际触摸尺寸校验。见[截图与会话契约](../../../../docs/scrcpy-plus/automation/protocol.md#截图与会话契约)。
 
 原生右键菜单由 `src/share/main/lib/contextMenu.ts` 接收 `showContextMenu`。普通窗口就地弹出菜单，镜像视图使用当前宿主和视图偏移。选中项的 `clickContextMenu` 只发给原发起页面。调用点、分发范围和 Windows 验收见[桌面菜单 IPC 记录](../../../../docs/maintenance/desktop-context-menu-migration.md)。
 

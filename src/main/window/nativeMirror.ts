@@ -785,8 +785,9 @@ class NativeMirrors {
       const backend = session.backend
       if (!(backend instanceof AndroidMirror) && !(backend instanceof IosMirror)) throw new Error('Control unsupported')
       if (session.info.quality && session.info.state !== 'running') throw Error('Android painted frame unavailable')
-      const confirmed = reportActions.native(event.sender, input, !(backend instanceof IosMirror))
-      const normalized = input.type === 'touch' && input.action === 'cancel' && backend instanceof AndroidMirror && !(backend instanceof IosMirror) ? { ...input, action: 'up' as const } : input
+      const android = !(backend instanceof IosMirror)
+      const confirmed = reportActions.native(event.sender, input, android)
+      const normalized = android && input.type === 'touch' && input.action === 'cancel' ? { ...input, action: 'up' as const } : input
       const release = normalized.type === 'touch' && normalized.action === 'up'
       const displayed = backend instanceof IosMirror || release || backend.hasPaintedDisplay(input.display)
       const revision = presentedIosRevision(session)
@@ -813,7 +814,7 @@ class NativeMirrors {
             delivered = true
           })
         }, (capture, time, layout) => {
-          if (backend instanceof IosMirror || delivered) capture.native(input, time, layout)
+          if (!android || delivered) capture.native(input, time, layout, android)
           else capture.drop()
         }, input.type === 'text' ? input.text : undefined)
         if (delivered || (input.type === 'touch' && input.action === 'cancel')) confirmed?.()
