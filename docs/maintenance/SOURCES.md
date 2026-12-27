@@ -8,6 +8,10 @@
 
 Windows x64 在 `test/` 下使用 `node --test --test-concurrency=1` 运行上述四个文件，以及 `harmony-target-probe`、`hdc-response-summary`、`hdc-response-trace`、`live-probe-lifecycle`、`overview-deadline`、`overview-lifecycle`、`overview-refresh`、`plus-overview`、`target-refresh-order` 的 `.test.cjs` 文件。共 172 项通过，无跳过。物理拔插及长期空闲另按[开发与验证指南](../../.agents/skills/scrcpy-plus-project/references/development.md#测试范围与验收)验收。
 
+[#488](https://github.com/MonsterXia/scrcpy-plus/pull/488) 经[独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/488#issuecomment-8119905998)和 [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52105256536) 验证。使用 Electron 45 和本机模拟 HDC，五个阶段各注入错误和超时，十次均恢复。缺少品牌与型号时，默认四次检查均通过。自动和手动恢复两轮均观察到原设备从代次 1 经断开变为代次 2，旧代次被拒绝。每轮空闲 60 秒，记录到 59 次跟踪轮询、13 次后台参数读取，未发生概览读取或跟踪重启。该模拟未运行真实预热进程或其他平台的设备发现。
+
+首次全量测试中，[模拟 Android 上传取消用例](../../test/plus-devices.test.cjs)超过 8 秒。单独三次及整套复测均通过。另在模拟环境将打开 `sync:` 推迟 100 毫秒，复现了上传前先触发 60 毫秒计时器、随后一直等待 `DONE` 的问题。现等收到 `DONE` 再触发测试超时，同时检查启动是否已提前结束。独立审查还复现了无关的超时被误判为通过，现要求收到的错误正是本次信号的中止原因。文件读取与 `sync:` 打开各推迟 120 毫秒时五个阶段均通过，故意提前结束或遗漏清理时断言均失败。实际设备的超时、取消和回收行为未改动。
+
 ## 桌面接口与本地包
 
 2026-12-27 核对至主干 [`1139f148`](https://github.com/MonsterXia/scrcpy-plus/commit/1139f1482f52b8df916b238cd2c49928ae60e149)。第一列链接到对应的回归测试。审查记录标明各 PR 最后一次送审的提交，CI 链接指向该提交的合入前检查。

@@ -1280,9 +1280,10 @@ test('cancelled Tango mirror startup closes only its sockets and permits a fresh
         return socket
       },
     }
+    const uploadTimeout = phase === 'upload-timeout' ? new AbortController() : undefined
     const signals = {
       any: AbortSignal.any.bind(AbortSignal),
-      timeout: ms => AbortSignal.timeout(!retry && phase === 'upload-timeout' && ms === 30000 ? 60 : ms),
+      timeout: ms => !retry && uploadTimeout && ms === 30000 ? uploadTimeout.signal : AbortSignal.timeout(ms),
     }
     const f = androidFixture(directory(t), undefined, undefined, { AbortSignal: signals }, {
       '@yume-chan/adb': { Adb, AdbDaemonTransport: { authenticate: async () => transport } },
@@ -1292,14 +1293,16 @@ test('cancelled Tango mirror startup closes only its sockets and permits a fresh
     const workspace = await f.acquireAndroidAdb(target.key)
     const shell = await workspace.adb.createSocket('shell:')
     const mirror = new f.AndroidMirror(target)
-    const stopped = assert.rejects(mirror.start(() => {}, () => {}), phase === 'upload-timeout' ? /timeout/i : /closed/)
-    await entered.promise
+    const stopped = assert.rejects(mirror.start(() => {}, () => {}),
+      uploadTimeout ? error => uploadTimeout.signal.aborted && error === uploadTimeout.signal.reason : /closed/)
+    await Promise.race([
+      entered.promise,
+      stopped.then(() => assert.fail('Mirror startup ended before ' + phase)),
+    ])
     // Let Tango construct its client for the metadata phase.
     await new Promise(setImmediate)
-    if (phase === 'upload-timeout') {
-      // AbortSignal.timeout uses an unref'ed timer in Node.
-      await new Promise(resolve => setTimeout(resolve, 75))
-    } else await mirror.close()
+    if (uploadTimeout) uploadTimeout.abort(new DOMException('Upload timeout', 'TimeoutError'))
+    else await mirror.close()
     await stopped
     assert.equal(removed.length, 1)
     assert.match(removed[0], /^\/data\/local\/tmp\/scrcpy-plus-server-[0-9a-f]+\.jar$/)
