@@ -145,6 +145,27 @@ test('Android app writes recheck cancellation immediately before device dispatch
   assert.equal(writes, 1)
 })
 
+test('apps.info keeps its v1 launch field while desktop metadata uses launchEntry', async () => {
+  const { createDeviceToolHandlers } = load('src/main/automation/adapters/harmonyTools.ts')
+  const harmony = { ...target, key: 'harmony', platform: 'harmony' }
+  const bundle = 'org.example'
+  const app = { bundleName: bundle, label: 'Example' }
+  const android = androidHandlers({
+    '../../lib/devices/androidApps': {
+      packageArgument: value => value,
+      androidGetBundleInfos: async () => [{ ...app, launchEntry: bundle + '/.Main' }],
+    },
+  })
+  const handlers = createDeviceToolHandlers({
+    discover: async () => ({ targets: [target, harmony], errors: [] }),
+    bindRoute: () => ({ signal: new AbortController().signal, assertCurrent() {} }),
+    appsInfo: async () => [{ ...app, launchEntry: 'EntryAbility' }],
+  }, android)
+  for (const [device, mainAbility] of [[target.key, bundle + '/.Main'], [harmony.key, 'EntryAbility']]) {
+    assert.deepEqual(await handlers['apps.info']({ device, bundle }, context()), { ...app, mainAbility })
+  }
+})
+
 test('apps.info propagates client cancellation and the request deadline to the device reader', async () => {
   for (const expires of [false, true]) {
     const started = Promise.withResolvers(), stopped = Promise.withResolvers()

@@ -34,11 +34,11 @@ const RealIcons = realWidget('icon-list')
 async function fixture(t, listView, count = 1, label = '<Notes>', dictionary, beforeMetadata) {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
-  const store = observable({ get targets() { return [this.target] },
-    target: { key: 'device-a', platform: 'harmony' }, panel: 'application', application: {
+  const store = observable({ get targets() { return [this.toolDevice] },
+    toolDevice: { key: 'device-a', platform: 'harmony' }, panel: 'application', application: {
     sysBundle: false, listView, itemSize: 48, set(key, value) { this[key] = value },
   } })
-  const info = { bundleName: 'com.example.notes', label, icon: '', system: false, versionName: '1', apiTargetVersion: 20, installTime: 0, releaseType: 'Release', mainAbility: 'Main' }
+  const info = { bundleName: 'com.example.notes', label, icon: '', system: false, versionName: '1', apiTargetVersion: 20, installTime: 0, releaseType: 'Release', launchEntry: 'Main' }
   let menu
   const stopped = []
   const mutations = []
@@ -50,7 +50,7 @@ async function fixture(t, listView, count = 1, label = '<Notes>', dictionary, be
   }
   const Application = load('src/renderer/main/components/application/Application.tsx', {
     '../../store': store,
-    '../common/loading': { PannelLoading: () => null },
+    '../common/loading': { PanelLoading: () => null },
     'common/util': { t: (key, values) => values?.name ? `${dictionary?.[key] || key}: ${values.name}` : dictionary?.[key] || key },
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args), isFileDrop() { return false } },
     'share/renderer/lib/hooks': { useWindowResize() {} },
@@ -60,13 +60,13 @@ async function fixture(t, listView, count = 1, label = '<Notes>', dictionary, be
     '@scrcpy-plus/ui-data-grid/react': RealGrid,
     '@scrcpy-plus/ui-icon-list/react': RealIcons,
     '@scrcpy-plus/ui-modal': { confirm: async () => true },
-  }, { main: { getBundles: async () => ({ names: count === 1 ? [info.bundleName] : Array.from({ length: count }, (_, i) => `com.example.app${i}`), scope: {} }), getBundleInfos, on: (event, callback) => { listeners.set(event, callback); return () => listeners.delete(event) }, stopBundle: async (...args) => { stopped.push(args); mutations.push(['stopBundle', ...args]) }, cleanBundleCache: async (...args) => mutations.push(['cleanBundleCache', ...args]), cleanBundleData: async (...args) => mutations.push(['cleanBundleData', ...args]), uninstallBundle: async (...args) => mutations.push(['uninstallBundle', ...args]) } }).default
+  }, { main: { getBundles: async () => ({ names: count === 1 ? [info.bundleName] : Array.from({ length: count }, (_, i) => `com.example.app${i}`), scope: { platform: 'harmony', connectionGeneration: 1 } }), getBundleInfos, on: (event, callback) => { listeners.set(event, callback); return () => listeners.delete(event) }, stopBundle: async (...args) => { stopped.push(args); mutations.push(['stopBundle', ...args]) }, cleanBundleCache: async (...args) => mutations.push(['cleanBundleCache', ...args]), cleanBundleData: async (...args) => mutations.push(['cleanBundleData', ...args]), uninstallBundle: async (...args) => mutations.push(['uninstallBundle', ...args]) } }).default
   await act(async () => root.render(React.createElement(Application)))
   // UI batches virtual DOM insertion on its own timer.
   await act(async () => new Promise(resolve => setTimeout(resolve, 40)))
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
   const item = () => host.querySelector(listView ? '.ui-data-grid-node' : '.ui-icon-list-item')
-  return { host, item, stopped, mutations, notifications, menu: () => menu, refresh: () => act(async () => listeners.get('bundleInstalled')?.('device-a')) }
+  return { host, item, stopped, mutations, notifications, menu: () => menu, refresh: () => act(async () => listeners.get('applicationListChanged')?.('device-a')) }
 }
 
 test('application details only acknowledges a completed clipboard write', async t => {
@@ -164,7 +164,7 @@ test('application destructive confirmation has keyboard cancel, literal labels a
   assert.ok(f.host.querySelector('[role="dialog"]').contains(document.activeElement))
   await act(async () => stop.click())
   await act(async () => f.host.querySelector('[data-confirm-accept]').click())
-  assert.deepEqual(f.stopped, [['device-a', 'com.example.notes', {}]])
+  assert.deepEqual(f.stopped, [['device-a', 'com.example.notes', { platform: 'harmony', connectionGeneration: 1 }]])
 })
 
 test('refreshing an open real-widget detail restores focus to the stable search field', async t => {

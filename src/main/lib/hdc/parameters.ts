@@ -1,6 +1,6 @@
 import type { DeviceClient } from './serverPort'
 
-// The hdcClient parameter API discards non-parameter output, including
+// The HDC client parameter API discards non-parameter output, including
 // explicit command errors. Validate the raw response before parsing it.
 export async function getTargetParameters(target: ReturnType<DeviceClient['getTarget']>) {
   const connection = await target.shell('param get')

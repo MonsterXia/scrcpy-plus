@@ -29,9 +29,9 @@ try {
       getSettingsStore: () => undefined, getMainStore: key => settings[key],
       setMainStore: (key,value) => { settings[key] = value },
       getDevices: () => ({targets:[target], errors:[]}), setMemStore: () => {},
-      getBundles: () => ({ names:ids, scope:{connectionGeneration:7} }), getBundleInfos: (_key,names) => names.map(bundleName => ({
+      getBundles: () => ({ names:ids, scope:{platform:'harmony',connectionGeneration:7} }), getBundleInfos: (_key,names) => names.map(bundleName => ({
         bundleName, label: bundleName === ids[0] ? label : 'App ' + bundleName.split('.').pop(),
-        icon:'', versionName:'1', system:false, mainAbility:'EntryAbility', releaseType:'Release',
+        icon:'', versionName:'1', system:false, launchEntry:'EntryAbility', releaseType:'Release',
       })),
       startBundle: (...args) => fixture.opens.push(args),
       showContextMenu: (_x,_y,menu) => { fixture.menu = menu },

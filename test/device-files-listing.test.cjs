@@ -115,7 +115,7 @@ async function renderFileBrowser(t, store, entries = [], overrides = {}) {
 test('the Files browser follows the ready workspace device selection', async t => {
   const harmony = { key: 'harmony:other', platform: 'harmony' }
   const android = { key: 'android:selected', platform: 'android', state: 'ready' }
-  const store = observable({ ready: true, overviewTarget: android, target: harmony })
+  const store = observable({ ready: true, overviewTarget: android, toolDevice: harmony })
   const { calls, host } = await renderFileBrowser(t, store)
 
   assert.deepEqual(calls, [[android.key, { op: 'list', path: '/sdcard' }]])
@@ -128,7 +128,7 @@ test('the Files browser follows the ready workspace device selection', async t =
 
 test('the Files browser enables actions for the supported entry types', async t => {
   const target = { key: 'android:selected', platform: 'android', state: 'ready' }
-  const store = observable({ ready: true, overviewTarget: target, target })
+  const store = observable({ ready: true, overviewTarget: target, toolDevice: target })
   const { host } = await renderFileBrowser(t, store, [
     { name: 'folder', isDirectory: true, kind: 'directory' },
     { name: 'regular', isDirectory: false, kind: 'file' },
@@ -149,7 +149,7 @@ test('the Files browser enables actions for the supported entry types', async t 
 
 test('unsupported names are displayed without actionable controls', async t => {
   const target = { key: 'android:selected', platform: 'android', state: 'ready' }
-  const store = observable({ ready: true, overviewTarget: target, target })
+  const store = observable({ ready: true, overviewTarget: target, toolDevice: target })
   const { host, calls } = await renderFileBrowser(t, store, [
     { name: 'line\nbreak', isDirectory: true, kind: 'directory' },
     { name: '\uFFFD.txt', isDirectory: false, kind: 'file' },
@@ -164,7 +164,7 @@ test('unsupported names are displayed without actionable controls', async t => {
 
 test('multiple regular files share a confirmation, progress and results while destructive actions stay single-file', async t => {
   const target = { key: 'android:one', name: 'Phone', platform: 'android', state: 'ready' }
-  const store = observable({ panel: 'files', ready: true, overviewTarget: target, target })
+  const store = observable({ panel: 'files', ready: true, overviewTarget: target, toolDevice: target })
   const entries = ['first', 'second'].map(name => ({ name, kind: 'file', isDirectory: false }))
   const events = new Map()
   const transfer = Promise.withResolvers()
@@ -218,7 +218,7 @@ test('path-bearing errors remain recoverable after device changes and after leav
   const android = { key: 'android:source', name: 'Pixel', platform: 'android', state: 'ready' }
   const harmony = { key: 'harmony:source', name: 'Mate', platform: 'harmony', state: 'ready' }
   const ios = { key: 'ios:phone', name: 'iPhone', platform: 'ios', state: 'ready', transport: 'usb' }
-  const store = observable({ ready: true, theme: 'light', panel: 'files', overviewTarget: android, target: android, targets: [android, harmony, ios] })
+  const store = observable({ ready: true, theme: 'light', panel: 'files', overviewTarget: android, toolDevice: android, targets: [android, harmony, ios] })
   const transfers = []
   const clipboard = []
   Object.defineProperty(window.navigator, 'clipboard', { value: { async writeText(text) { clipboard.push(text) } } })
@@ -227,11 +227,11 @@ test('path-bearing errors remain recoverable after device changes and after leav
     '../../store': store,
     'common/util': { t: (key, values) => values?.path ? `${key} ${values.path}` : key },
     'share/renderer/lib/util': { notify() {} },
-    '../lib/useHapDrop': () => {},
+    '../lib/usePackageDrop': () => {},
   }
   for (const path of [
     'devices/Devices', 'overview/Overview', 'application/Application', 'process/Process', 'shell/Shell',
-    'layout/Layout', 'webview/Webview', 'screenshot/Screenshot', 'hilog/Hilog', 'settings/SettingsContent',
+    'layout/Layout', 'webview/Webview', 'screenshot/Screenshot', 'deviceLogs/DeviceLogs', 'settings/SettingsContent',
     'ios/IosDeviceTools', 'ios/IosWdaTools', 'ios/IosWebTools',
   ]) mocks[`./components/${path}`] = () => null
   const App = load('src/renderer/main/App.tsx', mocks, { main: {
@@ -254,7 +254,7 @@ test('path-bearing errors remain recoverable after device changes and after leav
   function select(target) {
     runInAction(() => {
       store.overviewTarget = target
-      store.target = target?.platform === 'ios' || target?.state === 'offline' ? null : target
+      store.toolDevice = target?.platform === 'ios' || target?.state === 'offline' ? null : target
     })
   }
 

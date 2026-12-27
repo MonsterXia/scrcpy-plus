@@ -114,12 +114,12 @@ test('real memory timeout clears Overview details and permits UI retry', { timeo
     '../devices/DeviceIcon': require('./helpers/workspace-renderer.cjs').load('src/renderer/main/components/devices/DeviceIcon.tsx'),
     './Overview.module.scss': {}, '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null,
     '../../lib/util': { copyPanelText: () => {} },
-    '../../store': { overviewTarget: { key: KEY, ohosVersion: '6.0', sdkVersion: '20' } },
+    '../../store': { overviewTarget: { key: KEY, platform: 'harmony', ohosVersion: '6.0', sdkVersion: '20' } },
     'common/util': { t: (key) => key },
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args) },
     'share/renderer/components/ToolbarIcon': ({ icon, onClick, disabled }) => h('button', { 'data-action': icon, onClick, disabled }),
     '@scrcpy-plus/ui-toolbar/react': { __esModule: true, default: ({ children }) => h('div', null, children), UiToolbarSpace: Empty },
-    '../common/loading': { PannelLoading: () => h('div', { 'data-loading': true }) },
+    '../common/loading': { PanelLoading: () => h('div', { 'data-loading': true }) },
     './PortMappingModal': Empty, './RemoteControllerModal': Empty,
   }, { main }).default
   const container = document.createElement('div'); document.body.appendChild(container)

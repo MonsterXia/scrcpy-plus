@@ -110,7 +110,7 @@
       "dark": "#fff"
     }
   },
-  "logcat": {
+  "logTagColors": {
     "blue": {
       "light": ["#1677ff", "#0958d9", "#003eb3", "#002c8c", "#001d66"],
       "dark": ["#1668dc", "#3c89e8", "#65a9f3", "#8dc5f8", "#b7dcfa"]

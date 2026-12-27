@@ -8,7 +8,7 @@ const fs = require('node:fs')
 const vm = require('node:vm')
 const { transformSync } = require('esbuild')
 
-// Real base.ts -> hdcClient Client/Target/Connection -> TCP on an ephemeral loopback
+// Real base.ts -> HDC Client/Target/Connection -> TCP on an ephemeral loopback
 // port. Only logging/IPC registration and process launch are replaced. No HDC
 // executable, device, device identifier, or installed-application data is used.
 const fixtureKey = 'SYNTHETIC_TARGET'
@@ -181,7 +181,7 @@ test('fixture teardown closes a TCP peer accepted after its socket snapshot', { 
   assert.deepEqual(f.commands, [])
 })
 
-test('hdcClient getTarget is synchronous and opens no transport', { timeout: 3000 }, async (t) => {
+test('HDC client getTarget is synchronous and opens no transport', { timeout: 3000 }, async (t) => {
   const f = await fixture(t)
   const target = f.client.getTarget(fixtureKey)
   assert.equal(typeof target.shell, 'function')

@@ -88,7 +88,7 @@ export class AutomationSessions {
     const existing = this.devices.get(target.key)
     if (existing) throw new AutomationFault('BUSY', 'A session already owns this device')
     const sessionId = `${this.instanceId}:${randomUUID()}`
-    this.entries.set(sessionId, { info: { sessionId, deviceKey: target.key, platform: target.platform || 'harmony', name: target.name, state: 'starting', revision: 1 }, controls, gui, leases: new Map(), released: new Map() })
+    this.entries.set(sessionId, { info: { sessionId, deviceKey: target.key, platform: target.platform, name: target.name, state: 'starting', revision: 1 }, controls, gui, leases: new Map(), released: new Map() })
     this.devices.set(target.key, sessionId)
     return sessionId
   }

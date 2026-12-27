@@ -1,26 +1,35 @@
 import type { AndroidQuality, AndroidPreset } from './androidQuality'
 
-export interface ITarget {
+interface DeviceProperties {
   key: string
   name: string
   model?: string
   brand?: string
-  ohosVersion: string
-  sdkVersion: string
-  platform?: MirrorPlatform
   connectionId?: string
   connectionGeneration?: number
-  // Continuous Android discovery, independent of short-lived tool leases.
-  androidAttachment?: number
   ambiguousIdentity?: boolean
   transientIdentity?: boolean
   transport?: 'usb' | 'network' | 'receiver'
   state?: 'ready' | 'unauthorized' | 'offline' | 'waiting' | 'unavailable'
 }
 
+// Raw HDC enumeration has a known source. The combined device list also tags each platform.
+export interface HdcTarget extends DeviceProperties {
+  ohosVersion: string
+  sdkVersion: string
+}
+
+export type HarmonyTarget = HdcTarget & { platform: 'harmony'; androidAttachment?: never }
+type NonHdcTarget = DeviceProperties & { ohosVersion?: never; sdkVersion?: never }
+export type ITarget =
+  | HarmonyTarget
+  // Continuous Android discovery, independent of short-lived tool leases.
+  | (NonHdcTarget & { platform: 'android'; androidAttachment?: number })
+  | (NonHdcTarget & { platform: 'ios'; androidAttachment?: never })
+
 export interface MirrorHeading { name: string; detail: string }
-export type MirrorTarget = ITarget & { mirrorTitle: string; mirrorHeading: MirrorHeading }
-export type ScreencastTarget = MirrorTarget & { documentGeneration: number }
+export type MirrorTarget<T extends ITarget = ITarget> = T & { mirrorTitle: string; mirrorHeading: MirrorHeading }
+export type ScreencastTarget = MirrorTarget<HarmonyTarget> & { documentGeneration: number }
 export type ScreencastState = 'starting' | 'running' | 'error'
 
 export interface DeviceDiscovery {
@@ -32,7 +41,7 @@ export interface MirrorSession {
   deviceKey: string
   name: string
   brand?: string
-  platform: string
+  platform: MirrorPlatform
   state: 'starting' | 'authorizing' | 'waiting' | 'running' | 'disconnected' | 'error' | 'stopping'
   /** The window is reserved only to confirm a previous stop. */
   cleanupOnly?: true
@@ -53,7 +62,14 @@ export type NativeMirrorInput = (
   | { type: 'key'; keyCode: number }
   | { type: 'text'; text: string; androidDirect?: boolean }
 ) & { display?: MirrorDisplay }
-export interface NativeMirrorInfo { quality?: AndroidQuality; id: string; target: MirrorTarget; state: MirrorSession['state']; connectionIssue?: MirrorSession['connectionIssue']; videoMode?: MirrorSession['videoMode'] }
+export interface NativeMirrorInfo {
+  quality?: AndroidQuality
+  id: string
+  target: MirrorTarget<Exclude<ITarget, HarmonyTarget>>
+  state: MirrorSession['state']
+  connectionIssue?: MirrorSession['connectionIssue']
+  videoMode?: MirrorSession['videoMode']
+}
 export interface NativeMirrorFrame {
   format?: 'png'
   rotation?: number
@@ -97,7 +113,7 @@ export type IpcDiagnoseDevices = (platform: MirrorPlatform) => Promise<Diagnosti
 export type IpcOpenIosMirror = (key: string, generation: number, mode: 'prepare' | 'screenshots') => Promise<void>
 export type IpcGetMirrorSessions = () => Promise<MirrorSession[]>
 export type IpcArrangeMirrors = () => Promise<void>
-export type MirrorPlatform = 'android' | 'ios' | 'harmony'
+export type MirrorPlatform = ITarget['platform']
 export type MirrorLayout = 'independent' | 'side-by-side' | 'merged'
 export interface MirrorLayoutRequest { layout: MirrorLayout; deviceKeys?: string[] }
 export type IpcGetMirrorLayout = () => Promise<MirrorLayout>
@@ -117,10 +133,10 @@ export interface IBundleInfo {
   installTime: number
   releaseType: string
   supportsCleanCache?: boolean
-  mainAbility?: string
+  launchEntry?: string
 }
 
-export interface IProcess {
+export interface DeviceProcess {
   name: string
   uid?: string
   pid?: string
@@ -161,30 +177,54 @@ type DeviceRequest<Result, Args extends unknown[] = []> =
   (deviceKey: string, ...args: Args) => Promise<Result>
 
 // Read failures reject. Only a successful empty enumeration yields [].
-export type IpcGetTargets = () => Promise<ITarget[]>
+export type IpcGetHarmonyTargets = () => Promise<HdcTarget[]>
 export type IpcGetDeviceOverview = DeviceRequest<Record<string, string | number>, [connectionGeneration?: number]>
-export type IpcGetOverview = DeviceRequest<HarmonyOverview>
+export type IpcGetHarmonyOverview = DeviceRequest<HarmonyOverview>
 export type IpcInputKey = DeviceRequest<void, [keyCode: number, connectionGeneration?: number]>
 export type IpcScreencap = DeviceRequest<string>
-export interface IAppDeviceScope {
+// Reading a catalog can establish the current Android transport and user.
+// Follow-up operations must use the scope returned with that catalog.
+export interface AppCatalogQuery {
   connectionGeneration?: number
   androidUserId?: string
 }
-export type AndroidInstallBatch = Required<IAppDeviceScope> & { batch: number }
-export type IpcGetBundles = DeviceRequest<{ names: string[]; scope: IAppDeviceScope }, [system?: boolean, scope?: IAppDeviceScope]>
-export type IpcInstallBundle = DeviceRequest<InstallResult, [filePath: string, scope?: IAppDeviceScope]>
-export type IpcGetBundleInfos = DeviceRequest<IBundleInfo[], [bundleNames: string[], scope?: IAppDeviceScope]>
-export type IpcStartBundle = DeviceRequest<void, [bundleName: string, ability: string, scope?: IAppDeviceScope]>
-export type IpcStopBundle = DeviceRequest<void, [bundleName: string, scope?: IAppDeviceScope]>
+export type AndroidAppScope = { platform: 'android'; connectionGeneration: number; androidUserId: string }
+export type HarmonyAppScope = { platform: 'harmony'; connectionGeneration: number; androidUserId?: never }
+export type AppOperationScope = AndroidAppScope | HarmonyAppScope
+export type AndroidInstallBatch = AndroidAppScope & { batch: number }
+export type IpcGetBundles = DeviceRequest<{ names: string[]; scope: AppOperationScope }, [system?: boolean, query?: AppCatalogQuery]>
+export type IpcInstallBundle = DeviceRequest<InstallResult, [filePath: string, scope: AppOperationScope]>
+export type IpcGetBundleInfos = DeviceRequest<IBundleInfo[], [bundleNames: string[], scope: AppOperationScope]>
+export type IpcStartBundle = DeviceRequest<void, [bundleName: string, launchEntry: string, scope: AppOperationScope]>
+export type IpcStopBundle = DeviceRequest<void, [bundleName: string, scope: AppOperationScope]>
 export type IpcCleanBundleData = IpcStopBundle
 export type IpcCleanBundleCache = IpcStopBundle
 export type IpcUninstallBundle = IpcStopBundle
-export type IpcGetProcesses = DeviceRequest<{ rows: IProcess[]; scope: IAppDeviceScope }, [scope?: IAppDeviceScope]>
-export type IpcCreateShell = DeviceRequest<string>
-export type IpcActivateHarmonyShell = (sessionId: string) => void
-export type IpcResizeAndroidShell = (sessionId: string, rows: number, cols: number) => Promise<void>
-export type IpcWriteShell = (sessionId: string, data: string | Uint8Array) => Promise<void>
-export type IpcKillShell = (sessionId: string) => void
+export type IpcGetProcesses = DeviceRequest<{ rows: DeviceProcess[]; scope: AppOperationScope }, [query?: AppCatalogQuery]>
+
+// IDs are opaque to the renderer. Only preload interprets the transport prefix.
+export type ShellSessionId = string & { readonly stream: 'shell' }
+export type DeviceLogStreamId = string & { readonly stream: 'deviceLogs' }
+export type IpcCreateShell = DeviceRequest<ShellSessionId>
+export type IpcActivateShell = (sessionId: ShellSessionId) => Promise<void>
+export type IpcResizeAndroidShell = (sessionId: ShellSessionId, rows: number, cols: number) => Promise<void>
+export type IpcWriteShell = (sessionId: ShellSessionId, data: string | Uint8Array) => Promise<void>
+export type IpcKillShell = (sessionId: ShellSessionId) => void
+
+export interface DeviceLogEntry {
+  date: Date | string
+  pid: number
+  tid: number
+  level: number
+  type?: number
+  domain?: string
+  tag: string
+  processName?: string
+  message: string
+}
+export type IpcOpenDeviceLogs = DeviceRequest<DeviceLogStreamId>
+export type IpcControlDeviceLogs = (streamId: DeviceLogStreamId) => Promise<void>
+
 export type IpcDumpWindowHierarchy = DeviceRequest<string>
 export type IpcListForwards = DeviceRequest<DevicePortMapping[], [connectionGeneration?: number]>
 export type IpcListReverses = IpcListForwards
@@ -234,10 +274,6 @@ export type ScreencastInputAction =
   | { type: 'text'; text: string }
   | { type: 'keys'; keys: number[] }
 export type IpcScreencastInput = (sessionId: string, action: ScreencastInputAction) => Promise<void>
-export type IpcOpenHilog = DeviceRequest<string>
-export type IpcCloseHilog = (hilogId: string) => Promise<void>
-export type IpcPauseHilog = IpcCloseHilog
-export type IpcResumeHilog = IpcCloseHilog
 
 export interface UpdateDownload {
   phase: 'downloading' | 'waiting' | 'retrying' | 'verifying'

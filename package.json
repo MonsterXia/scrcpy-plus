@@ -101,7 +101,7 @@
     "@scrcpy-plus/ui-drag-selector": "file:vendor/packages/ui-drag-selector",
     "@scrcpy-plus/ui-icon-list": "file:vendor/packages/ui-icon-list",
     "@scrcpy-plus/ui-image-viewer": "file:vendor/packages/ui-image-viewer",
-    "@scrcpy-plus/ui-logcat": "file:vendor/packages/ui-logcat",
+    "@scrcpy-plus/ui-log-viewer": "file:vendor/packages/ui-log-viewer",
     "@scrcpy-plus/ui-menu": "file:vendor/packages/ui-menu",
     "@scrcpy-plus/ui-modal": "file:vendor/packages/ui-modal",
     "@scrcpy-plus/ui-notification": "file:vendor/packages/ui-notification",

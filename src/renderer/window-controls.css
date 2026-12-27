@@ -10,7 +10,7 @@
 @import '@scrcpy-plus/ui-data-grid/css';
 @import '@scrcpy-plus/ui-command-palette/css';
 @import '@scrcpy-plus/ui-dom-viewer/css';
-@import '@scrcpy-plus/ui-logcat/css';
+@import '@scrcpy-plus/ui-log-viewer/css';
 @import '@scrcpy-plus/ui-virtual-list/css';
 @import '@scrcpy-plus/ui-split-pane/css';
 @import '@scrcpy-plus/ui-performance-monitor/css';

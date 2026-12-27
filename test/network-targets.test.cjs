@@ -40,7 +40,7 @@ function loadSource(file, imports, globals = {}) {
 }
 
 // Minimal host-side HDC framing, not a device or a daemon implementation.
-// The actual installed hdcClient performs handshake, parsing and target commands.
+// The actual installed HDC client performs handshake, parsing and target commands.
 async function fixture(t) {
   const state = { keys: [KEY], badHello: false, parameters: new Map(), requests: [] }
   const sockets = new Set()
@@ -146,9 +146,9 @@ async function fixture(t) {
   imports['./hdc/base'].invalidateHdcTarget = () => {}
   imports['./hdc/hilog'].invalidateHilog = () => {}
   await loadSource('src/main/lib/hdc.ts', imports).init()
-  const getTargets = handlers.get('getTargets')
+  const getHarmonyTargets = handlers.get('getHarmonyTargets')
   const events = new Map()
-  const main = { getDevices: async () => ({ targets: await getTargets(), errors: [] }), getMainStore: async () => null,
+  const main = { getDevices: async () => ({ targets: (await getHarmonyTargets()).map(row => ({ ...row, platform: 'harmony' })), errors: [] }), getMainStore: async () => null,
     on: (name, handler) => events.set(name, handler) }
   const store = loadSource('src/renderer/main/store/index.ts', {
     '../../lib/util': { setMainStore() {} },
@@ -169,7 +169,7 @@ async function fixture(t) {
     const notifications = []
     return require('./helpers/target-picker.cjs')((file, imports) => loadSource(file, imports, { main }), store, notifications)
   }
-  return { state, logs, getTargets, store, toolbar, events, server }
+  return { state, logs, getHarmonyTargets, store, toolbar, events, server }
 }
 
 test('network fixture cleanup closes a peer whose accept callback arrives late', { timeout: 5000 }, async (t) => {
@@ -207,12 +207,12 @@ test('network fixture cleanup closes a peer whose accept callback arrives late',
   assert.equal(f.server.listening, false)
 })
 
-test('network keys survive real hdcClient, getTargets, selection and toolbar options', { timeout: 5000 }, async (t) => {
+test('network keys survive real HDC client, getHarmonyTargets, selection and toolbar options', { timeout: 5000 }, async (t) => {
   const { state, store, toolbar } = await fixture(t)
   state.keys = [KEY, OTHER]
   await store.refreshTargets()
   store.selectOverviewTarget(OTHER)
-  assert.equal(store.target.key, OTHER)
+  assert.equal(store.toolDevice.key, OTHER)
   assert.deepEqual(Array.from(store.targets, (target) => target.key), [KEY, OTHER])
   assert.equal(toolbar().select.value, OTHER)
   assert.deepEqual(toolbar().select.options, [KEY, OTHER].map(key =>
@@ -224,11 +224,11 @@ test('empty network list clears selection; a new port can be selected after reco
   const { state, store, toolbar, events } = await fixture(t)
   state.keys = []
   await events.get('changeTarget')()
-  assert.equal(store.target, null)
+  assert.equal(store.toolDevice, null)
   assert.equal(toolbar().select.disabled, true)
   state.keys = [OTHER]
   await store.refreshTargets()
-  assert.equal(store.target.key, OTHER)
+  assert.equal(store.toolDevice.key, OTHER)
   assert.equal(toolbar().select.disabled, false)
 })
 
@@ -236,11 +236,11 @@ test('host handshake failure is diagnosed and manual refresh recovers', { timeou
   const { state, logs, store } = await fixture(t)
   state.badHello = true
   await store.refreshTargets()
-  assert.equal(store.target, null)
+  assert.equal(store.toolDevice, null)
   assert.ok(logs.some(({ level, args }) => level === 'error' && args[0] === 'Failed to list HDC targets'))
   state.badHello = false
   await store.refreshTargets()
-  assert.equal(store.target.key, KEY)
+  assert.equal(store.toolDevice.key, KEY)
 })
 
 // Both previously reproduced gaps are ordinary passing regressions after fixes.
@@ -264,5 +264,5 @@ test('regression: textual target command failure must not create a selectable de
       ({ key, command }) => key === KEY && command === 'shell param get'),
     'the failing refresh must actually query the target parameters')
     assert.equal(store.targets.length, 0)
-    assert.equal(store.target, null)
+    assert.equal(store.toolDevice, null)
   })

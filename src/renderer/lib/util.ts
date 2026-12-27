@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { t } from 'common/util'
-import type { IAppDeviceScope, InstallResult } from 'common/types'
+import type { AppOperationScope, InstallResult } from 'common/types'
 import { isObservable, toJS } from 'mobx'
 import { notify } from 'share/renderer/lib/util'
 
@@ -30,7 +30,7 @@ function escapeNotification(text: string) {
   return text.replace(/[&<>"'`]/g, (character) => notificationEntities[character])
 }
 
-export async function installDroppedBundles(connectKey: string | undefined, files: Iterable<File>, scope?: IAppDeviceScope | null) {
+export async function installDroppedBundles(connectKey: string | undefined, files: Iterable<File>, scope?: AppOperationScope | null) {
   if (!connectKey) {
     notify(t('installDropNoDevice'), { icon: 'error' })
     return false
@@ -67,22 +67,23 @@ export async function setMainStore(name: string, value: unknown) {
   await main.setMainStore(name, snapshot)
 }
 
-export async function installBundles(connectKey: string, packagePaths?: string[], scope?: IAppDeviceScope) {
+export async function installBundles(connectKey: string, packagePaths?: string[], scope?: AppOperationScope) {
   const android = packageExtension(connectKey) === 'apk'
   if (packagePaths && !packagePaths.length) return false
   let batch: number | undefined
   try {
     // Catalog actions already have the transport and user that supplied the
     // list. A window drop needs its own lease until the last APK is handled.
-    if (android && !scope?.androidUserId) {
-      const selected = await main.beginAndroidInstall(connectKey)
-      batch = selected.batch
-      scope = { androidUserId: selected.androidUserId, connectionGeneration: selected.connectionGeneration }
+    if (android && !scope) {
+      const { batch: batchId, ...selected } = await main.beginAndroidInstall(connectKey)
+      batch = batchId
+      scope = selected
     }
+    const installScope = scope
+    if (!installScope || installScope.platform !== (android ? 'android' : 'harmony')) throw Error('Missing app installation scope')
     const paths = packagePaths ?? (await choosePackageFiles(connectKey)).filePaths
     if (!paths?.length) return false
-    return await installPackages(paths, android, path =>
-      scope ? main.installBundle(connectKey, path, scope) : main.installBundle(connectKey, path))
+    return await installPackages(paths, android, path => main.installBundle(connectKey, path, installScope))
   } catch {
     notify(t('installBundleErr'), { icon: 'error' })
     return false

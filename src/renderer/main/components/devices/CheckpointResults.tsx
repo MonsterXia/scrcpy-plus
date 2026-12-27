@@ -17,8 +17,10 @@ export const CheckpointResults = observer(function CheckpointResults({ result, t
   const frames = result.frames.filter(row => selected.includes(row.device))
   const sessions: Column['session'][] = frames.map(({ device }) => {
     const target = targets.find(item => item.key === device)
-    return { id: device, deviceKey: device, name: target?.name ?? device,
-      platform: target?.platform ?? device.split(':')[0] }
+    // A checkpoint may outlive its device. Only Android and iOS keys carry a platform prefix.
+    const prefix = device.split(':', 1)[0]
+    const platform = target?.platform ?? (prefix === 'android' || prefix === 'ios' ? prefix : 'harmony')
+    return { id: device, deviceKey: device, name: target?.name ?? device, platform }
   })
   return <section data-flow="checkpoint-result" className={Style.results}>
     <div className={Style.bar}>

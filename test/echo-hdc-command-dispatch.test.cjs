@@ -105,7 +105,7 @@ async function fixture(t, pause) {
 
   return {
     matchesHilog: retireHilog.matches, commands, connections, handlers, reached: reached.promise, resume: resume.resolve,
-    scope: () => ({ connectionGeneration: base.bindHdcRoute(KEY).generation }),
+    scope: () => ({ platform: 'harmony', connectionGeneration: base.bindHdcRoute(KEY).generation }),
     retire(replaceService = false) {
       if (replaceService) {
         current = new Client(options)
@@ -119,12 +119,20 @@ async function fixture(t, pause) {
   }
 }
 
+// Surface an early IPC rejection instead of waiting for a frame that will never arrive.
+async function waitForAppCommand(f, pending) {
+  await Promise.race([
+    f.reached,
+    pending.then(() => assert.fail('Application command finished before the expected HDC frame')),
+  ])
+}
+
 test('a silent HDC shell reply expires, closes the socket and permits a later command', { timeout: 5000 }, async t => {
   const f = await fixture(t, 'shell-reply')
   const clean = () => f.handlers.get('cleanBundleData')(KEY, bundle, f.scope())
-  const timedOut = assert.rejects(clean(), error => error.name === 'TimeoutError')
-  await f.reached
-  await timedOut
+  const pending = clean()
+  await waitForAppCommand(f, pending)
+  await assert.rejects(pending, error => error.name === 'TimeoutError')
   await f.connections[1].closed
   await clean()
   assert.equal(f.commands.filter(cmd => cmd.startsWith('shell bm clean')).length, 2)
@@ -137,14 +145,13 @@ for (const [operation, flag, replaceService] of [
   test(operation + ' fences an old device while the same key becomes ready', { timeout: 5000 }, async t => {
     const f = await fixture(t, 'readiness')
     const handler = f.handlers.get(operation)
-    const result = outcome(handler(KEY, bundle, f.scope()))
-    await f.reached
+    const pending = handler(KEY, bundle, f.scope())
+    await waitForAppCommand(f, pending)
     f.retire(replaceService)
     f.resume()
-    const { error } = await result
+    await assert.rejects(pending, /HDC (device lifetime|endpoint) changed/)
     const command = `shell bm clean -n ${bundle} -${flag}; printf '\\nSCRCPY_APP_EXIT:%s\\n' "$?"`
     assert.deepEqual(f.commands, [READY])
-    assert.match(error?.message ?? '', /HDC (device lifetime|endpoint) changed/)
     await f.connections.at(-1).closed
 
     await handler(KEY, bundle, f.scope())
@@ -158,7 +165,7 @@ for (const [pause, expected] of [
 ]) {
   test('HiLog fences a retired device while awaiting ' + pause, { timeout: 5000 }, async t => {
     const f = await fixture(t, pause)
-    const open = f.handlers.get('openHilog')
+    const open = f.handlers.get('openDeviceLogs')
     const result = outcome(open(KEY))
     await f.reached
     f.retire()
@@ -173,7 +180,7 @@ for (const [pause, expected] of [
     assert.equal(f.matchesHilog(id, KEY, generation), true)
     assert.equal(f.matchesHilog(id, KEY, generation + 1), false)
     assert.equal(f.matchesHilog(id, 'other', generation), false)
-    await f.handlers.get('closeHilog')(id)
+    await f.handlers.get('closeDeviceLogs')(id)
     assert.equal(f.matchesHilog(id, KEY, generation), false)
     await f.connections.at(-1).closed
     assert.deepEqual(f.commands, [...expected, READY, followLog])

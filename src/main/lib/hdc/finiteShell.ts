@@ -29,9 +29,9 @@ const MAX_BYTES = 16 * 1024 * 1024
 const MAX_TIMEOUT = 2 ** 31 - 1
 
 // Opt-in adapter, not yet wired to base.shell. Wire framing follows the locked
-// hdcClient 0.12.1 protocol: uint32-BE length, 12-byte banner + 32-byte target reply,
+// HDC client 0.12.1 protocol: uint32-BE length, 12-byte banner + 32-byte target reply,
 // ready probe on its own channel, then one finite shell command ending at EOF.
-// No hdcClient private state, automatic server start, shared socket or command retry.
+// No private HDC client state, automatic server start, shared socket or command retry.
 export async function runFiniteShell(
   connectKey: string,
   command: string,

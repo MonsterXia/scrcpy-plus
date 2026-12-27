@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { StringDecoder } from 'node:string_decoder'
 import type { Adb, AdbNoneProtocolProcess } from '@yume-chan/adb'
+import type { DeviceLogEntry } from 'common/types'
 import log from 'share/common/log'
 import { sendTo } from 'share/main/lib/window'
 import { acquireAndroidAdb, type AndroidMirror } from './android'
@@ -21,7 +22,7 @@ class LogcatDecoder {
     this.pending = Buffer.alloc(0)
   }
 
-  *read(chunk: Uint8Array) {
+  *read(chunk: Uint8Array): Generator<DeviceLogEntry> {
     const bytes = this.pending.length
       ? Buffer.concat([this.pending, chunk])
       : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)
@@ -51,7 +52,6 @@ class LogcatDecoder {
             tagEnd + 1,
             payload.at(-1) === 0 ? payload.length - 1 : payload.length,
           ),
-          bundleName: String(pid),
         }
       }
       offset = end
@@ -74,7 +74,7 @@ class AndroidStream {
   private writer?: ReturnType<ShellProcess['input']['getWriter']>
 
   constructor(
-    private kind: 'shell' | 'logcat',
+    readonly kind: 'shell' | 'logcat',
     private process: StreamProcess,
     private release: () => Promise<void>,
     readonly log?: { key: string; adb: Adb },
@@ -94,7 +94,7 @@ class AndroidStream {
       .finally(async () => {
         if (!sessions.has(this.id)) return
         try {
-          const event = this.kind === 'shell' ? 'shellEnded' : 'hilogEnded'
+          const event = this.kind === 'shell' ? 'shellEnded' : 'deviceLogsEnded'
           sendTo('main', event, this.id)
         } finally {
           await this.close()
@@ -114,7 +114,7 @@ class AndroidStream {
         if (data) sendTo('main', 'shellData', this.id, data)
       } else if (!done) {
         for (const entry of logcat.read(value)) {
-          if (!this.paused) sendTo('main', 'hilogEntry', this.id, entry)
+          if (!this.paused) sendTo('main', 'deviceLogEntry', this.id, entry)
         }
       }
       if (done) return
@@ -123,14 +123,12 @@ class AndroidStream {
 
   async write(data: string | Uint8Array) {
     if (!this.writer) throw new Error('Android shell unavailable')
-    this.start()
     if (data.length) {
       await this.writer.write(typeof data === 'string' ? Buffer.from(data) : data)
     }
   }
 
   async resize(rows: number, cols: number) {
-    if (this.kind !== 'shell') throw new Error('Android shell unavailable')
     // Legacy ADB PTYs have no window-size command.
     await this.process.resize?.(rows, cols)
   }
@@ -199,44 +197,58 @@ function open(key: string, kind: 'shell' | 'logcat') {
 export function androidCreateShell(key: string) {
   return open(key, 'shell')
 }
+
 export function matchesLogcat(id: string, key: string, mirror: AndroidMirror) {
   const log = sessions.get(id)?.log
   return !!log && log.key === key && mirror.ownsLogConnection(log.adb)
 }
 
-export function androidOpenHilog(key: string) {
+export function androidOpenLogcat(key: string) {
   return open(key, 'logcat')
 }
 
+function requireShell(id: string) {
+  const session = sessions.get(id)
+  if (session?.kind !== 'shell') throw new Error('Android shell closed')
+  return session
+}
+
+export async function androidActivateShell(id: string) {
+  // The terminal has bound the receiver and sent its initial PTY dimensions.
+  requireShell(id).start()
+}
+
 export async function androidWriteShell(id: string, data: string | Uint8Array) {
-  const shell = sessions.get(id)
-  if (!shell) throw new Error('Android shell closed')
-  await shell.write(data)
+  await requireShell(id).write(data)
 }
 
 export async function androidKillShell(id: string) {
-  await sessions.get(id)?.close()
+  const session = sessions.get(id)
+  if (session?.kind === 'shell') await session.close()
 }
+
 export async function androidResizeShell(id: string, rows: number, cols: number) {
   if (![rows, cols].every(value => Number.isInteger(value) && value > 0 && value <= 65535))
     throw new Error('Invalid terminal size')
-  const shell = sessions.get(id)
-  if (!shell) throw new Error('Android shell closed')
-  await shell.resize(rows, cols)
+  await requireShell(id).resize(rows, cols)
 }
-export const androidCloseHilog = androidKillShell
+
+export async function androidCloseLogcat(id: string) {
+  const session = sessions.get(id)
+  if (session?.kind === 'logcat') await session.close()
+}
 
 function setLogPaused(id: string, paused: boolean) {
   const session = sessions.get(id)
-  if (!session) return
+  if (session?.kind !== 'logcat') return
   session.paused = paused
   session.start()
 }
 
-export async function androidPauseHilog(id: string) {
+export async function androidPauseLogcat(id: string) {
   setLogPaused(id, true)
 }
-export async function androidResumeHilog(id: string) {
+export async function androidResumeLogcat(id: string) {
   setLogPaused(id, false)
 }
 

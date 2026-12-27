@@ -484,8 +484,8 @@
     "resolution": "5076fb64938a1b97b4898e63aecb9108a0165a867e5c86453f1c2d11badcd082",
     "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
   },
-  "vendor/packages/ui-logcat": {
-    "id": "@scrcpy-plus/ui-logcat@0.6.3",
+  "vendor/packages/ui-log-viewer": {
+    "id": "@scrcpy-plus/ui-log-viewer@0.6.3",
     "resolution": "b2089723db8788212f3e9e86ca0d38ca4f9a6b8f0ecfd30ba6002f0b54f7d899",
     "LICENSE": "8c34799b2baacb1350f53004e5fd2387baa289db881f7e7f5b70fcf35c124bde"
   },

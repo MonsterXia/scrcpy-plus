@@ -1,9 +1,10 @@
 import { listShellDirectory } from './directoryListing'
+import { automationAppInfo } from './applicationInfo'
 import { workspaceArtifact } from './workspaceArtifacts'
 import { waitForRead } from './waitForRead'
 import { runOneShotShell } from './oneShotShell'
 import { isHarmonyBundleName } from '../../lib/hdc/bundleName'
-import type { DeviceDiscovery, ITarget } from '../../../common/types'
+import type { DeviceDiscovery, IBundleInfo, ITarget } from '../../../common/types'
 import { AutomationFault, checkContext, isRecord, UnconfirmedProcessCleanup } from '../../../common/automation/protocol'
 import type { AutomationContext } from '../../../common/automation/protocol'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
@@ -23,7 +24,7 @@ interface Dependencies {
   shell(key: string,command: string,context: AutomationContext,endpoint: Route['endpoint']): Promise<string>
   overview(key: string,context: DeviceOperationContext): Promise<unknown>
   appsList(key: string,system: boolean,context: DeviceOperationContext): Promise<unknown>
-  appsInfo(key: string,bundles: string[],context: DeviceOperationContext): Promise<unknown[]>
+  appsInfo(key: string,bundles: string[],context: DeviceOperationContext): Promise<IBundleInfo[]>
   appsTop(key: string,context: DeviceOperationContext): Promise<unknown>
   processes(key: string,context: DeviceOperationContext): Promise<unknown>
 }
@@ -137,7 +138,12 @@ export function harmonyTools(deps: Dependencies): TargetTools {
       }
       return matches
     }),
-    'apps.info': read(async(p,c)=>{validateBundleName(p.bundle);const info=await deps.appsInfo(c.deviceKey,[p.bundle],c);if(!info.length)throw new AutomationFault('UNAVAILABLE','Application metadata is unavailable');return info[0]}),
+    'apps.info': read(async (p, c) => {
+      validateBundleName(p.bundle)
+      const [info] = await deps.appsInfo(c.deviceKey, [p.bundle], c)
+      if (!info) throw new AutomationFault('UNAVAILABLE', 'Application metadata is unavailable')
+      return automationAppInfo(info)
+    }),
     'apps.top': read((_p,c)=>deps.appsTop(c.deviceKey,c)),
     'files.list': read((p,c) => listShellDirectory(p, command => c.shell(command), '/data/local/tmp'), { rawOutput: true }),
     'processes.list': read((_p,c)=>deps.processes(c.deviceKey,c)),

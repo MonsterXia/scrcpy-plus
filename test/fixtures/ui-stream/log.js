@@ -2,11 +2,11 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { runInAction } from 'mobx'
-import Hilog from '../../../src/renderer/main/components/hilog/Hilog'
+import DeviceLogs from '../../../src/renderer/main/components/deviceLogs/DeviceLogs'
 import { i18n, t } from '../../../src/common/util'
 import store from './store'
-import Logcat from '@scrcpy-plus/ui-logcat'
-import '@scrcpy-plus/ui-logcat/css'
+import LogViewer from '@scrcpy-plus/ui-log-viewer'
+import '@scrcpy-plus/ui-log-viewer/css'
 import '@scrcpy-plus/ui-virtual-list/css'
 
 export async function checkLog({ host, locale, theme, assert, until }) {
@@ -17,7 +17,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     closed = [],
     resumed = []
   let snapshot
-  function report(key = store.target.key) {
+  function report(key = store.toolDevice.key) {
     snapshot = undefined
     listeners.get('requestReportLogs')('report', key)
     return snapshot
@@ -28,10 +28,10 @@ export async function checkLog({ host, locale, theme, assert, until }) {
       listeners.set(name, fn)
       return () => listeners.delete(name)
     },
-    openHilog: async (key) => key,
-    closeHilog: async (key) => closed.push(key),
-    pauseHilog: async () => {},
-    resumeHilog: async (key) => resumed.push(key),
+    openDeviceLogs: async (key) => key,
+    closeDeviceLogs: async (key) => closed.push(key),
+    pauseDeviceLogs: async () => {},
+    resumeDeviceLogs: async (key) => resumed.push(key),
   }
   i18n.locale(locale)
   runInAction(() => {
@@ -39,17 +39,17 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   })
   host.style.height = '530px'
   const root = createRoot(host)
-  root.render(createElement(Hilog))
+  root.render(createElement(DeviceLogs))
   await until(() => resumed.includes('fixture'), 'open Android session')
-  const logs = host.querySelector('.ui-logcat')
-  assert(logs.classList.contains('ui-logcat-theme-' + theme), 'log theme')
+  const logs = host.querySelector('.ui-log-viewer')
+  assert(logs.classList.contains('ui-log-viewer-theme-' + theme), 'log theme')
   assert(
     host.querySelector('h1').innerText === (locale === 'zh-CN' ? '日志' : 'Logcat'),
     'Android heading uses the selected language',
   )
   const viewport = logs.querySelector('.ui-virtual-list')
   const rows = () => [
-    ...logs.querySelectorAll('.ui-virtual-list-items > .ui-logcat-entry'),
+    ...logs.querySelectorAll('.ui-virtual-list-items > .ui-log-viewer-entry'),
   ]
   const button = (key) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent === t(key))
@@ -58,9 +58,9 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     assert(control && !control.disabled && control.getBoundingClientRect().right <= innerWidth, key)
     const file = window.readLogDownload()
     control.click()
-    if (key === 'hilogSaveFiltered') {
+    if (key === 'deviceLogSaveFiltered') {
       const result = report()
-      assert(result.stream === store.target.key && result.rows.map(row => row.text).join('\n') === expected.join('\n'), 'report matches log export')
+      assert(result.stream === store.toolDevice.key && result.rows.map(row => row.text).join('\n') === expected.join('\n'), 'report matches log export')
       assert(result.conditions.length && report('other') === 'unavailable', 'source and filters')
     }
     assert(await file === expected.join('\n'), 'unexpected file contents: ' + key)
@@ -68,12 +68,11 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   const line = (i) => '01-02 03:04:05.123 12    8     ' +
     (i % 2 ? 'F FatalTag' : 'D DebugTag') + ': line-' + i
   const emit = (i, data = {}) =>
-    listeners.get('hilogEntry')(store.target.key, {
+    listeners.get('deviceLogEntry')(store.toolDevice.key, {
       date: '2026-01-02T03:04:05.123',
       pid: 12,
       tid: 8,
       level: i % 2 ? 7 : 3,
-      bundleName: 'PID12',
       tag: i % 2 ? 'FatalTag' : 'DebugTag',
       message: 'line-' + i,
       ...data,
@@ -102,7 +101,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     () =>
       rows().length &&
       rows().every(
-        (row) => row.querySelector('.ui-logcat-priority').textContent === 'F',
+        (row) => row.querySelector('.ui-log-viewer-priority').textContent === 'F',
       ),
     'fatal level',
   )
@@ -122,29 +121,29 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   }
   const messageInput = host.querySelectorAll('input[type=search]')[2]
   assert(
-    messageInput?.getAttribute('aria-label') === t('hilogSearchMessage'),
+    messageInput?.getAttribute('aria-label') === t('deviceLogSearchMessage'),
     'localized message search',
   )
   setSearch(0, 'missing')
   await until(
-    () => host.innerText.includes(t('hilogNoResults')) && !rows().length,
+    () => host.innerText.includes(t('deviceLogNoResults')) && !rows().length,
     'no results',
   )
-  setSearch(0, ' pID12 ')
+  setSearch(0, ' 12 ')
   await until(() => rows().length, 'PID match')
   setSearch(1, ' faTal ')
   await until(
-    () => rows().length && !host.innerText.includes(t('hilogNoResults')),
+    () => rows().length && !host.innerText.includes(t('deviceLogNoResults')),
     'combined case-insensitive filters',
   )
   setSearch(2, 'line-10998')
   await until(
-    () => host.innerText.includes(t('hilogNoResults')) && !rows().length,
+    () => host.innerText.includes(t('deviceLogNoResults')) && !rows().length,
     'message cannot bypass minimum level or tag',
   )
-  assert(button('hilogSaveFiltered').disabled, 'no fallback to all')
+  assert(button('deviceLogSaveFiltered').disabled, 'no fallback to all')
   assert(report().rows.length === 0, 'report never falls back to all logs')
-  await download('hilogSaveAll', Array.from({ length: 10000 }, (_, i) => line(1000 + i)))
+  await download('deviceLogSaveAll', Array.from({ length: 10000 }, (_, i) => line(1000 + i)))
   setSearch(2, ' LINE-2001 ')
   await until(
     () => rows().length === 1 && rows()[0].textContent.endsWith('line-2001'),
@@ -152,13 +151,13 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   )
   setSearch(2, '')
   await until(() => rows().at(-1)?.textContent.endsWith('line-10999'), 'restore matching rows')
-  await download('hilogSaveFiltered', Array.from({ length: 5000 }, (_, i) => line(1001 + 2 * i)))
+  await download('deviceLogSaveFiltered', Array.from({ length: 5000 }, (_, i) => line(1001 + 2 * i)))
   select(view, 'compact')
   await until(
-    () => rows().length && !rows()[0].querySelector('.ui-logcat-tag'),
+    () => rows().length && !rows()[0].querySelector('.ui-log-viewer-tag'),
     'compact format',
   )
-  const msg = rows()[0].querySelector('.ui-logcat-message')
+  const msg = rows()[0].querySelector('.ui-log-viewer-message')
   const menu = () => {
     msg.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
     window.lastMenu.find((item) => item.label === t('copy')).click()
@@ -182,7 +181,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     'scroll to filtered end',
   )
   select(view, 'standard')
-  await until(() => rows()[0]?.querySelector('.ui-logcat-tag'), 'standard format')
+  await until(() => rows()[0]?.querySelector('.ui-log-viewer-tag'), 'standard format')
   const ordinaryHeight = rows().at(-1).getBoundingClientRect().height
   const trace = [
     '  Stack trace',
@@ -200,7 +199,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     traceHeight === ordinaryHeight,
     `stack trace must not push neighboring records out of the unwrapped viewport (${traceHeight}px vs ${ordinaryHeight}px)`,
   )
-  const traceMessage = () => traceRow()?.querySelector('.ui-logcat-message')
+  const traceMessage = () => traceRow()?.querySelector('.ui-log-viewer-message')
   assert(traceMessage().textContent === '  Stack trace', 'preview retains the first line and its indentation')
   assert(viewport.scrollWidth <= widthBeforeTrace, 'hidden frames do not widen the horizontal scroll range')
   setSearch(2, 'FRAME-37')
@@ -212,7 +211,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   traceMessage().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
   window.lastMenu.find((item) => item.label === t('copy')).click()
   assert(window.copied === trace, 'copy retains all stack trace whitespace from the preview')
-  await download('hilogSaveFiltered', [line(11001).replace('line-11001', trace)])
+  await download('deviceLogSaveFiltered', [line(11001).replace('line-11001', trace)])
   host.querySelector('input[type=checkbox]').click()
   await until(
     () => traceRow()?.getBoundingClientRect().height > viewport.clientHeight,
@@ -223,39 +222,42 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   button('clear').click()
   await until(() => !rows().length, 'clear')
   runInAction(() => {
-    store.target = { platform: 'harmony', key: 'harmony', name: 'Test device' }
+    store.toolDevice = { platform: 'harmony', key: 'harmony', name: 'Test device' }
   })
   await until(() => resumed.includes('harmony'), 'open Hilog')
   select(priority, '2')
   select(view, 'standard')
-  setSearch(0, '')
+  const processFilter = host.querySelector('input[type=search]')
+  assert(processFilter.value === '', 'Android PID is not a HiLog process filter')
+  assert(processFilter.getAttribute('aria-label') === t('processName'), 'localized HiLog process search')
   setSearch(1, '')
   const literal = '<example> ' + '日志 message '.repeat(80)
   emit(1, { type: 0, domain: '00001', tag: 'Ui', level: 4, message: literal })
   await until(
-    () => logs.querySelector('.ui-logcat-tag')?.textContent === 'A00001/Ui',
+    () => logs.querySelector('.ui-log-viewer-tag')?.textContent === 'A00001/Ui',
     'Hilog domain/tag',
   )
   assert(
-    logs.querySelector('.ui-logcat-message').textContent === literal.trim(),
+    logs.querySelector('.ui-log-viewer-message').textContent === literal.trim(),
     'literal multiline-safe message',
   )
   assert(
     rows()[0].getBoundingClientRect().height > 42,
     'long line uses multiple lines',
   )
-  assert(host.querySelector('h1').innerText === t('hilog'), 'Hilog heading')
-  const hilog = { type: 0, domain: '00001', tag: 'Ui', level: 4, bundleName: 'app.demo' }
+  assert(host.querySelector('h1').innerText === t('deviceLogs'), 'Hilog heading')
+  const hilog = { type: 0, domain: '00001', tag: 'Ui', level: 4, processName: 'app.demo:worker' }
   const prefix = '01-02 03:04:05.123 12    8     I A00001/Ui: '
   emit(2, { ...hilog, message: 'first\n  Trace  \n' })
-  setSearch(0, 'app.demo')
+  setSearch(0, ':worker')
   setSearch(1, 'Ui')
   setSearch(2, 'trace')
   await until(() => rows().length === 1 && rows()[0].textContent.includes('first'), 'HiLog filtered')
   emit(3, { ...hilog, message: 'second trace' })
   emit(4, { ...hilog, message: 'other' })
-  await download('hilogSaveFiltered', [prefix + 'first\n  Trace  \n', prefix + 'second trace'])
-  await download('hilogSaveAll', [literal, 'first\n  Trace  \n', 'second trace', 'other'].map(m => prefix + m))
+  assert(report().conditions.includes(t('processName') + ' · :worker'), 'report lists the process filter')
+  await download('deviceLogSaveFiltered', [prefix + 'first\n  Trace  \n', prefix + 'second trace'])
+  await download('deviceLogSaveAll', [literal, 'first\n  Trace  \n', 'second trace', 'other'].map(m => prefix + m))
   root.unmount()
   assert(
     listeners.size === 0 &&
@@ -263,14 +265,14 @@ export async function checkLog({ host, locale, theme, assert, until }) {
       closed.includes('harmony'),
     'release sessions and listeners',
   )
-  const widget = new Logcat(host, { maxNum: 100 })
+  const widget = new LogViewer(host, { maxNum: 100 })
   assert(
-    widget.c('.ui-logcat-entry') === '.ui-logcat-entry',
+    widget.c('.ui-log-viewer-entry') === '.ui-log-viewer-entry',
     'prefix is idempotent',
   )
   assert(
     widget.c('<b class="tag">name</b>') ===
-      '<b class="ui-logcat-tag">name</b>',
+      '<b class="ui-log-viewer-tag">name</b>',
     'prefix HTML classes',
   )
   const entry = {
@@ -278,7 +280,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     pid: 1,
     tid: 1,
     priority: 7,
-    package: 'example',
+    processLabel: 'example',
     tag: 'tag',
     message: '',
   }
@@ -291,14 +293,14 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   )
   list.scrollTop = 0
   await until(
-    () => host.querySelector('.ui-logcat-message')?.textContent === 'cap-5',
+    () => host.querySelector('.ui-log-viewer-message')?.textContent === 'cap-5',
     'small max trims immediately',
   )
   let menuArgs
   widget.on('contextmenu', (...args) => {
     menuArgs = args
   })
-  const first = host.querySelector('.ui-logcat-entry')
+  const first = host.querySelector('.ui-log-viewer-entry')
   first.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
   assert(
     structuredClone(menuArgs[1]).message === 'cap-5',
@@ -314,20 +316,20 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   assert(menuArgs.length === 1, 'blank menu has no row')
   widget.setOption('maxNum', 5)
   await until(
-    () => host.querySelectorAll('.ui-logcat-entry').length === 5,
+    () => host.querySelectorAll('.ui-log-viewer-entry').length === 5,
     'lowered limit trims immediately',
   )
   widget.setOption('entries', [{ ...entry, priority: 1, message: '  raw  \n' }])
   await until(
-    () => host.querySelector('.ui-logcat-message')?.textContent === 'raw',
+    () => host.querySelector('.ui-log-viewer-message')?.textContent === 'raw',
     'trim display whitespace',
   )
   assert(
-    host.querySelector('.ui-logcat-priority').textContent === '?',
+    host.querySelector('.ui-log-viewer-priority').textContent === '?',
     'unknown priority',
   )
   host
-    .querySelector('.ui-logcat-entry')
+    .querySelector('.ui-log-viewer-entry')
     .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
   assert(menuArgs[1].message === '  raw  \n', 'menu receives original data')
   widget.destroy()

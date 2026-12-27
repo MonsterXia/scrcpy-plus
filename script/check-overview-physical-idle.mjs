@@ -169,7 +169,7 @@ try {
       const start = performance.now()
       const target = await main.getMainStore('target')
       try {
-      const value = await main.getOverview(target.key)
+      const value = await main.getHarmonyOverview(target.key)
       const suffix = Math.floor(Math.log(value.memTotal) / Math.log(1024))
       const memory = +((value.memTotal / 1024 ** suffix).toFixed(2)) + ['', 'K', 'M', 'G', 'T'][suffix]
       globalThis.physicalExpectedUi = [value.name, value.brand, value.model, value.serialNum || '未知',
@@ -212,11 +212,11 @@ try {
   const disconnectedEvents = await page.evaluate(() => globalThis.physicalTargetEvents)
   assert.ok(disconnectedEvents > initialEvents)
   assert.equal(await page.evaluate(() => document.querySelectorAll('[data-overview-field]').length), 0)
-  assert.equal(await page.evaluate(async () => (await main.getTargets()).length), 0)
+  assert.equal(await page.evaluate(async () => (await main.getHarmonyTargets()).length), 0)
   report.disconnected = { observedByTracker: true, selectionCleared: true, oldDetailsRemoved: true, ipcTargetsEmpty: true }
   const rejected = await page.evaluate(async () => {
     const start = performance.now()
-    try { await main.getOverview(globalThis.physicalOriginalKey); return { rejected: false } }
+    try { await main.getHarmonyOverview(globalThis.physicalOriginalKey); return { rejected: false } }
     catch { return { rejected: true, elapsedMs: Math.round(performance.now() - start) } }
   })
   assert.equal(rejected.rejected, true)
@@ -275,7 +275,7 @@ try {
   }
   report.idleElapsedMs = Math.round(performance.now() - idleStart)
   assert.ok(report.idleElapsedMs >= idleSeconds * 1000)
-  // hdcClient's real tracker polls list targets once per second during UI idle.
+  // The HDC client's tracker polls list targets once per second during UI idle.
   report.idleTrackerPolls = counts['list targets'] - idleCounts['list targets']
   report.idleOperationCountsUnchanged = Object.keys(counts).filter(key => key !== 'list targets')
     .every(key => counts[key] === idleCounts[key])

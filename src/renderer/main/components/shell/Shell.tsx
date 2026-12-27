@@ -3,6 +3,7 @@ import { observer } from 'mobx-react-lite'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import { t } from 'common/util'
+import type { ShellSessionId } from 'common/types'
 import store from '../../store'
 import WorkspaceDialog from '../workspace/WorkspaceDialog'
 import Term from './Term'
@@ -10,12 +11,12 @@ import Style from './Shell.module.scss'
 
 interface Tab {
   number: number
-  session?: string
+  session?: ShellSessionId | ''
   term?: Terminal
 }
 
 export default observer(function Shell() {
-  const device = store.target?.key
+  const device = store.toolDevice?.key
   return <DeviceTabs key={device} device={device} />
 })
 
@@ -31,7 +32,7 @@ const DeviceTabs = observer(function DeviceTabs({ device }: { device?: string })
   const [failed, setFailed] = useState(false)
   const toolbar = useRef<HTMLElement>(null)
   const focusTabs = useRef(false)
-  const android = store.target?.platform === 'android'
+  const android = store.toolDevice?.platform === 'android'
 
   useEffect(() => () => { active.current = undefined }, [])
   useLayoutEffect(() => {
@@ -58,10 +59,10 @@ const DeviceTabs = observer(function DeviceTabs({ device }: { device?: string })
     setTabs(previous => previous.map(tab => tab.number === number ? { ...tab, ...change } : tab))
   }
   async function shortcut(command: string) {
-    if (!selected?.session || !device || store.target?.key !== device) return
+    if (!selected?.session || !device || store.toolDevice?.key !== device) return
     const origin = selected
     const id = selected.session
-    const current = () => store.target?.key === device && store.panel === 'shell' &&
+    const current = () => store.toolDevice?.key === device && store.panel === 'shell' &&
       active.current?.number === origin.number && active.current?.session === id
     setSearch(null)
     setFailed(false)

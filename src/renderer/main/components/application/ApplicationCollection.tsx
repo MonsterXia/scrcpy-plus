@@ -132,7 +132,7 @@ export default observer(function ApplicationCollection({ entries, visible, match
       onCreate={instance => { grid.current = instance; instance.fit() }}
       onSelect={node => { if (!Array.isArray(node)) select(node.data.info) }}
       onDeselect={() => select()}
-      onDoubleClick={(_, node) => { if (!Array.isArray(node) && node.data.info.mainAbility) launch(node.data.info) }}
+      onDoubleClick={(_, node) => { if (!Array.isArray(node) && node.data.info.launchEntry) launch(node.data.info) }}
       onContextMenu={(event, node) => { if (!Array.isArray(node)) menu(event, node.data.info) }} />
       : <Icons icons={icons} filter={filter} size={itemSize} theme={store.theme}
         onSelect={icon => select(bundleOf(icon))}
@@ -140,7 +140,7 @@ export default observer(function ApplicationCollection({ entries, visible, match
         onContextMenu={(event, icon) => menu(event, bundleOf(icon))}
         onDoubleClick={(_, icon) => {
           const info = bundleOf(icon)
-          if (!info.mainAbility) return
+          if (!info.launchEntry) return
           launch(info)
           const bounds = icon.container.getBoundingClientRect()
           setPulse({ x: bounds.left, y: bounds.top, size: bounds.width })

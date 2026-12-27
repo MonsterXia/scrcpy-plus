@@ -1,5 +1,6 @@
 // Real Electron/HDC acceptance. Only use a disposable, user-authorized test HAP.
 // node script/check-hap-install-live.mjs <hap> <bundleName> <output-dir> --disposable [--upgrade-hap <hap>] [--reset-existing-test-app]
+import { harmonyApplications } from './lib/application-probe-contract.cjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
@@ -72,7 +73,8 @@ try {
     const panel = page.locator('[data-application], .panel-with-toolbar').filter({ has: applicationSearch })
     const ready = () => panel.locator(`[title="${labels.refresh}"]`).evaluate((el, disabled) => !el.disabled && !el.closest(disabled), widgets.disabledToolbar)
     await until(ready, 'Initial application list did not finish')
-    const beforeNames = await page.evaluate(key => main.getBundles(key, false), key)
+    const catalog = await harmonyApplications(page, key)
+    const beforeNames = await catalog.list(false)
     const otherNames = beforeNames.filter(name => name !== bundleName)
     item.otherBundleCount = otherNames.length
     await applicationSearch.fill(bundleName)
@@ -138,7 +140,7 @@ try {
         assert.equal(current.installTime, previous.installTime, 'Replacement must not uninstall the app')
         assert.ok(current.updateTime > previous.updateTime, 'Replacement must update the installed package')
       }
-      const infos = await page.evaluate(({ key, bundleName }) => main.getBundleInfos(key, [bundleName]), { key, bundleName })
+      const infos = await catalog.info([bundleName])
       assert.equal(infos.length, 1); assert.equal(infos[0].versionName, current.versionName)
       assert.ok(infos[0].label && !infos[0].label.startsWith('$'))
       const text = await row.innerText()
@@ -150,7 +152,7 @@ try {
       console.log(`${language}: ${previous ? 'replacement' : 'fresh'} install, success notification and refreshed row passed`)
     }
     await uninstall(); item.after = await countText(); assert.equal(item.after, item.before)
-    const remaining = await page.evaluate(key => main.getBundles(key, false), key)
+    const remaining = await catalog.list(false)
     assert.deepEqual(remaining.slice().sort(), otherNames.slice().sort())
     item.otherBundlesUnchanged = true; item.uninstallAutoRefresh = true
     assert.deepEqual(errors, [])

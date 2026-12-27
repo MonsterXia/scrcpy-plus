@@ -1,5 +1,6 @@
 // Read-only bilibili icon evidence. Build first, then run with <directory> [offline].
 // The application-list selector is restricted; metadata, HDC and rendering stay real.
+import { harmonyApplications } from './lib/application-probe-contract.cjs'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
@@ -66,24 +67,25 @@ async function verify() {
   await page.locator('[data-workspace]').waitFor()
   await application.evaluate(({ ipcMain }, bundleName) => {
     ipcMain.removeHandler('getBundles')
-    ipcMain.handle('getBundles', () => [bundleName])
+    ipcMain.handle('getBundles', (_event, _key, _system, query) => ({
+      names: [bundleName], scope: { platform: 'harmony', connectionGeneration: query.connectionGeneration },
+    }))
     const getInfos = ipcMain._invokeHandlers.get('getBundleInfos')
     if (!getInfos) throw new Error('Metadata handler missing')
     globalThis.iconQueriesCompleted = 0
     ipcMain.removeHandler('getBundleInfos')
-    ipcMain.handle('getBundleInfos', async (event, key, names) => {
+    ipcMain.handle('getBundleInfos', async (event, key, names, scope) => {
       if (!Array.isArray(names) || names.some(name => name !== bundleName)) {
         throw new Error('Only the selected application may be queried')
       }
-      const result = await getInfos(event, key, names)
+      const result = await getInfos(event, key, names, scope)
       globalThis.iconQueriesCompleted++
       return result
     })
   }, bundleName)
-  const targets = await page.evaluate(() => main.getTargets())
-  assert.equal(targets.length, 1, 'Connect exactly one authorized device')
-  const key = targets[0].key
-  report.device = { version: targets[0].ohosVersion, api: targets[0].sdkVersion }
+  const catalog = await harmonyApplications(page)
+  const { key, target } = catalog
+  report.device = { version: target.ohosVersion, api: target.sdkVersion }
   report.runtime = await application.evaluate(({ app }) => ({
     packaged: app.isPackaged, electron: process.versions.electron,
     platform: process.platform, arch: process.arch,
@@ -142,7 +144,7 @@ async function verify() {
     assert.ok(nodeBlocked && rendererBlocked && nodeProxyRequests > 0 && rendererProxyRequests > 0)
   } else report.network = { mode: 'Normal network; fresh profile and process' }
 
-  const query = () => page.evaluate(({ key, bundleName }) => main.getBundleInfos(key, [bundleName]), { key, bundleName })
+  const query = () => catalog.info([bundleName])
   const summarize = info => ({ label: info.label, iconPresent: !!info.icon,
     iconKind: !info.icon ? 'empty' : info.icon.startsWith('data:') ? 'data' : /^https?:/.test(info.icon) ? 'remote-url' : 'other' })
   const [before] = await query()

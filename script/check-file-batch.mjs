@@ -28,7 +28,7 @@ for (const [platform, language, theme] of [['android', 'zh-CN', 'light'], ['harm
   try {
     await app.evaluate(({ ipcMain, BrowserWindow }, options) => {
       const { preload, html, device, listedGeneration, language, theme } = options
-      const store = { panel: 'files', overviewTarget: device, target: device }
+      const store = { panel: 'files', overviewTarget: device, toolDevice: device }
       const fixture = globalThis.fixture = { installs: 0, requests: [], confirms: 0 }
       const win = new BrowserWindow({ width: 1050, height: 720, show: false,
         webPreferences: { preload, sandbox: false, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } })

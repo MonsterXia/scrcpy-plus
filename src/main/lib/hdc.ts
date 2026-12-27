@@ -2,9 +2,10 @@ import type { DeviceOperationContext } from '../../common/automation/deviceConte
 import { checkContext, MAX_IMAGE_BYTES, UnconfirmedProcessCleanup } from '../../common/automation/protocol'
 import {
   DiagnosticStep,
+  HarmonyTarget,
+  HdcTarget,
   IpcInputKey,
   IpcScreencap,
-  ITarget,
 } from 'common/types'
 import { handleEvent, resolveResources } from 'share/main/lib/util'
 import Hdc, { Client } from '@scrcpy-plus/hdc-client'
@@ -200,7 +201,7 @@ function ensureConnection() {
 }
 
 async function readTargets(includeUnavailable: boolean, signal?: AbortSignal): Promise<{
-  targets: ITarget[]
+  targets: HdcTarget[]
   isCurrent(): boolean
   ownsTarget(key: string): boolean
 }> {
@@ -247,7 +248,7 @@ async function readTargets(includeUnavailable: boolean, signal?: AbortSignal): P
   )))
   signal?.throwIfAborted()
   assertCurrentRoute(route, 'enumeration')
-  const targets: ITarget[] = []
+  const targets: HdcTarget[] = []
   let currentCount = 0
   for (const [index, reply] of parameters.entries()) {
     const key = connectKeys[index]
@@ -269,8 +270,8 @@ async function readTargets(includeUnavailable: boolean, signal?: AbortSignal): P
   return { targets, isCurrent, ownsTarget }
 }
 
-// Probe the existing endpoint directly. A normal hdcClient list can start HDC.
-export async function diagnoseHdc(targets: ITarget[]): Promise<DiagnosticStep[]> {
+// Probe the existing endpoint directly. A normal HDC client list can start HDC.
+export async function diagnoseHdc(targets: HarmonyTarget[]): Promise<DiagnosticStep[]> {
   const route = endpoint
   if (!await hasServerGreeting(route.port) || endpoint !== route) {
     return [{ stage: 'hdc', result: 'hdcFailed' }]
@@ -292,7 +293,7 @@ export async function diagnoseHdc(targets: ITarget[]): Promise<DiagnosticStep[]>
   return [...steps, ...probes]
 }
 
-export async function getTargets(includeUnavailable = false): Promise<ITarget[]> {
+export async function getHarmonyTargets(includeUnavailable = false): Promise<HdcTarget[]> {
   const snapshot = await readTargets(includeUnavailable)
   if (!snapshot.isCurrent()) throw new Error('HDC server changed during enumeration')
   return snapshot.targets.filter(({ key }) => snapshot.ownsTarget(key))
@@ -310,7 +311,7 @@ function productBrand(parameters: Record<string, string>) {
   return parameterString(parameters['const.product.brand']) || parameterString(parameters['const.product.manufacturer']) || undefined
 }
 
-function describeTarget(key: string, parameters: Record<string, string>): ITarget {
+function describeTarget(key: string, parameters: Record<string, string>): HdcTarget {
   const rawVersion = parameters['const.product.software.version']
   const version = parameterString(rawVersion).split(/\s+/)
     .map(field => field.split('(', 1)[0])
@@ -333,7 +334,7 @@ export function automationHostEndpoint() { return { bin: client.options.bin || '
 export function automationShell(key: string, command: string, context: { deadline: number; signal: AbortSignal }, selected: typeof endpoint) {
   return runFiniteShell(key, command, { ...selected, timeoutMs: Math.max(1,context.deadline-Date.now()), signal: context.signal })
 }
-export async function getOverview(connectKey: string, context?: DeviceOperationContext, generation?: number) {
+export async function getHarmonyOverview(connectKey: string, context?: DeviceOperationContext, generation?: number) {
   if (context && context.deviceKey !== connectKey) throw new Error('Device context mismatch')
   const route = endpoint
   const selected = generation === undefined ? undefined : base.bindHdcRoute(connectKey, generation)
@@ -542,8 +543,8 @@ export async function init() {
   hilog.init(devices)
   webview.init()
 
-  handleEvent('getTargets', getTargets)
-  handleEvent('getOverview', getOverview)
+  handleEvent('getHarmonyTargets', getHarmonyTargets)
+  handleEvent('getHarmonyOverview', getHarmonyOverview)
   handleEvent('inputKey', inputKey)
   handleEvent('screencap', screencap)
   handleEvent('openHdcCli', openHdcCli)

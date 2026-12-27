@@ -30,7 +30,7 @@ async function mount(t, file, store, main, extra = {}) {
     },
     { main },
   ).default
-  const overviewKey = () => ('overviewTarget' in store ? store.overviewTarget : store.target)?.key
+  const overviewKey = () => ('overviewTarget' in store ? store.overviewTarget : store.toolDevice)?.key
   const BoundView = observer(() => React.createElement(View, {
     visible: true,
     onClose: () => {},
@@ -46,7 +46,7 @@ async function mount(t, file, store, main, extra = {}) {
 }
 test('remote uses keyboard buttons, keeps all key codes and consumes rejected inputs', async (t) => {
   const codes = [], devices = [],
-    store = observable({ target: { key: 'other-device' }, overviewTarget: { key: 'device' } })
+    store = observable({ toolDevice: { key: 'other-device' }, overviewTarget: { key: 'device' } })
   const f = await mount(
     t,
     'src/renderer/main/components/overview/RemoteControllerModal.tsx',
@@ -74,7 +74,7 @@ test('remote uses keyboard buttons, keeps all key codes and consumes rejected in
 async function screenshotFixture(t) {
   const reads = [],
     decodes = [],
-    store = observable({ target: { key: 'A' } })
+    store = observable({ toolDevice: { key: 'A' } })
   const f = await mount(
     t,
     'src/renderer/main/components/screenshot/Screenshot.tsx',
@@ -133,18 +133,18 @@ test('annotations are scoped to a single captured frame even when the next PNG h
   await act(async () => f.host.querySelector('[data-action="capture"]').click())
   assert.equal(f.host.querySelector('[data-editor]'), null)
   await ready(1)
-  await act(async () => runInAction(() => (f.store.target = { key: 'B' })))
+  await act(async () => runInAction(() => (f.store.toolDevice = { key: 'B' })))
   assert.equal(f.host.querySelector('[data-editor]'), null)
 })
 test('screenshot ignores old device capture and decode replies', async (t) => {
   const f = await screenshotFixture(t)
-  await act(async () => runInAction(() => (f.store.target = { key: 'B' })))
+  await act(async () => runInAction(() => (f.store.toolDevice = { key: 'B' })))
   assert.deepEqual(f.reads.map(({ key }) => key), ['A', 'B'])
   await act(async () => f.reads[0].resolve('aGVsbG8='))
   assert.equal(f.decodes.length, 0)
   await act(async () => f.reads[1].resolve('aGVsbG8='))
   assert.equal(f.decodes.length, 1)
-  await act(async () => runInAction(() => (f.store.target = { key: 'C' })))
+  await act(async () => runInAction(() => (f.store.toolDevice = { key: 'C' })))
   assert.equal(f.reads[2].key, 'C')
   await act(async () =>
     f.decodes[0].callback(null, { width: 360, height: 720 }),
@@ -165,7 +165,7 @@ test('screenshot clears pending state if the decoded image has invalid capture b
 })
 test('remote allows a new device command while an old device input is pending', async (t) => {
   const calls = [],
-    store = observable({ target: { key: 'A' } })
+    store = observable({ toolDevice: { key: 'A' } })
   const f = await mount(
     t,
     'src/renderer/main/components/overview/RemoteControllerModal.tsx',
@@ -178,7 +178,7 @@ test('remote allows a new device command while an old device input is pending', 
     },
   )
   await act(async () => f.host.querySelector('[data-keycode="1"]').click())
-  await act(async () => runInAction(() => (store.target = { key: 'B' })))
+  await act(async () => runInAction(() => (store.toolDevice = { key: 'B' })))
   assert.equal(f.host.querySelector('[data-keycode="1"]').disabled, false)
   await act(async () => f.host.querySelector('[data-keycode="1"]').click())
   assert.equal(calls[1].key, 'B')

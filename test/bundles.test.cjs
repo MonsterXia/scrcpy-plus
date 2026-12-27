@@ -60,9 +60,10 @@ async function loadBundles(entries, online = async (name) => ({ data: { name: `L
   } } } }
   await base.init(client)
   await load('src/main/lib/hdc/bundle.ts').init(client)
-  const scope = { connectionGeneration: base.bindHdcRoute('DEVICE_TEST').generation }
+  const scope = { platform: 'harmony', connectionGeneration: base.bindHdcRoute('DEVICE_TEST').generation }
   return {
     api: load('src/main/lib/hdc/bundle.ts'),
+    handlers, scope,
     invoke: (name, ...args) => handlers.get(name)('DEVICE_TEST', ...args, scope),
     getInfos: async (names) => JSON.parse(JSON.stringify(await handlers.get('getBundleInfos')('DEVICE_TEST', names, scope))),
     getTop: async () => JSON.parse(JSON.stringify(await handlers.get('getTopBundle')('DEVICE_TEST'))),
@@ -110,7 +111,7 @@ test('Harmony mission-only dumps use the process snapshot for both name and PID'
 test('valid dump keeps fields and online metadata associated with its bundle', async () => {
   const { getInfos } = await loadBundles({ good: dump('good') })
   assert.deepEqual(await getInfos(['good']), [{ bundleName: 'good', label: 'Label good', icon: 'icon:good', system: false,
-    versionName: '1.0', apiTargetVersion: 26, vendor: 'vendor:good', installTime: 1000, releaseType: 'Release', mainAbility: 'EntryAbility' }])
+    versionName: '1.0', apiTargetVersion: 26, vendor: 'vendor:good', installTime: 1000, releaseType: 'Release', launchEntry: 'EntryAbility' }])
 })
 
 test('mixed command failure, error text, malformed JSON and missing module preserve later bundle identity', async () => {
@@ -125,7 +126,7 @@ test('mixed command failure, error text, malformed JSON and missing module prese
     ['orphan', '2.0', 'vendor:orphan', 'Label orphan', 'icon:orphan'],
     ['last', '9.0', 'vendor:last', 'Label last', 'icon:last'],
   ])
-  assert.equal(result[1].mainAbility, undefined)
+  assert.equal(result[1].launchEntry, undefined)
   for (const name of ['command', 'text', 'malformed', 'orphan']) assert.ok(diagnostic(logs, name), name)
   assert.ok(logs.some(({ args }) => args.includes(cause)))
   assert.deepEqual(lookups, ['first', 'orphan', 'last'])
@@ -141,20 +142,20 @@ for (const [label, change] of [
   const { getInfos, logs } = await loadBundles({ orphan: dump('orphan', d), last: dump('last') })
   const result = await getInfos(['orphan', 'last'])
   assert.deepEqual(result.map((x) => x.bundleName), ['orphan', 'last'])
-  assert.equal(result[0].mainAbility, undefined)
+  assert.equal(result[0].launchEntry, undefined)
   assert.ok(diagnostic(logs, 'orphan'))
 })
 
 test('first ability remains a fallback when mainAbility is absent', async () => {
   const d = info('fallback'); d.hapModuleInfos = [{ abilityInfos: [{ name: 'FallbackAbility' }] }]
   const { getInfos } = await loadBundles({ fallback: dump('fallback', d) })
-  assert.equal((await getInfos(['fallback']))[0].mainAbility, 'FallbackAbility')
+  assert.equal((await getInfos(['fallback']))[0].launchEntry, 'FallbackAbility')
 })
 
 test('no main entry is a valid non-launchable bundle', async () => {
   const d = info('service'); delete d.mainEntry
   const { getInfos } = await loadBundles({ service: dump('service', d) })
-  assert.equal((await getInfos(['service']))[0].mainAbility, undefined)
+  assert.equal((await getInfos(['service']))[0].launchEntry, undefined)
 })
 
 test('shell separator text inside metadata cannot split or misassociate results', async () => {
@@ -314,7 +315,7 @@ test('a local label equal to the bundle name still takes priority over the store
 test('successful installation broadcasts to application lists; rejected installation does not', async () => {
   const good = await loadBundles({})
   await good.install('fixture.hap')
-  assert.deepEqual(good.events, [['bundleInstalled', 'DEVICE_TEST']])
+  assert.deepEqual(good.events, [['applicationListChanged', 'DEVICE_TEST']])
   const bad = await loadBundles({}, undefined, {}, async () => { throw Error('signature mismatch') })
   await assert.rejects(bad.install('fixture.hap'), /signature mismatch/)
   assert.deepEqual(bad.events, [])
@@ -329,7 +330,7 @@ test('only a confirmed automation uninstall invalidates the matching desktop cat
   await assert.rejects(uninstall(async () => { throw Error('disconnected') }), /disconnected/)
   assert.deepEqual(f.events, [])
   await uninstall(async () => 'uninstall bundle successfully')
-  assert.deepEqual(f.events, [['bundleInstalled', 'DEVICE_TEST']])
+  assert.deepEqual(f.events, [['applicationListChanged', 'DEVICE_TEST']])
 })
 
 test('a silent store is aborted once and the whole batch returns device metadata', async () => {
@@ -627,6 +628,63 @@ test('old Harmony application confirmations do not write after a same-key replac
   await assert.rejects(() => fixture.invoke('cleanBundleData', 'example.app'), /device lifetime changed/)
   await assert.rejects(() => fixture.uninstall('example.app'), /device lifetime changed/)
   assert.deepEqual(fixture.commands, [])
+  assert.deepEqual(fixture.targets, [])
+})
+
+test('desktop HAP installs stop the batch only for a connection change before dispatch', async () => {
+  for (const timing of ['before binding', 'before dispatch', 'after dispatch']) {
+    const sent = []
+    const fixture = await loadBundles({}, undefined, {}, async (file, beforeDispatch) => {
+      if (timing === 'before dispatch') fixture.retire()
+      beforeDispatch()
+      sent.push(file)
+      if (timing === 'after dispatch') fixture.retire()
+    })
+    if (timing === 'before binding') fixture.retire()
+    if (timing === 'after dispatch') {
+      await assert.rejects(fixture.install('one.hap'), /device lifetime changed/)
+      assert.deepEqual(sent, ['one.hap'])
+    } else {
+      assert.equal(await fixture.install('one.hap'), 'connection-changed')
+      assert.deepEqual(sent, [])
+    }
+    assert.deepEqual(fixture.events, [])
+  }
+})
+
+test('desktop HAP installs preserve individual errors even with the same text as a connection change', async () => {
+  const failure = new Error('HDC device lifetime changed')
+  const fixture = await loadBundles({}, undefined, {}, async () => { throw failure })
+  await assert.rejects(fixture.install('one.hap'), error => error === failure)
+  assert.deepEqual(fixture.events, [])
+})
+
+test('Harmony app writes reject missing or cross-platform scopes before touching a device', async () => {
+  const fixture = await loadBundles({})
+  const stop = fixture.handlers.get('stopBundle')
+  for (const scope of [undefined, {}, { platform: 'harmony' },
+    { ...fixture.scope, platform: 'android', androidUserId: '0' }, { ...fixture.scope, androidUserId: '0' }]) {
+    await assert.rejects(stop('DEVICE_TEST', 'org.example', scope), /scope/)
+  }
+  assert.deepEqual(fixture.targets, [])
+})
+
+test('a stale Harmony batch reports the lost target once and skips subsequent packages', async () => {
+  const fixture = await loadBundles({})
+  const notices = [], attempts = []
+  const module = { exports: {} }
+  const source = fs.readFileSync('src/renderer/lib/util.ts', 'utf8')
+  vm.runInNewContext(transformSync(source, { loader: 'ts', format: 'cjs' }).code, {
+    module, exports: module.exports,
+    main: { installBundle: (...args) => { attempts.push(args); return fixture.handlers.get('installBundle')(...args) } },
+    require: name => name === 'common/util' ? { t: key => key }
+      : name === 'share/renderer/lib/util' ? { notify: key => notices.push(key) } : require(name),
+  })
+  fixture.retire()
+  const installed = await module.exports.installBundles('DEVICE_TEST', ['one.hap', 'two.hap', 'three.hap'], fixture.scope)
+  assert.equal(installed, false)
+  assert.deepEqual(attempts, [['DEVICE_TEST', 'one.hap', fixture.scope]])
+  assert.deepEqual(notices, ['bundleInstalling', 'targetNotConnected'])
   assert.deepEqual(fixture.targets, [])
 })
 

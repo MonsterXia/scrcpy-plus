@@ -12,7 +12,7 @@ async function fixture(t, capture = 'aGVsbG8=') {
     notices = [],
     downloads = [],
     conversions = [],
-    store = observable({ target: { key: 'A' } })
+    store = observable({ toolDevice: { key: 'A' } })
   const globals = {
     main: { screencap: async () => capture },
     Blob,
@@ -116,7 +116,7 @@ for (const outcome of ['resolve', 'reject']) {
     await act(async () => f.copy().click())
     await act(async () =>
       runInAction(() => {
-        f.store.target = { key: 'B' }
+        f.store.toolDevice = { key: 'B' }
       }),
     )
     await act(async () => f.copy().click())

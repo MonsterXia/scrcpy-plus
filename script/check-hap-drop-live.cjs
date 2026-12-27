@@ -11,7 +11,7 @@ const { setTimeout: delay } = require('node:timers/promises')
 const { _electron } = require('playwright-core')
 const widgets = require('./lib/installed-widget-selectors.cjs')
 const { measureNotice, freshListAfter } = require('./lib/hap-acceptance.cjs')
-const { applicationToolbarDropSelector } = require('./lib/application-probe-contract.cjs')
+const { applicationToolbarDropSelector, harmonyApplications } = require('./lib/application-probe-contract.cjs')
 const [baseArg, upgradeArg, outputArg] = process.argv.slice(2)
 assert.ok(baseArg && upgradeArg && outputArg && process.argv.includes('--disposable'))
 const base = path.resolve(baseArg), upgrade = path.resolve(upgradeArg), output = path.resolve(outputArg)
@@ -94,13 +94,13 @@ async function drop(page, files, selector = 'canvas', point) {
       globalThis.hapReleaseList = null
       const list = ipcMain._invokeHandlers.get('getBundles')
       ipcMain.removeHandler('getBundles')
-      ipcMain.handle('getBundles', async (event, key, system) => {
+      ipcMain.handle('getBundles', async (event, key, ...args) => {
         const query = { startedSeq: ++globalThis.hapSequence, key, sender: event.sender.id, completed: false, success: false }
         globalThis.hapLists.push(query)
         const hold = globalThis.hapHoldNextList
         globalThis.hapHoldNextList = false
         try {
-          const result = await list(event, key, system)
+          const result = await list(event, key, ...args)
           if (hold) {
             globalThis.hapHeldList = query
             await new Promise((resolve, reject) => {
@@ -117,9 +117,14 @@ async function drop(page, files, selector = 'canvas', point) {
       })
       const install = ipcMain._invokeHandlers.get('installBundle')
       ipcMain.removeHandler('installBundle')
-      ipcMain.handle('installBundle', async (event, key, file) => {
+      ipcMain.handle('installBundle', async (...args) => {
         const call = { startedSeq: ++globalThis.hapSequence, completed: false, success: false }; globalThis.hapCalls.push(call)
-        try { const result = await install(event, key, file); call.success = true; call.successSeq = ++globalThis.hapSequence; return result }
+        try {
+          const result = await install(...args)
+          call.success = result === undefined
+          if (call.success) call.successSeq = ++globalThis.hapSequence
+          return result
+        }
         finally { call.completed = true }
       })
     })
@@ -129,22 +134,23 @@ async function drop(page, files, selector = 'canvas', point) {
       const contents = webContents.fromId(id)
       const send = contents.send.bind(contents)
       contents.send = (channel, ...args) => {
-        if (globalThis.hapSuppressInstalled && channel === 'bundleInstalled') return
+        if (globalThis.hapSuppressInstalled && ['applicationListChanged', 'bundleInstalled'].includes(channel)) return
         return send(channel, ...args)
       }
     }, mainContentsId)
     // Support both the current workspace and an explicitly supplied older installed build.
     const applicationSearch = mainPage.locator('[data-application] input[type="search"]').or(mainPage.getByPlaceholder(labels.filter, { exact: true }))
     await applicationSearch.waitFor()
-    const targets = await mainPage.evaluate(() => main.getTargets()); assert.equal(targets.length, 1); key = targets[0].key
+    const catalog = await harmonyApplications(mainPage)
+    key = catalog.key
     const panel = mainPage.locator('[data-application], .panel-with-toolbar').filter({ has: applicationSearch })
     const toolbarDropSelector = applicationToolbarDropSelector(await mainPage.locator('[data-application]').count() > 0)
     const ready = () => panel.locator(`[title="${labels.refresh}"]`).evaluate((el, disabled) => !el.disabled && !el.closest(disabled), widgets.disabledToolbar)
     await until(ready, 'Initial list not ready')
-    const before = await mainPage.evaluate(key => main.getBundles(key, false), key)
+    const before = await catalog.list(false)
     const hadSample = before.includes(bundleName)
     report.initiallyInstalled = hadSample
-    if (hadSample) await mainPage.evaluate(({ key, bundleName }) => main.uninstallBundle(key, bundleName), { key, bundleName })
+    if (hadSample) await catalog.uninstallSample(bundleName)
     await panel.locator(`[title="${labels.refresh}"]`).click()
     await until(ready, 'Reset list not ready')
     await applicationSearch.fill(bundleName)
@@ -265,7 +271,7 @@ async function drop(page, files, selector = 'canvas', point) {
     await cast.bringToFront()
     await cast.evaluate(() => document.fullscreenElement ? document.exitFullscreen() : undefined)
     await run('screencast after fullscreen exit', cast, [upgrade], 1, 0, packages[1].versionName, 'canvas')
-    const after = await mainPage.evaluate(key => main.getBundles(key, false), key)
+    const after = await catalog.list(false)
     assert.deepEqual(after.filter(n => n !== bundleName).sort(), before.filter(n => n !== bundleName).sort())
     report.otherBundlesUnchanged = true
     report.finalVersion = packages[1].versionName

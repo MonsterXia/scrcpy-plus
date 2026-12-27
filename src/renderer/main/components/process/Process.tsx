@@ -6,12 +6,12 @@ import type DataGrid from '@scrcpy-plus/ui-data-grid'
 import Grid from '@scrcpy-plus/ui-data-grid/react'
 import fileSize from '@scrcpy-plus/utilities/fileSize'
 import { t } from 'common/util'
-import type { IAppDeviceScope } from 'common/types'
+import type { AppOperationScope } from 'common/types'
 import { useWindowResize } from 'share/renderer/lib/hooks'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
 import ConfirmDialog from '../workspace/ConfirmDialog'
-import { useProcessSnapshot, type DeviceProcess } from './useProcessSnapshot'
+import { useProcessSnapshot, type ProcessSnapshotRow } from './useProcessSnapshot'
 import Style from './Process.module.scss'
 import AndroidPerformance from './AndroidPerformance'
 
@@ -28,22 +28,22 @@ const tableColumns = computed(() => [
   column('user', t('user')),
 ])
 
-function processIdentity(row: DeviceProcess) {
+function processIdentity(row: ProcessSnapshotRow) {
   return JSON.stringify([row.pid == null ? null : String(row.pid), row.name, row.bundleName, row.user ?? null, row.uid ?? null])
 }
 
 export default observer(function Process() {
-  const { key, connectionGeneration } = store.target ?? {}
+  const { key, connectionGeneration } = store.toolDevice ?? {}
   return <ProcessPanel key={JSON.stringify([key, connectionGeneration])} device={key} generation={connectionGeneration} />
 })
 
 const ProcessPanel = observer(function ProcessPanel({ device, generation }: { device?: string; generation?: number }) {
   const active = store.panel === 'process'
-  const { rows, scope, reading, failed, refresh, fail } = useProcessSnapshot(device, generation, store.target?.platform === 'android', active)
+  const { rows, scope, reading, failed, refresh, fail } = useProcessSnapshot(device, generation, store.toolDevice?.platform === 'android', active)
   const { onlyBundle } = store.process
   const [filter, setFilter] = useState('')
   const [selectedIdentity, setSelectedIdentity] = useState<string>()
-  const [confirmation, setConfirmation] = useState<{ identity: string; bundle: string; scope: IAppDeviceScope }>()
+  const [confirmation, setConfirmation] = useState<{ identity: string; bundle: string; scope: AppOperationScope }>()
   const [stopping, setStopping] = useState(false)
   const pendingStop = useRef<symbol>(undefined)
   const grid = useRef<DataGrid>(null)
@@ -74,7 +74,7 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
 
   async function stop() {
     setConfirmation(undefined)
-    const ownsDevice = () => store.target?.key === device && store.target?.connectionGeneration === generation
+    const ownsDevice = () => store.toolDevice?.key === device && store.toolDevice?.connectionGeneration === generation
     if (!device || !confirmed || pendingStop.current || !ownsDevice() || store.panel !== 'process') return
     const token = Symbol()
     pendingStop.current = token
@@ -124,7 +124,7 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
         </div>
       </div>
       {failed && <p className={Style.alert} role="alert">{t('processLoadError')}</p>}
-      {active && device && store.target?.platform === 'android' && <AndroidPerformance
+      {active && device && store.toolDevice?.platform === 'android' && <AndroidPerformance
         key={JSON.stringify([scope?.connectionGeneration, scope?.androidUserId])}
         device={device} bundle={selected?.bundleName}
         target={scope?.connectionGeneration !== undefined && scope.androidUserId && selected?.uid && selected.pid ? {

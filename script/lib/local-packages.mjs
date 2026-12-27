@@ -6,6 +6,7 @@ export function localPackage(source) {
   let folder
   if (upstreamName === 'licia') folder = 'utilities'
   else if (upstreamName === 'hdckit') folder = 'hdc-client'
+  else if (upstreamName === 'luna-logcat') folder = 'ui-log-viewer'
   else if (/^luna-[a-z0-9-]+$/.test(upstreamName)) folder = 'ui-' + upstreamName.slice('luna-'.length)
   else throw new Error('Unrecognized upstream package: ' + upstreamName)
 

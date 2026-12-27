@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | 文件浏览入口 | [Tabs.tsx](../../src/renderer/main/components/toolbar/Tabs.tsx)及 [App.tsx](../../src/renderer/main/App.tsx)没有文件浏览面板；[types.ts](../../src/common/types.ts)和 [preload/main.ts](../../src/preload/main.ts)没有设备目录列表或通用下载任务 IPC。 | 现有 shell 面板不等于受控文件选择器；需另行设计最小入口。 |
 | 已有接收 | [hdc.ts](../../src/main/lib/hdc.ts)的 `screencap` 生成 `/data/local/tmp/echo_screen.jpeg`，调用 `target.recvFile(p, dest)` 保存到桌面临时目录，再读成 base64 返回。 | 是固定截图路径，包含设备端删除/截图操作；本轮只读源码，未调用。固定临时文件、整文件入内存方式不宜直接泛化给大文件或并发任务。 |
-| HiLog 导出 | [Hilog.tsx](../../src/renderer/main/components/hilog/Hilog.tsx)的 `save()` 将当前内存记录拼为文本并调用 `licia/download`。 | 不列举或接收 `/data/log/hilog` 原始文件，也不能保证历史日志、原始压缩格式或字节一致。 |
+| HiLog 导出 | [DeviceLogs.tsx](../../src/renderer/main/components/deviceLogs/DeviceLogs.tsx)的 `save()` 将当前内存记录拼为文本并调用 `licia/download`。 | 不列举或接收 `/data/log/hilog` 原始文件，也不能保证历史日志、原始压缩格式或字节一致。 |
 | 本地选择目标 | 固定共享子模块已暴露 `showSaveDialog`、`showOpenDialog`，处理器调用 Electron dialog。 | 可作为本地文件/目录选择的基础；没有把选择结果与设备源文件绑定的下载任务或覆盖策略。 |
 | hdckit 公共表面 | `Target.recvFile(remote, local): Promise<void>`，另有 `sendFile`、`shell`；无专用目录枚举/stat、进度回调、AbortSignal、续传参数或接收任务句柄。 | 可证明基础调用存在，不能宣称现成文件浏览、进度、取消、断点续传已支持。 |
 | 实际接收机制 | `recvFile` 委托 `FileRecvCommand`，由 execa 以参数数组运行所选 HDC：`-t <connectKey> file recv <remote> <绝对local>`。不是 `Target.shell` 的 TCP 读取链路。 | 现有有限 shell 超时适配器不覆盖该子进程；不能把它的截止/取消保证直接移用。 |

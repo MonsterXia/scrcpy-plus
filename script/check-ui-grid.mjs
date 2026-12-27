@@ -45,16 +45,17 @@ try {
   const boot = path.join(scratch, 'boot.cjs')
   await writeFile(boot, `
     const {ipcMain, Menu} = require('electron')
-    const target = { key:'synthetic-grid', name:'Grid fixture', platform:'harmony', state:'ready' }
+    const scope = { platform:'harmony', connectionGeneration:1 }
+    const target = { key:'synthetic-grid', name:'Grid fixture', ...scope, state:'ready' }
     const apps = Array.from({length:160}, (_,i) => ({
-      bundleName:'org.example.grid'+i, label:'Sample '+i, versionName:'1', system:false, mainAbility:'Main'
+      bundleName:'org.example.grid'+i, label:'Sample '+i, versionName:'1', system:false, launchEntry:'Main'
     }))
     const reads = {
       getDevices: () => ({ targets:[target], errors:[] }),
       getDeviceOverview: () => ({name:target.name}),
-      getBundles: () => ({ names: apps.map(app=>app.bundleName), scope: {} }),
+      getBundles: () => ({ names: apps.map(app=>app.bundleName), scope }),
       getBundleInfos: (_,key,names) => apps.filter(app=>names.includes(app.bundleName)),
-      getProcesses: () => ({ rows: [{name:apps[0].bundleName, pid:'71', res:'1M', '%cpu':'1', user:'fixture'}], scope: {} }),
+      getProcesses: () => ({ rows: [{name:apps[0].bundleName, pid:'71', res:'1M', '%cpu':'1', user:'fixture'}], scope }),
       getHarmonyWebviewBundle: () => ({name:apps[0].bundleName, pid:71, generation:1}),
       getWebviews: () => [{id:'fixture-page', title:'Sample WebView', url:'https://example.invalid', type:'page'}],
       listForwards: () => [{local:'tcp:4444', remote:'tcp:5555'}],

@@ -20,11 +20,12 @@ try {
   const page = await app.firstWindow()
   await page.locator('[data-workspace]').waitFor()
   await app.evaluate(({ ipcMain }, label) => {
+    const scope = { platform: 'harmony', connectionGeneration: 1 }
     const responses = {
-      getTargets: [{ key: 'LABEL_FIXTURE', name: 'Label fixture', ohosVersion: '', sdkVersion: '' }],
-      getBundles: ['test.label', 'test.other'],
+      getDevices: { targets: [{ key: 'LABEL_FIXTURE', name: 'Label fixture', ...scope, state: 'ready' }], errors: [] },
+      getBundles: { names: ['test.label', 'test.other'], scope },
       getBundleInfos: [{ bundleName: 'test.label', label, icon: '', system: false,
-        versionName: '1', apiTargetVersion: 26, vendor: '', installTime: 0, releaseType: '', mainAbility: 'EntryAbility' },
+        versionName: '1', apiTargetVersion: 26, vendor: '', installTime: 0, releaseType: '', launchEntry: 'EntryAbility' },
       { bundleName: 'test.other', label: 'Other fixture', icon: '', system: false,
         versionName: '1', apiTargetVersion: 26, vendor: '', installTime: 0, releaseType: '' }],
     }

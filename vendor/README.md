@@ -8,7 +8,7 @@
 
 ## 修改与编译
 
-应用使用项目作用域下的私有包。HDC 协议客户端从 `@scrcpy-plus/hdc-client` 导入，通用工具按需从 `@scrcpy-plus/utilities/trim` 等子路径导入。16 个 UI 组件使用 `@scrcpy-plus/ui-*`，三个组件共享 `@scrcpy-plus/ui-controls`。样式文件和选择器都使用 `ui-` 前缀。
+应用使用项目作用域下的私有包。HDC 协议客户端从 `@scrcpy-plus/hdc-client` 导入，通用工具按需从 `@scrcpy-plus/utilities/trim` 等子路径导入。16 个 UI 组件使用 `@scrcpy-plus/ui-*`，三个组件共享 `@scrcpy-plus/ui-controls`。样式文件和选择器都使用 `ui-` 前缀。日志查看器 `@scrcpy-plus/ui-log-viewer` 以 `processLabel` 表示可搜索的进程列，Logcat 显示 PID，HiLog 优先显示进程名。
 
 [名称映射](../script/lib/local-packages.mjs)把导入清单中的上游名转换为本地包名与目录。构建、源码核验和发行声明共用这份映射。上游包名、原始哈希与许可证仍按导入时的信息记录。
 
