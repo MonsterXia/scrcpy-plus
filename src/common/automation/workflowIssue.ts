@@ -24,7 +24,7 @@ export function failureSummary(id: number, row: FailureSummary) {
       [failed.code, reason(failed)].filter(Boolean).join(' · '),
     ] : []),
     ...(row.cleanupFailed ? [t('flowCleanup')] : []),
-    t('flowRemaining', { count: row.skipped }),
+    row.skipped === 1 ? t('flowIssueOneSkipped') : t('flowRemaining', { count: row.skipped }),
   ].join('\n')
 }
 

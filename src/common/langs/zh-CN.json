@@ -485,6 +485,7 @@
   "flowExpected": "断言目标：{{expected}}",
   "flowFailureImage": "断言失败后获取的现场画面",
   "flowNoImage": "未能获取截图，原断言结果不变。",
+  "flowIssueOneSkipped": "已跳过 1 步",
   "flowIssueStep": "失败步骤 {{index}} · {{action}}",
   "flowIssueReleased": "离开自动化页面时已清除失败截图。",
   "flowIssueSession": "原投屏会话或画面不可用，未能获取截图。",

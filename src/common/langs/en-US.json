@@ -485,6 +485,7 @@
   "flowExpected": "Assertion value: {{expected}}",
   "flowFailureImage": "Screen captured after the assertion failed",
   "flowNoImage": "No screenshot available. The assertion result is unchanged.",
+  "flowIssueOneSkipped": "Skipped 1 step",
   "flowIssueStep": "Failed step {{index}} · {{action}}",
   "flowIssueReleased": "The failure screenshot was cleared when you left automation.",
   "flowIssueSession": "The original mirror session or its screen was unavailable.",
