@@ -166,6 +166,29 @@ async function check() {
       await run(`probe.language('${locale}')`)
       const label = require('../src/common/langs/' + locale + '.json').showScreencastTools
       await wait(`document.querySelector('[aria-controls="${platform}-mirror-tools"]')?.title === ${JSON.stringify(label)}`)
+      // Exercise Chromium's own IME events as well as the explicit orderings below.
+      const driver = tile.doc.debugger
+      driver.attach('1.3')
+      try {
+        const compose = text => driver.sendCommand('Input.imeSetComposition', {
+          text, selectionStart: text.length, selectionEnd: text.length,
+        })
+        await compose('toup')
+        await compose('tou')
+        await expect()
+        await driver.sendCommand('Input.insertText', { text })
+        await expect(text)
+        await compose('test')
+        await compose('')
+        await expect()
+        await compose('retired')
+        await activate(other)
+        await wait('!document.hasFocus()')
+        await expect()
+        assert.deepEqual(await other.run('probe.take()'), [])
+        await activate(tile)
+        await expect()
+      } finally { driver.detach() }
       // Windows-like final input before compositionend, and the inverse order
       // seen with macOS input methods. These are synthetic DOM sequences.
       for (const order of ['input-first', 'end-first']) {
@@ -184,8 +207,8 @@ async function check() {
       await expect()
       await run("probe.focus(); probe.begin(); probe.state('disconnected')")
       await wait('document.querySelector("canvas").dataset.unavailable === "true"')
-      await run("probe.state('running')")
-      await wait('document.querySelector("canvas").dataset.unavailable === "false"')
+      await run(`document.querySelector('canvas').focus(); probe.state('running')`)
+      await wait('document.activeElement instanceof HTMLTextAreaElement')
       await run("probe.finish('stale')")
       await expect()
       await run('probe.focus(); probe.begin()')

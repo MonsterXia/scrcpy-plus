@@ -140,6 +140,27 @@ for (const platform of ['android', 'ios']) test(`${platform} canvas forwards Tab
   assert.deepEqual(f.inputs.map(input => input.keyCode), [61])
 })
 
+for (const platform of ['android', 'ios']) test(`${platform} becoming ready transfers canvas focus but leaves the toolbar alone`, async t => {
+  const f = await fixture(t, platform, 'usb', {}, { state: 'starting' })
+  const state = value => act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: value }))
+  const canvas = f.host.querySelector('canvas')
+  canvas.focus()
+  assert.equal(document.activeElement, canvas)
+  await state('running')
+  assert.ok(document.activeElement === f.host.querySelector('textarea'))
+  await act(async () => {
+    for (const key of ['a', 'ArrowLeft', 'Tab']) {
+      document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, key }))
+    }
+  })
+  assert.deepEqual(f.inputs.map(i => i.text ?? i.keyCode), platform === 'android' ? ['a', 21, 61] : ['a', 61])
+  await state('disconnected')
+  const toggle = document.querySelector(`[aria-controls="${platform}-mirror-tools"]`)
+  await act(async () => toggle.focus())
+  await state('running')
+  assert.ok(document.activeElement === toggle)
+})
+
 function keyboard(f) {
   f.host.querySelector('canvas').focus()
   const area = f.host.querySelector('textarea')
@@ -191,7 +212,7 @@ for (const platform of ['android', 'ios']) test(`${platform} commits each compos
     key('ArrowLeft')
   })
   assert.equal(area.value, '')
-  assert.deepEqual(f.inputs.map(i => i.text ?? i.keyCode), [text, text, 'A', ...platform === 'android' ? [21] : []])
+  assert.deepEqual(f.inputs.map(i => i.text ?? i.keyCode), [text, text, 'A', ...(platform === 'android' ? [21] : [])])
 })
 
 test('native IME discards candidates across panes, tools, window blur and rapid reconnect', async t => {

@@ -1,6 +1,6 @@
 import { observer } from 'mobx-react-lite'
 import { AutomationFrameSource } from '../lib/AutomationFrameSource'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MirrorSession, NativeMirrorFrame, NativeMirrorInfo, NativeMirrorInput } from 'common/types'
 import { t } from 'common/util'
 import H264Decoder from '../screencast/lib/H264Decoder'
@@ -51,6 +51,11 @@ export default observer(function App() {
   const android = info?.target.platform === 'android'
   const iosUsb = info?.target.platform === 'ios' && info.target.transport === 'usb'
   const interactive = android || iosUsb
+  const canType = interactive && status === 'running' && !setupDialog && !cleanupOnly && error !== 'plusNativeDecodeError'
+  useLayoutEffect(() => {
+    // The canvas can already have keyboard focus when the session becomes ready.
+    if (canType && document.activeElement === canvas.current) keyboard.current?.focus()
+  }, [canType])
   const display = useRef<NativeMirrorInput['display']>(undefined)
   const reportFrame = () => display.current ? canvas.current ?? undefined : undefined
   const title = info?.target.mirrorTitle || t('screencast')
@@ -363,7 +368,7 @@ export default observer(function App() {
         setVideoBusy(true)
         void main.nativeMirrorVideo(enabled).catch(() => setVideoMode('video-error')).finally(() => setVideoBusy(false))
       }} onHome={() => send({ type: 'key', keyCode: 3 })} onSetup={() => setSetupDialog(status === 'running' ? 'settings' : 'recovery')} />}
-    {interactive && status === 'running' && !setupDialog && !decoding &&
+    {canType &&
       <NativeKeyboard ref={keyboard} ios={!!iosUsb} send={send} focusTools={() => toolsToggle.current?.focus()} />}
     <canvas ref={canvas} width={480} height={800} className={Style.canvas} data-unavailable={status !== 'running'} tabIndex={interactive ? 0 : -1}
       onFocus={() => keyboard.current?.focus()}
