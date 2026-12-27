@@ -7,6 +7,7 @@ import type { PhonePlatform } from '../common/automation/phone'
 import type { PhoneRole } from './clientIdentity'
 import type { Recording } from '../common/automation/recording'
 import type { WorkflowStep } from '../common/automation/workflow'
+import { mappedApp, type WorkflowProject } from '../common/automation/workflowProject'
 import { assertText, pointerParams, recordedAction, StepFailure } from './phoneSteps'
 import type { PhoneParams, StepParams } from './phoneSteps'
 import { elementsFor, layoutMatches, phoneLayout, recordableTarget } from './phoneLayout'
@@ -21,6 +22,8 @@ export interface PhonePresentation {
 }
 
 interface StepOptions {
+  project?: WorkflowProject
+  platform?: PhonePlatform
   device: string
   variables: Record<string, string>
   image: boolean
@@ -201,6 +204,14 @@ export class PhoneController {
       if (step.delayMs) await pause(step.delayMs, c)
       const lease = await this.session.ensure(device, c, pinned)
       checkContext(c)
+      if (options.platform && lease.platform !== options.platform)
+        throw new AutomationFault('UNAVAILABLE', 'Platform changed since project preflight')
+      const appName = (target: { name: string } | { app: string }) => {
+        if ('name' in target) return target.name
+        const id = mappedApp(options.project, target.app, lease.platform)
+        if (!id) invalid('Missing project app mapping')
+        return id
+      }
       const p: StepParams = { device, image }
       switch (step.action) {
         case 'observe':
@@ -221,7 +232,7 @@ export class PhoneController {
           const top = await this.call('apps.top', { device }, c)
           checkContext(c)
           if (!isRecord(top) || typeof top.name !== 'string' || !top.name) malformed()
-          if (top.name !== step.name) throw new StepFailure('ASSERTION_FAILED', 'Unexpected foreground app')
+          if (top.name !== appName(step)) throw new StepFailure('ASSERTION_FAILED', 'Unexpected foreground app')
           return returnScreen ? this.observe(lease, p, c) : undefined
         }
         case 'tap':
@@ -246,7 +257,8 @@ export class PhoneController {
           p.key = step.key
           break
         case 'open_app':
-          p.name = step.name
+          p.name = appName(step)
+          p.exactBundle = 'app' in step
           break
       }
       return this.act('phone_' + step.action, p, lease, undefined, c)
@@ -484,7 +496,7 @@ export class PhoneController {
         break
       case 'phone_open_app':
         operation = 'apps.start'
-        params = await resolveApp(this.call, lease, p.name!, c)
+        params = await resolveApp(this.call, lease, p.name!, c, p.exactBundle)
         break
       default:
         invalid('Unknown phone tool')

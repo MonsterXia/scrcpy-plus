@@ -1,4 +1,4 @@
-import type { PropsWithChildren, ReactNode } from 'react'
+import { useEffect, useState, type PropsWithChildren, type ReactNode } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
@@ -9,6 +9,10 @@ import brandLight from '../../../assets/icon.png'
 import brandDark from '../../../assets/icon-dark.png'
 import StartMirrorIcon from './StartMirrorIcon'
 import MultiMirrorIcon from './MultiMirrorIcon'
+import ScrollCapture from '../screenshot/ScrollCapture'
+import WorkspaceSearch from './WorkspaceSearch'
+import { pageLabel } from './pageLabel'
+import { ApplicationJump, connectionKey, type AppDestination } from '../application/appSearch'
 import useMainFeedback from './useMainFeedback'
 import Style from './Workspace.module.scss'
 
@@ -23,34 +27,6 @@ const icons = {
   layout: 'debug',
   webview: 'browser',
 } as const
-
-function pageLabel(page: WorkspacePage, ios: boolean, android: boolean) {
-  switch (page) {
-    case 'devices':
-      return t('plusDevices')
-    case 'files':
-      return t('deviceFiles')
-    case 'shell':
-      return ios ? t('iosDeviceFiles') : t('shell')
-    case deviceLogsPage:
-      if (ios) return t('iosDeviceLogs')
-      return android ? t('androidLogcat') : t('deviceLogs')
-    case 'settings':
-      return t('settings')
-    case 'overview':
-      return t('overview')
-    case 'application':
-      return t('application')
-    case 'screenshot':
-      return t('screenshot')
-    case 'process':
-      return t('process')
-    case 'layout':
-      return t('layout')
-    case 'webview':
-      return t('webview')
-  }
-}
 
 function groupLabel(id: (typeof navigationGroups)[number]['id']) {
   return t(id === 'devices' ? 'workspaceDevices' : 'workspaceDebugging')
@@ -88,6 +64,12 @@ export default observer(function Workspace({
 }: PropsWithChildren<{ feedback?: ReactNode; onOpenSettings: () => void }>) {
   const { theme, panel, overviewTarget, toolDevice, ready } = store
   useMainFeedback(theme)
+  const [jump, setJump] = useState<AppDestination>()
+  useEffect(() => {
+    if (jump && (panel !== 'application' || !overviewTarget || jump.connection !== connectionKey(overviewTarget))) {
+      setJump(undefined)
+    }
+  }, [panel, overviewTarget, jump])
 
   const ios = overviewTarget?.platform === 'ios' ? overviewTarget : null
   const needsTrust = ios !== null && !hasIosTools(ios)
@@ -174,10 +156,19 @@ export default observer(function Workspace({
             <span aria-hidden="true">/</span>
             <span className={Style.currentPage}>{label(visiblePage)}</span>
           </div>
-          {isToolPage(panel) && <StartMirroring ready={ready} device={mirrorDevice} />}
+          <WorkspaceSearch onJump={setJump} />
+          <div className={Style.actions}>
+            <ScrollCapture active={panel === 'screenshot'} className={Style.secondaryButton}
+              device={ready && !store.iosToolsInterrupted ? mirrorDevice : null} />
+            {isToolPage(panel) && <StartMirroring ready={ready} device={mirrorDevice} />}
+          </div>
         </header>
         <div>{feedback}</div>
-        <div className={Style.content}>{children}</div>
+        <div className={Style.content}>
+          <ApplicationJump.Provider value={panel === 'application' ? jump : undefined}>
+            {children}
+          </ApplicationJump.Provider>
+        </div>
       </main>
     </div>
   )

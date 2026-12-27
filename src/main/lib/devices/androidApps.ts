@@ -12,7 +12,7 @@ export function packageArgument(value: string) {
   return value
 }
 
-async function shell(adb: Adb, command: string, timeout = 15000, signal?: AbortSignal) {
+export async function shell(adb: Adb, command: string, timeout = 15000, signal?: AbortSignal) {
   // The exec protocol is available on older devices but omits the exit code.
   const output = await readAndroidShell(adb,
     `${command}; printf '\\nSCRCPY_EXIT:%d\\n' "$?"`, 8 * 1024 * 1024, timeout, signal)
@@ -21,7 +21,7 @@ async function shell(adb: Adb, command: string, timeout = 15000, signal?: AbortS
   return output.slice(0, status.index).trim()
 }
 
-async function currentUser(adb: Adb, signal?: AbortSignal, expected?: string) {
+export async function currentUser(adb: Adb, signal?: AbortSignal, expected?: string) {
   const user = await shell(adb, 'am get-current-user', undefined, signal)
   if (!/^\d+$/.test(user)) throw new Error('Cannot determine active Android user')
   if (expected !== undefined && user !== expected) throw new Error('Active Android user changed')
@@ -33,11 +33,24 @@ function parsePackages(output: string) {
   for (const line of output.split(/\r?\n/)) {
     if (!line.trim()) continue
     const match = /^package:(\S+?)(?:\s+uid:\s*(\d+))?\s*$/.exec(line)
-    if (!match || !packagePattern.test(match[1]))
+    if (!match || !packagePattern.test(match[1]) || (packages.has(match[1]) && packages.get(match[1]) !== match[2]))
       throw new Error('Unexpected Android package list')
     packages.set(match[1], match[2])
   }
   return packages
+}
+
+// A name prefix is insufficient for custom processes or packages sharing a UID.
+export async function uniquePackageUid(adb: Adb, user: string, name: string, signal: AbortSignal) {
+  if (!/^\d+$/.test(user)) throw new Error('Invalid Android user')
+  const packages = parsePackages(await shell(adb, `pm list packages -U --user ${user}`, 5000, signal))
+  const uid = packages.get(name)
+  if (!uid || !Number.isSafeInteger(Number(uid)) || Math.floor(Number(uid) / 100000) !== Number(user))
+    return
+  for (const [pkg, other] of packages) {
+    if (!other || (pkg !== name && Number(other) === Number(uid))) return
+  }
+  return uid
 }
 
 export function androidGetBundles(key: string, system = true, expectedUser?: string) {
@@ -158,22 +171,22 @@ export function androidGetBundleInfos(key: AndroidTarget, names: string[], signa
   }, signal)
 }
 
-export function androidStartBundle(key: AndroidTarget, name: string, activity: string, beforeWrite?: () => void, expectedUser?: string) {
+export function androidStartBundle(key: AndroidTarget, name: string, activity: string, beforeWrite?: () => void, expectedUser?: string, signal?: AbortSignal) {
   packageArgument(name)
   if (!isActivity(name, activity)) throw new Error('Invalid Android activity')
   return withAndroidAdb(key, async (adb, lease) => {
-    const user = await currentUser(adb, undefined, expectedUser)
+    const user = await currentUser(adb, signal, expectedUser)
     if (lease.verifyAttachment) {
       await lease.verifyAttachment()
       // Enumeration can take time. Recheck the user on the pinned transport.
-      await currentUser(adb, undefined, user)
+      await currentUser(adb, signal, user)
     }
     lease.assertCurrent()
     beforeWrite?.()
-    const output = await shell(adb, `am start --user ${user} -n '${activity}'`)
+    const output = await shell(adb, `am start --user ${user} -n '${activity}'`, undefined, signal)
     if (!/^Starting: Intent\b/m.test(output) || /^\s*(?:Error|Exception|SecurityException)\b/im.test(output))
       throw new Error('Android activity launch failed')
-  })
+  }, signal)
 }
 
 export function androidStopBundle(key: AndroidTarget, name: string, beforeWrite?: () => void, expectedUser?: string) {

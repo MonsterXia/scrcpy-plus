@@ -6,6 +6,8 @@ import { phonePlatforms, type PhonePlatform } from '../common/automation/phone'
 import { PhoneController, type PhonePresentation } from './phone'
 import type { PhoneRequest } from './phoneSession'
 import { StepFailure } from './phoneSteps'
+import { createPhoneIdentity } from './clientIdentity'
+import { preflightProject, projectRequest, type WorkflowTarget } from './projectPreflight'
 
 interface RunContext {
   deadline: number
@@ -45,10 +47,27 @@ function failedStep(error: unknown): Pick<StepReport, 'code' | 'message' | 'outc
 
 // Each device owns one temporary client and lease from the first step
 // through diagnostics and cleanup. Nothing from a previous run is reused.
-export function runWorkflow(run: WorkflowRun, options: ScriptOptions) {
+export async function runWorkflow(run: WorkflowRun, options: ScriptOptions): Promise<WorkflowReport> {
   const { requestFor, platforms = phonePlatforms, annotate, ids } = options
+  let targets: Map<string, WorkflowTarget> | undefined
+  if (run.script.steps.some(step => 'app' in step)) {
+    const start = Date.now()
+    const plan = await preflightProject(run, platforms, requestFor(run.devices[0]), {
+      ...createPhoneIdentity('workflow'), signal: options.signal, deadline: options.deadline,
+    })
+    if (plan.issues.length) return {
+      preflight: plan.issues,
+      passed: false, total: run.devices.length, succeeded: 0, elapsedMs: Date.now() - start,
+      results: run.devices.map(device => ({
+        device, passed: false, elapsedMs: 0, steps: [], skipped: run.script.steps.length,
+      })),
+    }
+    targets = plan.targets
+  }
   return executeBatch(run, options, (device) =>
-    new PhoneController(requestFor(device), platforms, { role: 'workflow', annotate, ids }),
+    new PhoneController(projectRequest(requestFor(device), targets?.get(device)), platforms,
+      { role: 'workflow', annotate, ids }),
+    false, targets,
   )
 }
 
@@ -67,6 +86,7 @@ async function executeBatch(
   options: BatchOptions,
   controller: (device: string) => PhoneController,
   interactive = false,
+  targets?: ReadonlyMap<string, WorkflowTarget>,
 ): Promise<WorkflowReport> {
   const started = Date.now()
   const {
@@ -143,6 +163,8 @@ async function executeBatch(
           phone ??= controller(device)
           const image = run.image && i === steps.length - 1
           const screen: Record<string, unknown> | undefined = await phone.step(step, {
+            project: run.script.project,
+            platform: targets?.get(device)?.platform,
             device,
             variables,
             image,

@@ -130,6 +130,13 @@
   justify-content: space-between;
   gap: 20px;
 }
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .breadcrumb {
   display: flex;
   align-items: center;

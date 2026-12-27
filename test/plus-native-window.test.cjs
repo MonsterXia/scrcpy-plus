@@ -1481,6 +1481,54 @@ test('late authorization prepares the bound Runner before retrying retained clea
  await f.nativeMirrors.dispose()
 })
 
+for (const phone of [target(), usbIphone('01234567')]) test(`${phone.platform} paste expires before dispatch and only records a confirmed placeholder`, async t => {
+  const f = fixture()
+  t.after(() => f.nativeMirrors.dispose())
+  await f.nativeMirrors.start(phone)
+  const win = f.windows[0], sender = win.mirrorView.webContents
+  await f.invoke('nativeMirrorOpen', win)
+  const backend = f.backends[0]
+  const ios = phone.platform === 'ios'
+  if (ios) {
+    backend.frame({ format: 'png', data: Uint8Array.of(137), timestamp: 1, rotation: 0 })
+    await f.invoke('nativeMirrorAck', win, 1, 'png')
+  }
+  let focused = true, interrupt
+  sender.isFocused = () => focused
+  const text = 'Paste-marker\r\n粘贴标记🚀'
+  const paste = () => f.invoke('nativeMirrorInput', win, { type: 'text', text, paste: true, display: androidDisplay })
+  const send = backend.input.bind(backend)
+  backend.input = async (input, display, accepted, guard) => {
+    await interrupt?.()
+    if (!ios) return send(input, display, undefined, guard)
+    if (!guard()) return
+    backend.inputs.push(input)
+    accepted()
+  }
+  f.recorder.start(phone.key)
+  f.reportActions.start(sender, () => true)
+  focused = false
+  await paste()
+  focused = true
+  interrupt = () => { focused = false; sender.emit('blur'); focused = true }
+  await paste()
+  interrupt = () => f.invoke('nativeMirrorInput', win, { type: 'cancelPaste' })
+  await paste()
+  assert.equal(backend.inputs.length, 0)
+  assert.equal(f.recorder.status.count, 0)
+  assert.deepEqual(f.reportActions.snapshot(sender).steps, [])
+  interrupt = undefined
+  await paste()
+  assert.deepEqual(backend.inputs.map(i => i.text), [text])
+  const report = f.reportActions.snapshot(sender), recording = f.recorder.finish()
+  assert.deepEqual(report.steps.map(step => step.kind), ['input'])
+  assert.deepEqual(recording.script.steps, [{ action: 'type', variable: 'input1' }])
+  assert.doesNotMatch(JSON.stringify({ report, recording }), /Paste-marker|粘贴标记|🚀/)
+  interrupt = () => { backend.state('disconnected'); backend.state('connected') }
+  await paste()
+  assert.equal(backend.inputs.length, 1)
+})
+
 test('mirror recording only includes confirmed GUI events on the chosen phone and hides typed content', async () => {
   const f = fixture()
   for (const name of ['a','b']) {

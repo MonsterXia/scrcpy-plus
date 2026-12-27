@@ -52,6 +52,19 @@ test('Android returns original PNG bytes and rejects failed or truncated screenc
   await assert.rejects(api.androidScreencap('android:a'), /PNG/)
 })
 
+test('scrolling screenshots bind the Android attachment and reject a late reply after disconnect', async () => {
+  const mocks = fixture(() => {
+    throw Error('unexpected call')
+  })
+  mocks['./android'].withAndroidAdb = (target, fn) => {
+    assert.deepEqual(target, { key: 'android:a', androidAttachment: 42 })
+    return fn({}, { assertCurrent() { throw Error('connection changed') } })
+  }
+  mocks['./androidShell'].readAndroidShellOutput = async () => Buffer.alloc(0)
+  const api = load(base + 'androidInspection.ts', mocks)
+  await assert.rejects(api.androidScreencap('android:a', 42), /connection changed/)
+})
+
 test('UI Automator exports original hierarchy and uses a distinct shell-cleaned path for each request', async () => {
   const xml = '<?xml version="1.0"?><hierarchy rotation="1"><node bounds="[-23,0][400,320]"/></hierarchy>'
   const paths = []
