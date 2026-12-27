@@ -110,16 +110,17 @@ test('settings can retry an initial read failure while newer writes protect only
   assert.equal(settings.theme, 'system')
   assert.deepEqual(themes, ['light', 'system'])
 })
-test('main window forwards settings changes once and retains existing invoke handlers', () => {
-  const handlers = new Map(),
-    listeners = [],
-    sent = [],
-    writes = []
-  const settings = {
-    get: (key) => key === 'betaUpdate',
-    set: (...args) => writes.push(args),
-    on: (name, fn) => listeners.push(fn),
-  }
+test('main window acknowledges committed settings and broadcasts once even if a listener throws', t => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'scrcpy-settings-ipc-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const JsonFileStore = require('./helpers/load-ios.cjs')('src/main/lib/JsonFileStore.ts').default
+  const file = path.join(root, 'settings.json')
+  const settings = new JsonFileStore(file)
+  const handlers = new Map(), sent = []
+  const errors = t.mock.method(console, 'error', () => {})
+  settings.on('change', () => { throw new Error('listener failed') })
   const api = load('src/main/window/main.ts', {
     electron: {
       app: { on() {}, quit() {} },
@@ -143,12 +144,21 @@ test('main window forwards settings changes once and retains existing invoke han
   }, { process: { platform: process.platform } })
   api.showWin()
   api.showWin()
-  assert.equal(listeners.length, 1)
-  listeners[0]('betaUpdate', true)
-  assert.deepEqual(sent, [['changeSettingsStore', 'betaUpdate', true]])
+  const save = handlers.get('setSettingsStore')
+  fs.mkdirSync(file)
+  assert.throws(() => save('betaUpdate', true))
+  assert.deepEqual(sent, [])
+  assert.equal(errors.mock.callCount(), 0)
+  fs.rmdirSync(file)
+  settings.set('betaUpdate', true)
   assert.equal(handlers.get('getSettingsStore')('betaUpdate'), true)
-  handlers.get('setSettingsStore')('theme', 'dark')
-  assert.deepEqual(writes, [['theme', 'dark']])
+  assert.equal(save('theme', 'dark'), undefined)
+  assert.deepEqual(sent, [
+    ['changeSettingsStore', 'betaUpdate', true],
+    ['changeSettingsStore', 'theme', 'dark'],
+  ])
+  assert.equal(errors.mock.callCount(), 2)
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { betaUpdate: true, theme: 'dark' })
 })
 
 test('newer settings reads take precedence over older overlapping reads', async () => {

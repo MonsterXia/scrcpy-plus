@@ -169,7 +169,7 @@ test('Beta Update is off in a fresh settings store and survives immediate write/
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'scrcpy-beta-settings-'))
   fs.mkdirSync(path.join(root, 'data'))
   const read = () => load('src/main/lib/store.ts', {
-    './SettingsStore': load('src/main/lib/SettingsStore.ts'),
+    './JsonFileStore': load('src/main/lib/JsonFileStore.ts'),
     'share/main/lib/util': { getUserDataPath: name => path.join(root, name) },
   }).getSettingsStore()
   try {

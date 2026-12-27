@@ -133,9 +133,13 @@ test('translation consumers react to locale changes without remounting', () => {
   } finally { stop() }
 })
 
-test('saved language changes update main translations and broadcast resolved locale', () => {
-  const Store = require('licia/Store')
-  const store = new Store({ language: 'en-US' })
+test('saved language changes update main translations and broadcast resolved locale', t => {
+  const path = require('node:path')
+  const JsonFileStore = require('./helpers/load-ios.cjs')('src/main/lib/JsonFileStore.ts').default
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'scrcpy-language-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const file = path.join(root, 'settings.json')
+  const store = new JsonFileStore(file, { language: 'en-US' })
   const common = load('src/share/common/i18n.ts')
   const module = { exports: {} }, events = []
   vm.runInNewContext(transformSync(fs.readFileSync('src/share/main/lib/language.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
@@ -152,6 +156,12 @@ test('saved language changes update main translations and broadcast resolved loc
     },
   })
   module.exports.init()
+  fs.mkdirSync(file)
+  assert.throws(() => store.set('language', 'system'))
+  assert.equal(module.exports.get(), 'en-US')
+  assert.equal(common.t('settings'), 'Settings')
+  assert.deepEqual(events, [])
+  fs.rmdirSync(file)
   store.set('language', 'system')
   assert.equal(module.exports.get(), 'zh-CN')
   assert.equal(common.t('settings'), '设置')

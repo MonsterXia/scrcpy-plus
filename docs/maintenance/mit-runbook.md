@@ -209,7 +209,7 @@ npm run check:desktop-notices
 
 | 依赖 | 生产导入 |
 | --- | --- |
-| `fs-extra@11.4.1` | [SettingsStore.ts](../../src/main/lib/SettingsStore.ts) |
+| `fs-extra@11.4.1` | [SettingsStore.ts](https://github.com/MonsterXia/scrcpy-plus/blob/94cc7ae0da1fc5a1ece146b1acc3764e6ccf4c2d/src/main/lib/SettingsStore.ts) |
 | `plist@5.0.0` | [ios-usbmux.ts](../../src/main/lib/devices/ios-usbmux.ts) |
 | `@xmldom/xmldom@0.9.12` | [layoutHierarchy.ts](../../src/renderer/main/lib/layoutHierarchy.ts) |
 

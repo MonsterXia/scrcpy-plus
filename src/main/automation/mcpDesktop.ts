@@ -13,7 +13,7 @@ import { isRecord } from '../../common/automation/protocol'
 import { getSettingsStore } from '../lib/store'
 import { mcpLaunch } from './mcpConfig'
 import { probeMcp } from './mcpProbe'
-import SettingsStore from '../lib/SettingsStore'
+import JsonFileStore from '../lib/JsonFileStore'
 import { phoneClient } from '../../automation/phoneClient'
 import { DesktopWorkflow } from './desktopWorkflow'
 import { saveWorkflowReport } from './saveWorkflowReport'
@@ -115,7 +115,7 @@ export function initMcpDesktop(
     readCheckpoint: (id, context) => controller.checkpoint(id, context),
     recordingSource,
     canRecord: (device) => controller.sessions.canRecord(device),
-    store: new SettingsStore(getUserDataPath('data/phone-workflows.json')),
+    store: new JsonFileStore(getUserDataPath('data/phone-workflows.json')),
   })
   const comparison = new MirrorComparison(controller)
   const workspace = BrowserWindow.fromWebContents(contents)
