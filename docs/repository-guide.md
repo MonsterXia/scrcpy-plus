@@ -21,7 +21,8 @@ scrcpy-plus/
 │  ├─ common/               类型、国际化、主题与应用公共逻辑
 │  └─ share/                内置 Electron 共享源码，普通跟踪目录
 ├─ vendor/
-│  ├─ manifest.json         固定版本、上游提交、许可证与导入哈希
+│  ├─ manifest.json         固定版本、上游提交与导入哈希
+│  ├─ tango/                ADB 协议模块及其生成的 ESM
 │  ├─ ui-controls/          Tab、Setting 和 Command Palette 共用的控件
 │  └─ packages/
 │     ├─ hdc-client/src/    HDC 客户端 TypeScript
@@ -60,11 +61,13 @@ scrcpy-plus/
 npm ci → postinstall → build:vendor
   ├─ HDC TypeScript → dist/
   ├─ 工具库 TS → CommonJS + 类型声明 + 环境索引
-  └─ UI 组件 TS/TSX + SCSS/icon CSS → cjs/esm/CSS
+  ├─ UI 组件 TS/TSX + SCSS/icon CSS → cjs/esm/CSS
+  └─ Tango 协议模块 TS → esm/
 
 npm run build
-  ├─ build:main / build:preload / build:renderer
-  │    └─ 各自 prebuild 先执行 build:vendor
+  ├─ build:ios → 校验 iOS 资源 → build:backends
+  ├─ build:main → build:preload → build:renderer
+  │    └─ 各自 prebuild 先执行 build:vendor，prebuild:main 还会执行 build:cli
   └─ 复制资源、图标和桌面许可 → 安装发行目录依赖 → 生成并复核第三方声明
 
 npm run pack -- --no-publish → 使用 dist/ → release/<version>/安装包
@@ -74,7 +77,7 @@ npm run pack -- --no-publish → 使用 dist/ → release/<version>/安装包
 
 | 命令 | 作用 |
 | --- | --- |
-| `npm run build:vendor` | 从本仓原始源码重建 18 个包，不下载包源码 |
+| `npm run build:vendor` | 从仓内源码重建清单中的 18 个包，再编译 Tango 协议模块 |
 | `npm test` | 重建本地包，再运行应用回归及工具库生产/fallback 两种 Node 测试模式 |
 | `npm run test:utilities -- cloneDeep` | 重建本地包，运行单个工具库生产模块测试 |
 | `npm run test:utilities -- --fallback cloneDeep` | 在隔离目录生成并检查兼容分支，不改生产产物 |
@@ -98,6 +101,6 @@ HDC、Licia 和 Luna 保留原作者与 MIT 许可证，桌面候选版的自有
 
 多端投屏的独立侧栏入口位于 `src/renderer/main/components/workspace/Workspace.tsx`，专属三屏图标为同目录 `MultiMirrorIcon.tsx`；保留 `devices` 面板标识与原鸿蒙工具面板，详见 [集成说明](scrcpy-plus/integration.md)。
 
-设备选择器位于概览页。[主窗口状态](../src/renderer/main/store/index.ts)中的 `overviewTarget` 记录概览选择，`toolDevice` 供 Android 和鸿蒙的共用工具使用。USB iPhone 工具直接读取概览选择。`selectHarmonyTarget` 只更新鸿蒙选择 `harmonyTarget`，已有偏好文件沿用 `target` 键。
+概览页和 Android、鸿蒙文件页共用[设备选择器](../src/renderer/main/components/workspace/DeviceSwitcher.tsx)。USB iPhone 工具中断时也会显示该选择器。[主窗口状态](../src/renderer/main/store/index.ts)中的 `overviewTarget` 记录概览选择，`toolDevice` 供 Android 和鸿蒙的共用工具使用。USB iPhone 工具直接读取概览选择。在概览中选中鸿蒙设备时，`selectOverviewTarget` 还会调用 `selectHarmonyTarget`。后者只更新鸿蒙选择 `harmonyTarget`，偏好文件沿用 `target` 键。
 
 [多端投屏页](../src/renderer/main/components/devices/Devices.tsx)独立维护勾选列表。`mirrorTarget` 保存单个设备的偏好，不能用它推断当前勾选了哪些设备或哪些窗口正在投屏。各项选择的含义见[术语表](../GLOSSARY.md)。
