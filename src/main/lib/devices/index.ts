@@ -1,8 +1,8 @@
 import { inspectIosServices, renewIos, disposeIosSetup } from '../ios-provisioning'
 import { app } from 'electron'
-import type { DeviceDiscovery, ITarget } from 'common/types'
+import type { DeviceDiscovery, HarmonyTarget, ITarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
-import { deviceEvents, diagnoseHdc, getHarmonyTargetSnapshot, getOverview } from '../hdc'
+import { deviceEvents, diagnoseHdc, getHarmonyTargetSnapshot, getHarmonyOverview } from '../hdc'
 import { diagnoseAndroid, discoverAndroid, getAndroidOverview } from './android'
 import { diagnoseIos, discoverIos, getIosOverview, isCurrentIos } from './ios-usbmux'
 import { nativeMirrors } from '../../window/nativeMirror'
@@ -54,7 +54,7 @@ function saveConflicts() {
 }
 let reconcileTools: ((targets: ITarget[]) => void) | undefined
 let refreshing: Promise<DeviceDiscovery> | undefined
-type HarmonySnapshot = Awaited<ReturnType<typeof getHarmonyTargetSnapshot>>
+type HarmonySnapshot = Omit<Awaited<ReturnType<typeof getHarmonyTargetSnapshot>>, 'targets'> & { targets: HarmonyTarget[] }
 let harmonyRead: { promise: Promise<HarmonySnapshot>; interrupted: Set<string> } | undefined
 // A full scan keeps its original read until the other platforms settle.
 // A later GUI probe may invalidate a key, never supply a replacement device.
@@ -113,7 +113,7 @@ function harmonyTargets() {
   // Observe each physical read once, even if both the tracker and getDevices
   // are waiting for it. Slow Android/iOS results must not delay or replay it.
   const promise = Promise.race([getHarmonyTargetSnapshot(controller.signal), deadline]).then(snapshot => {
-    const targets: ITarget[] = snapshot.targets.map(target => ({
+    const targets: HarmonyTarget[] = snapshot.targets.map(target => ({
       ...target, platform: 'harmony', connectionId: target.key, state: target.state || 'ready',
     }))
     const result = { ...snapshot, targets }
@@ -276,9 +276,9 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
     if (!target || (target.state && target.state !== 'ready')) throw new Error('Device unavailable')
     if (target.platform === 'android') return getAndroidOverview(target)
     if (target.platform === 'ios' && target.transport === 'usb') return getIosOverview(target)
-    if (!target.platform || target.platform === 'harmony') {
+    if (target.platform === 'harmony') {
       if (generation !== target.connectionGeneration) throw new Error('Device connection changed')
-      return getOverview(target.key, undefined, generation)
+      return getHarmonyOverview(target.key, undefined, generation)
     }
     throw new Error('Unsupported overview platform')
   })

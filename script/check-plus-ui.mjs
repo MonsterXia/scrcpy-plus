@@ -45,7 +45,7 @@ try {
     application.process().once('exit', (code, signal) => { console.log(`${language}: Electron exit code=${code} signal=${signal}`) })
     await application.evaluate(({ ipcMain, BrowserWindow }) => {
       const targets = [
-        { key: 'harmony:a', name: 'HUAWEI Mate 80', platform: 'harmony', state: 'ready' },
+        { key: 'harmony:a', name: 'HUAWEI Mate 80', platform: 'harmony', state: 'ready', connectionGeneration: 1 },
         { key: 'android:a', name: 'Pixel 9', platform: 'android', state: 'ready' },
         { key: 'android:b', name: 'Pixel 9', platform: 'android', state: 'unauthorized' },
         { key: 'android:c', name: 'Offline', platform: 'android', state: 'offline' },
@@ -66,7 +66,7 @@ try {
       ipcMain.removeHandler('inputKey')
       globalThis.__remoteKeys = []
       ipcMain.handle('inputKey', (_, key, code) => { globalThis.__remoteKeys.push([key, code]) })
-      ipcMain.handle('getBundles', () => ({ names: ['org.example.fallback'], scope: {} }))
+      ipcMain.handle('getBundles', () => ({ names: ['org.example.fallback'], scope: { platform: 'harmony', connectionGeneration: 1 } }))
       ipcMain.handle('getBundleInfos', () => [{
         bundleName: 'org.example.fallback', label: 'Fallback fixture', icon: '', versionName: '1',
       }])

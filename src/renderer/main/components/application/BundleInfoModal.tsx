@@ -32,7 +32,7 @@ export default observer(function BundleInfoModal(props: Details) {
   if (info.vendor) values.push([t('vendor'), info.vendor])
   values.push([t('installTime'), info.installTime ? dateFormat(new Date(info.installTime), 'yyyy-mm-dd HH:MM:ss') : ''])
   if (!props.android) values.push([t('releaseType'), info.releaseType])
-  if (info.mainAbility) values.push([t(props.android ? 'androidMainActivity' : 'mainAbility'), info.mainAbility])
+  if (info.launchEntry) values.push([t(props.android ? 'androidMainActivity' : 'mainAbility'), info.launchEntry])
 
   async function copy(text: string, button: HTMLButtonElement) {
     if (await copyText(text, () => button.isConnected && !button.closest('[inert], [hidden]'))) {
@@ -43,7 +43,7 @@ export default observer(function BundleInfoModal(props: Details) {
   return <Dialog size="drawer" title={t('bundleInfo')} closeLabel={t('close')}
     suspended={props.suspended} onDismiss={props.onClose}
     restoreFocus={props.restoreFocus ?? (props.returnFocus ? () => props.returnFocus?.focus() : undefined)}
-    footer={<ApplicationActions busy={props.busy} canOpen={!!info.mainAbility}
+    footer={<ApplicationActions busy={props.busy} canOpen={!!info.launchEntry}
       canCleanCache={info.supportsCleanCache !== false} onAction={props.onAction} />}>
     <header className={Style.identity}>
       <img src={info.icon || fallback} alt="" onError={({ currentTarget }) => {

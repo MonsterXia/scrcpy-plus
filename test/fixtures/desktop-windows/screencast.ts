@@ -9,7 +9,7 @@ import { closeMergedMirrors, showMergedMirrors } from '../../../src/main/window/
 import * as mirrors from '../../../src/main/window/screencast'
 
 export async function checkScreencast(workspace: BrowserWindow, until: (test: () => boolean) => Promise<void>) {
-  const phone = { key: 'fixture/一', name: 'Fixture', ohosVersion: '', sdkVersion: '' }
+  const phone = { key: 'fixture/一', name: 'Fixture', platform: 'harmony' as const, ohosVersion: '', sdkVersion: '' }
   const other = { ...phone, key: 'fixture/二' }
   const storedName = 'screencast-' + encodeURIComponent(phone.key)
   const open = async (target: typeof phone) => {

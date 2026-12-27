@@ -14,7 +14,7 @@ import type { Adb } from '@yume-chan/adb'
 import type { MirrorDraws } from 'common/androidPerformance'
 import type { ReportSource } from './problemReport'
 import { createMirrorTarget } from './mirrorTitle'
-import type { ITarget, MirrorDisplay, MirrorTarget, MirrorSession, NativeMirrorInput } from 'common/types'
+import type { ITarget, MirrorDisplay, MirrorSession, NativeMirrorInfo, NativeMirrorInput } from 'common/types'
 import * as windows from 'share/main/lib/window'
 import { androidPresets, type AndroidPreset } from 'common/androidQuality'
 import { AndroidMirror, AndroidUserChanged } from '../lib/devices/android'
@@ -27,7 +27,7 @@ const manualSetupCancelled = new Error('cancelled')
 
 interface Session {
   info: MirrorSession
-  target: MirrorTarget
+  target: NativeMirrorInfo['target']
   window: windows.MirrorWindow
   contents: Electron.WebContents
   backend?: AndroidMirror | IosMirror
@@ -91,7 +91,7 @@ class NativeMirrors {
   list() { return [...this.sessions.values()].map(session => ({ ...session.info })) }
   getWindows() { return [...this.sessions.values()].filter(inUse).map(session => session.window) }
   getSources() { return [...this.sessions.values()].filter(inUse)
-    .map(session => ({ window: session.window, platform: session.target.platform!, deviceKey: session.info.deviceKey, heading: session.target.mirrorHeading,
+    .map(session => ({ window: session.window, platform: session.target.platform, deviceKey: session.info.deviceKey, heading: session.target.mirrorHeading,
       claimGui: () => session.automation?.guiOpened(false) })) }
   // Query only an existing GUI on the very same ADB transport. A missed reply
   // is a gap, whereas two replies with an unchanged count mean a static image.
@@ -209,7 +209,7 @@ class NativeMirrors {
     })
     const contents = win.mirrorView?.webContents ?? win.webContents
     const session: Session = { info: { id, deviceKey: key, name: target.name,
-      brand: target.brand, platform: target.platform!, state: 'starting' },
+      brand: target.brand, platform: target.platform, state: 'starting' },
       target: createMirrorTarget(target,
         Array.from(this.sessions.values(), session => session.target.mirrorTitle)),
       window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(),
@@ -586,7 +586,10 @@ class NativeMirrors {
   private init() {
     if (this.initialized) return
     this.initialized = true
-    ipcMain.handle('nativeMirrorInfo', event => { const s = this.owner(event); return { ...s.info, target: s.target } })
+    ipcMain.handle('nativeMirrorInfo', (event): NativeMirrorInfo => {
+      const session = this.owner(event)
+      return { ...session.info, target: session.target }
+    })
     ipcMain.handle('iosSetup', async (event, action: IosSetupAction) => {
       const session = this.owner(event)
       if (session.target.platform !== 'ios' || session.target.transport !== 'usb' || !session.target.connectionId) throw Error('device-unavailable')
@@ -709,7 +712,7 @@ class NativeMirrors {
     ipcMain.handle('nativeMirrorInstallApk', (event, filePath: string, user: string) => {
       const { backend, key } = installTarget(event)
       if (typeof user !== 'string' || !/^\d+$/.test(user)) throw Error('Android app user scope is unavailable')
-      return backend.installApk(filePath, user).then(() => windows.sendTo('main', 'bundleInstalled', key), error => {
+      return backend.installApk(filePath, user).then(() => windows.sendTo('main', 'applicationListChanged', key), error => {
         if (error instanceof AndroidUserChanged) return 'user-changed'
         throw error
       })

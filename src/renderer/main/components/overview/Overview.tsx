@@ -7,7 +7,7 @@ import type { ITarget } from 'common/types'
 import { t } from 'common/util'
 import { copyPanelText } from '../../lib/util'
 import store from '../../store'
-import { PannelLoading } from '../common/loading'
+import { PanelLoading } from '../common/loading'
 import PortMappingModal from './PortMappingModal'
 import RemoteControllerModal from './RemoteControllerModal'
 import Style from './Overview.module.scss'
@@ -34,7 +34,7 @@ function isCurrentHarmonyDevice(key: string, generation?: number) {
   const selected = store.overviewTarget
   return !!selected && selected.key === key &&
     selected.connectionGeneration === generation &&
-    (!selected.platform || selected.platform === 'harmony') &&
+    selected.platform === 'harmony' &&
     (!selected.state || selected.state === 'ready')
 }
 
@@ -67,7 +67,7 @@ const DeviceInformation = observer(function DeviceInformation({
   copy: CopyValue
 }) {
   const ios = target.platform === 'ios'
-  const harmony = !ios && target.platform !== 'android'
+  const harmony = target.platform === 'harmony'
   const { abi, processor, memTotal } = details
   const cpu = processor && abi ? `${processor} (${abi})` : processor || abi
   const memory = typeof memTotal === 'number' && Number.isFinite(memTotal) && memTotal > 0
@@ -152,7 +152,7 @@ export default observer(function Overview({
   const ios = target?.platform === 'ios'
   const nonHarmony = android || ios
   const ready = !!target && (!target.state || target.state === 'ready')
-  const identity = target ? JSON.stringify([target.platform || 'harmony', target.key, target.state || 'ready', target.connectionGeneration]) : ''
+  const identity = target ? JSON.stringify([target.platform, target.key, target.state || 'ready', target.connectionGeneration]) : ''
   const overview: DeviceDetails = loaded?.identity === identity ? loaded.details : {}
   const reportedBrand = productValue(overview.brand)
   const device = ready ? {
@@ -312,7 +312,7 @@ export default observer(function Overview({
           )}
           {isLoading && Object.keys(overview).length === 0 ? (
             <div className={Style.loading}>
-              <PannelLoading />
+              <PanelLoading />
             </div>
           ) : (
             <DeviceInformation target={target} details={{ ...overview, brand: reportedBrand || brand || '', model: device?.model || '' }}

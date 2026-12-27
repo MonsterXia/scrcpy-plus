@@ -11,7 +11,7 @@ async function fixture(t, options = {}) {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   const info = { bundleName: 'com.example.app', label: 'Example', icon: '', system: false,
-    versionName: '1.0', apiTargetVersion: 20, vendor: 'Vendor', installTime: 0, releaseType: 'Release', mainAbility: 'EntryAbility', ...options.info }
+    versionName: '1.0', apiTargetVersion: 20, vendor: 'Vendor', installTime: 0, releaseType: 'Release', launchEntry: 'EntryAbility', ...options.info }
   const Details = load('src/renderer/main/components/application/BundleInfoModal.tsx', {
     'common/util': { t: key => key },
     'share/renderer/lib/clipboard': {

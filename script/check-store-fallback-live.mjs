@@ -1,6 +1,7 @@
 // Build first; one authorized phone with WPS and bilibili installed. Read-only.
 // The local proxy first accepts store traffic without replying, then forwards
 // only the fixed store API. HDC, production IPC and UI remain real throughout.
+import { harmonyApplications } from './lib/application-probe-contract.cjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { request } from 'node:https'
@@ -92,21 +93,21 @@ async function verify({ step, acquire, signal }) {
   report.runtime = await step(() => application.evaluate(({ app }) => ({ platform: process.platform, arch: process.arch, electron: process.versions.electron, packaged: app.isPackaged })))
   await step(() => application.evaluate(({ ipcMain }, names) => {
     ipcMain.removeHandler('getBundles')
-    ipcMain.handle('getBundles', () => names)
+    ipcMain.handle('getBundles', (_event, _key, _system, query) => ({
+      names, scope: { platform: 'harmony', connectionGeneration: query.connectionGeneration },
+    }))
     const original = ipcMain._invokeHandlers.get('getBundleInfos')
     globalThis.storeQueriesCompleted = 0
     ipcMain.removeHandler('getBundleInfos')
-    ipcMain.handle('getBundleInfos', async (event, key, selected) => {
+    ipcMain.handle('getBundleInfos', async (event, key, selected, scope) => {
       if (!Array.isArray(selected) || selected.some(name => !names.includes(name))) throw new Error('Unexpected query scope')
-      const result = await original(event, key, selected)
+      const result = await original(event, key, selected, scope)
       globalThis.storeQueriesCompleted++
       return result
     })
   }, names))
-  const targets = await step(() => page.evaluate(() => main.getTargets()))
-  assert.equal(targets.length, 1)
-  const key = targets[0].key
-  const query = () => step(() => page.evaluate(({ key, names }) => main.getBundleInfos(key, names), { key, names }))
+  const catalog = await step(() => harmonyApplications(page))
+  const query = () => step(() => catalog.info(names))
   report.stage = 'silent-store'
   const start = performance.now()
   const before = await query()

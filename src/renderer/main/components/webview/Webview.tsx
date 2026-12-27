@@ -135,13 +135,13 @@ export default observer(function Webview() {
   const pollingSession = useRef<symbol>(undefined)
   const latestForeground = useRef<Catalog['bundle']>(emptyCatalog.bundle)
 
-  const connectKey = readyKey(store.target)
-  const platform = store.target?.platform
+  const connectKey = readyKey(store.toolDevice)
+  const platform = store.toolDevice?.platform
   const active = store.panel === 'webview'
   const android = platform === 'android'
 
   function actionIsCurrent() {
-    const target = store.target
+    const target = store.toolDevice
     return connectKey !== undefined && readyKey(target) === connectKey &&
       target?.platform === platform && store.panel === 'webview'
   }
@@ -152,7 +152,7 @@ export default observer(function Webview() {
     setLoading(false)
     setError(false)
     setRead(false)
-    if (!connectKey || !active) return
+    if (!connectKey || !platform || !active) return
 
     const device = { key: connectKey, platform }
     const session = Symbol()

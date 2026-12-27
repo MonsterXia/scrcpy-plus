@@ -55,7 +55,7 @@ try {
   snapshot = async (phase) => {
     const state = await page.evaluate(async () => {
       const select = document.querySelector('#app select')
-      return { ipcTargets: await main.getTargets(), rendererTargets: await main.getMemStore('targets'),
+      return { ipcTargets: await main.getHarmonyTargets(), rendererTargets: await main.getMemStore('targets'),
         selected: await main.getMainStore('target'), events: window.targetChangeCount,
         select: { disabled: select.disabled,
           nativeDisabled: select.disabled, value: select.value,

@@ -1,8 +1,11 @@
 import type { ITarget } from 'common/types'
 
+// Keep the saved panel key and existing desktop automation selectors stable.
+export const deviceLogsPage = 'hilog'
+
 export const navigationGroups = [
   { id: 'devices', pages: ['overview', 'application', 'files', 'screenshot'] },
-  { id: 'debugging', pages: ['shell', 'hilog', 'process', 'layout', 'webview'] },
+  { id: 'debugging', pages: ['shell', deviceLogsPage, 'process', 'layout', 'webview'] },
 ] as const
 
 type SidebarPage = (typeof navigationGroups)[number]['pages'][number]

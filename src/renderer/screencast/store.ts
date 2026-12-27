@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { makeAutoObservable, observable, runInAction } from 'mobx'
-import type { MirrorTarget, ScreencastState } from 'common/types'
+import type { ScreencastState, ScreencastTarget } from 'common/types'
 import { AutomationFrameSource } from '../lib/AutomationFrameSource'
 import ScreencastClient from './lib/ScreencastClient'
 
 export interface CaptureSession {
-  target: MirrorTarget
+  target: ScreencastTarget
   client: ScreencastClient
 }
 

@@ -177,7 +177,7 @@ async function run() {
   if (!installed) report.mainAssetSha256 = createHash('sha256').update(fs.readFileSync(path.join(root, 'dist/main/index.js'))).digest('hex')
   await waitFor(() => renderer(() => Boolean(document.querySelector('#app [data-panel="overview"], #app .panel-with-toolbar'))))
   await renderer(async () => {
-    const targets = await window.main.getTargets()
+    const targets = await window.main.getHarmonyTargets()
     if (targets.length !== 1) throw new Error('Exactly one authorized device required')
     await window.main.setMainStore('target', targets[0])
   })

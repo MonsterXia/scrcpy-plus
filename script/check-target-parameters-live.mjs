@@ -127,7 +127,7 @@ try {
       document.querySelector('#workspace-device')?.value === items[0].key
   })
   report.realDevice = await page.evaluate(async () => {
-    const targets = await main.getTargets()
+    const targets = await main.getHarmonyTargets()
     const selected = await main.getMainStore('target')
     const item = targets[0]
     return { count: targets.length, transport: item.key.includes(':') ? 'network' : 'USB',
@@ -167,7 +167,7 @@ try {
       document.querySelector('#workspace-device')?.value === items[0].key
   })
   report.recovered = await page.evaluate(async () => {
-    const items = await main.getTargets()
+    const items = await main.getHarmonyTargets()
     return items.length === 1 && (await main.getMainStore('target'))?.key === items[0].key &&
       document.querySelector('#workspace-device')?.value === items[0].key
   })

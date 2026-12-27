@@ -248,7 +248,7 @@ test('a same-key replacement waits for a dispatched launch while its peer stays 
   const fresh = h.invoke('dumpWindowHierarchy', [key])
   void fresh.catch(() => {})
   try {
-    h.show({ key: peer, name: 'Peer', ohosVersion: '', sdkVersion: '' })
+    h.show({ key: peer, name: 'Peer', platform: 'harmony', ohosVersion: '', sdkVersion: '' })
     await h.start(peer)
     await h.invoke('touchDown', [peer, 1, 2])
     await h.invoke('touchUp', [peer, 1, 2])
@@ -283,7 +283,7 @@ test('retired capture rejects new touch and frames while its original lease comp
   h.show()
   const oldWindow = h.current()
   await h.start()
-  h.show({ key: peer, name: 'Peer', ohosVersion: '', sdkVersion: '' })
+  h.show({ key: peer, name: 'Peer', platform: 'harmony', ohosVersion: '', sdkVersion: '' })
   const peerWindow = h.current()
   await h.start(peer)
   const touching = h.invoke('touchDown', [key, 5, 8], oldWindow)

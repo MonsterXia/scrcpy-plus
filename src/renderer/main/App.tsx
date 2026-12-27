@@ -12,18 +12,18 @@ import Process from './components/process/Process'
 import Shell from './components/shell/Shell'
 import Layout from './components/layout/Layout'
 import Webview from './components/webview/Webview'
-import Hilog from './components/hilog/Hilog'
+import DeviceLogs from './components/deviceLogs/DeviceLogs'
 import SettingsContent from './components/settings/SettingsContent'
 import Workspace from './components/workspace/Workspace'
-import { hasIosTools, isToolPage, type ToolPage } from './workspace'
+import { deviceLogsPage, hasIosTools, isToolPage, type ToolPage } from './workspace'
 import IosDeviceTools from './components/ios/IosDeviceTools'
 import IosWdaTools from './components/ios/IosWdaTools'
 import IosWebTools from './components/ios/IosWebTools'
 import Panel from './components/workspace/Panel'
 import DeviceSwitcher from './components/workspace/DeviceSwitcher'
-import { PannelLoading } from './components/common/loading'
+import { PanelLoading } from './components/common/loading'
 import { ClosedRecordingResults } from '../components/RecordingResult'
-import useHapDrop from '../lib/useHapDrop'
+import usePackageDrop from '../lib/usePackageDrop'
 
 const desktopTools: Record<ToolPage, ComponentType> = {
   application: Application,
@@ -32,7 +32,7 @@ const desktopTools: Record<ToolPage, ComponentType> = {
   shell: Shell,
   layout: Layout,
   screenshot: Screenshot,
-  hilog: Hilog,
+  [deviceLogsPage]: DeviceLogs,
   webview: Webview,
 }
 
@@ -83,9 +83,9 @@ const IosTool = observer(function IosTool({ device, page }: { device: ITarget; p
 })
 
 const DeviceArea = observer(function DeviceArea({ revision }: { revision: number }) {
-  const { panel, ready, overviewTarget, target } = store
+  const { panel, ready, overviewTarget, toolDevice } = store
   if (!ready) {
-    return panel === 'overview' || panel === 'settings' ? null : <PannelLoading />
+    return panel === 'overview' || panel === 'settings' ? null : <PanelLoading />
   }
 
   if (store.iosToolsInterrupted) {
@@ -107,7 +107,7 @@ const DeviceArea = observer(function DeviceArea({ revision }: { revision: number
   }
 
   return (
-    <div key={JSON.stringify([target?.key, target?.connectionGeneration])}>
+    <div key={JSON.stringify([toolDevice?.key, toolDevice?.connectionGeneration])}>
       {Object.entries(desktopTools).map(([id, Tool]) => (
         <Panel key={id === 'application' || id === 'files' ? id + revision : id} id={id} active={panel === id}>
           <Tool />
@@ -118,18 +118,18 @@ const DeviceArea = observer(function DeviceArea({ revision }: { revision: number
 })
 
 export default observer(function App() {
-  const { panel, ready, target } = store
+  const { panel, ready, toolDevice } = store
   const [primary, setPrimary] = useState<{ key: string }>()
   useEffect(() => main.on('chooseTapPrimary', (key: string) => {
     store.selectPanel('devices')
     setPrimary({ key })
   }), [])
   // The visible Android Applications panel owns window drops for its catalog user.
-  useHapDrop(target?.key, target?.connectionGeneration, {
-    enabled: !ready || panel !== 'application' || target?.platform !== 'android',
+  usePackageDrop(toolDevice, {
+    enabled: !ready || panel !== 'application' || toolDevice?.platform !== 'android',
     blockInstall: panel === 'files',
   })
-  const revision = useAndroidTools(ready && isToolPage(panel) && target?.platform === 'android' ? target.key : undefined)
+  const revision = useAndroidTools(ready && isToolPage(panel) && toolDevice?.platform === 'android' ? toolDevice.key : undefined)
 
   return (
     <Workspace onOpenSettings={openSettings} feedback={<><DeviceFileRecoveryNotices /><ClosedRecordingResults /></>}>
@@ -140,7 +140,7 @@ export default observer(function App() {
         <Devices primary={primary} />
       </Panel>
       <Panel id="overview" active={panel === 'overview'}>
-        {ready ? <Overview onOpenSettings={openSettings} /> : <PannelLoading />}
+        {ready ? <Overview onOpenSettings={openSettings} /> : <PanelLoading />}
       </Panel>
       <DeviceArea revision={revision} />
     </Workspace>

@@ -133,7 +133,7 @@ async function fixture(options = {}) {
   async function changeServer(selectedPort = newPort) {
     port = selectedPort
     owner = String(Number(owner) + 1)
-    await hdc.getTargets()
+    await hdc.getHarmonyTargets()
     assert.equal(hdc.automationHostEndpoint().port, selectedPort)
   }
 

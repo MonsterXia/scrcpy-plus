@@ -100,7 +100,7 @@ async function fixture(
   file,
   {
     store = observable({
-      target: { key: 'A', name: 'Device' },
+      toolDevice: { key: 'A', name: 'Device' },
       panel: 'shell',
       theme: 'light',
     }),
@@ -110,7 +110,7 @@ async function fixture(
     props = {},
   } = {},
 ) {
-  const desktop = { on: () => () => {}, activateHarmonyShell: async () => {}, ...main }
+  const desktop = { on: () => () => {}, activateShell: async () => {}, ...main }
   if (file === 'process/Process') {
     if (main.getBundles) desktop.getBundles = async (...args) => ({ names: await main.getBundles(...args), scope: args[2] })
     if (main.getProcesses) desktop.getProcesses = async (...args) => {
@@ -153,7 +153,7 @@ async function fixture(
 
 function processStore() {
   return observable({
-    target: { key: 'A' },
+    toolDevice: { key: 'A' },
     panel: 'process',
     process: {
       onlyBundle: false,
@@ -199,7 +199,7 @@ test('process real UI rows support keyboard selection, stop confirmation and imm
 
 test('Android process sampling cancels stale reads on pause, selection change and page exit', async t => {
   const store = processStore()
-  store.target = { key: 'android:test', platform: 'android' }
+  store.toolDevice = { key: 'android:test', platform: 'android' }
   const calls = [], stale = deferred()
   const f = await fixture(t, 'process/Process', {
     store, globals: { crypto: require('node:crypto') },
@@ -260,7 +260,7 @@ test('process stop is bound to the originating device and selected PID survives 
   await act(async () => button(f.host, 'stop').click())
   await act(async () =>
     runInAction(() => {
-      f.store.target = { key: 'B' }
+      f.store.toolDevice = { key: 'B' }
     }),
   )
   const accept = f.host.querySelector('[data-confirm-accept]')
@@ -379,7 +379,7 @@ test('process late old-device results cannot overwrite the new device', async (t
     })
   await act(async () =>
     runInAction(() => {
-      f.store.target = { key: 'B' }
+      f.store.toolDevice = { key: 'B' }
     }),
   )
   await act(async () => old.resolve(processes))
@@ -468,7 +468,7 @@ test('process polls only on the active page and a rejected poll schedules recove
 test('process Android uses backend package identity and existing applications-only preference', async (t) => {
   const store = processStore()
   runInAction(() => {
-    store.target = { key: 'android:fixture', platform: 'android' }
+    store.toolDevice = { key: 'android:fixture', platform: 'android' }
     store.process.onlyBundle = true
   })
   let enumerations = 0
@@ -491,14 +491,14 @@ test('process Android uses backend package identity and existing applications-on
 
 test('process disconnect, loading, empty and filtered states stay distinct', async (t) => {
   const store = processStore()
-  runInAction(() => { store.target = null })
+  runInAction(() => { store.toolDevice = null })
   const read = deferred()
   const f = await fixture(t, 'process/Process', {
     store, main: { getProcesses: () => read.promise, getBundles: async () => [] },
   })
   const status = () => f.host.querySelector('[role="status"]').textContent
   assert.equal(status(), 'targetNotConnected')
-  await act(async () => runInAction(() => { store.target = { key: 'A' } }))
+  await act(async () => runInAction(() => { store.toolDevice = { key: 'A' } }))
   assert.equal(status(), 'processLoading')
   await act(async () => read.resolve([]))
   assert.equal(status(), 'processEmpty')
@@ -756,21 +756,21 @@ async function logFixture(t, overrides = {}, onLogcat, mocks = {}) {
     control = [],
     opens = [],
     downloads = []
-  const f = await fixture(t, 'hilog/Hilog', {
-    store: observable({ target: { key: 'A', name: 'Device' }, panel: 'hilog' }),
+  const f = await fixture(t, 'deviceLogs/DeviceLogs', {
+    store: observable({ toolDevice: { key: 'A', name: 'Device' }, panel: 'hilog' }),
     main: {
       on: (event, fn) => {
         listeners.set(event, fn)
         return () => listeners.delete(event)
       },
-      openHilog: (key) => {
+      openDeviceLogs: (key) => {
         const d = deferred()
         opens.push({ ...d, key })
         return d.promise
       },
-      closeHilog: async (id) => closed.push(id),
-      pauseHilog: async (id) => control.push(['pause', id]),
-      resumeHilog: async (id) => control.push(['resume', id]),
+      closeDeviceLogs: async (id) => closed.push(id),
+      pauseDeviceLogs: async (id) => control.push(['pause', id]),
+      resumeDeviceLogs: async (id) => control.push(['resume', id]),
       ...overrides,
     },
     mocks: {
@@ -792,7 +792,7 @@ async function logFixture(t, overrides = {}, onLogcat, mocks = {}) {
   })
   return { ...f, listeners, closed, control, opens, downloads }
 }
-test('hilog closes late opens and restart generations, hiding pauses and showing resumes without reopening', async (t) => {
+test('device logs: closes late opens and restart generations, hiding pauses and showing resumes without reopening', async (t) => {
   const f = await logFixture(t)
   await act(async () => button(f.host, 'restart').click())
   assert.equal(f.opens.length, 2)
@@ -816,7 +816,7 @@ test('hilog closes late opens and restart generations, hiding pauses and showing
   assert.deepEqual(f.closed, ['old', 'new'])
 })
 
-test('hilog late open after unmount is closed and failed opens offer retry', async (t) => {
+test('device logs: late open after unmount is closed and failed opens offer retry', async (t) => {
   const f = await logFixture(t)
   await act(async () => f.opens[0].reject(Error('synthetic open failure')))
   assert.ok(f.host.querySelector('[role="alert"]'))
@@ -835,13 +835,13 @@ async function setLogFilter(host, label, value) {
   })
 }
 
-test('hilog message search combines literal text with metadata for retained and incoming logs', async t => {
+test('device logs: message search combines literal text with metadata for retained and incoming logs', async t => {
   let widget
   const f = await logFixture(t, {}, value => { widget = value })
   await act(async () => f.opens[0].resolve('log'))
-  const emit = (message, tag = 'Network', bundleName = 'com.test') =>
-    f.listeners.get('hilogEntry')('log', {
-      date: new Date(), pid: 1, tid: 1, level: 4, type: 0, domain: '00001', tag, bundleName, message,
+  const emit = (message, tag = 'Network', processName = 'com.test') =>
+    f.listeners.get('deviceLogEntry')('log', {
+      date: new Date(), pid: 1, tid: 1, level: 4, type: 0, domain: '00001', tag, processName, message,
     })
   const messages = () => widget.displayEntries.map(row => row.message)
   await act(async () => {
@@ -851,23 +851,23 @@ test('hilog message search combines literal text with metadata for retained and 
     emit('[a.b] timeout', 'Storage')
     emit('[A.B] timeout', 'Network', 'other.app')
   })
-  await setLogFilter(f.host, 'bundleName', 'com.test')
+  await setLogFilter(f.host, 'processName', 'com.test')
   await setLogFilter(f.host, 'tag', 'net')
-  await setLogFilter(f.host, 'hilogSearchMessage', '  [a.b] tIMEout  ')
+  await setLogFilter(f.host, 'deviceLogSearchMessage', '  [a.b] tIMEout  ')
   assert.deepEqual(messages(), ['连接 [A.B] Timeout'])
-  await setLogFilter(f.host, 'hilogSearchMessage', '重试')
+  await setLogFilter(f.host, 'deviceLogSearchMessage', '重试')
   assert.deepEqual(messages(), [])
-  assert.match(f.host.textContent, /hilogNoResults/)
+  assert.match(f.host.textContent, /deviceLogNoResults/)
   await act(async () => emit('重试', 'Storage'))
-  assert.match(f.host.textContent, /hilogNoResults/)
+  assert.match(f.host.textContent, /deviceLogNoResults/)
   await act(async () => emit('正在重试…'))
   assert.deepEqual(messages(), ['正在重试…'])
-  assert.doesNotMatch(f.host.textContent, /hilogNoResults/)
-  await act(async () => button(f.host, 'hilogSaveFiltered').click())
+  assert.doesNotMatch(f.host.textContent, /deviceLogNoResults/)
+  await act(async () => button(f.host, 'deviceLogSaveFiltered').click())
   assert.match(f.downloads[0][0], /^[^\n]+\/Network: 正在重试…$/)
-  await act(async () => button(f.host, 'hilogSaveAll').click())
+  await act(async () => button(f.host, 'deviceLogSaveAll').click())
   assert.equal(f.downloads[1][0].split('\n').length, 7)
-  await setLogFilter(f.host, 'hilogSearchMessage', '  ')
+  await setLogFilter(f.host, 'deviceLogSearchMessage', '  ')
   assert.deepEqual(messages(), ['连接 [A.B] Timeout', 'A timeout', 'metadata only', '正在重试…'])
   assert.equal(f.opens.length, 1)
 })
@@ -876,17 +876,20 @@ test('a hidden device log panel replies with frozen, complete matches for the cu
   const replies = []
   const f = await logFixture(t, { replyReportLogs: async (_, data) => replies.push(data) })
   await act(async () => f.opens[0].resolve('log'))
-  const emit = message => f.listeners.get('hilogEntry')('log', {
-    date: new Date(1000), pid: 1, tid: 2, level: 5, tag: 'Net', message,
+  const emit = message => f.listeners.get('deviceLogEntry')('log', {
+    date: new Date(1000), pid: 1, tid: 2, level: 5, tag: 'Net', processName: 'com.example.app:worker', message,
   })
   await act(async () => { emit('one\n stack'); emit('unrelated') })
-  await setLogFilter(f.host, 'hilogSearchMessage', 'stack')
+  await setLogFilter(f.host, 'processName', ':worker')
+  await setLogFilter(f.host, 'deviceLogSearchMessage', 'stack')
   await act(async () => runInAction(() => { f.store.panel = 'devices' }))
   f.listeners.get('requestReportLogs')('request', 'B')
   assert.equal(replies.pop(), 'unavailable')
   f.listeners.get('requestReportLogs')('request', 'A')
   const frozen = replies.pop()
   assert.equal(frozen.stream, 'log')
+  assert.match(frozen.conditions, /processName · :worker/)
+  assert.doesNotMatch(frozen.conditions, /bundleName/)
   assert.match(frozen.conditions, /stack/)
   assert.equal(frozen.rows[0].time, 1000)
   assert.match(frozen.rows[0].text, /one\n stack$/)
@@ -898,11 +901,11 @@ test('a hidden device log panel replies with frozen, complete matches for the cu
   assert.equal(replies.pop().rows.length, 0)
 })
 
-test('hilog filtering exposes no results while Save still exports hidden records', async (t) => {
+test('device logs: filtering exposes no results while Save still exports hidden records', async (t) => {
   const f = await logFixture(t)
   await act(async () => f.opens[0].resolve('log'))
   await act(async () =>
-    f.listeners.get('hilogEntry')('log', {
+    f.listeners.get('deviceLogEntry')('log', {
       date: '2026-11-03T00:00:00Z',
       pid: 1,
       tid: 1,
@@ -910,7 +913,7 @@ test('hilog filtering exposes no results while Save still exports hidden records
       type: 0,
       domain: '00000',
       tag: 'test',
-      bundleName: 'com.example.app',
+      processName: 'com.example.app',
       message: 'retained-message',
     }),
   )
@@ -919,19 +922,19 @@ test('hilog filtering exposes no results while Save still exports hidden records
     priority.value = '6'
     priority.dispatchEvent(new window.Event('change', { bubbles: true }))
   })
-  assert.match(f.host.textContent, /hilogNoResults/)
-  await act(async () => button(f.host, 'hilogSaveFiltered').click())
+  assert.match(f.host.textContent, /deviceLogNoResults/)
+  await act(async () => button(f.host, 'deviceLogSaveFiltered').click())
   assert.equal(f.downloads.length, 0)
-  await act(async () => button(f.host, 'hilogSaveAll').click())
+  await act(async () => button(f.host, 'deviceLogSaveAll').click())
   assert.match(f.downloads[0][0], /retained-message/)
   await act(async () => {
     priority.value = '2'
     priority.dispatchEvent(new window.Event('change', { bubbles: true }))
   })
-  assert.doesNotMatch(f.host.textContent, /hilogNoResults/)
+  assert.doesNotMatch(f.host.textContent, /deviceLogNoResults/)
 })
 
-test('hilog export retains the same bounded entries as real Ui, paused events do not enter the buffer, clear empties export', async (t) => {
+test('device logs: export retains the same bounded entries as real Ui, paused events do not enter the buffer, clear empties export', async (t) => {
   let widget
   const copied = [],
     menus = []
@@ -948,7 +951,7 @@ test('hilog export retains the same bounded entries as real Ui, paused events do
   )
   await act(async () => f.opens[0].resolve('log'))
   const emit = (message) =>
-    f.listeners.get('hilogEntry')('log', {
+    f.listeners.get('deviceLogEntry')('log', {
       date: '2026-11-03T00:00:00Z',
       pid: 1,
       tid: 1,
@@ -959,20 +962,20 @@ test('hilog export retains the same bounded entries as real Ui, paused events do
       message,
     })
   // UI removes 1,000 oldest records when the 10,000 limit + batch is reached.
-  await setLogFilter(f.host, 'hilogSearchMessage', 'message-0')
+  await setLogFilter(f.host, 'deviceLogSearchMessage', 'message-0')
   await act(async () => {
     for (let i = 0; i < 10999; i++) emit(`message-${i}`)
   })
   assert.equal(widget.displayEntries.length, 1)
   await act(async () => emit('message-10999'))
   assert.equal(widget.displayEntries.length, 0)
-  assert.match(f.host.textContent, /hilogNoResults/)
-  assert.ok(button(f.host, 'hilogSaveFiltered').disabled)
-  await setLogFilter(f.host, 'hilogSearchMessage', '')
-  assert.doesNotMatch(f.host.textContent, /hilogNoResults/)
+  assert.match(f.host.textContent, /deviceLogNoResults/)
+  assert.ok(button(f.host, 'deviceLogSaveFiltered').disabled)
+  await setLogFilter(f.host, 'deviceLogSearchMessage', '')
+  assert.doesNotMatch(f.host.textContent, /deviceLogNoResults/)
   await act(async () => button(f.host, 'pause').click())
   await act(async () => emit('paused-message'))
-  await act(async () => button(f.host, 'hilogSaveFiltered').click())
+  await act(async () => button(f.host, 'deviceLogSaveFiltered').click())
   const lines = f.downloads[0][0].split('\n')
   assert.equal(lines.length, 10000)
   assert.match(lines[0], /message-1000$/)
@@ -1006,8 +1009,8 @@ test('hilog export retains the same bounded entries as real Ui, paused events do
   )
   assert.deepEqual(copied, [visibleMessage])
   await act(async () => button(f.host, 'clear').click())
-  assert.ok(button(f.host, 'hilogSaveFiltered').disabled)
-  assert.ok(button(f.host, 'hilogSaveAll').disabled)
+  assert.ok(button(f.host, 'deviceLogSaveFiltered').disabled)
+  assert.ok(button(f.host, 'deviceLogSaveAll').disabled)
   assert.equal(widget.entries.length, 0)
   assert.equal(
     widget.displayEntries.length,
@@ -1019,28 +1022,33 @@ test('hilog export retains the same bounded entries as real Ui, paused events do
 test('Android shell binds before draining the first output, forwards binary input and shows only Android shortcuts', async (t) => {
   const b = terminalBoundary(), listeners = new Map(), writes = []
   const sizes = []
-  const id = 'android:shell:session'
+  const id = 'opaque-shell-handle'
   const f = await fixture(t, 'shell/Shell', {
     ...b,
-    store: observable({ target: { key: 'android:A', platform: 'android' }, panel: 'shell', theme: 'light' }),
+    store: observable({ toolDevice: { key: 'android:A', platform: 'android' }, panel: 'shell', theme: 'light' }),
     main: {
       on(event, fn) { listeners.set(event, fn); return () => listeners.delete(event) },
       createShell: async () => id,
       resizeAndroidShell: async (...args) => { sizes.push(args) },
+      activateShell: async session => {
+        assert.equal(session, id)
+        assert.deepEqual(sizes, [[id, 32, 110]])
+        listeners.get('shellData')(id, 'initial prompt $ ')
+      },
       writeShell: async (session, data) => {
         assert.equal(session, id)
         writes.push(data)
-        if (data === '') listeners.get('shellData')(id, 'initial prompt $ ')
       },
       killShell: async () => {},
     },
   })
   assert.equal(b.instances[0].lastWrite, 'initial prompt $ ')
+  assert.deepEqual(writes, [])
   assert.deepEqual(sizes, [[id, 32, 110]])
   await act(async () => b.instances[0].resized({ rows: 40, cols: 140 }))
   assert.deepEqual(sizes.at(-1), [id, 40, 140])
   await act(async () => b.instances[0].binary('\u0000\u00fe'))
-  assert.deepEqual(Array.from(writes[1]), [0, 254])
+  assert.deepEqual(Array.from(writes[0]), [0, 254])
   await act(async () => button(f.host, 'shortcut').click())
   assert.match(f.host.textContent, /getprop ro.product.model/)
   assert.doesNotMatch(f.host.textContent, /bm get|hidumper/)
@@ -1048,17 +1056,29 @@ test('Android shell binds before draining the first output, forwards binary inpu
   await act(async () => battery.click())
   assert.equal(writes.at(-1), 'dumpsys battery\n')
   await act(async () => listeners.get('shellEnded')(id))
-  assert.match(f.host.textContent, /androidShellEnded/)
+  assert.match(f.host.textContent, /shellEnded/)
   await act(async () => f.root.unmount())
   assert.equal(b.instances[0].binary, null)
   assert.equal(b.instances[0].resized, null)
+})
+
+test('the log viewer alone supplies a searchable PID label for unresolved HiLog process names', async t => {
+  const f = await logFixture(t)
+  await act(async () => f.opens[0].resolve('stream'))
+  const entry = { date: new Date(), pid: 42, tid: 43, level: 4, type: 0, domain: '00001', tag: 'Ui', message: 'line' }
+  await act(async () => f.listeners.get('deviceLogEntry')('stream', entry))
+  await setLogFilter(f.host, 'processName', 'pid-99')
+  assert.equal(button(f.host, 'deviceLogSaveFiltered').disabled, true)
+  await setLogFilter(f.host, 'processName', 'pid-42')
+  assert.equal(button(f.host, 'deviceLogSaveFiltered').disabled, false)
+  assert.equal(entry.processName, undefined)
 })
 
 test('Android logcat searches folded lines alongside PID, exports the original and handles EOF', async (t) => {
   let widget
   const f = await logFixture(t, {}, value => { widget = value })
   await act(async () => runInAction(() => {
-    f.store.target = { key: 'android:A', platform: 'android', name: 'Phone' }
+    f.store.toolDevice = { key: 'android:A', platform: 'android', name: 'Phone' }
   }))
   const id = 'android:logcat:1'
   await act(async () => f.opens[1].resolve(id))
@@ -1066,24 +1086,24 @@ test('Android logcat searches folded lines alongside PID, exports the original a
   assert.ok(f.host.querySelector('input[aria-label="androidLogPid"]'))
   assert.ok(f.host.querySelector('option[value="7"]'))
   const message = '  first\nsecond  \n'
-  await act(async () => f.listeners.get('hilogEntry')(id, {
-    date: new Date(), pid: 42, tid: 43, level: 7, tag: 'CrashTag', bundleName: '42', message,
+  await act(async () => f.listeners.get('deviceLogEntry')(id, {
+    date: new Date(), pid: 42, tid: 43, level: 7, tag: 'CrashTag', message,
   }))
   const preview = () => widget.displayEntries[0].container.querySelector('.ui-logcat-message').textContent
   assert.equal(preview(), '  first')
-  await setLogFilter(f.host, 'hilogSearchMessage', ' SECOND ')
+  await setLogFilter(f.host, 'deviceLogSearchMessage', ' SECOND ')
   assert.equal(preview(), 'second  ')
   await setLogFilter(f.host, 'androidLogPid', '99')
   assert.equal(widget.displayEntries.length, 0)
-  assert.match(f.host.textContent, /hilogNoResults/)
+  assert.match(f.host.textContent, /deviceLogNoResults/)
   await setLogFilter(f.host, 'androidLogPid', '42')
   assert.equal(preview(), 'second  ')
-  assert.doesNotMatch(f.host.textContent, /hilogNoResults/)
-  await act(async () => button(f.host, 'hilogSaveFiltered').click())
+  assert.doesNotMatch(f.host.textContent, /deviceLogNoResults/)
+  await act(async () => button(f.host, 'deviceLogSaveFiltered').click())
   assert.ok(f.downloads[0][0].endsWith(` F CrashTag: ${message}`), 'export preserves the original message and tag')
-  await setLogFilter(f.host, 'hilogSearchMessage', '')
+  await setLogFilter(f.host, 'deviceLogSearchMessage', '')
   assert.equal(preview(), '  first')
-  await act(async () => f.listeners.get('hilogEnded')(id))
+  await act(async () => f.listeners.get('deviceLogsEnded')(id))
   assert.ok(f.host.querySelector('[role="alert"]'))
   assert.equal(button(f.host, 'pause').disabled, true)
 })
@@ -1091,7 +1111,7 @@ test('Android logcat searches folded lines alongside PID, exports the original a
 test('terminal keeps hidden output and draft input on its own session, then detaches on device replacement', async t => {
   const boundary = terminalBoundary()
   const listeners = new Map(), writes = [], killed = []
-  const store = observable({ target: { key: 'first' }, panel: 'shell', theme: 'light' })
+  const store = observable({ toolDevice: { key: 'first' }, panel: 'shell', theme: 'light' })
   const f = await fixture(t, 'shell/Term', {
     ...boundary, store, props: { visible: true, onCreate() {}, onSessionIdChange() {} },
     main: {
@@ -1113,7 +1133,7 @@ test('terminal keeps hidden output and draft input on its own session, then deta
   await f.render({ visible: true })
   assert.equal(boundary.instances.length, 1)
   assert.ok(boundary.fit.length > before)
-  await act(async () => runInAction(() => { store.target = { key: 'second' } }))
+  await act(async () => runInAction(() => { store.toolDevice = { key: 'second' } }))
   assert.deepEqual(killed, ['session-first'])
   await act(async () => oldData('session-first', 'late output'))
   const replacement = boundary.instances[1]
@@ -1158,13 +1178,39 @@ test('terminal releases a created handle when fitting fails before adoption', as
   assert.deepEqual(killed, ['created'])
 })
 
+for (const stage of ['resize', 'activate']) {
+  test('terminal releases its Android shell when initial ' + stage + ' fails', async () => {
+    const b = terminalBoundary(), states = [], killed = [], actions = []
+    const term = new b.mocks['@xterm/xterm'].Terminal()
+    const { bindDeviceSession } = load('src/renderer/main/components/shell/deviceSession.ts', {}, {
+      main: {
+        on: () => () => {}, createShell: async () => 'opaque', killShell: id => killed.push(id),
+        resizeAndroidShell: async () => {
+          actions.push('resize')
+          if (stage === 'resize') throw Error('size failed')
+        },
+        activateShell: async () => { actions.push('activate'); throw Error('adoption failed') },
+      },
+    })
+    const session = bindDeviceSession(term, {
+      android: true, device: 'phone', current: () => true, fit() {}, publish() {}, status: value => states.push(value),
+    })
+    await session.start()
+    assert.equal(session.id, '')
+    session.dispose()
+    assert.deepEqual(actions, stage === 'resize' ? ['resize'] : ['resize', 'activate'])
+    assert.equal(states.at(-1), 'error')
+    assert.deepEqual(killed, ['opaque'])
+  })
+}
+
 test('terminal Android initial prompt acknowledgement preserves a later input failure', async () => {
   const b = terminalBoundary(), states = [], drain = deferred(), started = deferred()
   const term = new b.mocks['@xterm/xterm'].Terminal()
   const { bindDeviceSession } = load('src/renderer/main/components/shell/deviceSession.ts', {}, {
     main: { on: () => () => {}, createShell: async () => 'android:current', killShell() {},
-      resizeAndroidShell: async () => {}, writeShell: async (_, text) => {
-        if (text) throw Error('input failed')
+      resizeAndroidShell: async () => {}, writeShell: async () => { throw Error('input failed') },
+      activateShell: async () => {
         started.resolve()
         await drain.promise
       } },
@@ -1181,12 +1227,12 @@ test('terminal Android initial prompt acknowledgement preserves a later input fa
   assert.deepEqual(states, ['loading', 'ready', 'error'])
 })
 
-test('hilog expired row menu cannot clear records from a restarted stream', async t => {
+test('device logs: expired row menu cannot clear records from a restarted stream', async t => {
   let widget, menu
   const f = await logFixture(t, {}, current => { widget = current }, {
     'share/renderer/lib/contextMenu': (_, template) => { menu = template },
   })
-  const emit = (id, message) => f.listeners.get('hilogEntry')(id, {
+  const emit = (id, message) => f.listeners.get('deviceLogEntry')(id, {
     date: new Date(), pid: 1, tid: 2, level: 4, tag: 'test', message,
   })
   await act(async () => f.opens[0].resolve('first'))
@@ -1198,17 +1244,17 @@ test('hilog expired row menu cannot clear records from a restarted stream', asyn
   await act(async () => f.opens[1].resolve('replacement'))
   await act(async () => emit('replacement', 'new'))
   await act(async () => menu.find(item => item.label === 'clear').click())
-  assert.equal(button(f.host, 'hilogSaveAll').disabled, false)
-  await act(async () => button(f.host, 'hilogSaveAll').click())
+  assert.equal(button(f.host, 'deviceLogSaveAll').disabled, false)
+  await act(async () => button(f.host, 'deviceLogSaveAll').click())
   assert.match(f.downloads[0][0], /new$/)
 })
 
-test('hilog switching panels retains filters and export, drops hidden output, and cleans up on device switch', async t => {
+test('device logs: switching panels retains filters and export, drops hidden output, and cleans up on device switch', async t => {
   const f = await logFixture(t)
   const entry = { date: new Date(), level: 5, type: 1, domain: '123', tag: 'sample',
-    pid: 12, tid: 34, bundleName: 'pkg', message: 'multi\nline' }
+    pid: 12, tid: 34, processName: 'pkg', message: 'multi\nline' }
   await act(async () => f.opens[0].resolve('first'))
-  const receive = f.listeners.get('hilogEntry')
+  const receive = f.listeners.get('deviceLogEntry')
   await act(async () => receive('first', entry))
   const filter = f.host.querySelector('input[type="search"]')
   await act(async () => {
@@ -1220,15 +1266,15 @@ test('hilog switching panels retains filters and export, drops hidden output, an
   await act(async () => runInAction(() => { f.store.panel = 'hilog' }))
   assert.equal(f.opens.length, 1)
   assert.equal(filter.value, 'no-match')
-  await act(async () => button(f.host, 'hilogSaveAll').click())
+  await act(async () => button(f.host, 'deviceLogSaveAll').click())
   assert.match(f.downloads[0][0], /12 {4}34 {4}W I123\/sample: multi\nline$/)
   assert.doesNotMatch(f.downloads[0][0], /hidden/)
-  await act(async () => runInAction(() => { f.store.target = { key: 'B', name: 'Second' } }))
+  await act(async () => runInAction(() => { f.store.toolDevice = { key: 'B', name: 'Second' } }))
   await act(async () => f.opens[1].resolve('second'))
   await act(async () => receive('first', entry))
   assert.deepEqual(f.closed, ['first'])
-  assert.ok(button(f.host, 'hilogSaveAll').disabled)
-  assert.ok(button(f.host, 'hilogSaveFiltered').disabled)
+  assert.ok(button(f.host, 'deviceLogSaveAll').disabled)
+  assert.ok(button(f.host, 'deviceLogSaveFiltered').disabled)
   await act(async () => f.root.unmount())
   assert.deepEqual(f.closed, ['first', 'second'])
   assert.equal(f.listeners.size, 0)

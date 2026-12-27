@@ -4,7 +4,7 @@ import { t } from 'common/util'
 import type { ITarget } from 'common/types'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
-import { hasIosTools, isToolPage, navigationGroups, type WorkspacePage } from '../../workspace'
+import { deviceLogsPage, hasIosTools, isToolPage, navigationGroups, type WorkspacePage } from '../../workspace'
 import brandLight from '../../../assets/icon.png'
 import brandDark from '../../../assets/icon-dark.png'
 import StartMirrorIcon from './StartMirrorIcon'
@@ -18,7 +18,7 @@ const icons = {
   files: 'file',
   screenshot: 'camera',
   shell: 'terminal',
-  hilog: 'list',
+  [deviceLogsPage]: 'list',
   process: 'processor',
   layout: 'debug',
   webview: 'browser',
@@ -32,9 +32,9 @@ function pageLabel(page: WorkspacePage, ios: boolean, android: boolean) {
       return t('deviceFiles')
     case 'shell':
       return ios ? t('iosDeviceFiles') : t('shell')
-    case 'hilog':
+    case deviceLogsPage:
       if (ios) return t('iosDeviceLogs')
-      return android ? t('androidLogcat') : t('hilog')
+      return android ? t('androidLogcat') : t('deviceLogs')
     case 'settings':
       return t('settings')
     case 'overview':
@@ -86,15 +86,15 @@ export default observer(function Workspace({
   feedback,
   onOpenSettings,
 }: PropsWithChildren<{ feedback?: ReactNode; onOpenSettings: () => void }>) {
-  const { theme, panel, overviewTarget, target, ready } = store
+  const { theme, panel, overviewTarget, toolDevice, ready } = store
   useMainFeedback(theme)
 
   const ios = overviewTarget?.platform === 'ios' ? overviewTarget : null
   const needsTrust = ios !== null && !hasIosTools(ios)
-  const mirrorDevice = needsTrust ? null : ios ?? target
+  const mirrorDevice = needsTrust ? null : ios ?? toolDevice
   const visiblePage = ios && panel === 'files' ? 'shell' : panel
   const group = navigationGroups.find(({ pages }) => pages.some((page) => page === visiblePage))
-  const label = (page: WorkspacePage) => pageLabel(page, !!ios, target?.platform === 'android')
+  const label = (page: WorkspacePage) => pageLabel(page, !!ios, toolDevice?.platform === 'android')
 
   return (
     <div className={Style.workspace} data-theme={theme} data-workspace>

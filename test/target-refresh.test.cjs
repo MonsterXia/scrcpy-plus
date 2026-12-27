@@ -147,9 +147,9 @@ async function fixture(t, badHello = false, savedPanel = null) {
   imports['./hdc/base'].invalidateHdcTarget = () => {}
   imports['./hdc/hilog'].invalidateHilog = () => {}
   await loadSource('src/main/lib/hdc.ts', imports).init()
-  const getTargets = handlers.get('getTargets')
+  const getHarmonyTargets = handlers.get('getHarmonyTargets')
   const events = new Map()
-  const main = { getDevices: async () => ({ targets: await getTargets(), errors: [] }), getMainStore: async name => name === 'panel' ? savedPanel : null,
+  const main = { getDevices: async () => ({ targets: (await getHarmonyTargets()).map(row => ({ ...row, platform: 'harmony' })), errors: [] }), getMainStore: async name => name === 'panel' ? savedPanel : null,
     on: (name, handler) => events.set(name, handler) }
   const store = loadSource('src/renderer/main/store/index.ts', {
     '../../lib/util': { setMainStore() {} },
@@ -170,7 +170,7 @@ async function fixture(t, badHello = false, savedPanel = null) {
     const notifications = []
     return require('./helpers/target-picker.cjs')((file, imports) => loadSource(file, imports, { main }), store, notifications)
   }
-  return { state, logs, getTargets, store, toolbar, events, server }
+  return { state, logs, getHarmonyTargets, store, toolbar, events, server }
 }
 
 test('unknown persisted panel falls back to devices while valid navigation remains compatible', async t => {
@@ -225,12 +225,12 @@ test('fixture cleanup closes a peer whose accept event arrives after teardown st
   assert.equal(f.state.requests.length, requestCount)
 })
 
-test('network keys survive real hdcClient, getTargets, selection and toolbar options', { timeout: 5000 }, async (t) => {
+test('network keys survive real hdcClient, getHarmonyTargets, selection and toolbar options', { timeout: 5000 }, async (t) => {
   const { state, store, toolbar } = await fixture(t)
   state.keys = [KEY, OTHER]
   await store.refreshTargets()
   store.selectOverviewTarget(OTHER)
-  assert.equal(store.target.key, OTHER)
+  assert.equal(store.toolDevice.key, OTHER)
   assert.deepEqual(Array.from(store.targets, (target) => target.key), [KEY, OTHER])
   assert.equal(toolbar().select.value, OTHER)
   assert.deepEqual(toolbar().select.options, [['Synthetic network target · 1', KEY], ['Synthetic network target · 2', OTHER]])
@@ -241,11 +241,11 @@ test('empty network list clears selection; a new port can be selected after reco
   const { state, store, toolbar, events } = await fixture(t)
   state.keys = []
   await events.get('changeTarget')()
-  assert.equal(store.target, null)
+  assert.equal(store.toolDevice, null)
   assert.equal(toolbar().select.disabled, true)
   state.keys = [OTHER]
   await store.refreshTargets()
-  assert.equal(store.target.key, OTHER)
+  assert.equal(store.toolDevice.key, OTHER)
   assert.equal(toolbar().select.disabled, false)
 })
 
@@ -253,11 +253,11 @@ test('host handshake failure is diagnosed and manual refresh recovers', { timeou
   const { state, logs, store } = await fixture(t)
   state.badHello = true
   await store.refreshTargets()
-  assert.equal(store.target, null)
+  assert.equal(store.toolDevice, null)
   assert.ok(logs.some(({ level, args }) => level === 'error' && args[0] === 'Failed to list HDC targets'))
   state.badHello = false
   await store.refreshTargets()
-  assert.equal(store.target.key, KEY)
+  assert.equal(store.toolDevice.key, KEY)
 })
 
 test('failed enumeration reports an error and a later refresh reports success', { timeout: 5000 }, async (t) => {
@@ -267,11 +267,11 @@ test('failed enumeration reports an error and a later refresh reports success', 
   await ui.refresh()
   assert.equal(ui.notifications.some(([, options]) => options.icon === 'success'), false)
   assert.equal(ui.notifications.at(-1)[1].icon, 'error')
-  assert.equal(store.target, null)
+  assert.equal(store.toolDevice, null)
   state.badHello = false
   await ui.refresh()
   assert.equal(ui.notifications.at(-1)[1].icon, 'success')
-  assert.equal(store.target.key, KEY)
+  assert.equal(store.toolDevice.key, KEY)
 })
 
 test('normal empty enumeration still reports successful refresh', { timeout: 5000 }, async (t) => {
@@ -280,20 +280,20 @@ test('normal empty enumeration still reports successful refresh', { timeout: 500
   const ui = toolbar()
   await ui.refresh()
   assert.equal(ui.notifications.at(-1)[1].icon, 'success')
-  assert.equal(store.target, null)
+  assert.equal(store.toolDevice, null)
 })
 
 test('startup failure finishes initialization and a device event restores the selector', { timeout: 5000 }, async (t) => {
   const { state, store, toolbar, events } = await fixture(t, true)
   assert.equal(store.ready, true)
   assert.equal(store.targetsError, true)
-  assert.equal(store.target, null)
+  assert.equal(store.toolDevice, null)
   assert.deepEqual(toolbar().select.options, [['targetNotConnected', '']])
   assert.equal(store.targetsError, true, 'the new picker keeps refresh failure in its separate visible alert')
   state.badHello = false
   await events.get('changeTarget')()
   assert.equal(store.targetsError, false)
-  assert.equal(store.target.key, KEY)
+  assert.equal(store.toolDevice.key, KEY)
   assert.equal(toolbar().select.disabled, false)
 })
 

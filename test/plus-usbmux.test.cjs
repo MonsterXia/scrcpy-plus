@@ -51,6 +51,8 @@ test('iOS discovery speaks framed usbmux and lockdown directly and keeps the USB
   assert.equal(targets.length, 1)
   assert.equal(targets[0].key, 'ios:01234567-1234567890abcdef')
   assert.equal(targets[0].name, 'iPhone Fixture')
+  assert.equal(targets[0].platform, 'ios')
+  assert.equal('ohosVersion' in targets[0] || 'sdkVersion' in targets[0], false)
   assert.equal(targets[0].state, 'ready')
   assert.equal(targets[0].model, 'iPhone14,5')
   assert.deepEqual(f.seen.map(x => x.MessageType || x.Key), ['ListDevices', 'Connect', 'DeviceName', 'ProductType'])

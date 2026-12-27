@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from 'react'
 import { observer } from 'mobx-react-lite'
-import useHapDrop from '../lib/useHapDrop'
+import usePackageDrop from '../lib/usePackageDrop'
 import Screencast, { ScreencastStatus } from './components/Screencast'
 import Toolbar from './components/Toolbar'
 import statusStyles from '../components/MirrorStatus.module.scss'
@@ -11,7 +11,7 @@ import store from './store'
 export default observer(function MirrorPage() {
   const [attempt, setAttempt] = useState(0)
   const session = store.session
-  useHapDrop(session?.target.key, session?.target.connectionGeneration)
+  usePackageDrop(session?.target)
 
   useEffect(() => {
     const lifetime = new AbortController()

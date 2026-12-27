@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { action, computed, makeObservable, observable, runInAction } from 'mobx'
-import type { IProcess } from '../../common/types'
+import type { DesktopProcess } from '../../common/types'
 import fileSize from '@scrcpy-plus/utilities/fileSize'
 import BaseStore from '../store/BaseStore'
 
@@ -10,8 +10,8 @@ export function formatMemory(bytes: number) {
 }
 
 class ProcessStore extends BaseStore {
-  processes: IProcess[] = []
-  process: IProcess | null = null
+  processes: DesktopProcess[] = []
+  process: DesktopProcess | null = null
   filter = ''
   error = false
   loading = false
@@ -37,7 +37,7 @@ class ProcessStore extends BaseStore {
       .some(field => field.toLowerCase().includes(query)))
   }
 
-  select(row: IProcess | number | null) {
+  select(row: DesktopProcess | number | null) {
     this.process = this.visible.find(entry => typeof row === 'number' ? entry.pid === row : entry === row) ?? null
   }
 

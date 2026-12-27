@@ -1,5 +1,5 @@
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
-import type { IAppDeviceScope } from 'common/types'
+import type { AppCatalogQuery } from 'common/types'
 import getPort from '@scrcpy-plus/utilities/getPort'
 import log from 'share/common/log'
 import { handleEvent } from 'share/main/lib/util'
@@ -52,6 +52,8 @@ export function observeHdcDaemon(host: string, port: number, identity: string) {
   return true
 }
 
+export class HdcConnectionChanged extends Error {}
+
 function currentService(force = false): ServiceState {
   // hdc.ts exposes the live client's options through a getter. A replacement
   // client can have the same host and port, so include the options identity.
@@ -64,7 +66,7 @@ function currentService(force = false): ServiceState {
     const authority = new AbortController()
     service = { options, host, port, authority, lifetime: new AbortController(), targets: new Map() }
     endpointOwners.set(address, authority)
-    const changed = new Error('HDC endpoint changed')
+    const changed = new HdcConnectionChanged('HDC endpoint changed')
     priorOwner?.abort(changed)
     previous?.lifetime.abort(changed)
   }
@@ -72,7 +74,7 @@ function currentService(force = false): ServiceState {
 }
 
 function requireCurrentService(startedOn: ServiceState) {
-  if (currentService() !== startedOn) throw new Error('HDC endpoint changed')
+  if (currentService() !== startedOn) throw new HdcConnectionChanged('HDC endpoint changed')
 }
 
 export function invalidateHdcRoutes() {
@@ -84,7 +86,7 @@ export function invalidateHdcTarget(connectKey: string) {
   const { targets } = currentService()
   const target = targets.get(connectKey)
   targets.delete(connectKey)
-  target?.lifetime.abort(new Error('HDC device lifetime changed'))
+  target?.lifetime.abort(new HdcConnectionChanged('HDC device lifetime changed'))
 }
 
 export function bindHdcRoute(connectKey: string, expectedGeneration?: number) {
@@ -96,7 +98,7 @@ export function bindHdcRoute(connectKey: string, expectedGeneration?: number) {
   const daemonRevision = daemonIdentities.get(address)?.revision ?? 0
   const target = targetState(service, connectKey)
   if (expectedGeneration !== undefined && expectedGeneration !== target.generation) {
-    throw new Error('HDC device lifetime changed')
+    throw new HdcConnectionChanged('HDC device lifetime changed')
   }
   const targetSignal = target.lifetime.signal
   const authoritySignal = AbortSignal.any([service.authority.signal, targetSignal])
@@ -413,12 +415,12 @@ export async function forwardTcp(connectKey: string, remote: string): Promise<We
 export function init(c: DeviceClient) {
   client = c
   currentService(true)
-  handleEvent('getProcesses', async (key: string, scope?: IAppDeviceScope) => {
-    if (typeof scope?.connectionGeneration !== 'number') throw new Error('HarmonyOS app device scope is unavailable')
-    const route = bindHdcRoute(key, scope.connectionGeneration)
+  handleEvent('getProcesses', async (key: string, query?: AppCatalogQuery) => {
+    if (typeof query?.connectionGeneration !== 'number') throw new Error('HarmonyOS app device scope is unavailable')
+    const route = bindHdcRoute(key, query.connectionGeneration)
     const rows = await readProcessList(route.shell)
     route.assertCurrent()
-    return { rows, scope: { connectionGeneration: route.generation } }
+    return { rows, scope: { platform: 'harmony', connectionGeneration: route.generation } }
   })
 }
 

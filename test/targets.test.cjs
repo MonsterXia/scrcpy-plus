@@ -64,10 +64,10 @@ async function loadTargets(client, detectServerPort = async () => undefined, con
   await module.exports.init()
   logs.length = 0
   return {
-    getTargets: async (...args) => JSON.parse(JSON.stringify(await handlers.get('getTargets')(...args))),
+    getHarmonyTargets: async (...args) => JSON.parse(JSON.stringify(await handlers.get('getHarmonyTargets')(...args))),
     getSnapshot: module.exports.getHarmonyTargetSnapshot,
     diagnose: module.exports.diagnoseHdc,
-    getOverview: (...args) => handlers.get('getOverview')(...args),
+    getHarmonyOverview: (...args) => handlers.get('getHarmonyOverview')(...args),
     openCli: handlers.get('openHdcCli'),
     willQuit: lifecycle.get('will-quit'),
     deviceEvents: module.exports.deviceEvents,
@@ -113,10 +113,10 @@ const clientFor = (entries) => ({
 
 test('a failed device does not hide healthy devices or change their order', async () => {
   const error = new Error('device disconnected during parameter read')
-  const { getTargets, logs } = await loadTargets(clientFor({
+  const { getHarmonyTargets, logs } = await loadTargets(clientFor({
     first: parameters(), broken: error, last: parameters('OpenHarmony 4.1.0(API Version 11 Release)'),
   }))
-  assert.deepEqual(await getTargets(), [
+  assert.deepEqual(await getHarmonyTargets(), [
     { key: 'first', name: 'nova 15', ohosVersion: '7.0.0.109', sdkVersion: '26', connectionGeneration: 1 },
     { key: 'last', name: 'nova 15', ohosVersion: '4.1.0', sdkVersion: '26', connectionGeneration: 2 },
   ])
@@ -130,8 +130,8 @@ test('a synchronous parameter read failure is isolated too', async () => {
     if (key === 'gone') throw new Error('target disappeared')
     return lookup(key)
   }
-  const { getTargets } = await loadTargets(client)
-  assert.deepEqual((await getTargets()).map(({ key }) => key), ['good'])
+  const { getHarmonyTargets } = await loadTargets(client)
+  assert.deepEqual((await getHarmonyTargets()).map(({ key }) => key), ['good'])
 })
 
 for (const [label, input, expected] of [
@@ -150,8 +150,8 @@ for (const [label, input, expected] of [
   test(`version compatibility: ${label}`, async () => {
     const props = parameters()
     props['const.product.software.version'] = input
-    const { getTargets } = await loadTargets(clientFor({ device: props, healthy: parameters() }))
-    const targets = await getTargets()
+    const { getHarmonyTargets } = await loadTargets(clientFor({ device: props, healthy: parameters() }))
+    const targets = await getHarmonyTargets()
     assert.equal(targets.length, 2, 'Incomplete metadata must not hide connected devices')
     assert.equal(targets[0].ohosVersion, expected)
     assert.equal(targets[1].ohosVersion, '7.0.0.109')
@@ -159,8 +159,8 @@ for (const [label, input, expected] of [
 }
 
 test('missing optional metadata preserves a selectable key and string IPC fields', async () => {
-  const { getTargets, logs } = await loadTargets(clientFor({ unnamed: {} }))
-  assert.deepEqual(await getTargets(), [
+  const { getHarmonyTargets, logs } = await loadTargets(clientFor({ unnamed: {} }))
+  assert.deepEqual(await getHarmonyTargets(), [
     { key: 'unnamed', name: 'unnamed', ohosVersion: '', sdkVersion: '', connectionGeneration: 1 },
   ])
   assert.ok(logs.some(({ level, args }) => level === 'warn' && args.includes('unnamed')))
@@ -168,15 +168,15 @@ test('missing optional metadata preserves a selectable key and string IPC fields
 
 test('parameter whitespace is removed from the display name and API version', async () => {
   const props = { ...parameters(), 'const.product.name': ' nova 15\n', 'const.ohos.apiversion': '26 ' }
-  const { getTargets } = await loadTargets(clientFor({ device: props }))
-  assert.deepEqual(await getTargets(), [
+  const { getHarmonyTargets } = await loadTargets(clientFor({ device: props }))
+  assert.deepEqual(await getHarmonyTargets(), [
     { key: 'device', name: 'nova 15', ohosVersion: '7.0.0.109', sdkVersion: '26', connectionGeneration: 1 },
   ])
 })
 
 test('no connected devices has an informational diagnostic, not a read failure', async () => {
-  const { getTargets, logs } = await loadTargets(clientFor({}))
-  assert.deepEqual(await getTargets(), [])
+  const { getHarmonyTargets, logs } = await loadTargets(clientFor({}))
+  assert.deepEqual(await getHarmonyTargets(), [])
   assert.ok(logs.some(({ level }) => level === 'info'))
   assert.ok(!logs.some(({ level }) => level === 'warn' || level === 'error'))
 })
@@ -184,8 +184,8 @@ test('no connected devices has an informational diagnostic, not a read failure',
 test('all failed devices reject with per-device causes and an aggregate diagnostic', async () => {
   const first = new Error('unauthorized')
   const second = new Error('transport closed')
-  const { getTargets, logs } = await loadTargets(clientFor({ first, second }))
-  await assert.rejects(getTargets(), /No HDC target parameters could be read/)
+  const { getHarmonyTargets, logs } = await loadTargets(clientFor({ first, second }))
+  await assert.rejects(getHarmonyTargets(), /No HDC target parameters could be read/)
   for (const [key, error] of [['first', first], ['second', second]]) {
     assert.ok(logs.some(({ level, args }) => level === 'warn' && args.includes(key) && args.includes(error)))
   }
@@ -199,25 +199,25 @@ test('list failure rejects with a diagnostic and can recover on the next refresh
     if (!connected) throw error
     return ['device']
   } }
-  const { getTargets, logs } = await loadTargets(client)
-  await assert.rejects(getTargets(), /Failed to list HDC targets/)
+  const { getHarmonyTargets, logs } = await loadTargets(client)
+  await assert.rejects(getHarmonyTargets(), /Failed to list HDC targets/)
   assert.ok(logs.some(({ level, args }) => level === 'error' && args.includes(error)))
   connected = true
-  assert.deepEqual((await getTargets()).map(({ key }) => key), ['device'])
+  assert.deepEqual((await getHarmonyTargets()).map(({ key }) => key), ['device'])
 })
 
 test('disconnect and reconnect do not retain a failed target or stale parameters', async () => {
   const entries = { device: parameters() }
-  const { getTargets } = await loadTargets(clientFor(entries))
-  const first = await getTargets()
+  const { getHarmonyTargets } = await loadTargets(clientFor(entries))
+  const first = await getHarmonyTargets()
   assert.equal(first.length, 1)
-  assert.equal((await getTargets())[0].connectionGeneration, first[0].connectionGeneration)
+  assert.equal((await getHarmonyTargets())[0].connectionGeneration, first[0].connectionGeneration)
   entries.device = new Error('disconnected')
-  await assert.rejects(getTargets(), /No HDC target parameters could be read/)
+  await assert.rejects(getHarmonyTargets(), /No HDC target parameters could be read/)
   delete entries.device
-  assert.deepEqual(await getTargets(), [])
+  assert.deepEqual(await getHarmonyTargets(), [])
   entries.device = parameters('PSN-AL00 7.0.0.110(SP7)')
-  const replacement = (await getTargets())[0]
+  const replacement = (await getHarmonyTargets())[0]
   assert.equal(replacement.ohosVersion, '7.0.0.110')
   assert.notEqual(replacement.connectionGeneration, first[0].connectionGeneration)
 })
@@ -228,12 +228,12 @@ test('startup and refresh follow a running HDC server when its port changes', as
   const client = {
     async listTargets() { ports.push(this.options.port); return [] },
   }
-  const { getTargets } = await loadTargets(client, async () => port)
-  await getTargets()
+  const { getHarmonyTargets } = await loadTargets(client, async () => port)
+  await getHarmonyTargets()
   port = 45670
-  await getTargets()
+  await getHarmonyTargets()
   port = undefined
-  await getTargets()
+  await getHarmonyTargets()
   assert.deepEqual(ports, [55578, 45670, 8710])
 })
 
@@ -254,10 +254,10 @@ test('late discovery from a replaced HDC client cannot publish device keys', asy
   const f = await loadTargets(client, async () => port)
   const published = []
   f.deviceEvents.on('targets', keys => published.push(Array.from(keys)))
-  const oldResult = f.getTargets()
+  const oldResult = f.getHarmonyTargets()
   await started.promise
   port = 45670
-  assert.equal((await f.getTargets())[0].key, 'new')
+  assert.equal((await f.getHarmonyTargets())[0].key, 'new')
   const rejected = assert.rejects(oldResult, /HDC server changed/)
   pending.resolve(['old'])
   await rejected
@@ -280,7 +280,7 @@ test('a retired HDC tracker cannot send its queued renderer notification', async
   trackers.get(port).emit('add', 'same-key')
   assert.equal(scheduled.length, 1)
   port = 45670
-  await f.getTargets()
+  await f.getHarmonyTargets()
   scheduled.shift()()
   assert.deepEqual(f.notifications, [])
   trackers.get(port).emit('add', 'same-key')
@@ -302,7 +302,7 @@ test('tracker failure keeps the already queued removal notification for the same
   }, undefined, { schedule: fn => scheduled.push(fn) })
   trackers[0].emit('remove', 'gone')
   trackers[0].emit('error', new Error('disconnected'))
-  await f.getTargets()
+  await f.getHarmonyTargets()
   assert.equal(trackers.length, 2)
   scheduled.shift()()
   assert.deepEqual(f.notifications, [['main', 'changeTarget']])
@@ -318,7 +318,7 @@ test('a cancelled discovery stops waiting for a shared tracker without cancellin
   })
   const controller = new AbortController()
   const cancelled = f.getSnapshot(controller.signal)
-  const manual = f.getTargets()
+  const manual = f.getHarmonyTargets()
   await new Promise(resolve => setImmediate(resolve))
   controller.abort(Error('discovery cancelled'))
   const result = await Promise.race([
@@ -349,7 +349,7 @@ test('a silent tracker times out before the discovery budget and its late connec
     '../../window/screencast': { listSessions: () => [] },
   })
   const discovery = getDevices()
-  const pending = f.getTargets()
+  const pending = f.getHarmonyTargets()
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(lists, 0)
   t.mock.timers.tick(5000)
@@ -439,10 +439,10 @@ test('a new discovered HDC PID on the same port replaces the target snapshot own
     return 55578
   })
   f.deviceEvents.on('serverChanged', port => switched.push(port))
-  await f.getTargets()
+  await f.getHarmonyTargets()
   pid = '456'
-  await f.getTargets()
-  await f.getTargets()
+  await f.getHarmonyTargets()
+  await f.getHarmonyTargets()
   assert.deepEqual(switched, [55578])
 })
 
@@ -462,10 +462,10 @@ test('an overview stops before reading remaining fields after an HDC server chan
       return ''
     },
   }, async () => port)
-  const old = f.getOverview('same-key')
+  const old = f.getHarmonyOverview('same-key')
   await started.promise
   port = 45670
-  await f.getTargets()
+  await f.getHarmonyTargets()
   const rejected = assert.rejects(old, /HDC server changed/)
   first.resolve({})
   await rejected
@@ -489,7 +489,7 @@ test('the configured HDC executable and terminal directory use the same setting'
   }, undefined, {
     settings, launch, platform: 'win32', exists: file => file === binary,
   })
-  await f.getTargets()
+  await f.getHarmonyTargets()
   f.openCli()
   settings.hdcPath = 'hdc'
   f.openCli()
@@ -514,12 +514,12 @@ test('will-quit waits once for the selected local HDC shutdown after earlier cle
   settings.killHdcWhenExit = true
   f.willQuit({ ...event, defaultPrevented: true })
   port = 55578
-  await f.getTargets()
+  await f.getHarmonyTargets()
   f.willQuit(event)
   assert.deepEqual(stops, [])
   assert.equal(prevented, 0)
   port = undefined
-  await f.getTargets()
+  await f.getHarmonyTargets()
   f.willQuit(event)
   f.willQuit(event)
   assert.deepEqual(stops, [8710])

@@ -322,7 +322,10 @@ exports.screencastMain = function (
     addDriver,
     setAutomationHooks: windowModule.setAutomationHooks,
     isCaptureDocument: windowModule.isCaptureDocument,
-    show: (target = { key: 'synthetic-target', name: 'Synthetic', ohosVersion: '', sdkVersion: '' }, gui = true) => windowModule.showWin(target, gui),
+    show(target = { key: 'synthetic-target', name: 'Synthetic', platform: 'harmony', ohosVersion: '', sdkVersion: '' }, gui = true) {
+      assert.equal(target.platform, 'harmony', 'showWin requires a discovered HarmonyOS target')
+      return windowModule.showWin(target, gui)
+    },
     listSessions: windowModule.listSessions,
     closeSession: windowModule.closeSession,
     diagnose: windowModule.diagnoseCapture,

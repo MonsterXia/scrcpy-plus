@@ -52,7 +52,7 @@ async function check() {
     assert.deepEqual(keys[0], ['getPathForFile', 'setTitle'])
     assert.ok(keys[1].includes('on') && keys[1].includes('getDevices'))
     assert.deepEqual(keys[2], ['createServer', 'existsSync', 'isDir', 'isEmptyDir',
-      'mkdir', 'readFile', 'rmdir', 'tmpdir', 'writeFile'])
+      'mkdir', 'readFile', 'rmdir', 'tmpdir', 'writeFile', 'writeFileAtomically'])
     if (surface) assert.deepEqual(keys, surface)
     surface = keys
     assert.deepEqual(await evaluate('nodeAccess'), Array(3).fill('undefined'))
@@ -100,18 +100,22 @@ async function check() {
   }
 
   // Use real argument shapes, covering both device keys and session handles.
+  const scoped = new Set(['getBundleInfos', 'installBundle', 'startBundle', 'stopBundle',
+    'cleanBundleData', 'cleanBundleCache', 'uninstallBundle'])
   const deviceCalls = {
-    getBundles: [false], getBundleInfos: [['fixture.app']], installBundle: ['/tmp/fixture'],
+    getBundles: [false, { connectionGeneration: 1 }], getBundleInfos: [['fixture.app']], installBundle: ['/tmp/fixture'],
     startBundle: ['fixture.app', 'Ability'], stopBundle: ['fixture.app'],
     cleanBundleData: ['fixture.app'], cleanBundleCache: ['fixture.app'], uninstallBundle: ['fixture.app'],
-    getTopBundle: [], getProcesses: [], getWebviews: [123], dumpLayout: [], screencap: [],
-    createShell: [], writeShell: ['fixture'], killShell: [],
-    openHilog: [], pauseHilog: [], resumeHilog: [], closeHilog: [],
+    getTopBundle: [], getProcesses: [{ connectionGeneration: 1 }], getWebviews: [123], dumpLayout: [], screencap: [],
+    createShell: [], activateShell: [], writeShell: ['fixture'], killShell: [],
+    openDeviceLogs: [], pauseDeviceLogs: [], resumeDeviceLogs: [], closeDeviceLogs: [],
   }
   for (const [name, args] of Object.entries(deviceCalls)) {
     for (const namespace of ['', 'android:']) {
       const channel = namespace + (name === 'dumpLayout' ? 'dumpWindowHierarchy' : name)
-      await checkRequest(name, channel, [namespace + 'fixture', ...args])
+      const scope = namespace ? { platform: 'android', connectionGeneration: 1, androidUserId: '0' }
+        : { platform: 'harmony', connectionGeneration: 1 }
+      await checkRequest(name, channel, [namespace + 'fixture', ...args, ...(scoped.has(name) ? [scope] : [])])
     }
   }
 

@@ -260,7 +260,6 @@ export async function discoverAndroid() {
       state: connections.get(`android:${device.serial}`)?.connected ? 'ready'
         : duplicate ? 'unavailable'
           : device.state === 'device' || matches ? 'ready' : device.state,
-      ohosVersion: '', sdkVersion: '',
     }
   })
   for (const peers of usbByIdentity.values()) {
@@ -271,7 +270,7 @@ export async function discoverAndroid() {
       key: `android:${usbIdentity(device)}`, connectionId: usbIdentity(device), name: device.name || device.serial,
       brand: device.raw.manufacturerName || undefined,
       platform: 'android', transport: 'usb', state: duplicate ? 'unavailable' : 'ready',
-      ambiguousIdentity: duplicate, transientIdentity: !device.raw.serialNumber, ohosVersion: '', sdkVersion: '',
+      ambiguousIdentity: duplicate, transientIdentity: !device.raw.serialNumber,
     })
   }
   for (const target of targets) {

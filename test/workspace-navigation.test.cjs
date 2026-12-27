@@ -9,10 +9,9 @@ async function fixture(t, picker = false) {
   const selected = [], pending = [], notices = [], opened = []
   const store = observable({
     theme: 'light', panel: 'application', ready: true,
-    targets: [], target: null, overviewTarget: null, targetsError: false,
+    targets: [], toolDevice: null, overviewTarget: null, targetsError: false,
     selectPanel(id) { this.panel = id; selected.push(id) },
     selectOverviewTarget(key) { this.overviewTarget = this.targets.find(d => d.key === key) },
-    selectTarget(key) { this.target = this.targets.find(d => d.key === key) },
     refreshTargets() { return new Promise((resolve, reject) => pending.push({ resolve, reject })) },
   })
   const Workspace = load(picker ? 'src/renderer/main/components/workspace/DeviceSwitcher.tsx' : 'src/renderer/main/components/workspace/Workspace.tsx', {
@@ -44,7 +43,10 @@ test('workspace includes the files entry, allows settings without a device and d
 test('device picker preserves network keys, refresh is single-flight and failure stays distinct from empty', async t => {
   const f = await fixture(t, true)
   await act(async () => runInAction(() => {
-    f.store.targets = [{ key: '127.0.0.1:45678', name: 'A long device name' }, { key: 'usb-key', name: 'Second' }]
+    f.store.targets = [
+      { key: '127.0.0.1:45678', name: 'A long device name', platform: 'harmony', transport: 'network' },
+      { key: 'usb-key', name: 'Second', platform: 'harmony', transport: 'usb' },
+    ]
     f.store.overviewTarget = f.store.targets[0]
   }))
   const select = f.host.querySelector('select')
@@ -113,13 +115,13 @@ test('multi-device mirroring has a dedicated icon entry and preserves all Harmon
   assert.equal(entry.closest('nav'), null)
   const ids = [...f.host.querySelectorAll('nav [data-navigation]')].map(button => button.dataset.navigation)
   assert.deepEqual(ids, ['overview','application','files','screenshot','shell','hilog','process','layout','webview'])
-  await act(async () => { runInAction(() => { f.store.target = { key:'android:a', platform:'android' } }); entry.click() })
+  await act(async () => { runInAction(() => { f.store.toolDevice = { key:'android:a', platform:'android' } }); entry.click() })
   assert.equal(entry.disabled, false)
   assert.equal(entry.getAttribute('aria-current'), 'page')
   assert.equal(f.store.panel, 'devices')
   assert.equal(f.host.querySelector('[data-action="screencast"]'), null)
   assert.ok(f.host.querySelector('header').textContent.includes('plusDevices'))
-  await act(async () => runInAction(() => { f.store.target = { key:'harmony:a', platform:'harmony' } }))
+  await act(async () => runInAction(() => { f.store.toolDevice = { key:'harmony:a', platform:'harmony' } }))
   assert.ok([...f.host.querySelectorAll('nav [data-navigation]')].every(button => !button.disabled))
   for (const id of ids) await act(async () => f.host.querySelector(`[data-navigation="${id}"]`).click())
   assert.deepEqual(f.selected.slice(-ids.length), ids)
@@ -186,7 +188,7 @@ test('Workspace retains the captured screenshot and its viewer when switching ta
     theme: 'light',
     ready: true,
     panel: 'overview',
-    target,
+    toolDevice: target,
     overviewTarget: target,
     selectPanel(id) { this.panel = id },
   })
@@ -204,8 +206,8 @@ test('Workspace retains the captured screenshot and its viewer when switching ta
   const mocks = {
     './store': store,
     '../../store': store,
-    '../lib/useHapDrop': () => {},
-    './components/common/loading': { PannelLoading: () => null },
+    '../lib/usePackageDrop': () => {},
+    './components/common/loading': { PanelLoading: () => null },
     'common/util': { t: key => translations[language.current][key] },
     'share/renderer/lib/util': { notify: () => {} },
     '@scrcpy-plus/utilities/loadImg': (_, callback) => callback(null, { width: 360, height: 720 }),
@@ -217,7 +219,7 @@ test('Workspace retains the captured screenshot and its viewer when switching ta
   for (const path of [
     'devices/Devices', 'overview/Overview', 'application/Application',
     'process/Process', 'shell/Shell', 'layout/Layout', 'webview/Webview',
-    'hilog/Hilog', 'settings/SettingsContent', 'ios/IosDeviceTools',
+    'deviceLogs/DeviceLogs', 'settings/SettingsContent', 'ios/IosDeviceTools',
     'ios/IosWdaTools', 'ios/IosWebTools',
   ]) mocks[`./components/${path}`] = () => null
 
@@ -265,7 +267,7 @@ test('App routes iPhone tools and releases Android tools only when leaving their
     theme: 'dark',
     ready: true,
     panel: 'overview',
-    target: android,
+    toolDevice: android,
     overviewTarget: android,
     selectPanel(id) { this.panel = id },
   })
@@ -275,8 +277,8 @@ test('App routes iPhone tools and releases Android tools only when leaving their
   const mocks = {
     './store': store,
     '../../store': store,
-    '../lib/useHapDrop': () => {},
-    './components/common/loading': { PannelLoading: () => null },
+    '../lib/usePackageDrop': () => {},
+    './components/common/loading': { PanelLoading: () => null },
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify: () => {} },
     './components/ios/IosDeviceTools': iPhoneTool('device'),
@@ -286,7 +288,7 @@ test('App routes iPhone tools and releases Android tools only when leaving their
   for (const name of [
     'devices/Devices', 'overview/Overview', 'application/Application',
     'process/Process', 'shell/Shell', 'layout/Layout', 'webview/Webview',
-    'screenshot/Screenshot', 'hilog/Hilog', 'settings/SettingsContent',
+    'screenshot/Screenshot', 'deviceLogs/DeviceLogs', 'settings/SettingsContent',
   ]) mocks['./components/' + name] = () => null
 
   const App = load('src/renderer/main/App.tsx', mocks, {
@@ -306,7 +308,7 @@ test('App routes iPhone tools and releases Android tools only when leaving their
   assert.deepEqual(calls, [android.key, null])
 
   await act(async () => runInAction(() => {
-    store.target = null
+    store.toolDevice = null
     store.overviewTarget = iphone
   }))
   await go('webview')

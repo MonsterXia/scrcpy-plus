@@ -10,6 +10,7 @@ import '@xterm/xterm/css/xterm.css'
 import { copyText } from 'share/renderer/lib/clipboard'
 import { fontFamilyCode } from 'common/theme'
 import { t } from 'common/util'
+import type { ShellSessionId } from 'common/types'
 import contextMenu from 'share/renderer/lib/contextMenu'
 import store from '../../store'
 import { bindDeviceSession, type SessionStatus } from './deviceSession'
@@ -17,7 +18,7 @@ import Style from './Term.module.scss'
 
 interface TermProps {
   onCreate: (term: Terminal) => void
-  onSessionIdChange: (id: string) => void
+  onSessionIdChange: (id: ShellSessionId | '') => void
   visible: boolean
 }
 
@@ -33,8 +34,8 @@ export default observer(function Term(props: TermProps) {
   const live = useRef(props)
   live.current = props
   const [status, setStatus] = useState<SessionStatus>('idle')
-  const device = store.target?.key
-  const android = store.target?.platform === 'android'
+  const device = store.toolDevice?.key
+  const android = store.toolDevice?.platform === 'android'
   const dark = store.theme === 'dark'
 
   useEffect(() => {
@@ -61,7 +62,7 @@ export default observer(function Term(props: TermProps) {
     observer.observe(container)
     window.addEventListener('resize', fitViewport)
     const session = bindDeviceSession(terminal, { device, android, fit, status: setStatus,
-      current: () => store.target?.key === device, publish: id => live.current.onSessionIdChange(id) })
+      current: () => store.toolDevice?.key === device, publish: id => live.current.onSessionIdChange(id) })
     view.current = { terminal, fit: fitViewport, session }
     live.current.onCreate(terminal)
     setStatus('idle')
@@ -95,7 +96,7 @@ export default observer(function Term(props: TermProps) {
     if (!device || !current) return
     const { session, terminal } = current
     const id = session.id
-    const available = () => view.current === current && store.target?.key === device && live.current.visible
+    const available = () => view.current === current && store.toolDevice?.key === device && live.current.visible
     contextMenu(event, [
       { label: t('copy'), click: async () => {
         if (!available() || !terminal.hasSelection()) return
@@ -122,7 +123,7 @@ export default observer(function Term(props: TermProps) {
     <div className={Style.term} ref={host} onContextMenu={menu} />
     {status === 'loading' && <div className={Style.notice} role="status">{t('shellConnecting')}</div>}
     {(status === 'error' || status === 'ended') && <div className={Style.notice} role="alert">
-      {t(status === 'ended' ? 'androidShellEnded' : 'shellSessionError')}
+      {t(status === 'ended' ? 'shellEnded' : 'shellSessionError')}
       <button type="button" onClick={() => void view.current?.session.start()}>{t('retry')}</button>
     </div>}
   </div>

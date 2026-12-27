@@ -129,7 +129,7 @@ try {
     const result = await page.evaluate(async () => {
       const start = performance.now()
       const target = await main.getMainStore('target')
-      const overview = await main.getOverview(target.key)
+      const overview = await main.getHarmonyOverview(target.key)
       // Keep private expected values inside the renderer; return booleans only.
       const suffix = Math.floor(Math.log(overview.memTotal) / Math.log(1024))
       const memory = +((overview.memTotal / 1024 ** suffix).toFixed(2)) + ['', 'K', 'M', 'G', 'T'][suffix]

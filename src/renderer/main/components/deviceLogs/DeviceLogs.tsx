@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import Viewer from '@scrcpy-plus/ui-logcat/react'
 import type Logcat from '@scrcpy-plus/ui-logcat'
-import type { IEntry, IFilter } from '@scrcpy-plus/ui-logcat'
+import type { IEntry } from '@scrcpy-plus/ui-logcat'
+import type { DeviceLogEntry } from 'common/types'
 import dateFormat from '@scrcpy-plus/utilities/dateFormat'
 import download from '@scrcpy-plus/utilities/download'
 import { copyText } from 'share/renderer/lib/clipboard'
@@ -11,15 +12,19 @@ import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
 import store from '../../store'
 import { useLogStream } from './useLogStream'
-import { limit, normalize, formatLog, type DeviceEntry } from './logHistory'
-import Style from './Hilog.module.scss'
+import { deviceLogsPage } from '../../workspace'
+import { limit, viewerEntry, viewerFilter, formatLog, type LogFilter } from './logHistory'
+import Style from './DeviceLogs.module.scss'
 
-export default observer(function Hilog() {
-  const device = store.target?.key
-  const android = store.target?.platform === 'android'
-  const active = store.panel === 'hilog'
+export default observer(function DeviceLogs() {
+  const device = store.toolDevice?.key
+  const android = store.toolDevice?.platform === 'android'
+  const active = store.panel === deviceLogsPage
   const viewer = useRef<Logcat>(null)
-  const [filter, setFilter] = useState<IFilter>({})
+  const [filter, setFilter] = useState<LogFilter>({})
+  const identityField = android ? 'pid' : 'processName'
+  const identityLabel = t(android ? 'androidLogPid' : 'processName')
+  const displayFilter = useMemo(() => viewerFilter(filter, android), [filter, android])
   const [view, setView] = useState<'compact' | 'standard'>('standard')
   const [wrap, setWrap] = useState(false)
   const [paused, setPaused] = useState(false)
@@ -31,20 +36,20 @@ export default observer(function Hilog() {
     setPopulated(false)
     setMatched(false)
   }
-  function append(entry: DeviceEntry) {
+  function append(entry: DeviceLogEntry) {
     if (!viewer.current) return
-    viewer.current.append(normalize(entry))
+    viewer.current.append(viewerEntry(entry, android))
     setPopulated(true)
     setMatched(viewer.current.hasMatches())
   }
   // The child applies its filters in a layout effect before the parent reads them.
-  useLayoutEffect(() => { setMatched(!!viewer.current?.hasMatches()) }, [filter])
+  useLayoutEffect(() => { setMatched(!!viewer.current?.hasMatches()) }, [displayFilter])
   const stream = useLogStream(device, paused, active, { clear, append })
   useLayoutEffect(() => main.on('requestReportLogs', (request: string, key: string) => {
     const reply = (data: Parameters<typeof main.replyReportLogs>[1]) => {
       void main.replyReportLogs(request, data).catch(() => {})
     }
-    if (key !== device || store.target?.key !== device || !stream.id || stream.phase !== 'ready' || !viewer.current) {
+    if (key !== device || store.toolDevice?.key !== device || !stream.id || stream.phase !== 'ready' || !viewer.current) {
       reply('unavailable')
       return
     }
@@ -61,19 +66,19 @@ export default observer(function Hilog() {
       rows.push({ text, time })
     }
     const conditions = [
-      [t('hilogPriority'), priorities[(filter.priority ?? 2) - 2]],
-      [t(android ? 'androidLogPid' : 'bundleName'), filter.package],
+      [t('deviceLogPriority'), priorities[(filter.priority ?? 2) - 2]],
+      [identityLabel, filter[identityField]],
       [t('tag'), filter.tag],
-      [t('hilogSearchMessage'), filter.message],
+      [t('deviceLogSearchMessage'), filter.message],
     ].filter(([, value]) => value?.trim()).map(([name, value]) => name + ' · ' + value).join(' / ')
     reply({ stream: stream.id, rows, conditions })
   }))
 
   function save(scope: 'filtered' | 'all') {
-    if (!device || store.target?.key !== device || store.panel !== 'hilog') return
+    if (!device || store.toolDevice?.key !== device || store.panel !== deviceLogsPage) return
     const rows = viewer.current?.snapshot(scope)
     if (!rows?.length) return
-    const deviceName = store.target?.name || 'hilog'
+    const deviceName = store.toolDevice?.name || (android ? 'logcat' : 'hilog')
     download(rows.map(formatLog).join('\n'), [deviceName, dateFormat('yyyymmddHHMMss'), scope, 'txt'].join('.'), 'text/plain')
   }
   function menu(event: PointerEvent, entry?: IEntry) {
@@ -97,33 +102,33 @@ export default observer(function Hilog() {
 
   const loading = stream.phase === 'loading'
   const failed = stream.phase === 'error'
-  const state = !device ? t('targetNotConnected') : loading ? t('hilogConnecting') : failed ? t('hilogInterrupted')
-    : paused || !active ? t('hilogPaused') : t('hilogLive')
-  const empty = populated ? t('hilogNoResults') : !device ? t('targetNotConnected')
-    : loading ? t('hilogConnecting') : paused ? t('hilogPaused') : t('hilogWaiting')
-  const priorities = [t('hilogLevelVerbose'), t('hilogLevelDebug'), t('hilogLevelInfo'), t('hilogLevelWarning'), t('hilogLevelError')]
+  const state = !device ? t('targetNotConnected') : loading ? t('deviceLogConnecting') : failed ? t('deviceLogInterrupted')
+    : paused || !active ? t('deviceLogPaused') : t('deviceLogLive')
+  const empty = populated ? t('deviceLogNoResults') : !device ? t('targetNotConnected')
+    : loading ? t('deviceLogConnecting') : paused ? t('deviceLogPaused') : t('deviceLogWaiting')
+  const priorities = [t('deviceLogLevelVerbose'), t('deviceLogLevelDebug'), t('deviceLogLevelInfo'), t('deviceLogLevelWarning'), t('deviceLogLevelError')]
   if (android) priorities.push(t('androidLogFatal'))
-  function search(field: 'package' | 'tag' | 'message', label: string) {
+  function search(field: 'pid' | 'processName' | 'tag' | 'message', label: string) {
     return <input type="search" className={field === 'message' ? Style.messageSearch : undefined}
       value={filter[field] ?? ''} placeholder={label} aria-label={label}
       onChange={event => setFilter({ ...filter, [field]: event.currentTarget.value })} />
   }
   return <section className={Style.panel}>
-    <header><h1>{t(android ? 'androidLogcat' : 'hilog')}</h1><p>{t('hilogDescription')}</p></header>
+    <header><h1>{t(android ? 'androidLogcat' : 'deviceLogs')}</h1><p>{t('deviceLogDescription')}</p></header>
     <div className={Style.controls}>
-      <label>{t('hilogView')}
+      <label>{t('deviceLogView')}
         <select value={view} onChange={e => setView(e.currentTarget.value === 'compact' ? 'compact' : 'standard')}>
           <option value="standard">{t('standardView')}</option><option value="compact">{t('compactView')}</option>
         </select>
       </label>
-      <label>{t('hilogPriority')}
+      <label>{t('deviceLogPriority')}
         <select value={filter.priority ?? 2} onChange={e => setFilter({ ...filter, priority: Number(e.currentTarget.value) })}>
           {priorities.map((label, i) => <option key={i} value={i + 2}>{label}</option>)}
         </select>
       </label>
-      {search('package', t(android ? 'androidLogPid' : 'bundleName'))}
+      {search(identityField, identityLabel)}
       {search('tag', t('tag'))}
-      {search('message', t('hilogSearchMessage'))}
+      {search('message', t('deviceLogSearchMessage'))}
     </div>
     <div className={Style.controls}>
       <label><input type="checkbox" checked={wrap} onChange={e => setWrap(e.currentTarget.checked)} />{t('softWrap')}</label>
@@ -132,17 +137,17 @@ export default observer(function Hilog() {
         <button type="button" disabled={!stream.id || !device} onClick={() => setPaused(value => !value)}>{t(paused ? 'resume' : 'pause')}</button>
         <button type="button" disabled={!device} onClick={stream.restart}>{t('restart')}</button>
         <button type="button" disabled={!populated} onClick={() => viewer.current?.scrollToEnd()}>{t('scrollToEnd')}</button>
-        <button type="button" disabled={!matched} onClick={() => save('filtered')}>{t('hilogSaveFiltered')}</button>
-        <button type="button" disabled={!populated} onClick={() => save('all')}>{t('hilogSaveAll')}</button>
+        <button type="button" disabled={!matched} onClick={() => save('filtered')}>{t('deviceLogSaveFiltered')}</button>
+        <button type="button" disabled={!populated} onClick={() => save('all')}>{t('deviceLogSaveAll')}</button>
         <button type="button" disabled={!populated} onClick={clear}>{t('clear')}</button>
       </div>
     </div>
-    {failed && <p role="alert">{t('hilogLoadError')}</p>}
+    {failed && <p role="alert">{t('deviceLogLoadError')}</p>}
     <div className={Style.viewport} aria-busy={loading}>
-      <Viewer view={view} filter={filter} theme={store.theme} wrapLongLines={wrap} singleLinePreview={android} maxNum={limit}
+      <Viewer view={view} filter={displayFilter} theme={store.theme} wrapLongLines={wrap} singleLinePreview={android} maxNum={limit}
         onCreate={log => { viewer.current = log }} onContextMenu={menu} />
       {!matched && (populated || !failed) && <div className={Style.empty}>{empty}</div>}
     </div>
-    <footer>{t('hilogExportHint')}</footer>
+    <footer>{t('deviceLogExportHint')}</footer>
   </section>
 })

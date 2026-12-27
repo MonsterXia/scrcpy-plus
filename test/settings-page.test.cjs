@@ -123,7 +123,7 @@ test('App keeps application settings mounted across device changes and no-device
   const store = observable({
     panel: 'settings',
     ready: false,
-    target: null,
+    toolDevice: null,
     selectPanel(id) {
       this.panel = id
     },
@@ -142,14 +142,14 @@ test('App keeps application settings mounted across device changes and no-device
     './components/ios/IosWdaTools': () => null,
     './components/ios/IosWebTools': () => null,
     './components/devices/Devices': () => null,
-    '../lib/useHapDrop': () => {},
+    '../lib/usePackageDrop': () => {},
     './components/workspace/DeviceSwitcher': () => null,
     './components/files/DeviceFiles': { __esModule: true, default: () => null, DeviceFileRecoveryNotices: () => null },
     './components/workspace/Workspace': ({ children }) =>
       React.createElement('div', null, children),
     './components/settings/SettingsContent': Settings,
     './components/common/loading': {
-      PannelLoading: () =>
+      PanelLoading: () =>
         React.createElement('div', { 'data-device-loading': true }),
     },
   }
@@ -160,7 +160,7 @@ test('App keeps application settings mounted across device changes and no-device
     ['shell', 'Shell'],
     ['layout', 'Layout'],
     ['screenshot', 'Screenshot'],
-    ['hilog', 'Hilog'],
+    ['deviceLogs', 'DeviceLogs'],
     ['webview', 'Webview'],
   ])
     mocks[`./components/${dir}/${name}`] = () => null
@@ -179,10 +179,10 @@ test('App keeps application settings mounted across device changes and no-device
   await act(async () =>
     runInAction(() => {
       store.ready = true
-      store.target = { key: 'A' }
+      store.toolDevice = { key: 'A' }
     }),
   )
-  await act(async () => runInAction(() => (store.target = { key: 'B' })))
+  await act(async () => runInAction(() => (store.toolDevice = { key: 'B' })))
   assert.equal(host.querySelector('input'), input)
   assert.equal(input.value, 'unsaved path')
   assert.equal(mounts, 1)

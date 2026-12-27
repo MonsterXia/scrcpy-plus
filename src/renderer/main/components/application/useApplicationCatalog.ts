@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { IAppDeviceScope, IBundleInfo } from 'common/types'
+import type { AppOperationScope, IBundleInfo } from 'common/types'
 import { t } from 'common/util'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
@@ -9,7 +9,7 @@ interface Catalog {
   entries: IBundleInfo[]
   busy: boolean
   incomplete: boolean
-  scope?: IAppDeviceScope
+  scope?: AppOperationScope
 }
 
 const empty: Catalog = { entries: [], busy: false, incomplete: false }
@@ -32,7 +32,7 @@ export function useApplicationCatalog(device: string | undefined, connectionGene
     let alive = true
     let running = false
     let queued = false
-    const current = () => alive && store.target?.key === key && store.target.connectionGeneration === connectionGeneration
+    const current = () => alive && store.toolDevice?.key === key && store.toolDevice.connectionGeneration === connectionGeneration
 
     async function read() {
       setCatalog({ ...empty, busy: true })
@@ -82,7 +82,7 @@ export function useApplicationCatalog(device: string | undefined, connectionGene
 
     reload.current = refresh
     void refresh()
-    const unsubscribe = main.on('bundleInstalled', (changed: string) => {
+    const unsubscribe = main.on('applicationListChanged', (changed: string) => {
       if (changed === key) void refresh()
     })
     return () => {
@@ -97,7 +97,7 @@ export function useApplicationCatalog(device: string | undefined, connectionGene
   function capture() {
     const version = revision.current, pageVisit = visit.current
     return () => !!pageVisit && visit.current === pageVisit && store.panel === 'application' &&
-      !!device && !!reload.current && store.target?.key === device && store.target.connectionGeneration === connectionGeneration &&
+      !!device && !!reload.current && store.toolDevice?.key === device && store.toolDevice.connectionGeneration === connectionGeneration &&
       revision.current === version
   }
   return { ...catalog, refresh: () => reload.current?.(), capture }

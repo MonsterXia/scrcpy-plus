@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 import log from 'share/common/log'
+import type { DeviceLogEntry } from 'common/types'
 import { bindHdcRoute, bindPidNameLifetime, getPidNames, getTargetStore, invalidatePidNames, setTargetStore } from './base'
 import { registerHarmonyToolHandler, type ToolDocument } from './toolDocument'
 import type { DeviceClient } from './serverPort'
 
-type Entry = { pid: number; bundleName?: string }
 type Session = { key: string; owner: ToolDocument; matches(generation: number): boolean; setPaused(paused: boolean): void; close(): void; retire(): void }
-type Attribution = { waiting?: Entry[]; timer?: ReturnType<typeof setTimeout>; task?: Promise<void> }
+type Attribution = { waiting?: DeviceLogEntry[]; timer?: ReturnType<typeof setTimeout>; task?: Promise<void> }
 const attributionBudget = 150
 const attributionLimit = 128
 
@@ -15,7 +15,7 @@ export function registerHilogSessions(client: DeviceClient) {
   const logger = log('hilog')
   let serial = 0
 
-  registerHarmonyToolHandler('openHilog', async (owner, key: string) => {
+  registerHarmonyToolHandler('openDeviceLogs', async (owner, key: string) => {
     const lifetime = bindPidNameLifetime(key)
     const route = bindHdcRoute(key)
     const signal = AbortSignal.any([route.signal, owner.signal])
@@ -41,9 +41,10 @@ export function registerHilogSessions(client: DeviceClient) {
       return false
     }
 
-    function send(entry: Entry) {
-      entry.bundleName = (entry.pid && getTargetStore(key, 'pidNames')?.[entry.pid]) || `pid-${entry.pid}`
-      owner.send('hilogEntry', id, entry)
+    function send(entry: DeviceLogEntry) {
+      const processName = entry.pid && getTargetStore(key, 'pidNames')?.[entry.pid]
+      if (processName) entry.processName = processName
+      owner.send('deviceLogEntry', id, entry)
     }
 
     function clearBatch(batch: Attribution) {
@@ -63,7 +64,7 @@ export function registerHilogSessions(client: DeviceClient) {
       attribution = undefined
     }
 
-    function publish(entry: Entry) {
+    function publish(entry: DeviceLogEntry) {
       if (!active || !stillCurrent()) return
       if (attribution?.waiting) {
         attribution.waiting.push(entry)
@@ -104,13 +105,13 @@ export function registerHilogSessions(client: DeviceClient) {
       if (attribution && error === undefined) flush(attribution)
       if (!detach()) return
       lifetime.invalidate()
-      owner.send('hilogEnded', id)
+      owner.send('deviceLogsEnded', id)
     }
 
     function retire() {
       if (!detach()) return
       reader.end()
-      owner.send('hilogEnded', id)
+      owner.send('deviceLogsEnded', id)
     }
 
     reader.on('entry', publish)
@@ -134,15 +135,15 @@ export function registerHilogSessions(client: DeviceClient) {
     return id
   })
 
-  registerHarmonyToolHandler('pauseHilog', async (owner, id: string) => {
+  registerHarmonyToolHandler('pauseDeviceLogs', async (owner, id: string) => {
     const session = sessions.get(id)
     if (session?.owner === owner) session.setPaused(true)
   })
-  registerHarmonyToolHandler('resumeHilog', async (owner, id: string) => {
+  registerHarmonyToolHandler('resumeDeviceLogs', async (owner, id: string) => {
     const session = sessions.get(id)
     if (session?.owner === owner) session.setPaused(false)
   })
-  registerHarmonyToolHandler('closeHilog', async (owner, id: string) => {
+  registerHarmonyToolHandler('closeDeviceLogs', async (owner, id: string) => {
     const session = sessions.get(id)
     if (session?.owner === owner) session.close()
   })

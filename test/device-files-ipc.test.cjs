@@ -47,7 +47,7 @@ function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile, op
     },
     'common/deviceFiles': common,
     'share/common/util': { isDev: () => false },
-    '../SettingsStore': profile ? load('src/main/lib/SettingsStore.ts', {}).default : class { get() { return [] } set() {} },
+    '../JsonFileStore': profile ? load('src/main/lib/JsonFileStore.ts', {}).default : class { get() { return [] } set() {} },
     'share/main/lib/util': { getUserDataPath: file => resolve(profile || root, file), resolve: file => resolve(root, file) },
     './androidShell': load('src/main/lib/devices/androidShell.ts', {}),
     './deviceFileOperations': fileOperations,

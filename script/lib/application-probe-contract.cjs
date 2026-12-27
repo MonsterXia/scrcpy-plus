@@ -21,4 +21,39 @@ function findConfirmationAction(template, action) {
   return item
 }
 
-module.exports = { applicationToolbarDropSelector, confirmationActions, findConfirmationAction }
+// Pin every read and optional sample cleanup to the connection observed at
+// startup. Only the old 1.0.4 preload lacks getDevices and returns plain lists.
+async function harmonyApplications(page, expectedKey) {
+  const { targets, legacy } = await page.evaluate(async () => {
+    if (!main.getDevices) return { targets: await main.getTargets(), legacy: true }
+    const { targets } = await main.getDevices()
+    return { targets: targets.filter(target => target.platform === 'harmony'), legacy: false }
+  })
+  const [target] = targets
+  if (targets.length !== 1 || !target?.key || (expectedKey !== undefined && target.key !== expectedKey))
+    throw Error('Connect exactly one authorized Harmony device')
+  const { key, connectionGeneration } = target
+  if (!legacy && (target.state !== 'ready' || !Number.isSafeInteger(connectionGeneration) || connectionGeneration < 1))
+    throw Error('Harmony connection unavailable')
+  const scope = { platform: 'harmony', connectionGeneration }
+  const args = value => legacy ? [key, value] : [key, value, scope]
+  return {
+    target, key,
+    async list(system) {
+      const result = await page.evaluate(args => main.getBundles(...args), args(system))
+      if (!legacy && (result?.scope?.platform !== 'harmony' || result.scope.connectionGeneration !== connectionGeneration))
+        throw Error('Harmony application list changed connection')
+      const names = legacy ? result : result.names
+      if (!Array.isArray(names)) throw Error('Invalid Harmony application list')
+      return names
+    },
+    info(names) {
+      return page.evaluate(args => main.getBundleInfos(...args), args(names))
+    },
+    uninstallSample(name) {
+      return page.evaluate(args => main.uninstallBundle(...args), args(name))
+    },
+  }
+}
+
+module.exports = { applicationToolbarDropSelector, confirmationActions, findConfirmationAction, harmonyApplications }

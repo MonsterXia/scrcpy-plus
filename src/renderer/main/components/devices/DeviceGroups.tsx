@@ -211,7 +211,7 @@ export default observer(function DeviceGroups({ sessions, selection, busy, run }
                   <input type="checkbox" disabled={disabled || (!checked && visibleIds.length >= groupLimit)}
                     checked={checked} onChange={() => setDraft({ ...draft, ids: checked ?
                       visibleIds.filter(value => value !== id) : [...visibleIds, id] })} />
-                  <span>{detail}<small>{platformName(device.platform!)}</small></span>
+                  <span>{detail}<small>{platformName(device.platform)}</small></span>
                 </label>
               })}
             </div>
