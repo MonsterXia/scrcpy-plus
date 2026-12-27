@@ -353,6 +353,8 @@ Android 投屏拖入 APK 时，`nativeMirror.ts` 以发送窗口、主文档和�
 
 Android 进程采样从 `process/AndroidPerformance.tsx` 发起 `sampleAndroidProcess`（`android:sampleProcess`）。`androidApps.ts` 的进程快照携带 ADB 连接代次、当前用户和 UID，`androidTools.ts` 只在原工作区连接上调用 `androidPerformance.ts` 的限时只读查询。不传目标会取消对应请求。投屏分栏按需响应 `androidDrawRequest`，以 `androidDraws` 返回实际绘制计数和最近绘制的帧序号，`nativeMirror.ts` 校验文档、请求和视频代次。`performanceHistory.ts` 将进程计数器与投屏计数器各自换算为速率，暂停或样本缺失后重新取基准。
 
+显式勾选[应用帧耗时](../../../../docs/scrcpy-plus/performance.md#查看应用帧耗时)后，采样目标另带 `bundle`。`androidFrameProbe.ts` 校验包、独占 UID 和进程起始计数，`androidFrameStats.ts` 只读解析对应 PID 的 gfxinfo 表。`process/frameWindow.ts` 按设备时间分离相邻采样的新帧，`FrameDetails.tsx` 按当前选点显示慢帧起止和投屏绘制读数。默认采样和本地版本摘要不采集或保存帧明细。
+
 主窗口通过 `toolDevice` 选中就绪的 Android 设备。文件页使用 `deviceFiles.ts`，其余共用工具按操作类型路由。Preload 按设备 key 或流 ID 的 `android:` 前缀选用对应 IPC，`devices/androidTools.ts` 校验主窗口文档，注册应用/进程、截图/布局、终端/日志及 WebView 处理器。`devices/android.ts` 按 USB 设备共享连接，工作区、投屏和各操作独立持有并释放。应用元数据由内置 scrcpy JAR 中的 `WorkspaceApps` 分批读取；更新 Java 源码后运行 `npm run build:backends -- --android`。若设备限制该入口，应用面板回退为 shell 元数据与默认图标。布局导出保留 UI Automator XML；前台应用的可调试 WebView 通过窗口专用的本地回环 WebSocket 中继接入 DevTools。
 
 设备终端的 `createShell` 返回 `ShellSessionId`，不与日志的 `DeviceLogStreamId` 混用。两端在渲染器绑定接收方并调用 `activateShell` 后才开始转发提示和 EOF。`writeShell` 只写入输入。Android 在激活前通过 `android:resizeShell` 同步 xterm 的行列数，窗口变化时继续更新 shell-v2 PTY。旧协议 PTY 继续支持读写。主窗口重载、崩溃或退出时，`androidStreams.ts` 取消仍在认证或打开的 Shell 和 Logcat，清理迟到的子进程，并释放各会话持有的 ADB 连接份额。
