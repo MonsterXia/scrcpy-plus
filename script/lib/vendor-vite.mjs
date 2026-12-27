@@ -1,13 +1,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { localPackage } from './local-packages.mjs'
 
 // npm file dependencies resolve outside node_modules; include their CJS sources.
 export const commonjsInclude = [/node_modules/, /vendor[\\/]packages/]
 
 export function browserVendorImports(root) {
   const dirs = ['src/renderer', 'src/common', 'src/share/renderer', 'src/share/common', 'vendor/ui-controls']
-  for (const name of fs.readdirSync(path.join(root, 'vendor/packages'))) {
-    if (name.startsWith('ui-')) dirs.push(`vendor/packages/${name}/src`)
+  // Renamed packages can leave ignored build outputs or old sources behind.
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'vendor/manifest.json'), 'utf8'))
+  for (const { folder, directory } of manifest.packages.map(localPackage)) {
+    if (folder.startsWith('ui-')) dirs.push(path.join(directory, 'src'))
   }
   const imports = new Set()
   function scan(dir) {

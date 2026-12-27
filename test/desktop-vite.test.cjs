@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const { isBuiltin } = require('node:module')
+const os = require('node:os')
 const path = require('node:path')
 const { test } = require('node:test')
 const { compileFunction } = require('node:vm')
@@ -121,6 +122,43 @@ test('production renderer loads its HTML, lazy pages and styles from local files
   }
   const icon = output.find(asset => asset.type === 'asset' && asset.name === 'default-icon.svg')
   assert.deepEqual(Buffer.from(icon.source), fs.readFileSync(path.join(root, 'src/renderer/assets/default-icon.svg')))
+})
+
+test('renderer prebundling follows the manifest across UI package renames', async t => {
+  const { browserVendorImports } = await import('../script/lib/vendor-vite.mjs')
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-imports-'))
+  t.after(() => fs.rmSync(project, { recursive: true, force: true }))
+  const write = (file, contents) => {
+    const output = path.join(project, file)
+    fs.mkdirSync(path.dirname(output), { recursive: true })
+    fs.writeFileSync(output, contents)
+  }
+  for (const dir of ['src/renderer', 'src/common', 'src/share/renderer', 'src/share/common', 'vendor/ui-controls']) {
+    fs.mkdirSync(path.join(project, dir), { recursive: true })
+  }
+  const packages = [{ name: 'licia' }, { name: 'hdckit' }, { name: 'luna-logcat' }]
+  write('vendor/manifest.json', JSON.stringify({ packages }))
+  write('vendor/packages/ui-log-viewer/src/log-viewer/index.ts', "import trim from '@scrcpy-plus/utilities/trim'")
+  write('vendor/packages/ui-logcat/cjs/index.js', "require('@scrcpy-plus/utilities/obsolete')")
+  write('vendor/packages/ui-logcat/esm/index.js', "import old from '@scrcpy-plus/utilities/obsolete'")
+  write('vendor/packages/ui-logcat/ui-logcat.css', '.old {}')
+
+  await t.test('generated files left without a source directory do not block startup', () => {
+    assert.deepEqual(browserVendorImports(project), ['@scrcpy-plus/utilities/trim'])
+  })
+  await t.test('unregistered source trees cannot contribute imports', () => {
+    write('vendor/packages/ui-logcat/src/index.ts', "import old from '@scrcpy-plus/utilities/obsolete'")
+    write('vendor/packages/ui-unrelated/src/index.js', "require('@scrcpy-plus/utilities/unrelated')")
+    assert.deepEqual(browserVendorImports(project), ['@scrcpy-plus/utilities/trim'])
+  })
+  await t.test('missing sources in a registered package still fail', () => {
+    packages.push({ name: 'luna-data-grid' })
+    write('vendor/manifest.json', JSON.stringify({ packages }))
+    const missing = { code: 'ENOENT', path: path.join(project, 'vendor/packages/ui-data-grid/src') }
+    assert.throws(() => browserVendorImports(project), missing)
+    write('vendor/packages/ui-data-grid/package.json', '{}')
+    assert.throws(() => browserVendorImports(project), missing)
+  })
 })
 
 test('renderer development prebundles linked packages and reloads on vendor builds', async () => {
