@@ -787,12 +787,12 @@ class NativeMirrors {
       if (session.info.quality && session.info.state !== 'running') throw Error('Android painted frame unavailable')
       const confirmed = reportActions.native(event.sender, input, !(backend instanceof IosMirror))
       const normalized = input.type === 'touch' && input.action === 'cancel' && backend instanceof AndroidMirror && !(backend instanceof IosMirror) ? { ...input, action: 'up' as const } : input
-      if (!(backend instanceof IosMirror) && !(normalized.type === 'touch' && normalized.action === 'up') &&
-          !backend.hasPaintedDisplay(input.display)) {
+      const release = normalized.type === 'touch' && normalized.action === 'up'
+      if (!(backend instanceof IosMirror) && !release && !backend.hasPaintedDisplay(input.display)) {
         throw new Error('Android painted frame unavailable')
       }
       const revision = presentedIosRevision(session)
-      const run = async () => {
+      const run = async (checkPresentation?: () => void) => {
         if (backend instanceof IosMirror) {
           if (backend !== session.backend || !inUse(session)) return
           if (!revision || revision !== presentedIosRevision(session) || input.display?.geometryEpoch !== session.iosDisplay?.first) {
@@ -807,7 +807,10 @@ class NativeMirrors {
         let delivered = false
         await mirrorRecording.observe(session.target.key, () => backend instanceof IosMirror
           ? backend.input(normalized, input.display, () => { delivered = true })
-          : backend.input(normalized, input.display, undefined, () => { delivered = true }),
+          : backend.input(normalized, input.display, undefined, () => {
+            if (!release) checkPresentation?.()
+            delivered = true
+          }),
           (capture, time, layout) => capture.native(input, time, layout), input.type === 'text' ? input.text : undefined)
         if (delivered || (input.type === 'touch' && input.action === 'cancel')) confirmed?.()
       }

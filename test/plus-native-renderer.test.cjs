@@ -155,10 +155,12 @@ test('Android resumes automation capture on a new keyframe after same-stream dec
   const webContents = Object.assign(new EventEmitter(), {
     mainFrame: {}, isDestroyed: () => false, send: (channel, request) => f.listeners.get(channel)(request),
   })
+  let paintedSequence = 0
+  f.main.nativeMirrorAck = async (sequence, painted) => { if (painted === true) paintedSequence = sequence }
   const controller = new AutomationController({
     instanceId: 'test', ipc: { handle: (name, callback) => handlers.set(name, callback) },
     discover: async () => ({ targets: [target], errors: [] }),
-    open: async () => controller.attach({ target, gui: false, hasPaintedDisplay: display => display.geometryEpoch === 5,
+    open: async () => controller.attach({ target, gui: false, hasPaintedDisplay: display => paintedSequence > 0 && display.geometryEpoch === 5,
       window: { webContents, isDestroyed: () => false }, close() {} }),
   })
   const { sessionId } = await controller.start(target.key, ctx())
@@ -171,15 +173,19 @@ test('Android resumes automation capture on a new keyframe after same-stream dec
   }))
   const paint = timestamp => act(async () => f.outputs[0]({ displayWidth: 480, displayHeight: 800, timestamp, close() {} }))
   await packet(1)
+  assert.equal(paintedSequence, 0)
   await paint(1)
+  assert.equal(paintedSequence, 1)
   assert.equal(controller.sessions.get(sessionId).state, 'running')
   const first = (await controller.capture(sessionId, {}, ctx())).frame
   assert.equal(first.geometryEpoch, 5)
   await packet(2)
   await act(async () => f.decoderErrors[0](Error('synthetic decoder failure')))
   assert.equal(controller.sessions.get(sessionId).state, 'starting')
+  paintedSequence = 0
   await packet(3)
   await paint(3)
+  assert.equal(paintedSequence, 3)
   assert.equal(controller.sessions.get(sessionId).state, 'running')
   const recovered = (await controller.capture(sessionId, {}, ctx())).frame
   assert.equal(recovered.sequence, 2)

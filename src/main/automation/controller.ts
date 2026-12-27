@@ -4,6 +4,7 @@ import type { TapMirror, TapStatus } from '../../common/automation/tapGroup'
 import type { DeviceDiscovery, ITarget, MirrorDisplay } from '../../common/types'
 import type { AutomationContext } from '../../common/automation/protocol'
 import { AutomationFault, checkContext } from '../../common/automation/protocol'
+import { DisplayChangedBeforeInput } from '../lib/devices/media'
 import { AutomationSessions } from './sessions'
 import { isWorkflowClient } from './phoneClients'
 import { mirrorRecording } from './mirrorRecording'
@@ -82,6 +83,9 @@ export class AutomationController {
     const unregister = this.bridge.register(contents, report => {
       if (report.state === 'presented') {
         if (['error','disconnected','stopping','stopped'].includes(this.sessions.get(id).state)) return
+        // The renderer acknowledges a draw first. The backend may reject
+        // that acknowledgement if this decoder has already been replaced.
+        if (!currentDisplay(source, report.metadata)) return
         this.frames.observe(id, report.metadata)
         this.sessions.setState(id, 'running')
       } else state(report.state, 'renderer')
@@ -117,7 +121,15 @@ export class AutomationController {
       // Startup, reconnect and decoder fallback share the device queue.
       // Only a user's gesture or explicit switch should interrupt a workflow.
       automaticVideo: operation => this.queue.gui(target.key, undefined, operation),
-      input: (phase, operation) => this.gui(target.key, phase, operation),
+      input: (phase, operation) => {
+        // A decoder reset can retire the canvas without changing the codec
+        // or dimensions. Carry its identity through both device queues.
+        const presentation = this.sessions.get(id).state === 'running' ? this.presentations.get(id) : undefined
+        return this.gui(target.key, phase, () => operation(() => {
+          if (!presentation || presentation !== this.presentations.get(id))
+            throw new DisplayChangedBeforeInput('Frame presentation changed before input')
+        }))
+      },
     }
   }
   private perform(source: MirrorSource, action: InputAction,

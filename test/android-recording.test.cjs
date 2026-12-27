@@ -5,6 +5,7 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
 const { AndroidRecording } = require('./helpers/load-automation.cjs')('src/main/lib/devices/androidRecording.ts')
+const { H264Stream } = require('./helpers/load-automation.cjs')('src/main/lib/devices/media.ts')
 
 const config = { config: true, geometryEpoch: 1, data: Buffer.from('000000016742001fce000000016811', 'hex') }
 const video = (ms, idr = true) => ({
@@ -51,6 +52,22 @@ test('silent MKV starts at the next IDR, preserves device time and seals at rota
   await recorder.stop('stop')
   assert.equal(result().reason, 'exists')
   assert.deepEqual(await fs.readFile(file), data)
+})
+
+test('Android recording reuses the changed inline SPS and cached PPS on the next IDR', async t => {
+  const { recorder, start, file, result } = await fixture(t)
+  const stream = new H264Stream()
+  stream.inspect(config.data)
+  const sps = Buffer.from(config.data.subarray(0, 9))
+  sps[7]++
+  const data = Buffer.concat([sps, video(0, false).data])
+  recorder.frame({ ...video(0), data, h264: stream.inspect(data), geometryEpoch: 2 })
+  await start()
+  const idr = video(40)
+  recorder.frame({ ...idr, h264: stream.inspect(idr.data), geometryEpoch: 2 })
+  await recorder.stop('stop')
+  assert.equal(result().reason, 'stop')
+  assert.ok((await fs.readFile(file)).includes(sps.subarray(4)))
 })
 
 test('a final static frame lasts until stop, excluding the time needed to flush', async t => {

@@ -216,7 +216,7 @@ for (const reason of ['gui', 'force']) test(`native ${reason} stop blocks new au
   await f.nativeMirrors.start(target())
   const win = f.windows[0]
   await f.invoke('nativeMirrorOpen', win)
-  const presented = () => f.invoke('automationFrameState', win, { state: 'presented', metadata: { width: 2, height: 3, generation: 1, sequence: 1, rotation: 0, capturedAt: Date.now() } })
+  const presented = () => f.invoke('automationFrameState', win, { state: 'presented', metadata: { width: 2, height: 3, generation: 1, sequence: 1, rotation: 0, geometryEpoch: 1, capturedAt: Date.now() } })
   await presented()
   const id = controller.sessions.list()[0].sessionId
   assert.equal(controller.sessions.get(id).state, 'running')
@@ -620,7 +620,8 @@ function managedMirror(t, phone) {
   t.after(() => f.nativeMirrors.dispose())
   const client = (clientId = 'cli') => ({ clientId, signal: new AbortController().signal, deadline: Date.now() + 5000 })
   const present = () => f.invoke('automationFrameState', f.windows[0], { state: 'presented',
-    metadata: { width: 390, height: 844, rotation: 0, generation: 1, sequence: 1, capturedAt: Date.now() } })
+    metadata: { width: 390, height: 844, rotation: 0, generation: 1, sequence: 1, capturedAt: Date.now(),
+      ...(phone.platform === 'android' && { geometryEpoch: 1 }) } })
   return { ...f, controller, client, present }
 }
 

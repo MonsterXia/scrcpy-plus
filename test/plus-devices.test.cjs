@@ -548,7 +548,7 @@ test('Android rejects a stale painted epoch even when dimensions are unchanged',
 })
 // Drive the actual video pump, window gate, frame IPC and both input queues.
 // Only the phone, Electron window and the canvas pixels are simulated.
-async function androidPresentation(t) {
+async function androidPresentation(t, startPainted = true) {
   const loadAutomation = require('./helpers/load-automation.cjs')
   const shared = { '../lib/devices/media': media }
   const { AutomationController } = loadAutomation('src/main/automation/controller.ts', shared)
@@ -605,9 +605,13 @@ async function androidPresentation(t) {
     return display
   }
   await configure(0)
-  const display = await paint(await keyframe())
+  const first = await keyframe()
+  const display = startPainted ? await paint(first) : undefined
   return {
-    display, configure, keyframe, paint, video, ack, frames,
+    first, display, configure, keyframe, paint, video, ack, frames, packet,
+    state: () => controller.sessions.get(sessionId).state,
+    running: () => controller.sessions.wait(sessionId, 'running', ctx()),
+    nativeState: () => f.nativeMirrors.list()[0].state,
     mirror: [...f.nativeMirrors.sessions.values()][0].backend,
     client: device.clients[0],
     capture: options => controller.capture(sessionId, options ?? {}, ctx()),
@@ -615,6 +619,78 @@ async function androidPresentation(t) {
     manual: (display, action = 'down') => f.invoke('nativeMirrorInput', win, { type: 'touch', action, x: .1, y: .5, display }),
   }
 }
+
+test('a late Android first draw cannot make the automation session ready after a configuration change', async t => {
+  const f = await androidPresentation(t, false)
+  await f.configure(1)
+  await f.paint(f.first)
+  await new Promise(setImmediate)
+  assert.equal(f.nativeState(), 'starting')
+  assert.equal(f.state(), 'starting')
+  let ready = false
+  const waiting = f.running().then(info => { ready = true; return info })
+  await new Promise(setImmediate)
+  assert.equal(ready, false)
+  const next = await f.keyframe()
+  assert.equal(f.state(), 'starting')
+  await f.paint(next)
+  assert.equal((await waiting).state, 'running')
+  assert.equal(f.nativeState(), 'running')
+  assert.equal((await f.capture()).frame.geometryEpoch, next.geometryEpoch)
+})
+
+for (const [name, index] of [['SPS', 7], ['PPS', 13]]) test('inline Android ' + name + ' changes retire the painted frame until the next keyframe is drawn', async t => {
+  const f = await androidPresentation(t)
+  const { frame } = await f.capture()
+  const headers = config.slice()
+  headers[index]++
+  const inline = { type: 'data', data: Buffer.concat([name === 'SPS' ? headers : headers.subarray(8), delta]), keyframe: false }
+  await f.packet(inline)
+  assert.equal(f.video().length, 1)
+  await assert.rejects(f.input(frame), { code: 'UNAVAILABLE', outcome: 'not-started' })
+  await assert.rejects(f.manual(f.display), /painted frame/)
+  const next = await f.keyframe()
+  assert.equal(next.reset, true)
+  assert.equal('h264' in next, false)
+  assert.deepEqual([...next.configuration], [...headers])
+  assert.notEqual(next.geometryEpoch, f.display.geometryEpoch)
+  await assert.rejects(f.manual(f.display), /painted frame/)
+  assert.deepEqual(f.client.calls, [])
+  const fresh = await f.paint(next)
+  await f.packet(inline)
+  assert.equal(f.video().at(-1).reset, false)
+  assert.equal(f.video().at(-1).geometryEpoch, fresh.geometryEpoch)
+  await f.manual(fresh)
+  await f.manual(fresh, 'up')
+  await f.input((await f.capture()).frame)
+  assert.deepEqual(f.client.calls.map(c => c.action), [0, 1, 0, 1])
+})
+
+for (const repaint of [false, true]) test('an Android renderer reset retires a queued manual press ' + (repaint ? 'after a same-epoch repaint' : 'while waiting for a frame'), async t => {
+  const f = await androidPresentation(t)
+  const blocked = Promise.withResolvers()
+  f.mirror.inputTail = blocked.promise
+  const press = f.manual(f.display)
+  await new Promise(setImmediate)
+  assert.equal(f.mirror.pendingInput, 1)
+  f.frames.reset()
+  await new Promise(setImmediate)
+  assert.equal(f.state(), 'starting')
+  const next = await f.keyframe()
+  assert.equal(next.geometryEpoch, f.display.geometryEpoch)
+  if (repaint) await f.paint(next)
+  blocked.resolve()
+  await assert.rejects(press, /presentation changed|painted frame/)
+  assert.deepEqual(f.client.calls, [])
+  if (!repaint) {
+    await assert.rejects(f.manual(f.display), /presentation changed|painted frame/)
+    await f.paint(next)
+  }
+  await f.manual(f.display)
+  f.frames.reset()
+  await f.manual(f.display, 'up')
+  assert.deepEqual(f.client.calls.map(c => c.action), [0, 1])
+})
 
 test('a same-size Android configuration invalidates both input paths before a keyframe reaches the canvas', async t => {
   const f = await androidPresentation(t)

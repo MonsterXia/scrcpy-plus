@@ -70,8 +70,7 @@ export function blockDuration(ms: number) {
   return element('9b', uint(ms))
 }
 
-export function videoCluster(ms: number, data: Uint8Array, previous: number) {
-  const units = h264Units(data)
+export function videoCluster(ms: number, units: ReturnType<typeof h264Units>, previous: number) {
   const key = units.some(unit => unit.type === 5)
   if (!units.some(unit => unit.type === 1 || unit.type === 5)) throw Error('Missing AVC slice')
   const payload: Uint8Array[] = []

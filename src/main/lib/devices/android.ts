@@ -14,7 +14,7 @@ import path from 'node:path'
 import { androidPresets, type AndroidPreset } from 'common/androidQuality'
 import type { DiagnosticStep, ITarget, MirrorDisplay, NativeMirrorInput } from 'common/types'
 import { getUserDataPath, resolveResources } from 'share/main/lib/util'
-import { DisplayChangedBeforeInput, type NativeFrame } from './media'
+import { DisplayChangedBeforeInput, H264Stream, type NativeFrame } from './media'
 import { readAndroidOverview } from './androidOverview'
 import { closeAndroidChannel, readAndroidShellOutput, waitForAndroidOperation } from './androidShell'
 import { connectLocalAdb, discoverLocalAdb } from './androidServer'
@@ -617,6 +617,7 @@ export class AndroidMirror {
         void this.close().catch(error => console.warn('Android first-frame cleanup failed', error))
       }, 10000)
       void (async () => {
+        const stream = new H264Stream()
         let configuration: Buffer | undefined
         try {
           for await (const packet of video.stream) {
@@ -624,8 +625,9 @@ export class AndroidMirror {
             const width = video.width || video.metadata.width || 0
             const height = video.height || video.metadata.height || 0
             const config = packet.type === 'configuration'
+            const h264 = stream.inspect(packet.data)
             const initial = config ? Buffer.from(packet.data) : undefined
-            const changed = width !== this.width || height !== this.height ||
+            const changed = width !== this.width || height !== this.height || h264?.changed === true ||
               (initial !== undefined && !configuration?.equals(initial))
             if (changed) {
               this.width = width
@@ -633,7 +635,8 @@ export class AndroidMirror {
               this.geometryEpoch = ++androidGeometryEpoch
             }
             if (initial) configuration = initial
-            frame({ width, height, data: packet.data, timestamp: packet.type === 'data' ? Number(packet.pts ?? 0n) : 0,
+            else if (h264?.changed && h264.configuration) configuration = Buffer.from(h264.configuration)
+            frame({ width, height, data: packet.data, h264, timestamp: packet.type === 'data' ? Number(packet.pts ?? 0n) : 0,
               config, keyFrame: packet.type === 'data' && packet.keyframe === true, reset: changed, geometryEpoch: this.geometryEpoch })
           }
           if (!this.closed) { this.clearPaintDeadline(); state('disconnected') }

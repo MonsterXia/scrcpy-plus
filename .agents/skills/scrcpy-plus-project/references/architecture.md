@@ -82,9 +82,9 @@ Android 工具栏的 `androidQuality` 只接受 `common/androidQuality.ts` 中�
 
 Android 与 USB iOS 原生投屏通过 `nativeMirrorAck(sequence, painted)` 区分已消费的码流包与已绘制画面。省略第二个参数只释放帧槽，`true` 表示视频已经绘制，`'png'` 表示截图已画到画布上。截图回执不能替代视频首帧确认。Android 等待首张绘制帧后进入运行。ReplayKit 等待首张绘制视频后才从 PNG 预览切换。两条路径均为首帧等待设有截止。
 
-Android 视频尺寸或编码配置改变时，`AndroidMirror` 分配新的 `geometryEpoch`。`FrameGate` 只用实际转发的序号关联代次，`nativeMirrorAck` 的绘制回执须属于当前代次。渲染器在画布绘制后把同一份 `MirrorDisplay` 用于手动输入和 `AutomationFrameSource`。自动化的 `generation` 标记渲染器重置，`displayRevision` 同时跟踪宽高、方向和显示代次。旧截图和动作后观察令牌随显示变化失效。
+Android 视频尺寸或编码配置改变时，`AndroidMirror` 分配新的 `geometryEpoch`。`H264Stream` 在丢帧判断前解析配置包和视频数据内嵌的 SPS、PPS。`FrameGate` 与录制器复用解析结果，原始分包信息只留在主进程。`FrameGate` 只用实际转发的序号关联代次。渲染器绘制后先发 `nativeMirrorAck`，再把同一份 `MirrorDisplay` 用于手动输入和 `AutomationFrameSource`。控制器确认后端已接受当前代次的绘制回执，才登记画面并将会话置为 `running`。
 
-手动输入和自动化输入都通过 `AndroidMirror.hasPaintedDisplay` 核对已绘制画面，后端输入队列在写入前再次核对。解码器重建时保留已派发触点的释放，派发前确认过期的操作不触发输入隔离。丢失释放回执时仍隔离队列。USB iPhone 继续核对 WDA 方向和绘制回执，鸿蒙按采集会话及设备实际触摸尺寸校验。见[截图与会话契约](../../../../docs/scrcpy-plus/automation/protocol.md#截图与会话契约)。
+手动输入和自动化输入都通过 `AndroidMirror.hasPaintedDisplay` 核对已绘制画面，后端输入队列在写入前再次核对。即使编码配置不变，渲染器重置也会使排队中的旧操作失效。自动化的 `generation` 标记渲染器重置，`displayRevision` 同时跟踪宽高、方向和显示代次。旧截图和动作后观察令牌随显示变化失效。解码器重建时保留已派发触点的释放，派发前确认过期的操作不触发输入隔离。丢失释放回执时仍隔离队列。USB iPhone 继续核对 WDA 方向和绘制回执，鸿蒙按采集会话及设备实际触摸尺寸校验。见[截图与会话契约](../../../../docs/scrcpy-plus/automation/protocol.md#截图与会话契约)。
 
 原生右键菜单由 `src/share/main/lib/contextMenu.ts` 接收 `showContextMenu`。普通窗口就地弹出菜单，镜像视图使用当前宿主和视图偏移。选中项的 `clickContextMenu` 只发给原发起页面。调用点、分发范围和 Windows 验收见[桌面菜单 IPC 记录](../../../../docs/maintenance/desktop-context-menu-migration.md)。
 
