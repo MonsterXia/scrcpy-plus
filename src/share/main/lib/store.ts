@@ -2,7 +2,7 @@
 import { EventEmitter } from 'node:events'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import SettingsStore from '../../../main/lib/SettingsStore'
+import JsonFileStore from '../../../main/lib/JsonFileStore'
 import { getUserDataPath } from './util'
 
 class MemoryStore extends EventEmitter {
@@ -21,22 +21,20 @@ class MemoryStore extends EventEmitter {
 }
 
 let memory: MemoryStore | undefined
-let windows: SettingsStore | undefined
+let windows: JsonFileStore | undefined
 
 export function getMemStore(): MemoryStore {
   return memory ??= new MemoryStore()
 }
 
-export function getWindowStore(): SettingsStore {
+export function getWindowStore(): JsonFileStore {
   if (windows) return windows
   const directory = getUserDataPath('data')
   try {
     mkdirSync(directory, { recursive: true })
-  } catch (error) {
-    // A legacy profile can have a file at this path. Leave it intact and
-    // allow the store to provide empty settings for this session.
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+  } catch {
+    // Allow startup on a read-only or occupied path. JsonFileStore retries on write.
   }
-  windows = new SettingsStore(join(directory, 'window.json'))
+  windows = new JsonFileStore(join(directory, 'window.json'))
   return windows
 }

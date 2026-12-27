@@ -3,33 +3,32 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { getUserDataPath } from 'share/main/lib/util'
-import SettingsStore from './SettingsStore'
+import JsonFileStore from './JsonFileStore'
 
 const dataDirectory = getUserDataPath('data')
 try {
   mkdirSync(dataDirectory, { recursive: true })
-} catch (error) {
-  // An occupied data path still permits reads with the storage defaults.
-  if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+} catch {
+  // Allow startup on a read-only or occupied path. JsonFileStore retries on write.
 }
 
-let mainStore: SettingsStore | undefined
-let screencastStore: SettingsStore | undefined
-let settingsStore: SettingsStore | undefined
+let mainStore: JsonFileStore | undefined
+let screencastStore: JsonFileStore | undefined
+let settingsStore: JsonFileStore | undefined
 
 export function getMainStore() {
-  return (mainStore ??= new SettingsStore(join(dataDirectory, 'main.json')))
+  return (mainStore ??= new JsonFileStore(join(dataDirectory, 'main.json')))
 }
 
 export function getScreencastStore() {
-  return (screencastStore ??= new SettingsStore(join(dataDirectory, 'screencast.json'), {
+  return (screencastStore ??= new JsonFileStore(join(dataDirectory, 'screencast.json'), {
     scale: 1,
     alwaysOnTop: false,
   }))
 }
 
 export function getSettingsStore() {
-  return (settingsStore ??= new SettingsStore(join(dataDirectory, 'settings.json'), {
+  return (settingsStore ??= new JsonFileStore(join(dataDirectory, 'settings.json'), {
     language: 'system',
     theme: 'system',
     hdcPath: '',
