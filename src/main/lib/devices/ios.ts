@@ -82,7 +82,7 @@ export class IosMirror {
     await this.startWork
     this.check(signal)
     const { data, size, geometry, elements } = await this.readSnapshot(panel === 'layout', signal)
-    return { png: data.toString('base64'), ...size, screenWidth: geometry.width, screenHeight: geometry.height, elements }
+    return { png: data.toString('base64'), ...size, rotation: geometry.rotation, screenWidth: geometry.width, screenHeight: geometry.height, elements }
   }
   private async openSession(signal: AbortSignal) {
     this.check(signal)

@@ -151,6 +151,8 @@ React 组件 / MobX store
 
 鸿蒙操作中的 `connectKey` 对应 HDC 设备键。需要校验连接的操作还会传入 `connectionGeneration`。`hdc/base.ts` 提供 shell、端口与按设备分组的运行时缓存。
 
+工作区的[长截图](../../../../docs/scrcpy-plus/scroll-capture.md)由 `Workspace` 顶栏挂载 `screenshot/ScrollCapture.tsx`，设备面板重新挂载时仍可报告连接中断。连续采集使用 `screencap(key, connection)` 绑定 Android 的 `androidAttachment` 或鸿蒙的 `connectionGeneration`，iPhone 用 `ios:wdaSnapshot` 第四个参数核对 USB DeviceID。`stitch.ts` 仅从同尺寸的原图估算相邻内容重叠，歧义留给手工校正。预览画布交给 `ios:saveWdaScreenshot` 的 `scroll` 变体另存 PNG。
+
 三端截图工具和问题报告共用 `renderer/components/ScreenshotEditor.tsx`，`annotations.ts` 将指针或键盘选区换算到原始像素。合成副本在新画布上绘制。工作区复用 `ios:saveWdaScreenshot` 的主文档检查、保存对话框与原子写入，`annotated` 选项使用独立文件名。投屏中的编辑器只将 PNG 交回报告草稿。
 
 鸿蒙独立截图由 `hdc.ts/captureDeviceJpeg` 提供给桌面 `screencap` 与自动化 `screen.snapshot`。它在创建暂存前验证请求，固定同一 HDC 主机、端口和可执行文件，再用 `finiteShell` 采集、用 `hostCommand` 取回。`finiteShell` 在尝试写入实际截图命令时登记远端文件的清理责任。通常在事务结束时尝试删除本机暂存，远端仅在登记后按原端点尝试一次，有独立 5 秒预算。Windows 批处理包装器停止时以启动 PID 为根终止进程树，并最多等待 5 秒确认关闭。若停止无法确认，返回 `OUTCOME_UNKNOWN` 并保留本机和远端暂存。桌面预算为 30 秒，自动化使用原请求截止。结果分别交付 Base64 与有界 JPEG 字节。

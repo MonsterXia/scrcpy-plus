@@ -186,7 +186,8 @@ export type IpcGetHarmonyTargets = () => Promise<HdcTarget[]>
 export type IpcGetDeviceOverview = DeviceRequest<Record<string, string | number>, [connectionGeneration?: number]>
 export type IpcGetHarmonyOverview = DeviceRequest<HarmonyOverview>
 export type IpcInputKey = DeviceRequest<void, [keyCode: number, connectionGeneration?: number]>
-export type IpcScreencap = DeviceRequest<string>
+// A series pins Android discovery evidence or the HDC route across frames.
+export type IpcScreencap = DeviceRequest<string, [connection?: number]>
 // Reading a catalog can establish the current Android transport and user.
 // Follow-up operations must use the scope returned with that catalog.
 export interface AppCatalogQuery {

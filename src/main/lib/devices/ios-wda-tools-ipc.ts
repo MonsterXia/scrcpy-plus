@@ -8,6 +8,7 @@ import { getWin } from 'share/main/lib/window'
 import { writeFileAtomically } from 'share/main/lib/writeFileAtomically'
 import { nativeMirrors } from '../../window/nativeMirror'
 import { pngSize } from './ios-wda'
+import { isCurrentIos } from './ios-usbmux'
 
 function cancelOnDocumentEnd(sender: WebContents, controller: AbortController) {
   const cancel = () => controller.abort()
@@ -33,7 +34,7 @@ export function initIosWdaTools(find: (key: string) => ITarget | undefined) {
       throw Error('iOS tool window unavailable')
     }
   }
-  ipcMain.handle('ios:wdaSnapshot', async (event, key: string, panel: IosWdaPanel, requestId: string) => {
+  ipcMain.handle('ios:wdaSnapshot', async (event, key: string, panel: IosWdaPanel, requestId: string, generation?: number) => {
     checkOwner(event)
     const target = typeof key === 'string' && find(key)
     if (!target || (panel !== 'layout' && panel !== 'screenshot') ||
@@ -45,7 +46,17 @@ export function initIosWdaTools(find: (key: string) => ITarget | undefined) {
     calls.set(requestId, { key, controller })
     const cleanup = cancelOnDocumentEnd(event.sender, controller)
     try {
-      return await nativeMirrors.iosWorkspaceSnapshot(target, panel, controller.signal)
+      const checkConnection = async (expected: number) => {
+        if (!Number.isSafeInteger(expected) || expected !== target.connectionGeneration ||
+            !await isCurrentIos(key, expected) || find(key)?.connectionGeneration !== expected) {
+          throw Error('iPhone connection changed')
+        }
+        controller.signal.throwIfAborted()
+      }
+      if (generation !== undefined) await checkConnection(generation)
+      const snapshot = await nativeMirrors.iosWorkspaceSnapshot(target, panel, controller.signal)
+      if (generation !== undefined) await checkConnection(generation)
+      return snapshot
     } finally {
       calls.delete(requestId)
       cleanup()
@@ -56,9 +67,9 @@ export function initIosWdaTools(find: (key: string) => ITarget | undefined) {
     calls.get(requestId)?.controller.abort()
     if (saving?.id === requestId) saving.controller.abort()
   })
-  ipcMain.handle('ios:saveWdaScreenshot', async (event, png: string, id: string, variant?: 'annotated') => {
+  ipcMain.handle('ios:saveWdaScreenshot', async (event, png: string, id: string, variant?: 'annotated' | 'scroll') => {
     checkOwner(event)
-    if ((variant !== undefined && variant !== 'annotated') || saving || typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id) || calls.has(id) ||
+    if ((variant !== undefined && variant !== 'annotated' && variant !== 'scroll') || saving || typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id) || calls.has(id) ||
         typeof png !== 'string' || png.length > 44 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(png)) {
       throw Error('Invalid iOS screenshot save request')
     }
@@ -72,7 +83,7 @@ export function initIosWdaTools(find: (key: string) => ITarget | undefined) {
     saving = { id, controller }
     try {
       const { canceled, filePath } = await dialog.showSaveDialog(win, {
-        defaultPath: variant === 'annotated' ? 'screenshot-annotated.png' : 'screenshot.png',
+        defaultPath: variant ? `screenshot-${variant}.png` : 'screenshot.png',
         properties: ['showOverwriteConfirmation'],
         filters: [{ name: 'PNG', extensions: ['png'] }],
       })
