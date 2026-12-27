@@ -850,6 +850,29 @@ async function setLogFilter(host, label, value) {
   })
 }
 
+test('device logs: a short pause or hidden page breaks even an identical exception source', async t => {
+  const f = await logFixture(t)
+  await act(async () => f.opens[0].resolve('log'))
+  const emit = message => f.listeners.get('deviceLogEntry')('log', {
+    date: new Date(1000), pid: 1, tid: 2, level: 6, tag: 'Runtime', message,
+  })
+  const select = panel => act(async () => runInAction(() => { f.store.panel = panel }))
+  for (const pause of [true, false]) {
+    await act(async () => emit('FATAL EXCEPTION: main'))
+    if (pause) await act(async () => button(f.host, 'pause').click())
+    else await select('shell')
+    await act(async () => emit('not received'))
+    if (pause) await act(async () => button(f.host, 'resume').click())
+    else await select('hilog')
+    await act(async () => emit('java.lang.RuntimeException: handled\n at run (Index.ets:4:9)'))
+    await act(async () => button(f.host, 'deviceLogExceptions').click())
+    const groups = [...f.host.querySelectorAll('[data-exception-kind]')]
+    assert.deepEqual(groups.map(g => g.dataset.exceptionKind), ['partial', 'stack'])
+    assert.equal(groups[0].querySelector('pre').textContent, 'FATAL EXCEPTION: main')
+    await act(async () => button(f.host, 'clear').click())
+  }
+})
+
 test('device logs: message search combines literal text with metadata for retained and incoming logs', async t => {
   let widget
   const f = await logFixture(t, {}, value => { widget = value })

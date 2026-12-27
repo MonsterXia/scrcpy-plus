@@ -19,6 +19,7 @@ export default class VirtualList extends Component<IOptions> {
   private explicitEnd = false
   private following = true
   private heldAt?: number
+  private anchor?: HTMLElement
   private width = -1
   private extent: HTMLDivElement
   private visible: HTMLDivElement
@@ -62,6 +63,7 @@ export default class VirtualList extends Component<IOptions> {
   }
 
   setItems(elements: HTMLElement[]) {
+    this.anchor = undefined
     this.items = elements.slice()
     this.widest = 0
     this.widths = new WeakMap()
@@ -109,11 +111,21 @@ export default class VirtualList extends Component<IOptions> {
   }
 
   scrollToEnd() {
+    this.anchor = undefined
     this.heldAt = undefined
     this.explicitEnd = true
     this.following = true
     this.layoutOffsets()
     this.container.scrollTop = this.container.scrollHeight
+    this.schedule()
+  }
+
+  // Keep the requested row in view while estimated heights above it settle.
+  scrollToItem(item: HTMLElement) {
+    if (!this.items.includes(item)) return
+    this.hold()
+    this.anchor = item
+    this.container.scrollLeft = 0
     this.schedule()
   }
 
@@ -123,6 +135,7 @@ export default class VirtualList extends Component<IOptions> {
   }
 
   private hold = () => {
+    this.anchor = undefined
     this.heldAt = this.container.scrollTop
     this.following = false
     this.explicitEnd = false
@@ -131,6 +144,7 @@ export default class VirtualList extends Component<IOptions> {
   private scroll = () => {
     const { scrollHeight, scrollTop, clientHeight } = this.container
     if (this.heldAt === scrollTop) return
+    this.anchor = undefined
     this.heldAt = undefined
     this.following = scrollHeight - scrollTop - clientHeight <= 2
     if (!this.following) this.explicitEnd = false
@@ -176,6 +190,11 @@ export default class VirtualList extends Component<IOptions> {
     const host = this.container
     if (!host.clientWidth || !host.clientHeight) return
     this.layoutOffsets()
+    const anchor = this.anchor ? this.items.indexOf(this.anchor) : -1
+    if (anchor >= 0) {
+      host.scrollTop = Math.max(0, this.offsets[anchor] - host.clientHeight / 4)
+      this.heldAt = host.scrollTop
+    }
     const follow =
       this.explicitEnd || (this.following && this.options.autoScroll)
     const top = follow
@@ -227,7 +246,10 @@ export default class VirtualList extends Component<IOptions> {
     if (follow) host.scrollTop = host.scrollHeight
     if (dirty < this.items.length || this.measuredThrough < this.items.length)
       this.schedule()
-    else this.explicitEnd = false
+    else {
+      this.explicitEnd = false
+      this.anchor = undefined
+    }
   }
 
   destroy() {

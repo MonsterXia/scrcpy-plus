@@ -16,6 +16,18 @@
   > [role='alert'] { color: var(--workspace-danger); font-size: 12px; }
 }
 .controls, .actions, .controls label { display: flex; align-items: center; }
+.controls, .exceptions {
+  button {
+    padding: 6px 10px;
+    background: var(--workspace-surface);
+    min-height: 34px;
+    border: 1px solid var(--workspace-line);
+    border-radius: 7px;
+    color: var(--workspace-text);
+    font: inherit;
+  }
+  button:enabled:hover, button[aria-expanded='true'] { background: var(--workspace-hover); }
+}
 .controls {
   gap: 10px;
   flex-wrap: wrap;
@@ -24,7 +36,7 @@
   &:first-of-type { border-block-start: 1px solid var(--workspace-line); }
   label, [role='status'] { font-size: 12px; color: var(--workspace-secondary); }
   label { gap: 6px; }
-  input[type='search'], select, button {
+  input[type='search'], select {
     box-sizing: border-box;
     min-height: 34px;
     border: 1px solid var(--workspace-line);
@@ -40,8 +52,6 @@
     &.messageSearch { flex: 2 1 175px; }
   }
   input[type='checkbox'] { accent-color: var(--workspace-accent); }
-  button { padding: 6px 10px; background: var(--workspace-surface); }
-  button:enabled:hover { background: var(--workspace-hover); }
 }
 .actions { flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
 .viewport {
@@ -52,6 +62,11 @@
   margin-block-start: 12px;
   border: 1px solid var(--workspace-line);
   border-radius: 10px;
+  &[data-exceptions='true'] :global(.ui-log-viewer) { visibility: hidden; }
+  :global(.ui-log-viewer-entry[aria-current='true']) {
+    background: var(--workspace-hover);
+    box-shadow: inset 3px 0 var(--workspace-accent);
+  }
   :global(.ui-log-viewer) {
     box-sizing: border-box;
     height: 100%;
@@ -59,6 +74,29 @@
     color: var(--workspace-text);
     border: 0;
   }
+}
+.exceptions {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 0 14px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  p, summary { color: var(--workspace-secondary); }
+  ol { padding: 0; margin: 0; }
+  li {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding-block: 10px;
+    border-block-start: 1px solid var(--workspace-line);
+  }
+  details { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  summary { cursor: pointer; }
+  summary div { color: var(--workspace-text); }
+  strong { color: var(--workspace-accent); }
+  [data-exception-kind='crash'] strong { color: var(--workspace-danger); }
+  pre { white-space: pre-wrap; user-select: text; }
 }
 .empty {
   position: absolute;
