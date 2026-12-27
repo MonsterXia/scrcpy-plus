@@ -39,6 +39,11 @@ export function bindWorkflowTarget(inventory: unknown, device: string) {
     ...initial,
     check(targets: unknown) {
       const current = workflowConnection(targets, device)
+      if (!current && Array.isArray(targets)) {
+        const matches = targets.filter(item => isRecord(item) && item.key === device)
+        if (matches.length === 1 && matches[0].state === 'unauthorized')
+          throw new AutomationFault('UNAUTHORIZED', 'Authorize the selected phone')
+      }
       if (current?.connection !== initial.connection || current.status !== initial.status)
         throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
     },

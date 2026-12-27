@@ -32,6 +32,7 @@ export class PhoneSession {
   readonly identity: ReturnType<typeof createPhoneIdentity>
   private selected?: string
   private current?: PhoneLease
+  private attachment?: WorkflowTarget['binding']
   private pendingRelease?: Promise<void>
   constructor(readonly call: PhoneRequest, private platforms: readonly PhonePlatform[], role: PhoneRole) {
     this.identity = createPhoneIdentity(role)
@@ -84,7 +85,17 @@ export class PhoneSession {
         if (error instanceof AutomationFault && error.code === 'NOT_FOUND') return undefined
         throw error
       })
-      if (isRecord(info) && info.state === 'running') return this.current
+      if (isRecord(info) && info.state === 'running') {
+        // phone_parallel can borrow a lease created by an earlier phone_observe.
+        // A running session alone cannot prove it belongs to the new discovery.
+        if (expected && (this.current.platform !== expected.platform ||
+            this.attachment?.connection !== expected.binding?.connection ||
+            this.attachment?.status !== expected.binding?.status)) {
+          if (this.identity.clientRole === 'interactive') await this.release()
+          throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
+        }
+        return this.current
+      }
       // Pinned workflows release in finally so a failed diagnostic read
       // cannot swallow a separate failure to release the original lease.
       if (!pinned || this.identity.clientRole !== 'workflow') await this.release()
@@ -117,6 +128,7 @@ export class PhoneSession {
       )
     if (target.state !== 'ready')
       throw new AutomationFault('UNAVAILABLE', 'Unlock the selected phone and authorize it in Scrcpy Plus')
+    const attachment = bindWorkflowTarget(inventory, target.device)
     await this.release()
     checkContext(c)
     this.selected = target.device
@@ -130,9 +142,13 @@ export class PhoneSession {
       lease: result.leaseId,
     }
     this.current = lease
+    this.attachment = attachment
     try {
       if (result.deviceKey !== target.device || result.platform !== target.platform) malformed()
       await this.call('sessions.wait', { session: lease.session, state: 'running' }, c)
+      // Session creation performs its own discovery. Recheck the original selection
+      // before the CLI or MCP can send its first action to the newly opened session.
+      if (expected?.binding) expected.binding.check((await this.discover(c)).inventory)
       return lease
     } catch (error) {
       // The workflow runner records lease cleanup separately from the
@@ -147,6 +163,7 @@ export class PhoneSession {
     const previous = this.current
     if (!previous) return
     this.current = undefined
+    this.attachment = undefined
     const context = {
       ...this.identity,
       signal: new AbortController().signal,

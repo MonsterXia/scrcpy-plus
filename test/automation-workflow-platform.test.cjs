@@ -23,7 +23,7 @@ const steps = [
 ]
 const script = { version: 1, steps }
 
-function setup(t, allow = ['view']) {
+function setup(t, allow = ['view'], onRequest) {
   const calls = []
   const inventory = devices.map((key, i) => ({
     key, name: key, platform: platforms[i], state: 'ready', transport: 'usb',
@@ -33,12 +33,14 @@ function setup(t, allow = ['view']) {
   const call = async (op, params) => {
     const key = params.device ?? params.session ?? params.lease
     calls.push([op, key])
+    onRequest?.(op, inventory)
     switch (op) {
       case 'devices.list': return { devices: inventory }
       case 'sessions.start': return { deviceKey: key, platform: inventory.find(item => item.key === key).platform, sessionId: key, leaseId: key }
       case 'sessions.wait':
       case 'sessions.get': return { state: 'running' }
       case 'sessions.release': return {}
+      case 'input.key': return { observationToken: 'ack' }
       case 'apps.top': return { name: key === failing ? 'other' : check.name }
       case 'layout.dump': return {
         artifact: { mimeType: 'application/xml', width: 80, height: 80 },
@@ -69,6 +71,7 @@ function setup(t, allow = ['view']) {
   return {
     calls, inventory, call, fix: () => { failing = undefined }, history: () => history,
     desktop: (options = {}) => desktop.handle({ command: 'run', script, devices, parallelism: 1, ...options }),
+    observe: device => connection.run('phone_observe', { device, image: false }, 60000, signal),
     preview: runId => desktop.handle({ command: 'preview-report', runId }),
     mcp: (name, fields) => connection.run(name, { devices, parallelism: 1, ...fields }, 60000, signal),
     async cli(keys, content, output) {
@@ -265,6 +268,51 @@ test('a same-key replacement between platform discovery and lease acquisition ca
   assert.equal(run.checkpoint.frames[0].shot.status, 'failed')
   assert.deepEqual(run.runInfo.eligible, [])
   assert.ok(f.calls.every(([op]) => op === 'devices.list'))
+})
+
+test('a replacement during session startup is released before any CLI, desktop or MCP action', async t => {
+  const content = { version: 1, steps: [{ action: 'home', platform: 'android' }] }
+  for (const entry of ['CLI', 'desktop', 'phone_test', 'phone_parallel']) {
+    const f = setup(t, ['view', 'input'], (op, inventory) => {
+      if (op === 'sessions.start') inventory[0].androidAttachment++
+    })
+    const report = entry === 'CLI' ? (await f.cli([android], content, 1)).report
+      : entry === 'desktop' ? (await f.desktop({ devices: [android], script: content })).report
+      : await f.mcp(entry, { devices: [android], ...(entry === 'phone_test' ? { steps: content.steps } : { step: content.steps[0] }) })
+    assert.equal(report.results[0].steps[0].code, 'NOT_FOUND', entry)
+    assert.ok(!f.calls.some(([op]) => op.startsWith('input.')), entry)
+    assert.deepEqual(f.calls.filter(([op]) => op === 'sessions.release'), [['sessions.release', android]], entry)
+  }
+})
+
+test('revoking authorization after initial discovery cannot grant retry eligibility', async t => {
+  for (const phase of ['before-start', 'during-start', 'after-wait']) {
+    let reads = 0
+    const f = setup(t, ['view'], (op, inventory) => {
+      if (op === 'devices.list' && ++reads === ({ 'before-start': 2, 'during-start': 3, 'after-wait': 4 })[phase])
+        inventory[0].state = 'unauthorized'
+    })
+    const { report, runInfo } = await f.desktop({ devices: [android] })
+    assert.equal(report.results[0].steps[0].code, 'UNAUTHORIZED')
+    assert.deepEqual(runInfo.eligible, [])
+    assert.ok(!f.calls.some(([op]) => op === 'apps.top'))
+    assert.equal(f.calls.filter(([op]) => op === 'sessions.release').length, phase === 'before-start' ? 0 : 1)
+  }
+})
+
+test('a scoped parallel action never borrows a stale interactive lease after a same-key replacement', async t => {
+  const f = setup(t, ['view', 'input'])
+  await f.observe(android)
+  const parallel = () => f.mcp('phone_parallel', {
+    devices: [android], step: { action: 'home', platform: 'android' }, image: false,
+  })
+  assert.equal((await parallel()).passed, true)
+  f.inventory[0].androidAttachment++
+  const report = await parallel()
+  assert.equal(report.results[0].steps[0].code, 'NOT_FOUND')
+  assert.equal(f.calls.filter(([op]) => op === 'sessions.start').length, 1)
+  assert.equal(f.calls.filter(([op]) => op === 'input.key').length, 1)
+  assert.equal(f.calls.filter(([op]) => op === 'sessions.release').length, 1)
 })
 
 test('a cancellation keeps known platform exclusions separate from the next cancelled step', async () => {
