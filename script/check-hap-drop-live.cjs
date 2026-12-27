@@ -9,6 +9,7 @@ const { execFileSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { setTimeout: delay } = require('node:timers/promises')
 const { _electron } = require('playwright-core')
+const { desktopProbeOptions } = require('./lib/desktop-probe-profile.cjs')
 const widgets = require('./lib/installed-widget-selectors.cjs')
 const { measureNotice, freshListAfter } = require('./lib/hap-acceptance.cjs')
 const { applicationToolbarDropSelector, harmonyApplications } = require('./lib/application-probe-contract.cjs')
@@ -78,8 +79,8 @@ async function drop(page, files, selector = 'canvas', point) {
 }
 (async () => {
   try {
-    app = await _electron.launch({ executablePath: executable || require('electron'),
-      args: [...(executable ? [] : [path.resolve('dist')]), '--user-data-dir=' + profile] })
+    app = await _electron.launch(desktopProbeOptions(profile, { executablePath: executable || require('electron'),
+      args: executable ? [] : [path.resolve('dist')] }))
     report.runtime = await app.evaluate(({ app }) => ({ version: app.getVersion(), packaged: app.isPackaged, electron: process.versions.electron }))
     // Ask the running app for its archive instead of assuming macOS bundle layout.
     const appPath = await app.evaluate(({ app }) => app.getAppPath())

@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { _electron } from 'playwright-core'
+import { desktopProbeOptions } from './lib/desktop-probe-profile.cjs'
 
 assert.ok(process.argv[2], 'Pass an evidence directory')
 const output = path.resolve(process.argv[2])
@@ -42,10 +43,10 @@ try {
     }
     env.NO_PROXY = env.no_proxy = 'localhost,127.0.0.1'
   }
-  application = await _electron.launch({
+  application = await _electron.launch(desktopProbeOptions(profile, {
     executablePath: createRequire(import.meta.url)('electron'), env,
-    args: [path.resolve('dist'), `--user-data-dir=${profile}`], chromiumSandbox: true,
-  })
+    args: [path.resolve('dist')], chromiumSandbox: true,
+  }))
   const child = application.process()
   const page = await application.firstWindow()
   page.setDefaultTimeout(30_000)
