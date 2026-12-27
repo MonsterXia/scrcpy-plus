@@ -23,6 +23,7 @@ import { WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowJson } from './WorkflowJson'
 import { WorkflowResults } from './WorkflowResults'
 import { RetryFailures } from './RetryFailures'
+import { WorkflowHistoryDialog } from './WorkflowHistory'
 import Style from './AutomationPanel.module.scss'
 import { deviceLabels } from './deviceProfiles'
 
@@ -107,6 +108,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     captureRequested.current = false
   }
   const [notice, setNotice] = useState('')
+  const [showHistory, setShowHistory] = useState(false)
+  const [historyFailed, setHistoryFailed] = useState(false)
   const [error, setError] = useState<keyof typeof errorMessages | { skipped: number }>()
   const revision = useRef(0)
   const runArea = useRef<HTMLDivElement>(null)
@@ -123,6 +126,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }
   const reset = () => {
     setNotice('')
+    setHistoryFailed(false)
     setError(undefined)
   }
   const change = (next: WorkflowStep[]) => {
@@ -220,6 +224,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         ...(checkpoint ? { checkpoint } : {}),
       })
       if (valid(result)) {
+        setHistoryFailed(!!result.historyFailed)
         setReport(result.report)
         setRunInfo(result.runInfo)
         if (captureRequested.current) setImages(result.failureImages)
@@ -250,6 +255,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }, [scope])
   useEffect(() => {
     if (!active) {
+      setShowHistory(false)
       clearCheckpoint()
       setValues({})
       setCaptureFailures(false)
@@ -323,6 +329,10 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
                 : t('flowSelectAll')}
             </button>
           )}
+          <button type="button" data-action="flow-history" aria-haspopup="dialog" disabled={busy}
+            onClick={() => setShowHistory(true)}>
+            {t('historyTitle')}
+          </button>
           {recording ? (
             <>
               <button
@@ -392,6 +402,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         )}
       </section>
       {!!notice && <p role="status">{notice}</p>}
+      {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
       {!!error && <p role="alert">{typeof error === 'string' ? errorMessages[error]() : t('flowSkipped', { count: error.skipped })}</p>}
       <fieldset disabled={busy} className={Style.editor}>
         <div className={Style.bar}>
@@ -468,6 +479,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         )}
       </fieldset>
       <div ref={runArea} className={Style.execution}>
+        {historyFailed && <p role="alert">{t('historyWriteFailed')}</p>}
         <div className={Style.bar}>
           <label>
             {t('flowParallel')}

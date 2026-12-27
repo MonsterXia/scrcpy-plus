@@ -7,6 +7,7 @@ import * as path from 'node:path'
 import { PNG } from 'pngjs'
 import { i18n, resolveLocale } from '../../../src/share/common/i18n'
 import { DesktopWorkflow } from '../../../src/main/automation/desktopWorkflow'
+import JsonFileStore from '../../../src/main/lib/JsonFileStore'
 import { saveWorkflowReport } from '../../../src/main/automation/saveWorkflowReport'
 import { mirrorRecording } from '../../../src/main/automation/mirrorRecording'
 import type { ITarget, NativeMirrorInput } from '../../../src/common/types'
@@ -43,6 +44,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
     )
   })
   const runner = new DesktopWorkflow({
+    historyStore: new JsonFileStore(path.join(scratch, 'profile', 'data', 'phone-workflow-history.json')),
     recorder: mirrorRecording,
     readCheckpoint: async (id, c) => {
       c.signal.throwIfAborted()
