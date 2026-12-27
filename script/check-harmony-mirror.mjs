@@ -243,7 +243,9 @@ try {
   const initial = await calls()
   const starts = initial.filter(call => call.channel === 'startCaptureScreen')
   assert.deepEqual(starts.map(call => [call.key, call.args[1]]), [['mirror-a', 0.5], ['mirror-b', 0.5]])
-  assert.equal(initial.filter(call => call.channel === 'setScreencastAlwaysOnTop' && call.args[0]).length, 2)
+  for (const { page } of [first, second]) {
+    assert.equal(await page.locator('button:has(.icon-pin)').getAttribute('aria-pressed'), 'true')
+  }
   assert.ok(!initial.some(call => call.channel === 'setScreencastStore'))
 
   async function touchCenter(target) {

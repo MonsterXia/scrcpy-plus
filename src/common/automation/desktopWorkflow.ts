@@ -14,6 +14,8 @@ export type WorkflowCommand =
   | { command: 'drafts' }
   | { command: 'reject-draft'; id: string }
   | ({ command: 'save-draft'; id: string } & SavedWorkflow)
+  | { command: 'import-file' }
+  | { command: 'export-file'; script: Workflow }
   | { command: 'history'; script?: Workflow }
   | { command: 'set-history-limit'; limit: HistoryLimit }
   | { command: 'clear-history' }
@@ -54,6 +56,7 @@ export interface TapSuggestion {
 }
 export interface WorkflowResponse {
   drafts?: WorkflowDraft[]
+  imported?: Workflow
   history?: WorkflowHistory
   currentVersion?: string
   historyFailed?: boolean

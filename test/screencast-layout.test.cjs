@@ -71,7 +71,7 @@ async function open(area, restored) {
             getWin() {},
           }
         case '../lib/store':
-          return { getScreencastStore: () => ({}) }
+          return { getScreencastStore: () => new Map() }
         case 'share/main/lib/util':
           return { handleEvent() {} }
         default:

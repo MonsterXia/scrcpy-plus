@@ -43,6 +43,7 @@ async function run(root) {
         on: (key, fn) => { listeners.set(key, fn); return () => listeners.delete(key) },
         getLanguage: async () => 'en-US',
         nativeMirrorInfo: async () => session,
+        mirrorPin: async () => listeners.get('mirrorPinChanged')({ windowId: 1, pinned: false }),
         nativeMirrorOpen: async () => { window.sessionOpened = true },
         nativeMirrorFit: async () => {}, nativeMirrorAck: async () => {},
         nativeMirrorInput: async input => {

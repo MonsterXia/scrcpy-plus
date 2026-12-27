@@ -10,6 +10,8 @@ export interface IFilter {
 }
 
 export interface IEntry {
+  /** A new segment starts after a gap in reception. */
+  segment?: number
   date: string | Date
   pid: number
   tid: number
@@ -78,6 +80,8 @@ function timestamp(date: Date, compact: boolean) {
 
 export default class LogViewer extends Component<IOptions> {
   private entries: Row[] = []
+  private firstId = 0
+  private current?: HTMLElement
   private displayEntries: Row[] = []
   private rowData = new WeakMap<HTMLElement, Row>()
   private list: VirtualList
@@ -231,7 +235,9 @@ export default class LogViewer extends Component<IOptions> {
     const max = Math.floor(this.options.maxNum ?? 10000)
     const batch = immediate || max <= 500 ? 1 : Math.round(max / 10)
     if (max <= 0 || this.entries.length < max + batch) return false
-    this.entries.splice(0, this.entries.length - max)
+    const removed = this.entries.splice(0, this.entries.length - max)
+    this.firstId += removed.length
+    if (removed.some(row => row.container === this.current)) this.current = undefined
     this.refresh()
     return true
   }
@@ -258,6 +264,8 @@ export default class LogViewer extends Component<IOptions> {
   }
 
   clear() {
+    this.firstId += this.entries.length
+    this.current = undefined
     this.entries = []
     this.displayEntries = []
     this.rowData = new WeakMap()
@@ -270,6 +278,23 @@ export default class LogViewer extends Component<IOptions> {
 
   hasMatches() {
     return this.displayEntries.length > 0
+  }
+
+  // Add this offset to an index in the 'all' snapshot. IDs never repeat,
+  // including after a batch eviction or a clear.
+  get historyStart() {
+    return this.firstId
+  }
+
+  reveal(id: number) {
+    const row = this.entries[id - this.firstId]
+    if (!row) return 'expired'
+    if (!this.matches(row)) return 'hidden'
+    this.current?.removeAttribute('aria-current')
+    this.current = row.container
+    this.current.setAttribute('aria-current', 'true')
+    this.list.scrollToItem(row.container)
+    return 'shown'
   }
 
   snapshot(scope: 'filtered' | 'all') {

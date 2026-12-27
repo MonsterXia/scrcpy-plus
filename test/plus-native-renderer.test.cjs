@@ -7,6 +7,7 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   const frameStates = [], decoderErrors = [], decoderResets = [], videos = [], opens = []
   const installs = [], notices = []
   const main = {
+    mirrorPin: async id => listeners.get('mirrorPinChanged')({ windowId: 8, pinned: id === 8 }),
     beginMirrorApkBatch: async () => 'batch-1',
     installMirrorApk: async (_batch, file) => { installs.push(file) },
     endMirrorApkBatch: async () => {},
@@ -41,6 +42,15 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   if (!initialSession) await act(async () => listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
   return { host, installs, notices, listeners, inputs, acks, decoded, outputs, fits, frameStates, decoderErrors, decoderResets, videos, opens, main }
 }
+for (const platform of ['android', 'ios']) test(platform + ' exposes the pin before the first frame', async t => {
+  const f = await fixture(t, platform, 'usb', {}, { state: 'starting' })
+  const pin = f.host.querySelector('button[aria-label="alwaysOnTop"]')
+  assert.equal(pin.disabled, false)
+  assert.equal(pin.getAttribute('aria-pressed'), 'false')
+  await act(async () => pin.click())
+  assert.equal(pin.getAttribute('aria-pressed'), 'true')
+  assert.deepEqual(f.inputs, [])
+})
 test('an unconfirmed stop offers to retry the stop without opening another native backend', async t => {
   const f = await fixture(t, 'ios', 'usb')
   const stops = []
@@ -97,6 +107,9 @@ test('Android mirror toolbar sends device keys only while connected', async t =>
   const buttons = Array.from(panel.querySelectorAll('button[aria-label]'))
   const report = buttons.pop()
   assert.equal(buttons.pop().getAttribute('aria-label'), 'reportStart')
+  const pin = buttons.pop()
+  assert.equal(pin.getAttribute('aria-label'), 'alwaysOnTop')
+  assert.equal(pin.disabled, false)
   assert.equal(report.getAttribute('aria-label'), 'reportTitle')
   assert.equal(report.disabled, false)
   assert.deepEqual(buttons.map(b => b.getAttribute('aria-label')), ['back', 'home', 'volumeUp', 'volumeDown'])
@@ -107,6 +120,7 @@ test('Android mirror toolbar sends device keys only while connected', async t =>
   assert.equal(panel.querySelector('select').value, 'default')
   await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'disconnected' }))
   assert.ok(buttons.every(b => b.disabled))
+  assert.equal(pin.disabled, false)
   f.main.reportDetails = async () => ({ client: '1.2.3', disconnected: true })
   await act(async () => report.click())
   assert.match(document.querySelector('dialog pre').textContent, /reportDisconnected/)

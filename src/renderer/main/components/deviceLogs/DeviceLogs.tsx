@@ -12,6 +12,7 @@ import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
 import store from '../../store'
 import { useLogStream } from './useLogStream'
+import LogExceptions, { readExceptions } from './LogExceptions'
 import { deviceLogsPage } from '../../workspace'
 import { limit, viewerEntry, viewerFilter, formatLog, type LogFilter } from './logHistory'
 import Style from './DeviceLogs.module.scss'
@@ -28,22 +29,63 @@ export default observer(function DeviceLogs() {
   const [view, setView] = useState<'compact' | 'standard'>('standard')
   const [wrap, setWrap] = useState(false)
   const [paused, setPaused] = useState(false)
+  const segment = useRef(0)
+  useLayoutEffect(() => { segment.current++ }, [active, paused])
   const [populated, setPopulated] = useState(false)
   const [matched, setMatched] = useState(false)
+  const [exceptions, setExceptions] = useState<ReturnType<typeof readExceptions>>()
+  const refresh = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const jump = useRef<number>(undefined)
+  const toggle = useRef<HTMLButtonElement>(null)
+  function cancelRefresh() {
+    clearTimeout(refresh.current)
+    refresh.current = undefined
+  }
+  useLayoutEffect(() => cancelRefresh, [])
+
+  function reveal(id: number) {
+    const log = viewer.current
+    if (!log) return
+    const result = log.reveal(id)
+    if (result === 'expired') {
+      setExceptions(readExceptions(log))
+      return
+    }
+    if (result === 'hidden') {
+      jump.current = id
+      setFilter({})
+    }
+    cancelRefresh()
+    setExceptions(undefined)
+    toggle.current?.focus()
+  }
 
   function clear() {
+    cancelRefresh()
+    setExceptions(undefined)
     viewer.current?.clear()
     setPopulated(false)
     setMatched(false)
   }
   function append(entry: DeviceLogEntry) {
     if (!viewer.current) return
-    viewer.current.append(viewerEntry(entry, android))
+    viewer.current.append({ ...viewerEntry(entry, android), segment: segment.current })
+    // Parse only while open and batch a burst of stream events into one scan.
+    if (exceptions && !refresh.current) {
+      refresh.current = setTimeout(() => {
+        refresh.current = undefined
+        if (viewer.current) setExceptions(readExceptions(viewer.current))
+      }, 500)
+    }
     setPopulated(true)
     setMatched(viewer.current.hasMatches())
   }
   // The child applies its filters in a layout effect before the parent reads them.
-  useLayoutEffect(() => { setMatched(!!viewer.current?.hasMatches()) }, [displayFilter])
+  useLayoutEffect(() => {
+    setMatched(!!viewer.current?.hasMatches())
+    if (jump.current !== undefined) viewer.current?.reveal(jump.current)
+    jump.current = undefined
+  }, [displayFilter])
   const stream = useLogStream(device, paused, active, { clear, append })
   useLayoutEffect(() => main.on('requestReportLogs', (request: string, key: string) => {
     const reply = (data: Parameters<typeof main.replyReportLogs>[1]) => {
@@ -134,6 +176,11 @@ export default observer(function DeviceLogs() {
       <label><input type="checkbox" checked={wrap} onChange={e => setWrap(e.currentTarget.checked)} />{t('softWrap')}</label>
       <span role="status">{state}</span>
       <div className={Style.actions}>
+        <button type="button" data-log-exceptions ref={toggle} aria-expanded={!!exceptions}
+          onClick={() => {
+            cancelRefresh()
+            setExceptions(!exceptions && viewer.current ? readExceptions(viewer.current) : undefined)
+          }}>{t('deviceLogExceptions')}</button>
         <button type="button" disabled={!stream.id || !device} onClick={() => setPaused(value => !value)}>{t(paused ? 'resume' : 'pause')}</button>
         <button type="button" disabled={!device} onClick={stream.restart}>{t('restart')}</button>
         <button type="button" disabled={!populated} onClick={() => viewer.current?.scrollToEnd()}>{t('scrollToEnd')}</button>
@@ -143,10 +190,11 @@ export default observer(function DeviceLogs() {
       </div>
     </div>
     {failed && <p role="alert">{t('deviceLogLoadError')}</p>}
-    <div className={Style.viewport} aria-busy={loading}>
+    <div className={Style.viewport} aria-busy={loading} data-exceptions={!!exceptions}>
       <Viewer view={view} filter={displayFilter} theme={store.theme} wrapLongLines={wrap} singleLinePreview={android} maxNum={limit}
         onCreate={log => { viewer.current = log }} onContextMenu={menu} />
-      {!matched && (populated || !failed) && <div className={Style.empty}>{empty}</div>}
+      {exceptions ? <LogExceptions traces={exceptions} reveal={reveal} />
+        : !matched && (populated || !failed) && <div className={Style.empty}>{empty}</div>}
     </div>
     <footer>{t('deviceLogExportHint')}</footer>
   </section>
