@@ -5,7 +5,8 @@
   "main": "cjs/split-pane/index.js",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/liriliri/luna.git"
+    "url": "git+https://github.com/MonsterXia/scrcpy-plus.git",
+    "directory": "vendor/packages/ui-split-pane"
   },
   "keywords": [
     "ui"
@@ -13,9 +14,9 @@
   "author": "redhoodsu",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/liriliri/luna/issues"
+    "url": "https://github.com/MonsterXia/scrcpy-plus/issues"
   },
-  "homepage": "https://github.com/liriliri/luna#readme",
+  "homepage": "https://github.com/MonsterXia/scrcpy-plus#readme",
   "module": "esm/split-pane/index.js",
   "exports": {
     ".": "./esm/split-pane/index.js",

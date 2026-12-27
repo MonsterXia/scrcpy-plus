@@ -23,6 +23,11 @@ test('each private package resolves locally and retains its upstream attribution
     assert.equal(require('../' + directory + '/package.json').name, name)
   }
   for (const [name, directory] of expected) {
+    const local = require('../' + directory + '/package.json')
+    assert.equal(local.private, true, name)
+    assert.deepEqual(local.repository, { ...pkg.repository, directory }, name)
+    assert.equal(local.bugs?.url, pkg.bugs.url, name)
+    assert.equal(local.homepage, pkg.homepage, name)
     assert.equal(pkg.devDependencies[name], 'file:' + directory)
     assert.equal(fs.realpathSync(path.join(root, 'node_modules', name)),
       fs.realpathSync(path.join(root, directory)))

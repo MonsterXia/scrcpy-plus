@@ -5,7 +5,8 @@
   "main": "cjs/modal/index.js",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/liriliri/luna.git"
+    "url": "git+https://github.com/MonsterXia/scrcpy-plus.git",
+    "directory": "vendor/packages/ui-modal"
   },
   "keywords": [
     "ui"
@@ -13,9 +14,9 @@
   "author": "redhoodsu",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/liriliri/luna/issues"
+    "url": "https://github.com/MonsterXia/scrcpy-plus/issues"
   },
-  "homepage": "https://github.com/liriliri/luna#readme",
+  "homepage": "https://github.com/MonsterXia/scrcpy-plus#readme",
   "dependencies": {
     "@scrcpy-plus/utilities": "^1.46.0"
   },
