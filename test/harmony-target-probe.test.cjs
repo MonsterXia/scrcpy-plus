@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const vm = require('node:vm')
 const {
-  selectScreencastTarget, openDevicePicker, readSelection, waitForSelection, isReady, assertConnected, assertFault,
+  selectScreencastTarget, openDevicePicker, readSelection, waitForSelection, isReady, assertConnected, assertFault, createTargetEvidence,
 } = require('../script/lib/harmony-target-probe.cjs')
 
 // Probe callbacks run as standalone functions in the renderer, without Node globals.
@@ -148,4 +148,55 @@ test('a parameter error keeps the unavailable device and its option, without a s
   assert.throws(() => assertFault('parameters', raw.key, failed, { targets: [], errors: [] }))
   assert.throws(() => assertFault('parameters', raw.key,
     { ...failed, rendererTargets: [{ ...item, connectionGeneration: 4 }] }, discovery))
+})
+
+test('failure before the first successful enumeration hides keys from the partial picker snapshot', async () => {
+  const evidence = createTargetEvidence()
+  const picker = { evaluate: async () => ({
+    rendererTargets: [{ key: 'wire-abc', connectionId: 'port-123' }],
+    selected: { key: 'wire' }, overview: { key: 'pref-123' },
+    select: { keys: ['option-123'], value: 'picker-123', labels: ['wire-abc (wire) port-123'] },
+  }) }
+  const failure = new Error('unobserved-device-id')
+  const page = { evaluate: async () => { throw failure } }
+  await assert.rejects(evidence.snapshot('failure', picker, page), error => error === failure)
+  const { json, log } = evidence.render({ passed: false }, failure.stack)
+  assert.doesNotMatch(json + log, /wire|-abc|port-123|pref-123|option-123|picker-123|unobserved-device-id/)
+  const [state] = JSON.parse(json).states
+  assert.equal(state.phase, 'failure')
+  assert.equal(state.select.labels[0], state.rendererTargets[0].key + ' (' + state.selected.key + ') ' +
+    state.rendererTargets[0].connectionId)
+  assert.match(state.rendererTargets[0].key, /^DEVICE_\d+$/)
+})
+
+test('an unexpected reconnect still redacts IPC keys when the picker read fails', async () => {
+  const evidence = createTargetEvidence()
+  const key = 'phone.42[1]+"'
+  const picker = { evaluate: async () => connected() }
+  const page = { evaluate: async () => [raw] }
+  await evidence.snapshot('connected', picker, page)
+  picker.evaluate = async () => { throw new Error('picker unavailable') }
+  page.evaluate = async () => [{ key, connectionGeneration: 7 }]
+  await assert.rejects(evidence.snapshot('failure', picker, page), /picker unavailable/)
+  const { json, log } = evidence.render({ passed: false }, key)
+  const { states } = JSON.parse(json)
+  const [first, second] = states.map(state => state.ipcTargets[0].key)
+  assert.match(first, /^DEVICE_\d+$/)
+  assert.match(second, /^DEVICE_\d+$/)
+  assert.notEqual(first, second)
+  assert.equal(states[1].ipcTargets[0].connectionGeneration, 7)
+  assert.equal(states[0].select.disabled, false)
+  assert.doesNotMatch(json + log, /phone|42\[1\]/)
+})
+
+test('a successful log redacts overlapping keys and escaped forms observed only while polling', () => {
+  const evidence = createTargetEvidence()
+  const key = 'phone.42[1]+"'
+  evidence.observe({ rendererTargets: [{ key: 'phone' }, { key }] })
+  const { log } = evidence.render({ passed: true }, ['phone', key, JSON.stringify(key)].join(' '))
+  const [short, long, quoted] = log.split(' ')
+  assert.match(short, /^DEVICE_\d+$/)
+  assert.match(long, /^DEVICE_\d+$/)
+  assert.notEqual(short, long)
+  assert.equal(quoted, JSON.stringify(long))
 })

@@ -111,6 +111,60 @@ function assertFault(fault, key, state, discovery) {
   }
 }
 
+// Observations can precede a timeout or a failed IPC read. Keep the alias set
+// separate from the initial HDC list used to check the actual connection.
+function createTargetEvidence() {
+  const states = []
+  const keys = new Set()
+  function remember(value) {
+    if (typeof value === 'string' && value) keys.add(value)
+  }
+  function observe(state) {
+    for (const device of [...(state.rendererTargets ?? []), ...(state.ipcTargets ?? []), state.selected, state.overview]) {
+      remember(device?.key)
+      remember(device?.connectionId)
+    }
+    remember(state.select?.value)
+    state.select?.keys?.forEach(remember)
+  }
+
+  async function snapshot(phase, picker, page) {
+    const [selection, ipc] = await Promise.allSettled([
+      picker.evaluate(readSelection), page.evaluate(() => window.main.getHarmonyTargets()),
+    ])
+    const state = { phase, at: new Date().toISOString(), ...selection.value, ipcTargets: ipc.value }
+    observe(state)
+    states.push(state)
+    if (selection.status === 'rejected') throw selection.reason
+    if (ipc.status === 'rejected') throw ipc.reason
+    return state
+  }
+
+  function render(report, output) {
+    const aliases = new Map()
+    let index = 0
+    for (const key of keys) {
+      let label
+      do { label = 'DEVICE_' + ++index } while (keys.has(label))
+      aliases.set(key, label)
+      aliases.set(JSON.stringify(key).slice(1, -1), label)
+    }
+    // Match once, longest first. A short key must not expose the suffix of a
+    // longer one, and aliases must not be scanned as new input.
+    const patterns = [...aliases.keys()].sort((a, b) => b.length - a.length)
+      .map(key => key.replace(/[.*+?^{}()|[\]\\$]/g, '\\$&'))
+    const known = patterns.length && new RegExp(patterns.join('|'), 'g')
+    const redact = value => known && typeof value === 'string' ? value.replace(known, key => aliases.get(key)) : value
+    const json = JSON.stringify({ ...report, states }, (_, value) => redact(value), 2) + '\n'
+    // On an early failure there may be identifiers we never got to observe.
+    const log = report.passed ? redact(output) : 'Raw application output omitted after failure.\n'
+    return { json, log }
+  }
+
+  return { observe, snapshot, render }
+}
+
 module.exports = {
+  createTargetEvidence,
   selectScreencastTarget, openDevicePicker, readSelection, waitForSelection, isReady, assertConnected, assertFault,
 }

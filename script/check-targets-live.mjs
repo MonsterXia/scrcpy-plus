@@ -8,20 +8,18 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron } from 'playwright-core'
-import { openDevicePicker, readSelection, waitForSelection, isReady, assertConnected } from './lib/harmony-target-probe.cjs'
+import { openDevicePicker, createTargetEvidence, waitForSelection, isReady, assertConnected } from './lib/harmony-target-probe.cjs'
 
 assert.ok(process.argv[2], 'Pass an evidence directory')
 const outputDir = path.resolve(process.argv[2])
 await mkdir(outputDir, { recursive: true })
 const profile = await mkdtemp(path.join(await realpath(os.tmpdir()), 'scrcpy-targets-'))
 const require = createRequire(import.meta.url)
-const keys = []
-const redact = (text) => keys.reduce((value, key, index) =>
-  value.replaceAll(key, `DEVICE_${index + 1}`), text)
+const evidence = createTargetEvidence()
 const report = { startedAt: new Date().toISOString(), platform: process.platform,
   os: os.release(), arch: process.arch, reconnect: process.argv.includes('--reconnect'),
   sourceSha256: createHash('sha256').update(await readFile('src/main/lib/hdc.ts')).digest('hex'),
-  states: [], passed: false }
+  passed: false }
 let application
 let output = ''
 let snapshot
@@ -44,35 +42,34 @@ try {
     main.on('changeTarget', () => window.targetChangeCount++)
   })
   const { picker } = await openDevicePicker(page)
-  snapshot = async (phase) => {
-    const state = await picker.evaluate(readSelection)
-    state.ipcTargets = await page.evaluate(() => main.getHarmonyTargets())
-    report.states.push({ phase, at: new Date().toISOString(), ...state })
-    return state
-  }
+  snapshot = phase => evidence.snapshot(phase, picker, page)
+  const waitFor = (matches, timeout) => waitForSelection(picker, state => {
+    evidence.observe(state)
+    return matches(state)
+  }, timeout)
   console.log('WAITING: connect and authorize a Harmony device')
-  await waitForSelection(picker, isReady, report.reconnect ? 240_000 : 20_000)
+  await waitFor(isReady, report.reconnect ? 240_000 : 20_000)
   const initial = await snapshot('connected')
-  keys.push(...initial.ipcTargets.map((target) => target.key))
+  const keys = initial.ipcTargets.map(target => target.key)
   assert.ok(keys.length > 0, 'Connect and authorize a Harmony device first')
   assertConnected(initial)
   const hdc = await page.evaluate(() => main.resolveResources(
     navigator.platform.startsWith('Win') ? 'hdc/hdc.exe' : 'hdc/hdc'))
   const param = (name) => execFileSync(hdc, ['-t', keys[0], 'shell', 'param', 'get', name],
-    { encoding: 'utf8', timeout: 15_000 }).trim()
+    { encoding: 'utf8', timeout: 15_000, stdio: 'pipe' }).trim()
   report.device = { name: param('const.product.name'), model: param('const.product.model'),
     software: param('const.product.software.version'), api: param('const.ohos.apiversion') }
   assert.equal(initial.ipcTargets[0].name, report.device.name)
   assert.equal(initial.ipcTargets[0].sdkVersion, report.device.api)
   assert.ok(initial.ipcTargets[0].ohosVersion)
   assert.ok(report.device.software.includes(initial.ipcTargets[0].ohosVersion))
-  console.log('Connected device verified:', redact(JSON.stringify(initial)))
+  console.log('Connected device verified')
   if (report.reconnect) {
     assert.equal(keys.length, 1, 'Disconnect/reconnect check expects one device')
     assert.equal(initial.select.deviceCount, 1, 'Disconnect other selectable devices before checking reconnect')
     console.log('READY: unplug USB and leave it disconnected until DISCONNECTED is printed')
     // A periodic discovery can update the picker before the tracker notifies the window.
-    await waitForSelection(picker, ({ rendererTargets, selected, overview, select, events }) =>
+    await waitFor(({ rendererTargets, selected, overview, select, events }) =>
       events > initial.events && rendererTargets.length === 0 && selected === null &&
       overview === null && select.disabled, 240_000)
     const disconnected = await snapshot('disconnected')
@@ -82,7 +79,7 @@ try {
     assert.equal(disconnected.select.value, '')
     assert.ok(disconnected.events > initial.events)
     console.log('DISCONNECTED verified: reconnect USB now')
-    await waitForSelection(picker, state => state.events > disconnected.events && isReady(state, keys[0]), 240_000)
+    await waitFor(state => state.events > disconnected.events && isReady(state, keys[0]), 240_000)
     const reconnected = await snapshot('reconnected')
     assertConnected(reconnected, initial)
     assert.ok(reconnected.events > disconnected.events)
@@ -92,13 +89,17 @@ try {
   assert.equal(child.exitCode, 0)
   report.passed = true
 } catch (error) {
-  report.error = error.stack
+  // IPC, assertion and child-process errors can include identifiers and raw command output.
+  report.error = error instanceof assert.AssertionError ? 'Verification assertion failed' : 'Live target check failed'
+  report.failureLine = error?.stack?.match(/check-targets-live\.mjs:(\d+):/)?.[1]
   if (snapshot) await snapshot('failure').catch(() => {})
-  throw error
+  console.error(report.error)
+  process.exitCode = 1
 } finally {
   if (application) await application.close().catch(() => {})
-  await writeFile(path.join(outputDir, 'report.json'), redact(JSON.stringify(report, null, 2)) + '\n')
-  await writeFile(path.join(outputDir, 'application.log'), redact(output))
+  const { json, log } = evidence.render(report, output)
+  await writeFile(path.join(outputDir, 'report.json'), json)
+  await writeFile(path.join(outputDir, 'application.log'), log)
   await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 }
-console.log('Live target check passed')
+if (report.passed) console.log('Live target check passed')
