@@ -10,6 +10,8 @@ export interface SavedWorkflow {
 }
 export const maxSaved = 30
 export type WorkflowCommand =
+  | { command: 'import-file' }
+  | { command: 'export-file'; script: Workflow }
   | { command: 'history'; script?: Workflow }
   | { command: 'set-history-limit'; limit: HistoryLimit }
   | { command: 'clear-history' }
@@ -49,6 +51,7 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  imported?: Workflow
   history?: WorkflowHistory
   currentVersion?: string
   historyFailed?: boolean

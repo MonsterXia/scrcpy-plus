@@ -245,6 +245,36 @@ test('Android process sampling cancels stale reads on pause, selection change an
   assert.equal(calls.length, 6)
 })
 
+test('Android trend resets on a user change and on losing the tool connection', async t => {
+  const store = processStore()
+  store.toolDevice = { key: 'android:test', platform: 'android', connectionGeneration: 2 }
+  let user = '0'
+  const f = await fixture(t, 'process/Process', {
+    store, globals: { crypto: require('node:crypto') },
+    main: {
+      getProcesses: async () => ({
+        scope: { platform: 'android', androidUserId: user, connectionGeneration: 2 },
+        rows: [{ pid: '1', uid: user === '0' ? '10100' : '1010100', name: 'app.demo', bundleName: 'app.demo' }],
+      }),
+      sampleAndroidProcess: async () => ({ state: 'ok', start: '55', ticks: 10, rss: 2048 }),
+    },
+  })
+  async function start() {
+    await delay()
+    await act(async () => f.host.querySelector('[data-process-pid="1"]').click())
+    await act(async () => button(f.host, 'processSampleStart').click())
+    assert.equal(f.host.querySelector('[data-reading="memory"]').textContent, '2.0')
+  }
+  await start()
+  user = '10'
+  await act(async () => button(f.host, 'refresh').click())
+  assert.equal(f.host.querySelector('[data-trends]'), null)
+  assert.equal(f.host.querySelector('[data-sampling]').dataset.sampling, 'stopped')
+  await start()
+  await act(async () => runInAction(() => { store.toolDevice = undefined }))
+  assert.equal(f.host.querySelector('[data-sampling]'), null)
+})
+
 test('process stop is bound to the originating device and selected PID survives a refresh', async (t) => {
   const stopped = [],
     f = await fixture(t, 'process/Process', {
@@ -849,6 +879,29 @@ async function setLogFilter(host, label, value) {
     input.dispatchEvent(new window.Event('input', { bubbles: true }))
   })
 }
+
+test('device logs: a short pause or hidden page breaks even an identical exception source', async t => {
+  const f = await logFixture(t)
+  await act(async () => f.opens[0].resolve('log'))
+  const emit = message => f.listeners.get('deviceLogEntry')('log', {
+    date: new Date(1000), pid: 1, tid: 2, level: 6, tag: 'Runtime', message,
+  })
+  const select = panel => act(async () => runInAction(() => { f.store.panel = panel }))
+  for (const pause of [true, false]) {
+    await act(async () => emit('FATAL EXCEPTION: main'))
+    if (pause) await act(async () => button(f.host, 'pause').click())
+    else await select('shell')
+    await act(async () => emit('not received'))
+    if (pause) await act(async () => button(f.host, 'resume').click())
+    else await select('hilog')
+    await act(async () => emit('java.lang.RuntimeException: handled\n at run (Index.ets:4:9)'))
+    await act(async () => button(f.host, 'deviceLogExceptions').click())
+    const groups = [...f.host.querySelectorAll('[data-exception-kind]')]
+    assert.deepEqual(groups.map(g => g.dataset.exceptionKind), ['partial', 'stack'])
+    assert.equal(groups[0].querySelector('pre').textContent, 'FATAL EXCEPTION: main')
+    await act(async () => button(f.host, 'clear').click())
+  }
+})
 
 test('device logs: message search combines literal text with metadata for retained and incoming logs', async t => {
   let widget
