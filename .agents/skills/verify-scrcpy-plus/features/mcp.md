@@ -6,7 +6,7 @@
 
 - `mcp-light` 在英文浅色下核对默认的 Codex TOML、简化模式与 9 个工具。
 - `mcp-view` 关闭输入和启动应用，确认配置只启用查看权限，连接测试列出 3 个工具。
-- `mcp-automation` 和 `mcp-automation-view` 移除鸿蒙后校验 Claude Code JSON，核对多设备自动化可控制时 13 个工具、仅查看时 7 个工具。
+- `mcp-automation` 和 `mcp-automation-view` 移除鸿蒙后校验 Claude Code JSON，核对多设备自动化可控制时 14 个工具、仅查看时 8 个工具。
 - `mcp-permissions` 在完整模式打开管理和 Shell，核对 44 个工具。
 - `mcp-dark` 切换为中文深色，检查 Cursor JSON 和连接测试。
 - `mcp-activity` 通过 CLI 读取空会话列表，核对设置页最近操作的名称、结果和隐私边界。
@@ -27,10 +27,12 @@ Preconditions:
 
 - **侧栏和默认配置**　点击 `aside [data-action="settings"]`，切为英文浅色。默认 `AI client` 为 Codex，`Tool mode` 为 Simple。复制的 TOML 以 `[mcp_servers.scrcpy-plus]` 开头，`mcp-light` 验证 9 个工具。随后脚本在当前配置执行只读的 `sessions list`。核对报告里 `action: cli` 的命令、退出码 0 和空会话数组。
 - **查看权限**　展开 `Devices and permissions`，取消勾选输入和 `Open apps`。`mcp-view` 的配置仅允许 `view`，连接验证 3 个工具。再恢复两项权限，取消勾选 HarmonyOS。
-- **多设备自动化**　选择 Claude Code 和多设备自动化。复制的 JSON 使用 `stdio`，平台只含 `android,ios`。`mcp-automation` 验证 13 个工具。关闭两项权限后，`mcp-automation-view` 只允许查看，验证 7 个工具。
+- **多设备自动化**　选择 Claude Code 和多设备自动化。复制的 JSON 使用 `stdio`，平台只含 `android,ios`。`mcp-automation` 验证 14 个工具。关闭两项权限后，`mcp-automation-view` 只允许查看，验证 8 个工具。
 - **完整模式**　恢复两项权限并切换到 Full，勾选应用管理和 Shell。此时隐藏平台筛选，复制的启动参数没有 `--platforms`。`mcp-permissions` 验证 44 个工具。切换到中文深色和 Cursor，`mcp-dark` 仍应验证 44 个工具。
 - **最近操作和预览**　折叠「设备与权限」，切回简化模式。展开「最近的自动化操作」，`mcp-activity` 中有成功的 `sessions.list`，不含测试客户端名、设备键或会话标识。收起后展开「预览配置」并复制。`mcp-preview` 只允许 `view,input,launch`，恢复之前选择的 Android 和 iOS。
 - **空概览入口**　点击 `[data-navigation="overview"]`，在 `mcp-overview` 确认没有连接设备。点该面板的「设置」，确认仍为 Cursor 和简化模式。在「AI 客户端」选择「其他客户端（JSON）」。`mcp-json` 的启动参数包含 `mcp-json` 和原平台筛选，连接验证 9 个工具。
+
+- **脚本草稿**　同一临时配置重启进入设置。选择多设备自动化，用本机 stdio 模拟客户端提交只读草稿。中文深色在「多端投屏 → 自动化 → MCP 草稿」核对逐步权限警告、取消和拒绝，英文浅色核对修改脚本、命名另存和脚本库文件。查看 `draft-invalid`、`draft-review`、`draft-saved`。客户端无权代替桌面用户确认。
 
 ## Gotchas
 
