@@ -89,12 +89,15 @@ async function play(base64) {
       return Array.from({ length: canvas.width / 360 }, (_, index) =>
         [...ctx.getImageData(index * 360 + 50, 120, 1, 1).data].slice(0, 3))
     }
-    const first = sample()
     stream = video.captureStream()
+    const presented = new Promise(resolve => video.requestVideoFrameCallback((_, metadata) => {
+      resolve({ first: sample(), timestamp: metadata.mediaTime })
+    }))
     await video.play()
+    const { first, timestamp } = await presented
     const tracks = stream.getTracks().map(track => track.kind)
     if (!video.ended) await wait('ended')
-    return { width: canvas.width, height: canvas.height, duration: video.duration, tracks, first, last: sample() }
+    return { width: canvas.width, height: canvas.height, duration: video.duration, tracks, first, timestamp, last: sample() }
   } finally {
     stream?.getTracks().forEach(track => track.stop())
     video.pause()
@@ -105,6 +108,9 @@ async function play(base64) {
 }
 
 async function drive({ app, page, audit, act, capture, scratch }) {
+  await capture('runtime', { encoders: await page.evaluate(() => ({
+    webCodecs: typeof VideoEncoder, videoFrame: typeof VideoFrame, canvas: typeof OffscreenCanvas,
+  })) })
   const panel = page.locator('#panel-devices[aria-hidden="false"]')
   const record = panel.locator('[data-action="merged-video"]')
   const dialog = page.getByRole('dialog')
@@ -172,18 +178,18 @@ async function drive({ app, page, audit, act, capture, scratch }) {
     for (const key of keys) assert.deepEqual(take.indicators.filter(([k]) => k === key).map(([, state]) => state), [true, false])
     const bytes = await fs.readFile(path.join(scratch, 'take-' + recordings.length + '.webm'))
     const movie = await page.evaluate(play, bytes.toString('base64'))
+    await capture('saved-' + locale, { movie })
     assert.equal(movie.width, 360 * keys.length)
     assert.equal(movie.height, 640)
     assert.deepEqual(movie.tracks, ['video'])
     assert.ok(Math.abs(movie.duration * 1000 - Math.max(take.elapsed, take.times.at(-1) + 100)) < 2)
     const red = ([r, g, b]) => r > 160 && g < 100 && b < 80
     const green = ([r, g, b]) => r < 80 && g > 150 && b < 80
-    assert.ok(red(movie.first[0]))
+    assert.ok(red(movie.first[0]), JSON.stringify(movie))
     assert.ok(Math.max(...movie.last[0]) < 100, 'Disconnected column should be a dark placeholder')
     if (keys.length === 3) assert.ok(green(movie.first[1]) && green(movie.last[1]))
     assert.ok(movie.first.at(-1)[2] > 160 && movie.first.at(-1)[1] < 80)
     assert.ok(movie.last.at(-1)[2] > 160 && movie.last.at(-1)[1] > 140)
-    await capture('saved-' + locale, { movie })
     await close()
     await select(columns)
     await act(save)

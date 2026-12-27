@@ -112,22 +112,40 @@ test('malformed packet and empty finish fail closed without leaving files', asyn
   assert.deepEqual(await readdir(dir), [])
 })
 
+function webp(width, height) {
+  const bytes = Buffer.alloc(40)
+  bytes.write('RIFF')
+  bytes.writeUInt32LE(32, 4)
+  bytes.write('WEBPJUNK', 8)
+  bytes.writeUInt32LE(1, 16)
+  bytes.write('VP8 ', 22)
+  bytes.writeUInt32LE(10, 26)
+  bytes.set([0x9d, 0x01, 0x2a], 33)
+  bytes.writeUInt16LE(width, 36)
+  bytes.writeUInt16LE(height, 38)
+  return new Blob([bytes], { type: 'image/webp' })
+}
+
+test('accept only a complete key frame at the requested dimensions, skipping WebP metadata and padding', async () => {
+  const { encodeKeyFrame } = load('src/renderer/lib/encodeKeyFrame.ts')
+  const read = blob => encodeKeyFrame({ width: 2, height: 4, convertToBlob: async () => blob })
+  const bytes = await read(webp(2, 4))
+  assert.equal(bytes.buffer.byteLength, 10)
+  await assert.rejects(read(webp(2, 3)))
+  await assert.rejects(read(new Blob(['png'], { type: 'image/png' })))
+  await assert.rejects(read(webp(2, 4).slice(0, 39, 'image/webp')))
+})
+
 test('one slow disk acknowledgement gates sampling and encoding, then a disk failure releases all resources', async t => {
   const { recordColumns } = load('src/renderer/lib/mergedVideo.ts')
   const write = Promise.withResolvers(), pending = Promise.withResolvers()
-  let live = 0, closed = 0, encoded = 0
-  for (const name of ['VideoEncoder', 'VideoFrame', 'OffscreenCanvas']) {
-    const original = global[name]
-    t.after(() => { if (original === undefined) delete global[name]; else global[name] = original })
-  }
-  global.OffscreenCanvas = class { getContext() { return { fillRect() {}, fillText() {} } } }
-  global.VideoFrame = class { constructor() { live++ } close() { live-- } }
-  global.VideoEncoder = class {
-    constructor({ output }) { this.output = output }
-    configure() {}
-    encode() { encoded++; this.output({ type: 'key', byteLength: 1, copyTo() {} }) }
-    async flush() {}
-    close() { closed++ }
+  let canvas, encoded = 0
+  const original = global.OffscreenCanvas
+  t.after(() => { if (!original) delete global.OffscreenCanvas; else global.OffscreenCanvas = original })
+  global.OffscreenCanvas = class {
+    constructor(width, height) { this.width = width; this.height = height; canvas = this }
+    getContext() { return { fillRect() {}, fillText() {} } }
+    async convertToBlob() { encoded++; return webp(this.width, this.height) }
   }
   const calls = [], times = []
   const send = async request => {
@@ -145,13 +163,12 @@ test('one slow disk acknowledgement gates sampling and encoding, then a disk fai
   await pending.promise
   await new Promise(resolve => setTimeout(resolve, 240))
   assert.equal(encoded, 1)
-  assert.equal(live, 0)
   assert.deepEqual(calls, ['start', 'read', 'write'])
   write.resolve()
   await assert.rejects(recording, /disk full/)
   assert.equal(times[0], 0)
   assert.ok(times[1] >= 200)
   assert.deepEqual(calls.slice(3), ['read', 'write', 'cancel'])
-  assert.equal(closed, 1)
-  assert.equal(live, 0)
+  assert.equal(canvas.width, 0)
+  assert.equal(canvas.height, 0)
 })
