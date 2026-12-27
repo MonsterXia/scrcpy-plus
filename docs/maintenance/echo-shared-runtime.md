@@ -16,7 +16,7 @@
 | [renderer/lib/util.ts](../../src/share/renderer/lib/util.ts) | `816bcbb4` | 通知跟随全屏容器，状态跨进程写入、文件拖入及剪贴板调用沿用现有接口。只复制视图所指字节。标题栏查询可重试，每次重新测量高度。 |
 | [renderer/store/BaseStore.ts](../../src/share/renderer/store/BaseStore.ts) | `576cffe1` | 先订阅再读取偏好。主题和语言分别跟踪请求顺序，忽略迟到回复，保留 MobX 子类接口。 |
 | [renderer/main.scss](../../src/share/renderer/main.scss) | `808fda17` | 从既有主题变量生成双份 CSS 属性，覆盖明暗主题、字体、窗口、滚动条、按钮、工具栏及菜单。 |
-| [renderer/luna.scss](../../src/share/renderer/luna.scss) | `9cb19754` | 标题栏下方的覆盖层、通知换行、性能监视器和两套日志色阶。 |
+| [renderer/luna.scss](../../src/share/renderer/widgets.scss) | `9cb19754` | 标题栏下方的覆盖层、通知换行、性能监视器和两套日志色阶。 |
 
 七份文件各自标注 MIT。[桌面声明生成器](../../script/lib/vendor-notices.mjs)列明七条路径。实际生成文本中每条路径出现一次，保留 MIT 文本、Echo / surunzi 的 AGPL 记录和 electron-share 来源。该声明不扩大到整个 `src/share` 或其他材料。
 
@@ -49,7 +49,7 @@ node script/audit-echo-assets.mjs --worktree
 | `README.md` | 移除旧子模块的占位说明。来源仍由 [vendor 清单](../../vendor/manifest.json) 和历史记录提供。[无子模块检出测试](../../test/vendor.test.cjs)直接核对主进程、渲染入口和 SVG。 |
 | `renderer/types/vite-env.d.ts` | [应用 tsconfig](../../tsconfig.json)直接加载 `vite/client`。[渲染构建类型](../../src/renderer/build.d.ts)按 [Vite 注入值](../../vite.config.ts)从包元数据取产品名和版本的类型。 |
 | `renderer/components/setting.module.scss` | 一并移除唯一导入方 `setting.tsx`。应用、脚本及测试均未导入该表单。 |
-| `renderer/components/SettingPath.module.scss` | 一并移除唯一导入方 `SettingPath.tsx`。目录选择只由 Luna 验收调用，已在[测试夹具](../../test/fixtures/luna-styles/setting-path.tsx)按公开接口独立实现，使用[局部样式](../../test/fixtures/luna-styles/setting-path.css)。未修改桌面设置页的文件选择流程。 |
+| `renderer/components/SettingPath.module.scss` | 一并移除唯一导入方 `SettingPath.tsx`。目录选择只由 Luna 验收调用，已在[测试夹具](../../test/fixtures/ui-styles/setting-path.tsx)按公开接口独立实现，使用[局部样式](../../test/fixtures/ui-styles/setting-path.css)。未修改桌面设置页的文件选择流程。 |
 
 ### 清理复验
 

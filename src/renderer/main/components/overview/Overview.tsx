@@ -1,6 +1,6 @@
 import { observer } from 'mobx-react-lite'
 import { useEffect, useRef, useState } from 'react'
-import fileSize from 'licia/fileSize'
+import fileSize from '@scrcpy-plus/utilities/fileSize'
 import type { IModalProps } from 'share/common/types'
 import { notify } from 'share/renderer/lib/util'
 import type { ITarget } from 'common/types'

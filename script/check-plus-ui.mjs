@@ -244,7 +244,7 @@ try {
     assert.equal(await overviewPicker.getAttribute('title'), androidLabels['android:a'])
     assert.equal(await application.evaluate(() => globalThis.__plusOverviewReads.length), readCount)
     assert.equal(await page.evaluate(() => window.__overviewField === document.querySelector('[data-overview-field="name"]')), true)
-    await page.waitForFunction(() => !document.querySelector('.luna-notification-item'))
+    await page.waitForFunction(() => !document.querySelector('.ui-notification-item'))
     for (const theme of ['light', 'dark']) {
       await page.evaluate(theme => main.setSettingsStore('theme', theme), theme)
         await page.waitForFunction(theme => document.querySelector('[data-workspace]').dataset.theme === theme, theme)
@@ -411,8 +411,8 @@ try {
     const auxiliaryPromise = application.waitForEvent('window')
     await page.evaluate(() => main.showProcess())
     const auxiliary = await auxiliaryPromise
-    await auxiliary.locator('.luna-data-grid-header').waitFor()
-    await auxiliary.evaluate(() => { window.__languageGrid = document.querySelector('.luna-data-grid') })
+    await auxiliary.locator('.ui-data-grid-header').waitFor()
+    await auxiliary.evaluate(() => { window.__languageGrid = document.querySelector('.ui-data-grid') })
     await page.locator('#settings-hdc-path').fill('/unsaved/language-test')
     await page.evaluate(() => { window.__languageInput = document.querySelector('#settings-hdc-path') })
     const liveLanguageCases = []
@@ -424,13 +424,13 @@ try {
       await auxiliary.waitForFunction(locale => document.documentElement.lang === locale, resolved)
       const chinese = resolved === 'zh-CN'
       assert.equal(await page.locator('[data-settings] h1').innerText(), chinese ? '设置' : 'Settings')
-      assert.match(await auxiliary.locator('.luna-data-grid-header').innerText(), chinese ? /进程名称/ : /Process Name/)
+      assert.match(await auxiliary.locator('.ui-data-grid-header').innerText(), chinese ? /进程名称/ : /Process Name/)
       assert.equal(await auxiliary.title(), chinese ? '进程管理器' : 'Process Manager')
       const menus = await application.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map(item => item.label))
       assert.ok(menus.includes(chinese ? '工具' : 'Tools'))
       assert.equal(await page.locator('#settings-hdc-path').inputValue(), '/unsaved/language-test')
       assert.equal(await page.evaluate(() => window.__languageInput === document.querySelector('#settings-hdc-path')), true)
-      assert.equal(await auxiliary.evaluate(() => window.__languageGrid === document.querySelector('.luna-data-grid')), true)
+      assert.equal(await auxiliary.evaluate(() => window.__languageGrid === document.querySelector('.ui-data-grid')), true)
       assert.deepEqual(await page.evaluate(() => main.getMirrorSessions()), sessionSnapshot)
       assert.equal(await application.evaluate(() => process.pid), processId)
       assert.equal(await page.evaluate(() => main.getSettingsStore('language')), choice)

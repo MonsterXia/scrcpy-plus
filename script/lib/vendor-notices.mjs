@@ -10,7 +10,7 @@ export async function vendorNotices(root, inventory, groups) {
     'Scrcpy Plus shared startup and main utilities (src/share/main/index.ts, src/share/main/lib/util.ts)\n' +
     'Scrcpy Plus application updates and window resize handling (src/share/main/lib/updater.ts, src/share/renderer/lib/hooks.ts)\n' +
     'Scrcpy Plus shared window runtime (src/share/renderer/main.ts, src/share/renderer/lib/util.ts, src/share/renderer/store/BaseStore.ts)\n' +
-    'Scrcpy Plus shared window styles (src/share/renderer/main.scss, src/share/renderer/luna.scss)\n' +
+    'Scrcpy Plus shared window styles (src/share/renderer/main.scss, src/share/renderer/widgets.scss)\n' +
     'Scrcpy Plus Licia-compatible event and readiness modules (Emitter, Readiness, Dispatcher, State)\n' +
     'Scrcpy Plus Licia-compatible platform modules (detectOs, isBrowser, isMac, isNode, isWindows, objToStr)\n' +
     'Scrcpy Plus Licia-compatible string and path modules (endWith, isStrBlank, normalizePath, startWith, trim)\n' +
@@ -48,20 +48,20 @@ export async function vendorNotices(root, inventory, groups) {
     'Scrcpy Plus Licia-compatible browser DOM interfaces ($, $attr, $class, $css, $data, $event, ready, viewportScale)\n' +
     'Scrcpy Plus desktop distribution manifest and staging utilities (script/lib/desktop-distribution.mjs)\n' +
     'Scrcpy Plus shared dialogs (src/share/renderer/dialog/)\n' +
-    'Scrcpy Plus notification implementation and stylesheet (vendor/packages/luna-notification/src/notification/)\n' +
-    'Scrcpy Plus application icon list, React adapter and stylesheet (vendor/packages/luna-icon-list/src/icon-list/)\n' +
-    'Scrcpy Plus drag selection, widget events and stylesheet (vendor/packages/luna-drag-selector/src/drag-selector/)\n' +
+    'Scrcpy Plus notification implementation and stylesheet (vendor/packages/ui-notification/src/notification/)\n' +
+    'Scrcpy Plus application icon list, React adapter and stylesheet (vendor/packages/ui-icon-list/src/icon-list/)\n' +
+    'Scrcpy Plus drag selection, widget events and stylesheet (vendor/packages/ui-drag-selector/src/drag-selector/)\n' +
     'Scrcpy Plus native context menu IPC handler (src/share/main/lib/contextMenu.ts)\n' +
-    'Scrcpy Plus logcat and virtual list implementations, React logcat adapter, styles and per-package Component adapters (vendor/packages/luna-logcat/src/, vendor/packages/luna-virtual-list/src/)\n' +
+    'Scrcpy Plus device log viewer and virtual list implementations, React log viewer adapter, styles and per-package Component adapters (vendor/packages/ui-log-viewer/src/, vendor/packages/ui-virtual-list/src/)\n' +
     'Scrcpy Plus mirror toolbar button (src/share/renderer/components/ToolbarIcon.tsx)\n' +
     'Scrcpy Plus auxiliary tool window frame (src/share/renderer/tool-window/ToolWindow.tsx and ToolWindow.module.scss)\n' +
     'Scrcpy Plus desktop installer configuration and dispatch (script/pack.mjs)\n' +
     'Scrcpy Plus desktop preload entry and IPC bridges (src/preload/index.ts, src/preload/main.ts, src/preload/deviceTools.ts)\n' +
     'Scrcpy Plus Electron process manager (src/share/main/window/process.ts and src/share/renderer/process/)\n' +
-    'Scrcpy Plus performance monitor, React adapter, stylesheet and per-package Component adapter (vendor/packages/luna-performance-monitor/src/)\n' +
+    'Scrcpy Plus performance monitor, React adapter, stylesheet and per-package Component adapter (vendor/packages/ui-performance-monitor/src/)\n' +
     'Scrcpy Plus About window (src/share/main/window/about.ts and src/share/renderer/about/)\n' +
     'Scrcpy Plus file and video preview (src/share/main/window/video.ts, src/share/renderer/video/, src/share/renderer/components/FilePreview.tsx and FilePreview.module.scss)\n' +
-    'Scrcpy Plus image viewer, DOM viewer and split panes, including their framework bindings, scoped styles and package-local helpers (vendor/packages/luna-{image-viewer,dom-viewer,split-pane}/src/)\n' +
+    'Scrcpy Plus image viewer, DOM viewer and split panes, including their framework bindings, scoped styles and package-local helpers (vendor/packages/ui-{image-viewer,dom-viewer,split-pane}/src/)\n' +
     'Scrcpy Plus application log terminal (src/share/main/window/terminal.ts and src/share/renderer/terminal/)\n' +
     'Scrcpy Plus layout screenshot preview (src/renderer/main/components/layout/LayoutPreview.tsx and LayoutPreview.module.scss)\n' +
     'Scrcpy Plus layout tree and properties (src/renderer/main/components/layout/Tree.tsx, Tree.module.scss, Detail.tsx and Detail.module.scss)\n' +
@@ -77,31 +77,31 @@ export async function vendorNotices(root, inventory, groups) {
     'Scrcpy Plus Harmony bundle name listing and filtering (src/main/lib/hdc/bundleList.ts)\n' +
     'Scrcpy Plus Harmony foreground application record parser (src/main/lib/hdc/foregroundBundle.ts)\n' +
     'Scrcpy Plus HarmonyOS process list (src/main/lib/hdc/processList.ts)\n' +
-    'Scrcpy Plus data grid, React binding and styles (vendor/packages/luna-data-grid/src/data-grid/)\n' +
-    'Scrcpy Plus menu and Electron renderer presenter (vendor/packages/luna-menu/src/menu/ and src/share/renderer/lib/contextMenu.ts)\n' +
-    'Scrcpy Plus hdckit target discovery (vendor/packages/hdckit/src/hdc/targetList.ts, Tracker.ts and ListTargetsCommand in command/targets.ts)\n' +
-    'Scrcpy Plus hdckit host channel (vendor/packages/hdckit/src/hdc/ChannelHandShake.ts, Connection.ts and Command.ts)\n' +
-    'Scrcpy Plus hdckit client entry points and server lifecycle (src/{Hdc,index,types}, hdc/{Client,serverPid} and tracker startup in vendor/packages/hdckit)\n' +
-    'Scrcpy Plus hdckit target readiness and shell (transport, shell and getParameters in hdc/Target, command/ShellCommand and command/GetParametersCommand)\n' +
-    'Scrcpy Plus hdckit port mappings (hdc/portMapping, util, command/{forward,reverse} and six Target port methods)\n' +
-    'Scrcpy Plus hdckit native command client (hdc/ExecCommand, command/{file,install} and Target file and package methods)\n' +
-    'Scrcpy Plus hdckit streaming log reader (hdc/Hilog, command/HilogCommand and Target.openHilog)\n' +
-    'Scrcpy Plus hdckit UITest command replies and daemon PID inventory (hdc/deviceCommand, hdc/daemonInventory and UiDriver integration)\n' +
-    'Scrcpy Plus hdckit UiDriver factory, constructor and control port allocation (Target.createUiDriver, hdc/UiDriver and hdc/controlPort)\n' +
-    'Scrcpy Plus hdckit UITest daemon startup preparation and staged, verified agent replacement (hdc/daemonPreparation, hdc/agentInstall and UiDriver integration)\n' +
-    'Scrcpy Plus hdckit explicit UITest daemon stop (hdc/daemonStop and UiDriver.stop)\n' +
-    'Scrcpy Plus hdckit UITest agent compatibility inspection (hdc/agentCompatibility and UiDriver.shouldUpdateSdk)\n' +
-    'Scrcpy Plus hdckit UiDriver control connection bootstrap, close and reconnect (hdc/UiDriver)\n' +
-    'Scrcpy Plus hdckit UiDriver layout, display, gesture, text and command envelopes (hdc/UiDriver)\n' +
-    'Scrcpy Plus hdckit JPEG capture commands and listener lifecycle (hdc/ScreenCapture and capture method wiring in hdc/UiDriver)\n' +
-    'Scrcpy Plus hdckit UITest host RPC transport and frame codec (hdc/UiTestConnection and hdc/uiTestFrames)\n' +
+    'Scrcpy Plus data grid, React binding and styles (vendor/packages/ui-data-grid/src/data-grid/)\n' +
+    'Scrcpy Plus menu and Electron renderer presenter (vendor/packages/ui-menu/src/menu/ and src/share/renderer/lib/contextMenu.ts)\n' +
+    'Scrcpy Plus HDC target discovery (vendor/packages/hdc-client/src/hdc/targetList.ts, Tracker.ts and ListTargetsCommand in command/targets.ts)\n' +
+    'Scrcpy Plus HDC host channel (vendor/packages/hdc-client/src/hdc/ChannelHandShake.ts, Connection.ts and Command.ts)\n' +
+    'Scrcpy Plus HDC client entry points and server lifecycle (src/{Hdc,index,types}, hdc/{Client,serverPid} and tracker startup in vendor/packages/hdc-client)\n' +
+    'Scrcpy Plus HDC target readiness and shell (transport, shell and getParameters in hdc/Target, command/ShellCommand and command/GetParametersCommand)\n' +
+    'Scrcpy Plus HDC port mappings (hdc/portMapping, util, command/{forward,reverse} and six Target port methods)\n' +
+    'Scrcpy Plus HDC native command client (hdc/ExecCommand, command/{file,install} and Target file and package methods)\n' +
+    'Scrcpy Plus HDC streaming log reader (hdc/Hilog, command/HilogCommand and Target.openHilog)\n' +
+    'Scrcpy Plus HDC UITest command replies and daemon PID inventory (hdc/deviceCommand, hdc/daemonInventory and UiDriver integration)\n' +
+    'Scrcpy Plus HDC UiDriver factory, constructor and control port allocation (Target.createUiDriver, hdc/UiDriver and hdc/controlPort)\n' +
+    'Scrcpy Plus HDC UITest daemon startup preparation and staged, verified agent replacement (hdc/daemonPreparation, hdc/agentInstall and UiDriver integration)\n' +
+    'Scrcpy Plus HDC explicit UITest daemon stop (hdc/daemonStop and UiDriver.stop)\n' +
+    'Scrcpy Plus HDC UITest agent compatibility inspection (hdc/agentCompatibility and UiDriver.shouldUpdateSdk)\n' +
+    'Scrcpy Plus HDC UiDriver control connection bootstrap, close and reconnect (hdc/UiDriver)\n' +
+    'Scrcpy Plus HDC UiDriver layout, display, gesture, text and command envelopes (hdc/UiDriver)\n' +
+    'Scrcpy Plus HDC JPEG capture commands and listener lifecycle (hdc/ScreenCapture and capture method wiring in hdc/UiDriver)\n' +
+    'Scrcpy Plus HDC UITest host RPC transport and frame codec (hdc/UiTestConnection and hdc/uiTestFrames)\n' +
     'Scrcpy Plus HarmonyOS interactive HiLog sessions (src/main/lib/hdc/hilogSessions.ts)\n' +
     'Scrcpy Plus HarmonyOS interactive shell sessions and framed terminal output (src/main/lib/hdc/shell.ts)\n' +
     'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +
     'Scrcpy Plus Harmony remote control dialog (src/renderer/main/components/overview/RemoteControllerModal.tsx and RemoteControllerModal.module.scss)\n' +
     'Scrcpy Plus workspace panel preferences (src/renderer/main/store/application.ts, src/renderer/main/store/layout.ts, src/renderer/main/store/process.ts, src/renderer/main/store/panelPreferences.ts)\n' +
     'Scrcpy Plus renderer Settings preference store (src/renderer/main/store/settings.ts)\n' +
-    'Scrcpy Plus tab, setting and command palette controls, React wrappers and styles (vendor/luna-controls/, vendor/packages/luna-{tab,setting,command-palette}/src/ and src/renderer/_lunaControls.scss)\n' +
+    'Scrcpy Plus tab, setting and command palette controls, React wrappers and styles (vendor/ui-controls/, vendor/packages/ui-{tab,setting,command-palette}/src/ and src/renderer/_uiControls.scss)\n' +
     'Scrcpy Plus desktop profile store registry (src/main/lib/store.ts)\n' +
     'Scrcpy Plus lazy cache for update configuration and rollout ID (src/main/lib/updaterLazy.ts)\n' +
     'Scrcpy Plus Harmony screencast window and geometry (src/main/window/screencast.ts and screencastBounds.ts)\n' +

@@ -1,0 +1,28 @@
+{
+  "name": "@scrcpy-plus/ui-dom-viewer",
+  "version": "1.8.4",
+  "description": "Dom tree navigator",
+  "main": "cjs/dom-viewer/index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liriliri/luna.git"
+  },
+  "keywords": [
+    "ui"
+  ],
+  "author": "redhoodsu",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/liriliri/luna/issues"
+  },
+  "homepage": "https://github.com/liriliri/luna#readme",
+  "module": "esm/dom-viewer/index.js",
+  "exports": {
+    ".": "./esm/dom-viewer/index.js",
+    "./css": "./ui-dom-viewer.css",
+    "./ui-dom-viewer.css": "./ui-dom-viewer.css",
+    "./package.json": "./package.json",
+    "./react": "./esm/dom-viewer/react.js"
+  },
+  "private": true
+}

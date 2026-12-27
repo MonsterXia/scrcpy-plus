@@ -35,10 +35,10 @@ test('overview clears stale details after a failed refresh and recovers on retry
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args) },
     'share/renderer/components/ToolbarIcon': ({ icon, onClick, disabled }) =>
       h('button', { 'data-action': icon, onClick, disabled }),
-    'luna-toolbar/react': {
+    '@scrcpy-plus/ui-toolbar/react': {
       __esModule: true,
       default: ({ children }) => h('div', null, children),
-      LunaToolbarSpace: Empty,
+      UiToolbarSpace: Empty,
     },
     '../common/loading': { PanelLoading: () => h('div', { 'data-loading': true }) },
     './PortMappingModal': Empty,
@@ -53,7 +53,7 @@ test('overview clears stale details after a failed refresh and recovers on retry
     module, exports: module.exports, main, setTimeout,
     require(id) {
       if (Object.hasOwn(mocks, id)) return mocks[id]
-      if (id.startsWith('licia/') || ['react', 'react/jsx-runtime', 'mobx-react-lite'].includes(id)) return require(id)
+      if (id.startsWith('@scrcpy-plus/utilities/') || ['react', 'react/jsx-runtime', 'mobx-react-lite'].includes(id)) return require(id)
       throw new Error(`Unexpected import: ${id}`)
     },
   }, { filename })

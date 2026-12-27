@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { UiDriver } from 'hdckit'
-import types from 'licia/types'
+import { UiDriver } from '@scrcpy-plus/hdc-client'
+import types from '@scrcpy-plus/utilities/types'
 import type { CaptureFrameMetadata } from 'common/types'
 import type { BindNativeCleanupRoute, NativeVideo } from './nativeVideo'
 import type { ControlRecovery } from './controlRecovery'

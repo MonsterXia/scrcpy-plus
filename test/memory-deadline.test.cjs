@@ -118,7 +118,7 @@ test('real memory timeout clears Overview details and permits UI retry', { timeo
     'common/util': { t: (key) => key },
     'share/renderer/lib/util': { notify: (...args) => notifications.push(args) },
     'share/renderer/components/ToolbarIcon': ({ icon, onClick, disabled }) => h('button', { 'data-action': icon, onClick, disabled }),
-    'luna-toolbar/react': { __esModule: true, default: ({ children }) => h('div', null, children), LunaToolbarSpace: Empty },
+    '@scrcpy-plus/ui-toolbar/react': { __esModule: true, default: ({ children }) => h('div', null, children), UiToolbarSpace: Empty },
     '../common/loading': { PanelLoading: () => h('div', { 'data-loading': true }) },
     './PortMappingModal': Empty, './RemoteControllerModal': Empty,
   }, { main }).default

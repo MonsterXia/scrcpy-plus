@@ -81,7 +81,7 @@ try {
   verifiedHdc = true
   run(process.execPath, ['script/check-desktop-notices.mjs', resources, 'darwin-' + process.arch])
   run(process.execPath, ['script/check-android-usb-package.mjs', resources, 'darwin-' + process.arch, dmg])
-  run(process.execPath, ['script/check-luna-package.mjs', resources])
+  run(process.execPath, ['script/check-ui-package.mjs', resources])
   if (process.env.IOS_SIGN_RELEASE_DIR) {
     run(process.env.IOS_PYTHON, ['script/ios-sign/kit.py', 'seal', process.env.IOS_SIGN_RELEASE_DIR,
       path.join(resources, 'ios-provisioning'), dmg], 180_000)

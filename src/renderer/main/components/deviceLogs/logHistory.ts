@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import dateFormat from 'licia/dateFormat'
-import type { IEntry, IFilter } from 'luna-logcat'
+import dateFormat from '@scrcpy-plus/utilities/dateFormat'
+import type { IEntry, IFilter } from '@scrcpy-plus/ui-log-viewer'
 import type { DeviceLogEntry } from 'common/types'
 
 export interface LogFilter {
@@ -13,18 +13,17 @@ export interface LogFilter {
 
 export const limit = 10000
 
-// The viewer calls its searchable identity column "package". Logcat supplies
-// a PID and HiLog supplies a process name, which may include a worker suffix.
+// Android shows a PID. HiLog can also identify the process, including worker suffixes.
 export function viewerFilter(filter: LogFilter, android: boolean): IFilter {
   const { pid, processName, ...fields } = filter
-  return { ...fields, package: android ? pid : processName }
+  return { ...fields, processLabel: android ? pid : processName }
 }
 
 export function viewerEntry(entry: DeviceLogEntry, android: boolean): IEntry {
   const { date, pid, tid, message, tag, domain } = entry
   const display = domain === undefined ? tag : `${['A','I','C','K','P'][entry.type!]}${domain}/${tag}`
-  const identity = android ? String(pid) : entry.processName || `pid-${pid}`
-  return { date, pid, tid, message, tag: display, priority: entry.level, package: identity }
+  const processLabel = android ? String(pid) : entry.processName || `pid-${pid}`
+  return { date, pid, tid, message, tag: display, priority: entry.level, processLabel }
 }
 
 export function formatLog(row: IEntry) {

@@ -5,9 +5,9 @@ import path from 'node:path'
 export const commonjsInclude = [/node_modules/, /vendor[\\/]packages/]
 
 export function browserVendorImports(root) {
-  const dirs = ['src/renderer', 'src/common', 'src/share/renderer', 'src/share/common', 'vendor/luna-controls']
+  const dirs = ['src/renderer', 'src/common', 'src/share/renderer', 'src/share/common', 'vendor/ui-controls']
   for (const name of fs.readdirSync(path.join(root, 'vendor/packages'))) {
-    if (name.startsWith('luna-')) dirs.push(`vendor/packages/${name}/src`)
+    if (name.startsWith('ui-')) dirs.push(`vendor/packages/${name}/src`)
   }
   const imports = new Set()
   function scan(dir) {
@@ -16,7 +16,7 @@ export function browserVendorImports(root) {
       if (entry.isDirectory()) scan(file)
       else if (/\.(ts|tsx|js)$/.test(file) && !file.endsWith('.d.ts')) {
         const source = fs.readFileSync(file, 'utf8')
-        for (const match of source.matchAll(/(?:from\s*|import\s*\(|require\s*\()\s*['"](licia\/[^'"]+)['"]/g)) {
+        for (const match of source.matchAll(/(?:from\s*|import\s*\(|require\s*\()\s*['"](@scrcpy-plus\/utilities\/[^'"]+)['"]/g)) {
           imports.add(match[1])
         }
       }

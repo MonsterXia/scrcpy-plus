@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import ImageViewer from 'luna-image-viewer'
+import ImageViewer from '@scrcpy-plus/ui-image-viewer'
 import { observer } from 'mobx-react-lite'
 import { useEffect, useRef, useState } from 'react'
 import { t } from 'share/common/i18n'

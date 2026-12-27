@@ -79,7 +79,7 @@ try {
   const refresh = panel.locator('[title="刷新"]')
   const ready = () => refresh.evaluate(el => !el.disabled)
   await waitFor(ready)
-  const row = panel.locator('.luna-data-grid-data-container tr').filter({ hasText: bundleName })
+  const row = panel.locator('.ui-data-grid-data-container tr').filter({ hasText: bundleName })
   await row.waitFor()
   assert.ok((await row.innerText()).includes(expected))
   await refresh.click()

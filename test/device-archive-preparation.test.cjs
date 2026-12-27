@@ -27,7 +27,7 @@ test('resource selection follows the existing HDC platform and architecture mapp
     assert.deepEqual(Object.keys(hdc.members).sort(), pair)
     assert.equal(sdk.directory, 'uitestkit_sdk')
     const { wheel } = require('../vendor/native-video/manifest.json')
-    const { UiDriver } = require('hdckit')
+    const { UiDriver } = require('@scrcpy-plus/hdc-client')
     assert.equal(sdk.size, wheel.size)
     assert.equal(sdk.url, wheel.url)
     assert.equal(sdk.sha256, wheel.sha256)

@@ -1,0 +1,12 @@
+{
+  "name": "@scrcpy-plus/ui-controls",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./widget.js",
+    "./platform": "./platform.js"
+  },
+  "dependencies": { "@scrcpy-plus/utilities": "^1.46.0" }
+}

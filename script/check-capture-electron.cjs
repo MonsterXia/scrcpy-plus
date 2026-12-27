@@ -30,7 +30,7 @@ if (!process.versions.electron) {
   const crypto = require('node:crypto')
   const { transformSync } = require('esbuild')
   const electron = require('electron')
-  const hdckit = require('hdckit')
+  const hdcClient = require('@scrcpy-plus/hdc-client')
   const { app, BrowserWindow, ipcMain } = electron
   const dir = process.argv[2]
   const sourceRoot = process.argv[3]
@@ -44,7 +44,7 @@ if (!process.versions.electron) {
   }
   const windows = [], drivers = [], calls = [], cache = new Map()
   let current, transport = async () => ({ sessionId: 'synthetic-frame-session' })
-  class SyntheticDriver extends hdckit.UiDriver {
+  class SyntheticDriver extends hdcClient.UiDriver {
     constructor(...args) {
       super(...args)
       this.observedListeners = new Set()
@@ -95,7 +95,7 @@ if (!process.versions.electron) {
       module, exports: module.exports, Buffer, AbortController, console, setTimeout, clearTimeout,
       require(id) {
         if (id === 'electron') return electron
-        if (id === 'hdckit') return { ...hdckit, UiDriver: SyntheticDriver }
+        if (id === '@scrcpy-plus/hdc-client') return { ...hdcClient, UiDriver: SyntheticDriver }
         if (id === 'share/main/lib/window') return registry
         if (id === 'share/main/lib/util') return {
           handleEvent: (name, handler) => ipcMain.handle(name, (_event, ...args) => handler(...args)),
@@ -112,7 +112,7 @@ if (!process.versions.electron) {
           async stop() {}
         } }
         if (id.startsWith('.')) return load(path.resolve(path.dirname(file), `${id}.ts`))
-        if (id.startsWith('licia/') || id.startsWith('node:')) return require(id)
+        if (id.startsWith('@scrcpy-plus/utilities/') || id.startsWith('node:')) return require(id)
         throw new Error('Unexpected dependency in no-device check')
       },
     }, { filename: file })

@@ -25,7 +25,7 @@ window.ResizeObserver = class {
   observe() {}
   unobserve() {}
 }
-const splitFilename = require.resolve('luna-split-pane/react')
+const splitFilename = require.resolve('@scrcpy-plus/ui-split-pane/react')
 const splitModule = new Module(splitFilename)
 splitModule.paths = require.resolve.paths('react')
 splitModule._compile(
@@ -74,22 +74,22 @@ async function fixture(t, realSplit = false) {
     'src/renderer/main/components/layout/Layout.tsx',
     {
       '../../store': store,
-      'luna-toolbar/react': {
+      '@scrcpy-plus/ui-toolbar/react': {
         __esModule: true,
         default: ({ children }) => h('div', null, children),
-        LunaToolbarButton: ({ children, ...props }) =>
+        UiToolbarButton: ({ children, ...props }) =>
           h('button', props, children),
-        LunaToolbarCheckbox: () => null,
-        LunaToolbarSeparator: () => null,
-        LunaToolbarSpace: () => null,
-        LunaToolbarText: () => null,
+        UiToolbarCheckbox: () => null,
+        UiToolbarSeparator: () => null,
+        UiToolbarSpace: () => null,
+        UiToolbarText: () => null,
       },
       'share/renderer/components/ToolbarIcon': ({ title, disabled, onClick }) =>
         h('button', { disabled, onClick }, title),
       'common/util': { t: (key) => key },
       'share/renderer/lib/util': { notify() {} },
-      'licia/download': (...args) => downloaded.push(args),
-      'licia/loadImg': (url, callback) => decodes.push(callback),
+      '@scrcpy-plus/utilities/download': (...args) => downloaded.push(args),
+      '@scrcpy-plus/utilities/loadImg': (url, callback) => decodes.push(callback),
       './Tree': (props) => {
         tree = props
         return h(
@@ -107,7 +107,7 @@ async function fixture(t, realSplit = false) {
       },
       './Detail': ({ selected }) =>
         h('div', { 'data-detail': true }, selected?.tagName),
-      'luna-split-pane/react': realSplit
+      '@scrcpy-plus/ui-split-pane/react': realSplit
         ? splitModule.exports
         : {
             __esModule: true,
@@ -119,7 +119,7 @@ async function fixture(t, realSplit = false) {
                 props.children,
               )
             },
-            LunaSplitPaneItem: ({ children }) => h('div', null, children),
+            UiSplitPaneItem: ({ children }) => h('div', null, children),
           },
     },
     {
@@ -285,7 +285,7 @@ test('compact layout keeps three saved weights and exposes one properties drawer
   assert.deepEqual(Array.from(f.store.layout.weights), [25, 45, 30])
 })
 
-test('actual Luna split pane mounts compact and wide without null child crashes', async (t) => {
+test('actual UI split pane mounts compact and wide without null child crashes', async (t) => {
   const f = await fixture(t, true)
   await complete(f)
   await f.resize(1100)

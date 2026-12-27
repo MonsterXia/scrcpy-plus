@@ -41,7 +41,7 @@ async function bounded(promise, ms = 1200) {
   finally { clearTimeout(timer) }
 }
 
-// Production handlers, base, parameters, finiteShell and installed hdckit all run.
+// Production handlers, base, parameters, finiteShell and installed HDC client all run.
 // Only TCP endpoints, Electron registration, tracker and other module init are
 // isolated. Every socket is remapped to this fixture's random loopback listener.
 async function fixture(t, { wallClock = false, envPort, expectedPort = 8710 } = {}) {
@@ -129,7 +129,7 @@ async function fixture(t, { wallClock = false, envPort, expectedPort = 8710 } = 
     }
     return { Socket, isIP: net.isIP, connect: (options) => new Socket().connect(options) }
   }
-  const dir = path.dirname(require.resolve('hdckit'))
+  const dir = path.dirname(require.resolve('@scrcpy-plus/hdc-client'))
   const Connection = load(path.join(dir, 'hdc/Connection.js'), {
     'node:net': scoped('legacy'),
     'node:child_process': { execFile() { throw new Error('Real HDC start forbidden') } },
@@ -150,7 +150,7 @@ async function fixture(t, { wallClock = false, envPort, expectedPort = 8710 } = 
     '../../common/automation/protocol': {},
     './hdc/hostCommand': {},
     './hdc/serverPort': { detectServerPort: async () => undefined },
-    hdckit: { createClient(options) {
+    '@scrcpy-plus/hdc-client': { createClient(options) {
       initOptions.push(options)
       const client = Hdc.createClient(options)
       client.trackTargets = async () => ({ on() {} })

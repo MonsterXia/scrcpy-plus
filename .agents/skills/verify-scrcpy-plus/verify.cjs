@@ -21,7 +21,7 @@ const targets = [
 ].map(device => ({ ...device, transport: 'usb' }))
 
 // Run inside the temporary Electron package. Install the external device
-// boundary before the first discovery, as in script/check-luna-grid.mjs.
+// boundary before the first discovery, as in script/check-ui-grid.mjs.
 function boot() {
   const { app, ipcMain } = require('electron')
   const feature = process.env.PLUS_VERIFY_FEATURE

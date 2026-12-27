@@ -75,7 +75,7 @@ async function fixture(t) {
     if (id === 'axios') return axios
     if (id === './webviewTargets') return readers
     if (id === './foregroundBundle' || id === 'share/main/lib/window') return {}
-    if (id.startsWith('licia/')) return require(id)
+    if (id.startsWith('@scrcpy-plus/utilities/')) return require(id)
     throw new Error(`Unexpected import: ${id}`)
   } })
   module.exports.init()

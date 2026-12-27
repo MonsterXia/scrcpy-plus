@@ -28,21 +28,21 @@ test('every window gets the platform class, only development binds F5 and F12', 
   }
 })
 
-test('Luna reuses one top-center host for messages and preserves per-message options', () => {
+test('UI reuses one top-center host for messages and preserves per-message options', () => {
   const { notify } = utilities()
   const owner = document.createElement('section')
   document.body.append(owner)
   notify('one', { duration: 0, icon: 'success' })
-  const host = document.querySelector('.luna-notification')
+  const host = document.querySelector('.ui-notification')
   assert.equal(host.parentElement, document.body)
   assert.equal(host.style.alignItems, 'center')
   assert.equal(host.style.justifyContent, 'flex-start')
-  assert.ok(host.querySelector('.luna-notification-success'))
+  assert.ok(host.querySelector('.ui-notification-success'))
   Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: owner })
   document.dispatchEvent(new window.Event('fullscreenchange'))
   notify('two', { duration: 0 })
   assert.equal(host.parentElement, owner)
-  assert.equal(document.querySelectorAll('.luna-notification').length, 1)
+  assert.equal(document.querySelectorAll('.ui-notification').length, 1)
   delete document.fullscreenElement
   document.dispatchEvent(new window.Event('fullscreenchange'))
   assert.equal(host.parentElement, document.body)

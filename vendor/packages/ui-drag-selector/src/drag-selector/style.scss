@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: MIT
+.ui-drag-selector {
+  position: relative;
+  user-select: none;
+}
+
+.select-area {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1000;
+  box-sizing: border-box;
+  border: 1px solid var(--ui-color-primary, #1a73e8);
+  background: rgb(26 115 232 / 20%);
+}
+
+.theme-dark .select-area {
+  border-color: var(--ui-color-primary, #1965c8);
+  background: rgb(25 101 200 / 20%);
+}

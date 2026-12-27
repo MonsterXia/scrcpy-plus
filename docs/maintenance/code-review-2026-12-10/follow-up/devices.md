@@ -43,10 +43,10 @@
 
 ## DEV2-06 HarmonyOS 端口界面把失败文本当成成功或空列表
 
-- **P2 · 合成生产 hdckit 方法复现。** 桌面端口读写走旧分支。写入只搜成功字样，列表只提取看起来像映射的行。模拟明确失败的新增、删除和列表回执，前两项返回成功，列表返回空数组。上一轮的代际防护未改变这些结果判断。[列表解析](../../../../vendor/packages/hdckit/src/hdc/portMapping.ts#L5-L16)、[写回执](../../../../vendor/packages/hdckit/src/hdc/portMapping.ts#L35-L61)、[桌面端口分派](../../../../src/main/lib/hdc/port.ts#L78-L96)
+- **P2 · 合成生产 hdckit 方法复现。** 桌面端口读写走旧分支。写入只搜成功字样，列表只提取看起来像映射的行。模拟明确失败的新增、删除和列表回执，前两项返回成功，列表返回空数组。上一轮的代际防护未改变这些结果判断。[列表解析](../../../../vendor/packages/hdc-client/src/hdc/portMapping.ts#L5-L16)、[写回执](../../../../vendor/packages/hdc-client/src/hdc/portMapping.ts#L35-L61)、[桌面端口分派](../../../../src/main/lib/hdc/port.ts#L78-L96)
 - **处理与验收。** 识别明确的失败与完整成功回执，成功后可按精确端点读回核对。只用受支持的空清单标记清空现有视图。测试正反向、删除、空清单、错误回执和截断回执。
 
-- **已修复 · 本机验证。** 端口库存要求明确空标记或有效正反向记录。写入匹配完整成功格式，删除回执核对请求端点。已覆盖 [Fail] 中混入成功词、破损库存、含 Empty 的设备键与标准成功。 [测试](../../../../test/hdckit-ports.test.cjs)、[Huawei HDC 协议输出](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/hdc/)
+- **已修复 · 本机验证。** 端口库存要求明确空标记或有效正反向记录。写入匹配完整成功格式，删除回执核对请求端点。已覆盖 [Fail] 中混入成功词、破损库存、含 Empty 的设备键与标准成功。 [测试](../../../../test/hdc-client-ports.test.cjs)、[Huawei HDC 协议输出](https://developer.huawei.com/consumer/en/doc/HarmonyOS-Guides/hdc/)
 
 ## DEV2-07 iOS ReplayKit 未送出首张图就显示为视频
 
@@ -64,10 +64,10 @@
 
 ## DEV2-09 HDC 枚举误解析会撤销仍在线的设备路由
 
-- **P2 · 生产解析器复现。** 解析器看到任意 `Empty` 子串就清空清单，且可能把错误输出接纳为设备键。合成清单含两个正常非空键，其中一个只是在名字里有该子串，最终得到空列表。第一轮的新逻辑会信任这一结果，撤销原来在线设备的代际和工具连接。[设备列表解析](../../../../vendor/packages/hdckit/src/hdc/targetList.ts#L4-L14)、[权威枚举退役](../../../../src/main/lib/hdc.ts#L149-L171)
+- **P2 · 生产解析器复现。** 解析器看到任意 `Empty` 子串就清空清单，且可能把错误输出接纳为设备键。合成清单含两个正常非空键，其中一个只是在名字里有该子串，最终得到空列表。第一轮的新逻辑会信任这一结果，撤销原来在线设备的代际和工具连接。[设备列表解析](../../../../vendor/packages/hdc-client/src/hdc/targetList.ts#L4-L14)、[权威枚举退役](../../../../src/main/lib/hdc.ts#L149-L171)
 - **处理与验收。** 使用完整的已知空列表状态，确保不透明设备键原样保留，并拒绝失败或无法判定的清单。回归测试两个同批设备、错误回复、空回复及真正移除一台设备。
 
-- **已修复 · 本机验证。** 仅接受完整已知空清单标记，保留含 Empty 的设备键，拒绝空回复与失败状态。枚举解析、连接退役和健康同批设备选择由合成与回环用例验证。 [hdckit 枚举](../../../../test/hdckit-discovery.test.cjs)、[目标刷新](../../../../test/target-refresh.test.cjs)
+- **已修复 · 本机验证。** 仅接受完整已知空清单标记，保留含 Empty 的设备键，拒绝空回复与失败状态。枚举解析、连接退役和健康同批设备选择由合成与回环用例验证。 [hdckit 枚举](../../../../test/hdc-client-discovery.test.cjs)、[目标刷新](../../../../test/target-refresh.test.cjs)
 
 ## DEV2-10 HDC 确认守护进程已更替后，旧 WebView 保留项仍可能一直占位
 
@@ -85,10 +85,10 @@
 
 ## DEV2-12 HDC 握手成功后的部分单次请求缺少回复期限
 
-- **P2 · 静态生产链路确认。** 第一轮给设备枚举、探测和握手加了截止。已有桌面端口、WebView 及旧 shell 路径仍直接等待回复。保持 TCP 连接但不返回命令结果时，调用及关联去重或保留项可长期挂起。受影响的是单次命令路径，交互式流另有窗口生命周期。[主机单次请求](../../../../vendor/packages/hdckit/src/hdc/Client.ts#L10-L16)、[端口命令回复](../../../../vendor/packages/hdckit/src/hdc/portMapping.ts#L19-L31)、[桌面 Shell](../../../../src/main/lib/hdc/base.ts#L197-L207)、[转发复用](../../../../src/main/lib/hdc/base.ts#L286-L297)
+- **P2 · 静态生产链路确认。** 第一轮给设备枚举、探测和握手加了截止。已有桌面端口、WebView 及旧 shell 路径仍直接等待回复。保持 TCP 连接但不返回命令结果时，调用及关联去重或保留项可长期挂起。受影响的是单次命令路径，交互式流另有窗口生命周期。[主机单次请求](../../../../vendor/packages/hdc-client/src/hdc/Client.ts#L10-L16)、[端口命令回复](../../../../vendor/packages/hdc-client/src/hdc/portMapping.ts#L19-L31)、[桌面 Shell](../../../../src/main/lib/hdc/base.ts#L197-L207)、[转发复用](../../../../src/main/lib/hdc/base.ts#L286-L297)
 - **处理与验收。** 在通用单次请求处传递取消信号和有限回复期限，超时后回收所属通道并重新确认可能派发的写入。用回环服务保持连接却不回复，覆盖列表、变更、共享去重和下次重试成功。
 
-- **已修复 · 本机验证。** 有限 Shell 与端口查询/写入回复设有截止，失效时关闭通道。完整帧后截断的后续帧报告错误。回环服务器已完成握手但保持 Shell 回复静默，测试确认超时回收并允许下次成功；端口合成无回复测试覆盖销毁套接字。 [回环 Shell](../../../../test/echo-hdc-command-dispatch.test.cjs)、[帧和端口回归](../../../../test/hdckit-channel.test.cjs)
+- **已修复 · 本机验证。** 有限 Shell 与端口查询/写入回复设有截止，失效时关闭通道。完整帧后截断的后续帧报告错误。回环服务器已完成握手但保持 Shell 回复静默，测试确认超时回收并允许下次成功；端口合成无回复测试覆盖销毁套接字。 [回环 Shell](../../../../test/echo-hdc-command-dispatch.test.cjs)、[帧和端口回归](../../../../test/hdc-client-channel.test.cjs)
 
 ## DEV2-13 Android Shell 或 Logcat 已进入关闭时，应用退出不等其清理
 

@@ -8,12 +8,12 @@
 
 | 旧输入 `vendor/packages/licia/src/<名称>.js` | 新输入 | 保留的调用契约 |
 | --- | --- | --- |
-| `detectOs` | [detectOs.ts](../../vendor/packages/licia/src/detectOs.ts) | 可选 UA，返回字符串。显式 UA 优先，在同时提供 DOM 与 Node 的环境中优先读浏览器 UA，空 UA 可回到 Node 平台。Windows Phone、Windows、Android、iOS、macOS、Linux 的重叠标记保持原有优先级。Node 的 `OSTYPE=msys/cygwin` 产生 `windows`。 |
+| `detectOs` | [detectOs.ts](../../vendor/packages/utilities/src/detectOs.ts) | 可选 UA，返回字符串。显式 UA 优先，在同时提供 DOM 与 Node 的环境中优先读浏览器 UA，空 UA 可回到 Node 平台。Windows Phone、Windows、Android、iOS、macOS、Linux 的重叠标记保持原有优先级。Node 的 `OSTYPE=msys/cygwin` 产生 `windows`。 |
 | `isMac`、`isWindows` | 同名 TS | 导入时求值的布尔值。Node/Electron 使用无扩展名深路径，ESM 打包和资源脚本使用带 `.js` 的默认导入。 |
 | `isBrowser`、`isNode` | 同名 TS | 分别检查 DOM 文档节点与 Node process 对象标签，两者在 Electron 可以同时为真。单独的 navigator 或普通 process shim 不足以判定宿主。 |
-| `objToStr` | [objToStr.ts](../../vendor/packages/licia/src/objToStr.ts) | 返回标准对象标签，支持 null、undefined、跨上下文对象及自定义标签。保留导入时获取的内建方法。 |
+| `objToStr` | [objToStr.ts](../../vendor/packages/utilities/src/objToStr.ts) | 返回标准对象标签，支持 null、undefined、跨上下文对象及自定义标签。保留导入时获取的内建方法。 |
 
-六个模块只相互引用。新 [TypeScript 编译入口](../../script/lib/licia-typescript.mjs)从普通 TS 直接生成 ES5 CommonJS 和 `export =` 声明，并在输出替换前检查类型。现有 `npm ci`、`build:vendor`、开发监听、测试和 Vite 继续使用包根生成文件。两种测试模式都编译这六个 TS，fallback 另外打开旧模块的兼容分支。旧 JS 模块仍经 [Licia 生成器](../../script/lib/licia-build.mjs) 提取依赖、声明、选择 Babel 转换；共享的环境索引与发布输出逻辑尚待独立替换。
+六个模块只相互引用。新 [TypeScript 编译入口](../../script/lib/utilities-typescript.mjs)从普通 TS 直接生成 ES5 CommonJS 和 `export =` 声明，并在输出替换前检查类型。现有 `npm ci`、`build:vendor`、开发监听、测试和 Vite 继续使用包根生成文件。两种测试模式都编译这六个 TS，fallback 另外打开旧模块的兼容分支。旧 JS 模块仍经 [Licia 生成器](../../script/lib/utilities-build.mjs) 提取依赖、声明、选择 Babel 转换；共享的环境索引与发布输出逻辑尚待独立替换。
 
 ## 调用清单
 
@@ -49,7 +49,7 @@
 
 原始来源为 liriliri/licia `727cd1e5f92af3da75dc6c0767fd647d21aa5ec0`。归档 SHA-256 为 `38a03403636c785fbde86eac20cc5c9f3a908a61aba075d5199dceead6fa6170`。导入文件哈希与原 npm 发布文件哈希分别保留在 [manifest](../../vendor/manifest.json) 的 `importedFiles` 和 `publishedFiles`。六个旧 JS 输入可在基线提交恢复。从源码导入提交 `8a41b3c` 到本批基线，Licia 源模块、规则参考、生成器和 Node 测试驱动没有后续差异。
 
-- **历史资料**包括 `upstream/build.js`、`util.js`、`index.json`、`source-package.json`、`test.helper.tpl` 及 `upstream-package.json`。本批将测试模板的最后一个执行入口换为[本地测试表帮助器](../../script/lib/licia-test-cases.cjs)，不再将模板插入临时测试文件。
+- **历史资料**包括 `upstream/build.js`、`util.js`、`index.json`、`source-package.json`、`test.helper.tpl` 及 `upstream-package.json`。本批将测试模板的最后一个执行入口换为[本地测试表帮助器](../../script/lib/utilities-test-cases.cjs)，不再将模板插入临时测试文件。
 - **仍在使用的上游材料**包括 450 个 JS 源模块及其类型片段、生成器中的适配规则和导入的原始测试。原包 LICENSE、作者、gitHead 与发行 notices 保留。本批独立源码按 [Scrcpy Plus MIT 文本](../../LICENSES/MIT.txt) 标注，桌面与 CLI 的现行声明仍适用。
 - **下一批**可从工具脚本的 `normalizePath`、hdckit 的 `startWith`、`isStrBlank`、`trim` 及共享桌面的 `endWith` 开始，按报告复核依赖、可选参数和 fallback。其后按实际调用拆分事件、集合、存储与 DOM 工具。退出旧规则前还须覆盖仅由环境索引暴露的模块，复查生成 JS、全部声明及测试选择；目标 Windows/macOS 干净安装包和 CLI 输入图在发行收口时验证。
 

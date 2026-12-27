@@ -119,15 +119,15 @@
   overflow: auto;
   &[data-list='true'] { overflow: hidden; }
   &[data-dropping='true'] { background-color: var(--workspace-selected); }
-  :global(.luna-data-grid) {
+  :global(.ui-data-grid) {
     height: 100%;
     border: 0;
     color: var(--workspace-text);
     img { width: 14px; height: 14px; vertical-align: text-top; margin-inline-end: 2px; }
   }
-  :global(.luna-data-grid-header) { background: var(--workspace-bg); }
-  :global(.luna-icon-list) { height: 100%; padding: 10px; }
-  :global(.luna-icon-list-item) { border-radius: 8px; }
+  :global(.ui-data-grid-header) { background: var(--workspace-bg); }
+  :global(.ui-icon-list) { height: 100%; padding: 10px; }
+  :global(.ui-icon-list-item) { border-radius: 8px; }
 }
 .pulse {
   pointer-events: none;

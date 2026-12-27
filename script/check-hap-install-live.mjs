@@ -10,6 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { _electron } from 'playwright-core'
+import widgets from './lib/installed-widget-selectors.cjs'
 import { finishInstallReport, parseTestBundleDump } from './lib/hap-report.cjs'
 
 const [hapArg, bundleName, outputArg] = process.argv.slice(2)
@@ -42,7 +43,7 @@ const report = { startedAt: new Date().toISOString(), platform: process.platform
   software: shell('param get const.product.software.version'), initiallyPresent,
   scope: 'Actual UI install, replacement, native menu callback and confirmation, HDC and automatic refresh. File picker/menu selection automated; no IPC/device responses mocked.',
   assets: {}, languages: [], passed: false }
-for (const file of ['src/renderer/lib/util.ts', 'vendor/packages/hdckit/src/hdc/command/install.ts', 'dist/main/index.js']) {
+for (const file of ['src/renderer/lib/util.ts', 'vendor/packages/hdc-client/src/hdc/command/install.ts', 'dist/main/index.js']) {
   report.assets[file] = createHash('sha256').update(await readFile(file)).digest('hex')
 }
 let app, profile
@@ -70,28 +71,28 @@ try {
     const applicationSearch = page.locator('[data-application] input[type="search"]').or(page.getByPlaceholder(labels.filter, { exact: true }))
     await applicationSearch.waitFor()
     const panel = page.locator('[data-application], .panel-with-toolbar').filter({ has: applicationSearch })
-    const ready = () => panel.locator(`[title="${labels.refresh}"]`).evaluate(el => !el.disabled && !el.closest('.luna-toolbar-disabled'))
+    const ready = () => panel.locator(`[title="${labels.refresh}"]`).evaluate((el, disabled) => !el.disabled && !el.closest(disabled), widgets.disabledToolbar)
     await until(ready, 'Initial application list did not finish')
     const catalog = await harmonyApplications(page, key)
     const beforeNames = await catalog.list(false)
     const otherNames = beforeNames.filter(name => name !== bundleName)
     item.otherBundleCount = otherNames.length
     await applicationSearch.fill(bundleName)
-    const row = panel.locator('.luna-data-grid-node').filter({ hasText: bundleName })
+    const row = panel.locator(widgets.row).filter({ hasText: bundleName })
     await app.evaluate(({ dialog, Menu }, hap) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [hap] })
       globalThis.__hapMenu = null
       Menu.prototype.popup = function () { globalThis.__hapMenu = this }
     }, hap)
-    await page.evaluate(() => {
+    await page.evaluate(notification => {
       globalThis.__hapNotifications = []
       new MutationObserver(() => {
-        for (const el of document.querySelectorAll('.luna-notification')) {
+        for (const el of document.querySelectorAll(notification)) {
           const text = el.textContent || ''
           if (text && !globalThis.__hapNotifications.includes(text)) globalThis.__hapNotifications.push(text)
         }
       }).observe(document.body, { subtree: true, childList: true, characterData: true })
-    })
+    }, widgets.notification)
     async function uninstall() {
       await row.waitFor()
       await app.evaluate(() => { globalThis.__hapMenu = null })
@@ -104,7 +105,7 @@ try {
         BrowserWindow.getAllWindows().find(win => win.isVisible())?.focus()
         entry.click()
       }, labels.uninstall)
-      const confirmation = page.locator('.luna-modal:not(.luna-modal-hidden), [role="alertdialog"]')
+      const confirmation = page.locator(widgets.confirmation)
       await confirmation.locator('[data-confirm-accept]').or(confirmation.getByText(labels.ok, { exact: true })).click()
       await until(async () => !dump() && await ready() && await row.count() === 0,
         'Uninstall did not remove the app and automatically refresh the list')
@@ -113,7 +114,7 @@ try {
       console.log(`${language}: removing only the explicitly authorized existing test app through UI`)
       await uninstall(); item.initialResetThroughUi = true
     }
-    const countText = () => panel.locator('[data-application-count], .luna-toolbar-item-text').innerText()
+    const countText = () => panel.locator(widgets.count).innerText()
     item.before = await countText()
     for (let cycle = 0; cycle < 3; cycle++) {
       const previous = dump()
@@ -122,8 +123,8 @@ try {
       await app.evaluate(({ dialog }, file) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
       }, selectedHap)
-      await until(() => page.evaluate(prefix => ![...document.querySelectorAll('.luna-notification')]
-        .some(el => el.textContent.includes(prefix)), labels.success), 'Previous success notification did not expire', 30_000)
+      await until(() => page.evaluate(({ prefix, notification }) => ![...document.querySelectorAll(notification)]
+        .some(el => el.textContent.includes(prefix)), { prefix: labels.success, notification: widgets.notification }), 'Previous success notification did not expire', 30_000)
       await page.evaluate(() => { globalThis.__hapNotifications = [] })
       const start = Date.now()
       await panel.locator(`[data-action="add"], [title="${labels.install}"]`).click()

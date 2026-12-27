@@ -21,7 +21,7 @@ window.HTMLElement.prototype.getBoundingClientRect = () => ({ x: 0, y: 0, top: 0
 
 
 function realWidget(name) {
-  const filename = path.resolve(`node_modules/luna-${name}/esm/${name}/react.js`)
+  const filename = path.resolve(`node_modules/@scrcpy-plus/ui-${name}/esm/${name}/react.js`)
   const result = buildSync({ entryPoints: [filename], bundle: true, platform: 'node', format: 'cjs', write: false, define: { module: 'undefined' }, external: ['react', 'react-dom', 'react/jsx-runtime'] })
   const module = new Module(filename)
   module.paths = require.resolve.paths('react')
@@ -57,15 +57,15 @@ async function fixture(t, listView, count = 1, label = '<Notes>', dictionary, be
     'share/renderer/lib/contextMenu': (_event, template) => { menu = template },
     '../../../lib/util': { installBundles() {} },
     '../../../assets/default-icon.svg': 'default.png',
-    'luna-data-grid/react': RealGrid,
-    'luna-icon-list/react': RealIcons,
-    'luna-modal': { confirm: async () => true },
+    '@scrcpy-plus/ui-data-grid/react': RealGrid,
+    '@scrcpy-plus/ui-icon-list/react': RealIcons,
+    '@scrcpy-plus/ui-modal': { confirm: async () => true },
   }, { main: { getBundles: async () => ({ names: count === 1 ? [info.bundleName] : Array.from({ length: count }, (_, i) => `com.example.app${i}`), scope: { platform: 'harmony', connectionGeneration: 1 } }), getBundleInfos, on: (event, callback) => { listeners.set(event, callback); return () => listeners.delete(event) }, stopBundle: async (...args) => { stopped.push(args); mutations.push(['stopBundle', ...args]) }, cleanBundleCache: async (...args) => mutations.push(['cleanBundleCache', ...args]), cleanBundleData: async (...args) => mutations.push(['cleanBundleData', ...args]), uninstallBundle: async (...args) => mutations.push(['uninstallBundle', ...args]) } }).default
   await act(async () => root.render(React.createElement(Application)))
-  // Luna batches virtual DOM insertion on its own timer.
+  // UI batches virtual DOM insertion on its own timer.
   await act(async () => new Promise(resolve => setTimeout(resolve, 40)))
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
-  const item = () => host.querySelector(listView ? '.luna-data-grid-node' : '.luna-icon-list-item')
+  const item = () => host.querySelector(listView ? '.ui-data-grid-node' : '.ui-icon-list-item')
   return { host, item, stopped, mutations, notifications, menu: () => menu, refresh: () => act(async () => listeners.get('applicationListChanged')?.('device-a')) }
 }
 
@@ -89,12 +89,12 @@ test('selection of a loaded icon survives the next metadata batch and opens its 
   const f = await fixture(t, false, 6, 'A&B', undefined, names =>
     names.includes('com.example.app5') ? nextBatch.promise : undefined)
   const first = f.item()
-  assert.equal(f.host.querySelectorAll('.luna-icon-list-item').length, 5)
+  assert.equal(f.host.querySelectorAll('.ui-icon-list-item').length, 5)
   await act(async () => {
     first.querySelector('img').click()
     nextBatch.resolve()
   })
-  assert.equal(f.host.querySelectorAll('.luna-icon-list-item').length, 6)
+  assert.equal(f.host.querySelectorAll('.ui-icon-list-item').length, 6)
   assert.equal(f.item(), first)
   const details = f.host.querySelector('[data-action="info"]')
   assert.equal(details.disabled, false)
@@ -104,10 +104,10 @@ test('selection of a loaded icon survives the next metadata batch and opens its 
 })
 
 for (const listView of [true, false]) {
-  test(`real Luna ${listView ? 'grid' : 'icons'} permits keyboard details and restores the item after close`, async t => {
+  test(`real UI ${listView ? 'grid' : 'icons'} permits keyboard details and restores the item after close`, async t => {
     const f = await fixture(t, listView)
     const item = f.item()
-    assert.ok(item, 'real Luna renders the application item')
+    assert.ok(item, 'real UI renders the application item')
     assert.equal(item.tabIndex, 0, 'an application has a keyboard entry point')
     item.focus()
     await act(async () => item.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
@@ -160,14 +160,14 @@ test('refreshing an open real-widget detail restores focus to the stable search 
 })
 
 async function scrollGrid(f, top) {
-  const scroller = f.host.querySelector('.luna-data-grid-data-container')
+  const scroller = f.host.querySelector('.ui-data-grid-data-container')
   Object.defineProperty(scroller, 'scrollHeight', { value: 3200, configurable: true })
   scroller.scrollTop = top
   await act(async () => scroller.dispatchEvent(new window.Event('scroll')))
   await act(async () => new Promise(resolve => setTimeout(resolve, 150)))
 }
 
-test('100-item Luna grid retains focused row through virtual scroll reinsertion', async t => {
+test('100-item UI grid retains focused row through virtual scroll reinsertion', async t => {
   const f = await fixture(t, true, 100)
   const item = f.item()
   item.focus()
@@ -187,7 +187,7 @@ test('virtual scroll moves evicted row focus to a visible row without growing th
   const index = Number(active.dataset.applicationItem.replace('com.example.app', ''))
   assert.ok(index >= 70 && index < 90, 'replacement focus is in the viewport, not only overscan')
   assert.ok(f.host.querySelectorAll('[data-application-item]').length < 100, 'virtualization stays bounded')
-  assert.equal(f.host.querySelector('.luna-data-grid-data-container').scrollTop, 2240)
+  assert.equal(f.host.querySelector('.ui-data-grid-data-container').scrollTop, 2240)
 })
 
 test('virtual grid rendering never steals focus from an open details drawer', async t => {
@@ -268,3 +268,33 @@ test('acceptance probe keeps an explicit installed 1.0.4 toolbar fallback', () =
   assert.equal(oldPanel.querySelector(applicationToolbarDropSelector(false))?.className, 'panel-toolbar')
   assert.throws(() => findConfirmationAction([{ label: 'Stop', click: 1 }], 'cleanCache'), /Missing menu action: cleanCache/)
 })
+
+const widgets = require('../script/lib/installed-widget-selectors.cjs')
+for (const prefix of ['ui', 'luna']) {
+  test('HAP probes find rows, navigation and visible dialogs in the ' + prefix + ' desktop', () => {
+    const root = document.createElement('div')
+    const add = (part, parent = root) => {
+      const el = document.createElement('div')
+      el.className = prefix + '-' + part
+      return parent.appendChild(el)
+    }
+    const grid = add('data-grid')
+    const row = add('data-grid-node', grid)
+    const notification = add('notification')
+    const noticeItem = add('notification-item', notification)
+    const disabled = add('toolbar-disabled')
+    const count = add('toolbar-item-text', disabled)
+    const tab = add('tab-item')
+    tab.dataset.id = 'application'
+    add('modal').classList.add(prefix + '-modal-hidden')
+    const visible = add('modal')
+    assert.equal(root.querySelector(widgets.grid), grid)
+    assert.equal(grid.querySelector(widgets.row), row)
+    assert.equal(root.querySelector(widgets.notification), notification)
+    assert.equal(notification.querySelector(widgets.noticeItem), noticeItem)
+    assert.equal(root.querySelector(widgets.count), count)
+    assert.equal(count.closest(widgets.disabledToolbar), disabled)
+    assert.equal(root.querySelector(widgets.tab + '[data-id="application"]'), tab)
+    assert.deepEqual([...root.querySelectorAll(widgets.confirmation)], [visible])
+  })
+}

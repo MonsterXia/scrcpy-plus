@@ -142,7 +142,7 @@
 
 2026-12-13，在 `c4ee17fb` 基础上以本地候选配置验证 [StdUtils 替代与双层插件清单](nsis-distribution.md#windows-候选包移除-stdutils)和[系统 D3DCompiler 与 SwiftShader](electron-runtime.md#windows-候选包使用系统-d3dcompiler)。已检查最小样例的安装器、卸载器及应用压缩包，完整产品的安装升级与投屏验收待做。
 
-2026-12-12，按用户要求[清理四份非运行时文件](echo-shared-runtime.md#四份非运行时文件清理)。按应用构建配置保留 Vite 类型，确认两个旧组件只供测试或已无引用。目录表单改由[独立夹具](../../test/fixtures/luna-styles/setting-path.tsx)提供。复验 199 个上游文件、41 个生产输出及 Windows Electron 双语、双主题交互。
+2026-12-12，按用户要求[清理四份非运行时文件](echo-shared-runtime.md#四份非运行时文件清理)。按应用构建配置保留 Vite 类型，确认两个旧组件只供测试或已无引用。目录表单改由[独立夹具](../../test/fixtures/ui-styles/setting-path.tsx)提供。复验 199 个上游文件、41 个生产输出及 Windows Electron 双语、双主题交互。
 
 2026-12-12，按用户要求重写 [Echo 来源核查](echo-asset-provenance.md)中的 7 个共享输入。以 `bd2aa676` 的调用方、行为要求、组件接口和主题数据为依据，分开实现主进程、渲染逻辑和样式。文件标识、[回归和构建对照](echo-shared-runtime.md#复验)、[声明生成器](../../script/lib/vendor-notices.mjs)及剩余范围已登记。保留历史来源与许可。
 
@@ -358,7 +358,7 @@
 
 2026-10-24 [依赖源码迁移](dependency-sources.md)的上游版本、gitHead、归档与导入文件哈希见 [vendor/manifest.json](../../vendor/manifest.json)；18 个包的 LICENSE 与原始 package.json 随源码保存。共享源码保留原固定提交来源，不再依赖子模块下载。
 
-迁移后的日常入口为中英文 README、[仓库结构指南](../repository-guide.md)、[构建指南](../build-guide.md)和 [Licia 维护说明](../../vendor/packages/licia/MAINTENANCE.md)。这些文档随当前源码维护；下列上游归档、旧版本发行及验收记录保留其当时的目录和命令，不作为当前构建步骤。
+迁移后的日常入口为中英文 README、[仓库结构指南](../repository-guide.md)、[构建指南](../build-guide.md)和 [Licia 维护说明](../../vendor/packages/utilities/MAINTENANCE.md)。这些文档随当前源码维护；下列上游归档、旧版本发行及验收记录保留其当时的目录和命令，不作为当前构建步骤。
 
 后续依赖迁移前恢复节点见 [1.0.3 发布记录](../releases/1.0.3.md)：功能基线 `8087ac8`，发布完成后以固定 tag、三平台安装包及校验清单恢复。该节点与下述解除 fork 历史备份分别保留。
 

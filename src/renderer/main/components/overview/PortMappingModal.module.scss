@@ -80,11 +80,11 @@
   border-radius: 8px;
   overflow: hidden;
 
-  :global(.luna-data-grid) {
+  :global(.ui-data-grid) {
     border: 0;
   }
 
-  :global(.luna-data-grid-node):focus-visible {
+  :global(.ui-data-grid-node):focus-visible {
     outline: 2px solid var(--workspace-accent);
     outline-offset: -2px;
   }

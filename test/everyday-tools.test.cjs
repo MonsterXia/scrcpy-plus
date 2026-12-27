@@ -19,7 +19,7 @@ async function mount(t, file, store, main, extra = {}) {
     file,
     {
       '../../store': store,
-      'luna-modal/react': ({ children, visible }) =>
+      '@scrcpy-plus/ui-modal/react': ({ children, visible }) =>
         visible ? React.createElement('div', null, children) : null,
       'common/util': { t: (key) => key },
       'share/renderer/lib/util': {
@@ -84,14 +84,14 @@ async function screenshotFixture(t) {
         new Promise((resolve, reject) => reads.push({ key, resolve, reject })),
     },
     {
-      'luna-toolbar/react': {
+      '@scrcpy-plus/ui-toolbar/react': {
         __esModule: true,
         default: ({ children }) => React.createElement('div', null, children),
-        LunaToolbarButton: ({ children }) =>
+        UiToolbarButton: ({ children }) =>
           React.createElement('div', null, children),
-        LunaToolbarSeparator: () => null,
-        LunaToolbarSpace: () => null,
-        LunaToolbarText: () => null,
+        UiToolbarSeparator: () => null,
+        UiToolbarSpace: () => null,
+        UiToolbarText: () => null,
       },
       'share/renderer/components/ToolbarIcon': (props) =>
         React.createElement('button', {
@@ -100,9 +100,9 @@ async function screenshotFixture(t) {
           onClick: props.onClick,
         }),
       '../../../components/ScreenshotEditor': ({ source }) => React.createElement('span', { 'data-editor': source }),
-      'luna-image-viewer/react': (props) =>
+      '@scrcpy-plus/ui-image-viewer/react': (props) =>
         React.createElement('img', { 'data-viewer': true, src: props.image }),
-      'licia/loadImg': (url, callback) => decodes.push({ url, callback }),
+      '@scrcpy-plus/utilities/loadImg': (url, callback) => decodes.push({ url, callback }),
     },
   )
   return { ...f, reads, decodes, store }

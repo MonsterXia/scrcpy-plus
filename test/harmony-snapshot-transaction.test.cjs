@@ -72,7 +72,7 @@ async function fixture(options = {}) {
   }
   const imports = {
     'node:process': { env: {} },
-    hdckit: { createClient },
+    '@scrcpy-plus/hdc-client': { createClient },
     electron: { app: { on() {} } },
     'share/main/lib/util': {
       handleEvent: (name, handler) => handlers.set(name, handler),

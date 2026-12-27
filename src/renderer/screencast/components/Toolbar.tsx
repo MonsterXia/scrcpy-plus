@@ -1,6 +1,6 @@
 import { observer } from 'mobx-react-lite'
 import { createPortal } from 'react-dom'
-import { LunaToolbarSeparator } from 'luna-toolbar/react'
+import { UiToolbarSeparator } from '@scrcpy-plus/ui-toolbar/react'
 import ToolbarIcon from 'share/renderer/components/ToolbarIcon'
 import MirrorToolsPanel, { MirrorToolsSelect } from './MirrorToolsPanel'
 import { t } from 'common/util'
@@ -9,7 +9,7 @@ import ReportRecording from '../../components/ReportRecording'
 import ProblemReport from '../../components/ProblemReport'
 import ToolbarToggle from './ToolbarToggle'
 import store from '../store'
-import download from 'licia/download'
+import download from '@scrcpy-plus/utilities/download'
 import { Fragment, useEffect, useRef, useState } from 'react'
 
 const AUTO_HIDE_DELAY = 2000
@@ -177,7 +177,7 @@ export default observer(function Toolbar() {
               <ToolbarIcon key={code} icon={icon} title={title} disabled={!session}
                 onClick={() => { if (session) void main.screencastKey(code) }} />
             ))}
-            <LunaToolbarSeparator />
+            <UiToolbarSeparator />
           </Fragment>
         ))}
         <ToolbarIcon
@@ -186,7 +186,7 @@ export default observer(function Toolbar() {
           disabled={!session}
           onClick={saveScreenshot}
         />
-        <LunaToolbarSeparator />
+        <UiToolbarSeparator />
         <ToolbarIcon
           icon="pin"
           title={t('alwaysOnTop')}

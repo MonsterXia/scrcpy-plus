@@ -29,7 +29,7 @@ function configure(updater, mac, arch, beta = false, runtime = {}) {
   load('src/main/lib/updater.ts', {
     'electron-updater': { autoUpdater: updater },
     electron: { app, autoUpdater: nativeUpdater },
-    'licia/isMac': mac,
+    '@scrcpy-plus/utilities/isMac': mac,
     './ReleaseProvider': { ReleaseProvider },
     './store': { getSettingsStore: () => store },
     './updateQuit': updateQuit,

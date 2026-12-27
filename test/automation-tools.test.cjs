@@ -77,7 +77,7 @@ test('HAP staging pins the discovered generation, endpoint and daemon until disp
   const noop = { init() {} }
   const hdc = load('src/main/lib/hdc.ts', {
     ...sideEffects, 'node:process': { env: {} }, electron: { app: { on() {} } },
-    hdckit: { createClient: () => client }, './store': { getSettingsStore: () => ({ get() {} }) },
+    '@scrcpy-plus/hdc-client': { createClient: () => client }, './store': { getSettingsStore: () => ({ get() {} }) },
     './hdc/base': base, './hdc/bundle': bundle, './hdc/serverPort': { detectServerPort: async () => 8710 },
     './hdc/finiteShell': { runFiniteShell: async () => '' }, './hdc/hostCommand': {},
     './hdc/shell': noop, './hdc/port': noop, './hdc/webview': noop, './hdc/uitest': noop,

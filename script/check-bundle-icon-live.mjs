@@ -156,7 +156,7 @@ async function verify() {
   const panel = page.locator('[data-application]')
   await panel.waitFor()
   await panel.locator('input[type="search"]').fill(bundleName)
-  const row = panel.locator('.luna-data-grid-data-container tr').filter({ hasText: bundleName })
+  const row = panel.locator('.ui-data-grid-data-container tr').filter({ hasText: bundleName })
   await row.waitFor()
   assert.ok((await row.innerText()).includes('哔哩哔哩'))
   const defaultHash = hash(await readFile('src/renderer/assets/default-icon.svg'))
@@ -179,7 +179,7 @@ async function verify() {
   // Both views search names and package identifiers; verify the localized label as well.
   await panel.locator('input[type="search"]').fill('哔哩哔哩')
   await panel.locator('[data-action="grid-view"]').click()
-  const icon = panel.locator('.luna-icon-list-name-wrapper').filter({ hasText: '哔哩哔哩' }).locator('../..')
+  const icon = panel.locator('.ui-icon-list-name-wrapper').filter({ hasText: '哔哩哔哩' }).locator('../..')
   report.ui.icons = await inspectImage(icon.locator('img'))
   await panel.screenshot({ path: path.join(output, 'bilibili-icons.png') })
   report.stage = 'refresh'

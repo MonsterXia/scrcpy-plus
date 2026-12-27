@@ -7,12 +7,12 @@ const vm = require('node:vm')
 const { once } = require('node:events')
 const { transformSync } = require('esbuild')
 
-// Install before loading hdckit: even an unexpected ECONNREFUSED must never
+// Install before loading '@scrcpy-plus/hdc-client': even an unexpected ECONNREFUSED must never
 // start a real HDC server. Each Node test file has its own process.
 const execFile = mock.method(require('node:child_process'), 'execFile', () => {
   throw new Error('M2-5 fixture forbids starting external processes')
 })
-const Hdc = require('hdckit').default
+const Hdc = require('@scrcpy-plus/hdc-client').default
 const ROOT = path.resolve(__dirname, '..')
 const KEY = '127.0.0.1:45678' // A label only; never used as a socket destination.
 const OTHER = '127.0.0.1:45679'
@@ -31,7 +31,7 @@ function loadSource(file, imports, globals = {}) {
       if (id === '../workspace') return loadSource('src/renderer/main/workspace.ts', {})
       if (id === './hdc/parameters') return loadSource('src/main/lib/hdc/parameters.ts', {})
       if (Object.hasOwn(imports, id)) return imports[id]
-      if (id.startsWith('licia/') || ['node:os', 'node:path', 'node:process', 'fs-extra',
+      if (id.startsWith('@scrcpy-plus/utilities/') || ['node:os', 'node:path', 'node:process', 'fs-extra',
         'mobx', 'react/jsx-runtime'].includes(id)) return require(id)
       throw new Error(`Unmocked import: ${id}`)
     },
@@ -40,7 +40,7 @@ function loadSource(file, imports, globals = {}) {
 }
 
 // Minimal host-side HDC framing, not a device or a daemon implementation.
-// The actual installed hdckit performs handshake, parsing and target commands.
+// The actual installed HDC client performs handshake, parsing and target commands.
 async function fixture(t) {
   const state = { keys: [KEY], badHello: false, parameters: new Map(), requests: [] }
   const sockets = new Set()
@@ -125,7 +125,7 @@ async function fixture(t) {
     './hdc/serverPort': { detectServerPort: async () => undefined },
     './hdc/finiteShell': require('./helpers/loopback-finite.cjs')(server.address().port),
     'node:process': { env: { OHOS_HDC_SERVER_PORT: String(server.address().port) } },
-    hdckit: { createClient: () => {
+    '@scrcpy-plus/hdc-client': { createClient: () => {
       // Tracker polling/lifecycle is outside this fixture's manual-refresh scope.
       client.trackTargets = async () => ({ on() {} })
       return client
@@ -211,7 +211,7 @@ test('fixture cleanup closes a peer whose accept event arrives after teardown st
   assert.equal(f.state.requests.length, requestCount)
 })
 
-test('network keys survive real hdckit, getHarmonyTargets, selection and toolbar options', { timeout: 5000 }, async (t) => {
+test('network keys survive real HDC client, getHarmonyTargets, selection and toolbar options', { timeout: 5000 }, async (t) => {
   const { state, store, toolbar } = await fixture(t)
   state.keys = [KEY, OTHER]
   await store.refreshTargets()

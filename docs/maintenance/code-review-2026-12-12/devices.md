@@ -40,7 +40,7 @@
 
 ## DEV-05 · P2 · HarmonyOS 自动化端口命令会把异常回执报告为成功
 
-[自动化端口分支](../../../src/main/lib/hdc/port.ts#L17-L36)把空白输出当作空清单。[写入分支](../../../src/main/lib/hdc/port.ts#L49-L60)只搜索独立的 `OK` 或 `success` 并排除行首 `[Fail]`。[工具适配器](../../../src/main/automation/adapters/harmonyTools.ts#L114-L121)据此报告完成。历史 [DEV2-06](../code-review-2026-12-10/follow-up/devices.md#dev2-06-harmonyos-端口界面把失败文本当成成功或空列表)修复了桌面 [hdckit 回执](../../../vendor/packages/hdckit/src/hdc/portMapping.ts#L54-L75)。自动化仍有独立解析逻辑。
+[自动化端口分支](../../../src/main/lib/hdc/port.ts#L17-L36)把空白输出当作空清单。[写入分支](../../../src/main/lib/hdc/port.ts#L49-L60)只搜索独立的 `OK` 或 `success` 并排除行首 `[Fail]`。[工具适配器](../../../src/main/automation/adapters/harmonyTools.ts#L114-L121)据此报告完成。历史 [DEV2-06](../code-review-2026-12-10/follow-up/devices.md#dev2-06-harmonyos-端口界面把失败文本当成成功或空列表)修复了桌面 [hdckit 回执](../../../vendor/packages/hdc-client/src/hdc/portMapping.ts#L54-L75)。自动化仍有独立解析逻辑。
 
 **合成复现**　经实际自动化 `dispatch`，主机命令替身模拟正常退出但给出以下输出。未建立或删除真实转发。
 
@@ -70,9 +70,9 @@
 
 ## DEV-08 · P2 · HDC 跟踪器的旧回复可撤销重新连接后的同键路由
 
-[手动刷新](../../../src/main/lib/hdc.ts#L137-L170)有自己的查询序号。[跟踪器](../../../vendor/packages/hdckit/src/hdc/Tracker.ts#L50-L67)单独轮询，以前后两份清单的差集发出 `remove`。如果跟踪查询早于两次手动刷新发起、却在它们之后才收到旧的空清单，[订阅回调](../../../src/main/lib/hdc.ts#L62-L103)只检查订阅实例是否一致，依然会使同一设备键的最新路由失效。[UITest](../../../src/main/lib/hdc/uitest.ts#L78-L89)也会按键回收输入驱动与采集会话。
+[手动刷新](../../../src/main/lib/hdc.ts#L137-L170)有自己的查询序号。[跟踪器](../../../vendor/packages/hdc-client/src/hdc/Tracker.ts#L50-L67)单独轮询，以前后两份清单的差集发出 `remove`。如果跟踪查询早于两次手动刷新发起、却在它们之后才收到旧的空清单，[订阅回调](../../../src/main/lib/hdc.ts#L62-L103)只检查订阅实例是否一致，依然会使同一设备键的最新路由失效。[UITest](../../../src/main/lib/hdc/uitest.ts#L78-L89)也会按键回收输入驱动与采集会话。
 
-**合成复现**　结合 [HDC 服务夹具](../../../test/targets.test.cjs#L8-L67)和 [跟踪器测试的延迟回复](../../../test/hdckit-discovery.test.cjs#L23-L77)，调用实际 `Hdc.createClient().trackTargets()`，替换连接读写，用夹具记录代际。首次刷新和跟踪都看到 `same`。保留跟踪器第二次读取期间，主动刷新先得到空清单，再得到 `same`，代际由 1 变成 2，新快照的 `ownsTarget("same")` 为真。随后向仍在等待的读取交付 `[Empty]`，同一个键再次触发移除，快照立刻变为不拥有此键。下一次仍读到该键却建立了第 3 代。未连接真实 HDC 守护进程。
+**合成复现**　结合 [HDC 服务夹具](../../../test/targets.test.cjs#L8-L67)和 [跟踪器测试的延迟回复](../../../test/hdc-client-discovery.test.cjs#L23-L77)，调用实际 `Hdc.createClient().trackTargets()`，替换连接读写，用夹具记录代际。首次刷新和跟踪都看到 `same`。保留跟踪器第二次读取期间，主动刷新先得到空清单，再得到 `same`，代际由 1 变成 2，新快照的 `ownsTarget("same")` 为真。随后向仍在等待的读取交付 `[Empty]`，同一个键再次触发移除，快照立刻变为不拥有此键。下一次仍读到该键却建立了第 3 代。未连接真实 HDC 守护进程。
 
 **建议与回归**　将两类枚举结果交给同一处按发起次序和设备代际判断。收到与较新清单冲突的旧事件时，重新确认当前连接，避免在未核实期间继续派发输入或错误撤销新一代。覆盖此次乱序、正常拔出、同键重新接入、其他设备不受影响和跟踪器被替换。
 

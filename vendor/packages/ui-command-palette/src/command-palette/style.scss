@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: MIT
+.ui-command-palette {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow: hidden;
+  padding-top: 10px;
+  font: 14px var(--ui-font-family, system-ui, sans-serif);
+  color-scheme: light;
+  color: var(--ui-color-text, light-dark(#222, #eee));
+  user-select: none;
+}
+.theme-dark { color-scheme: dark; }
+.body {
+  box-sizing: border-box;
+  width: min(640px, 100%);
+  font-size: 12px;
+  background: var(--ui-color-bg-container, light-dark(white, #141414));
+  box-shadow: 0 4px 14px #0003;
+}
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 4px;
+  color: inherit;
+  background-color: inherit;
+  outline: none;
+  border: 0;
+  border-bottom: 1px solid var(--ui-color-border, light-dark(#d9d9d9, #424242));
+}
+.list { position: relative; overflow-y: auto; max-height: 200px; margin: 0; padding: 0; list-style: none; }
+.list li { display: flex; align-items: baseline; padding: 5px; cursor: pointer; }
+.title { flex: 1; overflow: hidden; }
+.list li:hover { background: var(--ui-color-fill-secondary, light-dark(#eee, #333)); }
+.list li.active { background: var(--ui-color-primary, light-dark(#1a73e8, #1965c8)); color: var(--ui-color-white, white); }
+.hidden { display: none; }
+.invisible { visibility: hidden; }

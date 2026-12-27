@@ -323,7 +323,7 @@ ${command}`
   }
   const { NativeVideo } = load('src/main/lib/hdc/nativeVideo.ts', {
     'node:child_process': { execFile },
-    'licia/getPort': async () => port,
+    '@scrcpy-plus/utilities/getPort': async () => port,
   })
   const h = screencastMain(undefined, {
     nativeVideoModule: {

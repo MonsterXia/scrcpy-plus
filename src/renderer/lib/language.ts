@@ -1,9 +1,9 @@
 import { i18n } from 'common/util'
-import LunaModal from 'luna-modal'
+import UiModal from '@scrcpy-plus/ui-modal'
 
 // Initialize before loading pages, then update existing views without remounting.
 export function applyLanguage(language: string) {
-  LunaModal.i18n.locale(language)
+  UiModal.i18n.locale(language)
   document.documentElement.lang = language
   i18n.locale(language)
 }

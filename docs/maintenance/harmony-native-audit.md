@@ -84,7 +84,7 @@ node --test test/android-usb-sources.test.cjs test/host-libusb.test.cjs test/dev
 用 Windows x64、Node.js 24.24.0、npm 11.21.3、Python 3.13.5，独立工作树及专用 npm 缓存。先以 `npm version --json` 确认 npm 使用的 Node 版本，再运行 `npm ci --no-audit --no-fund` 和 `npm run init`。切换前已按锁文件安装，切换后依赖和锁文件未变。用 `npm run build:vendor` 重编 hdckit。`npm run init` 从华为云下载固定 wheel，将原有 1.1.0 三文件缓存换为 1.1.3 代理与许可。再次执行命中缓存。
 
 1. 按[原 18 份清单](harmony-device-provenance.md#离线复验)及[补充的 28 份清单](hypium-provenance.md#离线复验)获取归档，使用 TSV 文件名。两个核验程序分别检查 18 和 32 份，其中 4 份重复。检查 74 条 wheel RECORD 和 dev.5 两平台摘要。另核对 9 份 cJSON 参考原件、[27 份头文件及配套资料和十份许可原件](hoscrcpy-provenance.md#复验)。内存翻转音频和 gRPC 头、LLVM 许可、SDK JAR、cJSON 头和仓内 cJSON 许可各一位，六例均被拒绝。
-2. 设置下面的环境变量后，[代理安装测试](../../test/hdckit-agent-install.test.cjs)将历史 ZIP 和生产 wheel 中固定摘要的两份代理作为普通文件。Git for Windows 的 `usr/bin/sh.exe` 在临时目录执行 hdckit 生成的检查和发布命令，模拟 HDC 上传和 `pidof`。冷装、上传中断保留旧版、重试升级、发布应答丢失后重入、回退旧客户端不降级等测试通过。高层会阻止在同一 HDC 端点重放结果未确认的写入。缺少 Git sh 的 Windows 环境会跳过对应的 shell 用例。
+2. 设置下面的环境变量后，[代理安装测试](../../test/hdc-client-agent-install.test.cjs)将历史 ZIP 和生产 wheel 中固定摘要的两份代理作为普通文件。Git for Windows 的 `usr/bin/sh.exe` 在临时目录执行 hdckit 生成的检查和发布命令，模拟 HDC 上传和 `pidof`。冷装、上传中断保留旧版、重试升级、发布应答丢失后重入、回退旧客户端不降级等测试通过。高层会阻止在同一 HDC 端点重放结果未确认的写入。缺少 Git sh 的 Windows 环境会跳过对应的 shell 用例。
 3. [视频部署测试](../../test/native-video-deployment.test.cjs)分别调用实际准备器导入 wheel 和 SDK。冷启动还复用代理下载的 wheel，视频准备器拒绝被改动的归档及未显式指定为离线来源的 SDK。模拟前五项加载失败、第六项可用，逐项核对发送文件、远端校验路径、启动名称和清理顺序。这里的设备响应和帧均由夹具提供，未在主机上加载 ELF。用例中的第六项成功仅用于走遍六条分支。
 
 只重放这两组测试需要 `uitestkit_sdk-1.1.0.zip`、`xdevice_devicetest-26.0.0.500-py3-none-any.whl` 和 `hosScrcpy-1.0.18-beta.jar`。在独立 PowerShell 终端中将 `$folder` 指向归档目录。

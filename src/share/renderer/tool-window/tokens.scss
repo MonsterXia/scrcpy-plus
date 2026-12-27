@@ -25,7 +25,7 @@
 }
 
 @mixin data-grid {
-  :global(.luna-data-grid) {
+  :global(.ui-data-grid) {
     color: var(--workspace-text);
     background: var(--workspace-surface);
     border-color: var(--workspace-line);
@@ -33,36 +33,36 @@
     td {
       border-color: var(--workspace-line);
     }
-    :global(.luna-data-grid-header) th {
+    :global(.ui-data-grid-header) th {
       color: var(--workspace-secondary);
       background: var(--workspace-bg);
       &:hover {
         background: var(--workspace-hover);
       }
     }
-    :global(.luna-data-grid-data-container) {
+    :global(.ui-data-grid-data-container) {
       tr:nth-child(even) {
         background: var(--workspace-bg);
       }
-      :global(.luna-data-grid-node.luna-data-grid-selectable):hover {
+      :global(.ui-data-grid-node.ui-data-grid-selectable):hover {
         background: var(--workspace-hover);
       }
-      :global(.luna-data-grid-node.luna-data-grid-selected),
-      :global(.luna-data-grid-node.luna-data-grid-selected):hover {
+      :global(.ui-data-grid-node.ui-data-grid-selected),
+      :global(.ui-data-grid-node.ui-data-grid-selected):hover {
         color: var(--workspace-text);
         background: var(--workspace-selected);
       }
     }
-    :global(.luna-data-grid-node.luna-data-grid-selected)
-      + :global(.luna-data-grid-node.luna-data-grid-selected)
+    :global(.ui-data-grid-node.ui-data-grid-selected)
+      + :global(.ui-data-grid-node.ui-data-grid-selected)
       td {
       border-top-color: var(--workspace-line);
     }
-    &:focus :global(.luna-data-grid-node.luna-data-grid-selected) {
+    &:focus :global(.ui-data-grid-node.ui-data-grid-selected) {
       color: var(--workspace-text);
       background: var(--workspace-selected);
     }
-    :global(.luna-data-grid-node):focus-visible {
+    :global(.ui-data-grid-node):focus-visible {
       outline: 2px solid var(--workspace-accent);
       outline-offset: -2px;
     }

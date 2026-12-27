@@ -71,8 +71,8 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Installed iOS helper inventory failed' }
   node script/check-android-usb-package.mjs (Join-Path $installDir 'resources') win32-x64 $installer
   if ($LASTEXITCODE -ne 0) { throw 'Installed Android USB package check failed' }
-  node script/check-luna-package.mjs (Join-Path $installDir 'resources')
-  if ($LASTEXITCODE -ne 0) { throw 'Installed Luna asset check failed' }
+  node script/check-ui-package.mjs (Join-Path $installDir 'resources')
+  if ($LASTEXITCODE -ne 0) { throw 'Installed UI asset check failed' }
   Write-Host "Installer Authenticode: $((Get-AuthenticodeSignature -LiteralPath $installer).Status)"
   if ($env:IOS_SIGN_RELEASE_DIR) {
     & $env:IOS_PYTHON script/ios-sign/kit.py seal $env:IOS_SIGN_RELEASE_DIR (Join-Path $installDir 'resources/ios-provisioning') $installer

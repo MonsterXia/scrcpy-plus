@@ -15,7 +15,7 @@ let application
 try {
   await build({ stdin: { contents: `
     import React from 'react'; import {createRoot} from 'react-dom/client';
-    import 'luna-toolbar/css'; import './src/renderer/icon.css';
+    import '@scrcpy-plus/ui-toolbar/css'; import './src/renderer/icon.css';
     import App from './src/renderer/native-mirror/App'; import {i18n} from './src/common/util';
     const listeners = new Map(); window.inputs=[]; window.acks=[]; window.painted=[]; window.states=[]; window.videos=[]; window.opens=[]; window.failInput=false; window.setup={phase:'idle'};
     window.emit=(name,data)=>listeners.get(name)?.(data);

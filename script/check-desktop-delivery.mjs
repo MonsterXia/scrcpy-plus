@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Exercise electron-builder's real selection, metadata transforms and ASAR
 // writer without downloading Electron, native helpers or building installers.
+import { execFileSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { build } from 'vite'
@@ -74,6 +75,9 @@ if (process.argv.includes('--review-inputs')) {
     await mkdir(resources)
     await assemble(stage, resources, target, manifest)
     inspectAndroidUsbNotices(path.join(resources, 'app.asar'))
+    const ui = JSON.parse(execFileSync(process.execPath,
+      ['script/check-ui-package.mjs', resources, stage], { encoding: 'utf8' }))
+    console.log('UI package check', target, ui.historicalPackages, 'components,', ui.originalUiFonts, 'original icon fonts')
     console.log('Isolated ASAR', await checkDesktopNotices({ root, stage, target, resources, isolated: true }))
   }
 }

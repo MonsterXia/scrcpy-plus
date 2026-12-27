@@ -117,19 +117,19 @@ async function fixture(t) {
   return { root, stage, resources, read, write, text, inventory, generate, pack, pins }
 }
 
-test('Licia supplemental notices follow the contributing modules and require review on changes', async t => {
+test('Utilities supplemental notices follow the contributing modules and require review on changes', async t => {
   const { desktopMaterials, materialPins, verifyMaterials } = await import('../script/lib/desktop-materials.mjs')
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'licia-notices-'))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'utilities-notices-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const directory = 'vendor/packages/licia'
+  const directory = 'vendor/packages/utilities'
   const notices = 'vendor/desktop-notices/'
   const write = (name, text) => {
     const dest = path.join(root, name)
     fs.mkdirSync(path.dirname(dest), { recursive: true })
     fs.writeFileSync(dest, text)
   }
-  const pkg = { directory, name: 'licia', version: '1.49.0', license: 'MIT' }
-  write('vendor/manifest.json', JSON.stringify({ packages: [{ ...pkg, repository: 'licia', gitHead: 'fixture' }] }))
+  const pkg = { directory, name: '@scrcpy-plus/utilities', version: '1.49.0', license: 'MIT' }
+  write('vendor/manifest.json', JSON.stringify({ packages: [{ ...pkg, name: 'licia', repository: 'licia', gitHead: 'fixture' }] }))
   write('vendor/tango/SOURCE.json', '{"packages":[]}')
   write(directory + '/LICENSE', license)
   const groups = { lodash: ['castPath', 'deburr'], utilities: ['ini', 'morphDom', 'isFullWidth', 'slugify'],

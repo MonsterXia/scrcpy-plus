@@ -22,14 +22,14 @@ const rendererInputs = {
   '@xterm/addon-canvas': ['lib/addon-canvas.js'],
 }
 const sources = {
-  main: ['node_modules/cross-spawn/index.js', 'vendor/packages/hdckit/src/index.ts'],
+  main: ['node_modules/cross-spawn/index.js', 'vendor/packages/hdc-client/src/index.ts'],
   preload: ['node_modules/custom-electron-titlebar/index.js'],
   renderer: Object.entries(rendererInputs).flatMap(([name, files]) => files.map(file => `node_modules/${name}/${file}`)),
 }
 const bundled = ['custom-electron-titlebar', 'cross-spawn', ...Object.keys(rendererInputs)]
-const directories = ['vendor/packages/hdckit', ...[...bundled, ...external].map(name => 'node_modules/' + name)]
+const directories = ['vendor/packages/hdc-client', ...[...bundled, ...external].map(name => 'node_modules/' + name)]
 const pins = Object.fromEntries(directories.map(dir => [dir, reviewed[dir]]))
-const hdckit = require('../vendor/manifest.json').packages.find(pkg => pkg.name === 'hdckit')
+const hdcClient = require('../vendor/manifest.json').packages.find(pkg => pkg.name === 'hdckit')
 
 function fixture(t) {
   // Child process.cwd() resolves symlinks such as macOS /var -> /private/var.
@@ -123,7 +123,7 @@ function fixture(t) {
   fs.writeFileSync(path.join(root, 'vendor/tango/SOURCE.json'), '{"packages":[]}')
   fs.writeFileSync(path.join(root, 'vendor/desktop-notices/reviewed.json'), JSON.stringify(pins))
   fs.writeFileSync(path.join(root, 'vendor/manifest.json'), JSON.stringify({
-    packages: [hdckit],
+    packages: [hdcClient],
     sharedSources: [{ path: 'retired.ts', scope: 'historical', repository: 'fixture', commit: 'id', license: 'original' }],
   }))
   fs.mkdirSync(path.join(root, 'vendor/native-video'), { recursive: true })
@@ -156,7 +156,7 @@ function fixture(t) {
     author: 'MonsterXia', license: 'MIT',
     scripts: { build: 'unused' },
     dependencies: { usb: '2.19.1' },
-    devDependencies: Object.fromEntries(['electron', 'vite', 'hdckit', ...bundled].map(name =>
+    devDependencies: Object.fromEntries(['electron', 'vite', '@scrcpy-plus/hdc-client', ...bundled].map(name =>
       [name, sourceLock[''].devDependencies[name]])),
   }
   fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(manifest))
@@ -165,7 +165,7 @@ function fixture(t) {
     name, version, lockfileVersion: 3,
     packages: {
       '': { name, version, dependencies, devDependencies, license: manifest.license },
-      ...Object.fromEntries([...directories, 'node_modules/hdckit', 'node_modules/vite', 'node_modules/electron']
+      ...Object.fromEntries([...directories, 'node_modules/@scrcpy-plus/hdc-client', 'node_modules/vite', 'node_modules/electron']
         .map(dir => [dir, sourceLock[dir]])),
     },
   }))
@@ -263,8 +263,8 @@ test('build prepares a runnable distribution without requiring a shell', (t) => 
   assert.equal(audit.summary.vite, sourceLock['node_modules/vite'].version)
   assert.equal(audit.summary.external, external.length)
   assert.deepEqual(audit.materials, pins)
-  assert.ok(notices.includes(fs.readFileSync('vendor/packages/hdckit/LICENSE', 'utf8')))
-  assert.ok(notices.includes('Source commit: ' + hdckit.gitHead))
+  assert.ok(notices.includes(fs.readFileSync('vendor/packages/hdc-client/LICENSE', 'utf8')))
+  assert.ok(notices.includes('Source commit: ' + hdcClient.gitHead))
   for (const file of ['harmony-host/sdk-notices.txt', 'harmony-host/hdc-reference-notices.txt', 'native-video/embedded-reference-notices.txt',
     'harmony-host/hdc-sdk-reference-notices.txt', 'native-video/hoscrcpy-musl-COPYRIGHT',
     'harmony-host/hypium-cjson-LICENSE', 'native-video/xdevice-devicetest-LICENSE']) {

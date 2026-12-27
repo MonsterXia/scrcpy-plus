@@ -3,13 +3,13 @@ dist/
 release/
 resources/
 .superpowers/
-vendor/packages/hdckit/dist/
-vendor/packages/luna-*/cjs/
-vendor/packages/luna-*/esm/
-vendor/packages/luna-*/luna-*.css
+# Compiled local modules, including output left by previous directory names.
+vendor/packages/*/cjs/
+vendor/packages/*/esm/
+vendor/packages/*/*.css
+vendor/packages/*/*.js
+vendor/packages/*/*.d.ts
 vendor/.build-stamp
-vendor/packages/licia/*.js
-vendor/packages/licia/*.d.ts
 
 build/native-airplay/
 vendor/tango/*/esm/**/*.js

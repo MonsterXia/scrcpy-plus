@@ -1,0 +1,11 @@
+{
+  "name": "data-grid",
+  "version": "2.1.1",
+  "description": "Grid for displaying datasets",
+  "widget": {
+    "react": true,
+    "dependencies": [
+      "menu"
+    ]
+  }
+}

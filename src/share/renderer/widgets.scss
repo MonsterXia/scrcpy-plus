@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+@use 'sass:map';
+@use '../../renderer/theme';
+@use './mixin';
+
+.ui-modal,
+.ui-gallery {
+  .custom-titlebar & {
+    top: 31px;
+  }
+
+  .platform-mac.custom-titlebar & {
+    top: 28px;
+  }
+}
+
+.ui-modal {
+  z-index: theme.$z-index-popup-base;
+
+  &-input {
+    user-select: text !important;
+  }
+}
+
+.ui-notification {
+  z-index: theme.$z-index-popup-base + 5;
+  padding-top: 40px;
+
+  &-item {
+    box-sizing: border-box;
+    max-width: 100%;
+    border-radius: 4px;
+    padding: 5px 10px;
+  }
+
+  &-content {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &-icon-container {
+    flex-shrink: 0;
+  }
+}
+
+.ui-image-viewer,
+.ui-log-viewer,
+.ui-performance-monitor {
+  border: none;
+}
+
+.ui-performance-monitor {
+  background-color: var(--color-bg-container) !important;
+
+  &-title {
+    display: inline-block;
+    height: 16px;
+    line-height: 16px;
+    font-size: theme.$font-size * 1px;
+  }
+}
+
+// A tag keeps its colour class when the window switches theme.
+@each $hue in 'blue', 'cyan', 'geekblue', 'gold', 'green', 'lime', 'magenta',
+  'orange', 'pink', 'purple', 'red', 'volcano', 'yellow' {
+  @for $shade from 6 through 10 {
+    $key: '#{$hue}-#{$shade}';
+
+    .ui-log-viewer-color-#{$key} {
+      color: map.get(mixin.$palette, $key);
+
+      .-theme-with-dark-background & {
+        color: map.get(mixin.$palette, $key + '-dark');
+      }
+    }
+  }
+}

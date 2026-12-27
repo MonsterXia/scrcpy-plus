@@ -38,8 +38,8 @@ function fixture(saved = {}, translations, { mac = false, dev = false, writeFail
       if (id === '../window/screencast') return { isCaptureDocument: captureDocument }
       if (id === './store') return { getSettingsStore: () => ({ get: key => saved[key], on: (_, fn) => listeners.push(fn), set: (key, value) => { if (writeFailure) throw writeFailure; saved[key] = value; listeners.forEach(fn=>fn(key,value)) } }) }
       if (id === 'share/main/lib/updater') return { checkUpdate: () => pending }
-      if (id === 'licia/isMac') return mac
-      if (id === 'licia/isWindows') return !mac
+      if (id === '@scrcpy-plus/utilities/isMac') return mac
+      if (id === '@scrcpy-plus/utilities/isWindows') return !mac
       if (id === 'common/util') return { t: key => translations?.[key] || key }
       if (id === 'share/common/util') return { isDev: () => dev }
       if (id === 'share/main/lib/util') return {

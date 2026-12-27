@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { readPorts, portAcknowledgement } from 'hdckit/dist/hdc/portMapping'
+import { readPorts, portAcknowledgement } from '@scrcpy-plus/hdc-client'
 import type { DeviceClient } from './serverPort'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
 import type { DevicePortMapping } from '../../../common/types'

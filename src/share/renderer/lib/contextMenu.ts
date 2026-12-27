@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-import LunaMenu, { type IMenuItemOptions } from 'luna-menu'
+import UiMenu, { type IMenuItemOptions } from '@scrcpy-plus/ui-menu'
 
 let callbacks = new Map<string, () => void>()
 
-LunaMenu.present = (items, x, y) => {
+UiMenu.present = (items, x, y) => {
   const current = new Map<string, () => void>()
   function serialize(template: IMenuItemOptions[]): any[] {
     return template.map(item => {
@@ -32,6 +32,6 @@ main.on('clickContextMenu', (key: string) => {
 
 export default function contextMenu(event: { clientX: number; clientY: number }, template: IMenuItemOptions[], current = () => true) {
   const { clientX, clientY } = event
-  const menu = LunaMenu.build(template)
+  const menu = UiMenu.build(template)
   setTimeout(() => { if (current()) menu.show(clientX, clientY) }, 150)
 }

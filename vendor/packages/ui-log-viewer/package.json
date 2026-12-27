@@ -1,0 +1,44 @@
+{
+  "name": "@scrcpy-plus/ui-log-viewer",
+  "version": "0.6.3",
+  "description": "Device log viewer for Logcat and HiLog",
+  "main": "cjs/log-viewer/index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liriliri/luna.git"
+  },
+  "keywords": [
+    "ui"
+  ],
+  "author": "redhoodsu",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/liriliri/luna/issues"
+  },
+  "homepage": "https://github.com/liriliri/luna#readme",
+  "dependencies": {
+    "@scrcpy-plus/utilities": "^1.46.0"
+  },
+  "module": "esm/log-viewer/index.js",
+  "peerDependencies": {
+    "@scrcpy-plus/ui-virtual-list": "^0.1.1"
+  },
+  "exports": {
+    ".": {
+      "types": "./esm/log-viewer/index.d.ts",
+      "import": "./esm/log-viewer/index.js",
+      "require": "./cjs/log-viewer/index.js",
+      "default": "./esm/log-viewer/index.js"
+    },
+    "./css": "./ui-log-viewer.css",
+    "./ui-log-viewer.css": "./ui-log-viewer.css",
+    "./package.json": "./package.json",
+    "./react": {
+      "types": "./esm/log-viewer/react.d.ts",
+      "import": "./esm/log-viewer/react.js",
+      "require": "./cjs/log-viewer/react.js",
+      "default": "./esm/log-viewer/react.js"
+    }
+  },
+  "private": true
+}

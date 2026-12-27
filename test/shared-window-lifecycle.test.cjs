@@ -46,7 +46,7 @@ function fixture({ store = new Map(), platform = 'darwin', development = false, 
   }
   const mocks = {
     electron: { BrowserWindow: Window, WebContentsView: View, screen },
-    'licia/isWindows': platform === 'win32',
+    '@scrcpy-plus/utilities/isWindows': platform === 'win32',
     'node:process': { platform },
     'custom-electron-titlebar/main': { attachTitlebarToWindow: win => { win.attachedTitlebar = true } },
     'common/theme': { colorBgContainer: '#fff', colorBgContainerDark: '#000' },
@@ -213,7 +213,7 @@ test('page navigation uses the renderer entry and query in the actual document',
       const url = new URL(nav)
       assert.equal(url.origin, 'http://localhost:8080')
       assert.deepEqual(Object.fromEntries(url.searchParams), query)
-      assert.equal(require('licia/getUrlParam')('title', nav), query.title)
+      assert.equal(require('@scrcpy-plus/utilities/getUrlParam')('title', nav), query.title)
     } else {
       assert.equal(path.basename(nav.file), 'index.html')
       assert.deepEqual({ ...nav.query }, query)

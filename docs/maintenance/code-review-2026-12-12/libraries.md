@@ -34,7 +34,7 @@
 
 ### LIB-04 · P3 · 进程页切回后仍高亮，重新点击同一行也无法停止
 
-[进程页](../../../src/renderer/main/components/process/Process.tsx#L57) 在面板失活或读取失败时清空 React 的选择。[快照](../../../src/renderer/main/components/process/useProcessSnapshot.ts#L24) 保留原行。[DataGrid](../../../vendor/packages/luna-data-grid/src/data-grid/index.ts#L196) 刷新时按 identity 复用节点，[选中相同节点](../../../vendor/packages/luna-data-grid/src/data-grid/index.ts#L218) 不再发出 select。
+[进程页](../../../src/renderer/main/components/process/Process.tsx#L57) 在面板失活或读取失败时清空 React 的选择。[快照](../../../src/renderer/main/components/process/useProcessSnapshot.ts#L24) 保留原行。[DataGrid](../../../vendor/packages/ui-data-grid/src/data-grid/index.ts#L196) 刷新时按 identity 复用节点，[选中相同节点](../../../vendor/packages/ui-data-grid/src/data-grid/index.ts#L218) 不再发出 select。
 
 用 [debug-workspaces 夹具](../../../test/debug-workspaces.test.cjs#L99) 的真实 React、MobX、生成版 Luna 和模拟 IPC，选中 `com.example.app` 后分别执行「切到 shell 再切回」和「手动刷新失败，再次刷新成功」。两次复现的状态都如下。未实际停止进程。
 
@@ -59,7 +59,7 @@ LIB-05 至 08 在基线的 `src/` 下没有发现直接使用。LIB-09 只涉及
 
 ### LIB-06 · P3 · 同路径、等长源码变更后可能继续运行旧代码
 
-[cacheRequire](../../../vendor/packages/licia/src/cacheRequire.ts#L105) 默认启用编译缓存，只按文件名读写 `vm.Script` 的缓存数据。[现有测试](../../../test/licia-platform-rewrite.test.cjs#L299) 两次运行的源码一致。
+[cacheRequire](../../../vendor/packages/utilities/src/cacheRequire.ts#L105) 默认启用编译缓存，只按文件名读写 `vm.Script` 的缓存数据。[现有测试](../../../test/utilities-platform-rewrite.test.cjs#L299) 两次运行的源码一致。
 
 Node 22.22.3 下，在临时目录启用 `{dir, requirePath:false}`，不启用源文本缓存。每轮启动独立 Node 子进程，依次将同一文件改为 `module.exports = 42`、`module.exports = 43` 和 `module.exports = 777`，实际得到 42、42、777。第二次输出错误，文件长度变化后恢复。
 
@@ -67,7 +67,7 @@ Node 22.22.3 下，在临时目录启用 `{dir, requirePath:false}`，不启用�
 
 ### LIB-07 · P3 · 小数权重会让轮询器长期跳过有正权重的节点
 
-[Wrr.set](../../../vendor/packages/licia/src/Wrr.ts#L36) 接受非负有限小数，[轮转逻辑](../../../vendor/packages/licia/src/Wrr.ts#L61) 用浮点余数求出的公约数降低阈值。取权重 0.1 和 0.7 时，降幅为 `2.7755575615628914e-17`，从 0.7 减去它仍等于 0.7。实测连续 10,000 次 `next()` 的计数为 0 和 10,000。整数 2 和 3 的对照为 4,000 和 6,000。
+[Wrr.set](../../../vendor/packages/utilities/src/Wrr.ts#L36) 接受非负有限小数，[轮转逻辑](../../../vendor/packages/utilities/src/Wrr.ts#L61) 用浮点余数求出的公约数降低阈值。取权重 0.1 和 0.7 时，降幅为 `2.7755575615628914e-17`，从 0.7 减去它仍等于 0.7。实测连续 10,000 次 `next()` 的计数为 0 和 10,000。整数 2 和 3 的对照为 4,000 和 6,000。
 
 建议明确权重精度。若只支持整数，写入前校验安全整数。若保留小数，按规定精度转成整数或使用可保证推进的调度算法。回归应覆盖 0.1 和 0.7、整数、零权重、更新失败后继续轮转。
 

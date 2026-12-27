@@ -40,7 +40,7 @@ function fixture(check, { platform = 'win32', arch = 'x64', packaged = true, ver
       if (id.endsWith('/updateDownload')) return { downloadInstaller: (updater, executor, installer, token) => updater.downloadUpdate(token) }
       if (id.endsWith('/ReleaseProvider')) return { getReleaseExecutor: () => ({}), beginReleaseCheck: beta => { channels.push(beta); return () => {} }, cancelReleaseChecks: () => cancellations++ }
       if (id === 'semver' || id === 'builder-util-runtime') return require(id)
-      if (id === 'licia/isMac') return true
+      if (id === '@scrcpy-plus/utilities/isMac') return true
       if (id.endsWith('package.json')) return { ...require('../package.json'), version }
       throw new Error(`Unexpected import ${id}`)
     },

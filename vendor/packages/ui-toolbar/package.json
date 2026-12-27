@@ -1,0 +1,39 @@
+{
+  "name": "@scrcpy-plus/ui-toolbar",
+  "version": "0.9.2",
+  "description": "Application toolbar",
+  "main": "cjs/toolbar/index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liriliri/luna.git"
+  },
+  "keywords": [
+    "ui"
+  ],
+  "author": "redhoodsu",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/liriliri/luna/issues"
+  },
+  "homepage": "https://github.com/liriliri/luna#readme",
+  "dependencies": {
+    "@scrcpy-plus/utilities": "^1.46.0"
+  },
+  "module": "esm/toolbar/index.js",
+  "exports": {
+    ".": {
+      "import": "./esm/toolbar/index.js",
+      "require": "./cjs/toolbar/index.js",
+      "default": "./esm/toolbar/index.js"
+    },
+    "./css": "./ui-toolbar.css",
+    "./ui-toolbar.css": "./ui-toolbar.css",
+    "./package.json": "./package.json",
+    "./react": {
+      "import": "./esm/toolbar/react.js",
+      "require": "./cjs/toolbar/react.js",
+      "default": "./esm/toolbar/react.js"
+    }
+  },
+  "private": true
+}

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+.ui-icon-list {
+  overflow: hidden auto;
+  box-sizing: border-box;
+  width: 100%;
+  padding-block: 8px;
+  font: 14px var(--ui-font-family, system-ui, sans-serif);
+  color: var(--ui-color-text, rgb(0 0 0 / 88%));
+  user-select: none;
+  --icon-highlight: var(--ui-color-border, #d9d9d9);
+  --icon-accent: var(--ui-color-primary, #1a73e8);
+
+  &.theme-dark {
+    color-scheme: dark;
+    color: var(--ui-color-text-dark, rgb(255 255 255 / 85%));
+    --icon-highlight: var(--ui-color-border, #424242);
+    --icon-accent: var(--ui-color-primary, #1965c8);
+  }
+}
+
+.icon-container {
+  display: flex;
+  gap: 20px;
+  padding-inline: 10px;
+  align-items: start;
+
+  &.grid {
+    display: grid;
+    grid-template-columns: repeat(var(--icon-columns), minmax(0, 1fr));
+    justify-items: center;
+    column-gap: 0;
+    padding-inline: 0;
+  }
+}
+
+.item {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+}
+
+.icon {
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 8px;
+  border-radius: 4px;
+  img { display: block; width: 100%; height: 100%; object-fit: contain; }
+}
+
+.name {
+  margin-top: 2px;
+  width: 120%;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.name-wrapper {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.selected .icon { background-color: var(--icon-highlight); }
+.selected .name { color: var(--icon-accent); }

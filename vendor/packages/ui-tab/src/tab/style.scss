@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: MIT
+.ui-tab {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  user-select: none;
+  font: 14px var(--ui-font-family, system-ui, sans-serif);
+  color-scheme: light;
+  color: var(--ui-color-text, light-dark(#222, #eee));
+  background: var(--ui-color-bg-container, light-dark(white, #141414));
+  --tab-accent: var(--ui-color-primary, light-dark(#1a73e8, #1965c8));
+}
+.theme-dark { color-scheme: dark; }
+.tabs-container {
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--ui-color-border, light-dark(#d9d9d9, #424242));
+}
+.tabs { display: flex; height: 100%; overflow-x: auto; scrollbar-width: none; }
+.item {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding-inline: 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  text-transform: capitalize;
+}
+.item:hover, .close:hover { background: var(--ui-color-fill-secondary, light-dark(#eee, #333)); }
+.selected { color: var(--tab-accent); }
+.close-container { display: flex; align-items: center; width: 12px; opacity: 0; }
+.item:is(:hover, .selected) .close-container { opacity: 1; }
+.close { display: grid; place-items: center; width: 14px; height: 14px; border-radius: 2px; }
+.icon-close { display: inline-block; position: relative; width: 10px; height: 10px; }
+.icon-close::before, .icon-close::after {
+  content: "";
+  position: absolute;
+  inset: 45% 0 auto;
+  height: 1.5px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.icon-close::after { transform: rotate(-45deg); }
+.slider { position: absolute; bottom: 0; height: 1px; background: var(--tab-accent); transition: left .3s, width .3s; }
+.hidden { display: none; }
+.invisible { visibility: hidden; }

@@ -42,8 +42,8 @@ exports.screencastMain = function (
   let targetRequests = 0,
     initializationStops = 0,
     initializationQueries = 0
-  const hdckit = require('hdckit')
-  class TransportUiDriver extends hdckit.UiDriver {
+  const hdcClient = require('@scrcpy-plus/hdc-client')
+  class TransportUiDriver extends hdcClient.UiDriver {
     constructor(...args) {
       super(...args)
       const [target] = args
@@ -214,8 +214,8 @@ exports.screencastMain = function (
         if (id.endsWith('.json')) return require(path.resolve(path.dirname(file), id))
         if (id.startsWith('.'))
           return load(path.resolve(path.dirname(file), id + '.ts'))
-        if (id === 'hdckit') return { ...hdckit, UiDriver: TransportUiDriver }
-        if (id.startsWith('licia/') || id.startsWith('node:'))
+        if (id === '@scrcpy-plus/hdc-client') return { ...hdcClient, UiDriver: TransportUiDriver }
+        if (id.startsWith('@scrcpy-plus/utilities/') || id.startsWith('node:'))
           return require(id)
         throw new Error(`Unexpected dependency: ${id}`)
       },

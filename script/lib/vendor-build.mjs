@@ -5,7 +5,7 @@ import * as sass from 'sass'
 import postcss from 'postcss'
 import autoprefixer from 'autoprefixer'
 import selectorParser from 'postcss-selector-parser'
-import { buildLicia } from './licia-build.mjs'
+import { buildUtilities } from './utilities-build.mjs'
 
 export function sourceFiles(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -19,7 +19,7 @@ export function prefixSelectors(css, name) {
   sheet.walkRules((rule) => {
     rule.selector = selectorParser((selectors) => {
       selectors.walk((node) => {
-        if (['class', 'id'].includes(node.type) && !node.value.startsWith('luna-')) {
+        if (['class', 'id'].includes(node.type) && !node.value.startsWith('ui-')) {
           node.value = `${name}-${node.value}`
         }
         if (node.type === 'attribute' && node.attribute === 'class' &&
@@ -86,25 +86,26 @@ function compile(packageDir, files, output, module, removeComments) {
 export async function buildPackage(packageDir) {
   packageDir = fs.realpathSync(packageDir)
   const pkg = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8'))
-  if (pkg.name === 'licia') return buildLicia(packageDir)
+  if (pkg.name === '@scrcpy-plus/utilities') return buildUtilities(packageDir)
   const files = sourceFiles(path.join(packageDir, 'src')).filter((f) => /\.(ts|tsx|js)$/.test(f) && !f.endsWith('.d.ts'))
   if (!files.length) throw new Error(`No runtime source in ${pkg.name}`)
-  if (pkg.name === 'hdckit') {
+  if (pkg.name === '@scrcpy-plus/hdc-client') {
     compile(packageDir, files, 'dist', ts.ModuleKind.CommonJS, false)
     return
   }
-  if (!pkg.name.startsWith('luna-')) throw new Error(`Unsupported local package ${pkg.name}`)
+  if (!pkg.name.startsWith('@scrcpy-plus/ui-')) throw new Error(`Unsupported local package ${pkg.name}`)
   compile(packageDir, files, 'cjs', ts.ModuleKind.CommonJS, true)
   compile(packageDir, files, 'esm', ts.ModuleKind.ES2020, true)
-  const component = pkg.name.slice(5)
   const config = JSON.parse(fs.readFileSync(path.join(packageDir, 'component.json'), 'utf8'))
-  const dir = path.join(packageDir, 'src', component)
+  const prefix = 'ui-' + config.name
+  if (pkg.name !== '@scrcpy-plus/' + prefix) throw new Error('Widget name mismatch for ' + pkg.name)
+  const dir = path.join(packageDir, 'src', config.name)
   let css = ''
-  if (config.luna?.icon) css += fs.readFileSync(path.join(dir, 'icon.css'), 'utf8') + '\n'
+  if (config.widget?.icon) css += fs.readFileSync(path.join(dir, 'icon.css'), 'utf8') + '\n'
   const style = path.join(dir, 'style.scss')
   if (fs.existsSync(style)) {
     css += sass.compile(style, { style: 'expanded', logger: sass.Logger.silent }).css
   }
-  const result = await postcss([autoprefixer()]).process(prefixSelectors(css, pkg.name), { from: undefined })
-  fs.writeFileSync(path.join(packageDir, pkg.name + '.css'), result.css + '\n')
+  const result = await postcss([autoprefixer()]).process(prefixSelectors(css, prefix), { from: undefined })
+  fs.writeFileSync(path.join(packageDir, prefix + '.css'), result.css + '\n')
 }

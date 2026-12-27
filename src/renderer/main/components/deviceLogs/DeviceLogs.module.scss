@@ -52,7 +52,7 @@
   margin-block-start: 12px;
   border: 1px solid var(--workspace-line);
   border-radius: 10px;
-  :global(.luna-logcat) {
+  :global(.ui-log-viewer) {
     box-sizing: border-box;
     height: 100%;
     background: var(--workspace-surface);

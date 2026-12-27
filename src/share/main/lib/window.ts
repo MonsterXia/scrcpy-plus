@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { BrowserWindow, screen, WebContentsView } from 'electron'
 import type { BrowserWindowConstructorOptions, Rectangle, WebContents, WebPreferences } from 'electron'
-import defaults from 'licia/defaults'
+import defaults from '@scrcpy-plus/utilities/defaults'
 import { join } from 'node:path'
 import { platform } from 'node:process'
 import { URLSearchParams } from 'node:url'

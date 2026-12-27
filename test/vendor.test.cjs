@@ -4,24 +4,38 @@ const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
 const root = path.resolve(__dirname, '..')
-const selected = name => /^(hdckit|licia|luna-.+)$/.test(name)
+const selected = name => /^@scrcpy-plus\/(?:hdc-client|utilities|ui-.+)$/.test(name)
 
-test('selected direct and transitive packages resolve to maintained local source', () => {
+test('each private package resolves locally and retains its upstream attribution', async () => {
+  const { localPackage } = await import('../script/lib/local-packages.mjs')
   const pkg = require('../package.json')
   const lock = require('../package-lock.json')
-  const names = Object.keys(pkg.devDependencies).filter(selected)
-  assert.equal(names.length, 18, 'include the transitive drag selector')
-  for (const name of names) {
-    assert.equal(pkg.devDependencies[name], `file:vendor/packages/${name}`)
+  const sources = require('../vendor/manifest.json').packages.map(localPackage)
+  assert.equal(sources.length, 18)
+  const expected = new Map(sources.map(item => [item.name, item.directory]))
+  expected.set('@scrcpy-plus/ui-controls', 'vendor/ui-controls')
+  assert.equal(expected.size, 19)
+  assert.deepEqual(Object.keys(pkg.devDependencies).filter(selected).sort(), [...expected.keys()].sort())
+  for (const { name, directory, version, upstreamName } of sources) {
+    const original = require('../' + directory + '/upstream-package.json')
+    assert.equal(original.name, upstreamName)
+    assert.equal(original.version, version)
+    assert.equal(require('../' + directory + '/package.json').name, name)
+  }
+  for (const [name, directory] of expected) {
+    assert.equal(pkg.devDependencies[name], 'file:' + directory)
     assert.equal(fs.realpathSync(path.join(root, 'node_modules', name)),
-      fs.realpathSync(path.join(root, 'vendor/packages', name)))
-    assert.ok(fs.existsSync(path.join(root, 'vendor/packages', name, 'LICENSE')))
+      fs.realpathSync(path.join(root, directory)))
+    assert.ok(fs.existsSync(path.join(root, directory, 'LICENSE')))
+    assert.equal(lock.packages[directory].name, name)
+    assert.equal(lock.packages['node_modules/' + name].resolved, directory)
   }
   for (const [key, entry] of Object.entries(lock.packages)) {
-    if (selected(key.split('node_modules/').at(-1))) {
-      assert.ok(entry.link, `remote or nested selected package: ${key}`)
-      assert.match(entry.resolved, /^vendor\/packages\//)
-    }
+    const name = key.split('node_modules/').at(-1)
+    assert.doesNotMatch(key, /(?:^|\/)(?:hdckit|licia|luna-[\w-]+)$/)
+    if (!selected(name)) continue
+    assert.ok(entry.link, 'remote selected package: ' + key)
+    assert.equal(entry.resolved, expected.get(name))
   }
 })
 
@@ -40,7 +54,7 @@ test('local compiler emits callable HDC modules and rebuilds source edits', asyn
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vendor source & build '))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   fs.mkdirSync(path.join(dir, 'src'))
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'hdckit' }))
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: '@scrcpy-plus/hdc-client' }))
   const input = path.join(dir, 'src/index.ts')
   fs.writeFileSync(input, 'export const value: number = 7')
   await buildPackage(dir)
@@ -59,57 +73,57 @@ test('local compiler emits callable HDC modules and rebuilds source edits', asyn
 
 test('CSS scopes classes and IDs without changing attributes, URLs or keyframes', async () => {
   const { prefixSelectors } = await import('../script/lib/vendor-build.mjs')
-  const input = '.selected:hover, #panel, .luna-menu-item, [title=".sample"] {background:url("icon.svg")} @keyframes spin {from {opacity:0} to {opacity:1}}'
-  const output = prefixSelectors(input, 'luna-menu')
-  assert.match(output, /\.luna-menu-selected:hover/)
-  assert.match(output, /#luna-menu-panel/)
-  assert.match(output, /\.luna-menu-item/)
-  assert.doesNotMatch(output, /luna-menu-luna/)
+  const input = '.selected:hover, #panel, .ui-menu-item, [title=".sample"] {background:url("icon.svg")} @keyframes spin {from {opacity:0} to {opacity:1}}'
+  const output = prefixSelectors(input, 'ui-menu')
+  assert.match(output, /\.ui-menu-selected:hover/)
+  assert.match(output, /#ui-menu-panel/)
+  assert.match(output, /\.ui-menu-item/)
+  assert.doesNotMatch(output, /ui-menu-ui/)
   assert.match(output, /\[title="\.sample"\]/)
   assert.match(output, /url\("icon.svg"\)/)
   assert.match(output, /@keyframes spin/)
 })
 
-test('the entire Licia compatibility package is generated from TypeScript', () => {
+test('the entire Utilities compatibility package is generated from TypeScript', () => {
   const { execFileSync } = require('node:child_process')
-  const status = JSON.parse(execFileSync(process.execPath, ['script/licia-migration-status.mjs', '--json'], {
+  const status = JSON.parse(execFileSync(process.execPath, ['script/utilities-migration-status.mjs', '--json'], {
     cwd: root, encoding: 'utf8',
   }))
   assert.equal(status.total, 456)
   assert.equal(status.rewritten.length, status.total)
   assert.deepEqual(status.remaining, [])
-  const licia = path.join(root, 'vendor/packages/licia')
+  const utilities = path.join(root, 'vendor/packages/utilities')
   for (const name of status.rewritten) {
     for (const file of [`${name}.js`, `${name}.d.ts`, `test/${name}.js`]) {
-      assert.ok(fs.statSync(path.join(licia, file)).isFile(), file)
+      assert.ok(fs.statSync(path.join(utilities, file)).isFile(), file)
     }
   }
 })
 
-test('Licia injects the TypeScript fallback flag in both modes without a runtime global', async (t) => {
-  const { buildLicia } = await import('../script/lib/licia-build.mjs')
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'licia fallback flag '))
+test('Utilities injects the TypeScript fallback flag in both modes without a runtime global', async (t) => {
+  const { buildUtilities } = await import('../script/lib/utilities-build.mjs')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'utilities fallback flag '))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const source = path.join(dir, 'src')
   fs.mkdirSync(source)
-  fs.writeFileSync(path.join(source, 'hasFallback.ts'), 'declare const LICIA_TEST: boolean; function hasFallback(): boolean { return LICIA_TEST; } export = hasFallback;')
+  fs.writeFileSync(path.join(source, 'hasFallback.ts'), 'declare const UTILITY_TEST_FALLBACK: boolean; function hasFallback(): boolean { return UTILITY_TEST_FALLBACK; } export = hasFallback;')
   for (const testMode of [false, true]) {
-    buildLicia(dir, { testMode })
+    buildUtilities(dir, { testMode })
     const output = path.join(dir, 'hasFallback.js')
     delete require.cache[require.resolve(output)]
-    assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /LICIA_TEST/)
+    assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /UTILITY_TEST_FALLBACK/)
     assert.equal(require(output)(), testMode)
   }
 })
 
-test('Licia regenerates a mixed TypeScript and legacy package without publishing invalid edits', async (t) => {
+test('Utilities regenerates a mixed TypeScript and legacy package without publishing invalid edits', async (t) => {
   // Exercise mixed-source support using the fixture, even after all real inputs migrate.
-  assert.ok(fs.existsSync(path.join(root, 'vendor/packages/licia/test/cloneDeep.js')))
+  assert.ok(fs.existsSync(path.join(root, 'vendor/packages/utilities/test/cloneDeep.js')))
   const { buildPackage } = await import('../script/lib/vendor-build.mjs')
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'licia source & build '))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'utilities source & build '))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   fs.mkdirSync(path.join(dir, 'src'))
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'licia' }))
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: '@scrcpy-plus/utilities' }))
   const base = path.join(dir, 'src/base.ts')
   fs.writeFileSync(base, 'const base: number = 3; export = base;')
   const input = path.join(dir, 'src/double.js')
@@ -128,10 +142,10 @@ test('Licia regenerates a mixed TypeScript and legacy package without publishing
   fs.mkdirSync(path.join(dir, 'src/nested'))
   fs.writeFileSync(path.join(dir, 'src/nested/base.ts'), 'const value = 4; export = value;')
   fs.writeFileSync(base, "import nested = require('./nested/base'); export = nested;")
-  await assert.rejects(buildPackage(dir), /Nested Licia module output/)
+  await assert.rejects(buildPackage(dir), /Nested Utilities module output/)
   fs.writeFileSync(base, 'const base: number = 3; export = base;')
   fs.writeFileSync(path.join(dir, 'src/base.js'), '')
-  await assert.rejects(buildPackage(dir), /Duplicate Licia/)
+  await assert.rejects(buildPackage(dir), /Duplicate Utilities/)
   fs.unlinkSync(path.join(dir, 'src/base.js'))
   assert.match(fs.readFileSync(path.join(dir, 'double.d.ts'), 'utf8'), /declare function double\(\): number/)
   assert.match(fs.readFileSync(path.join(dir, 'browser.js'), 'utf8'), /exports.double/)
@@ -147,7 +161,7 @@ test('Licia regenerates a mixed TypeScript and legacy package without publishing
   assert.match(fs.readFileSync(path.join(dir, 'double.d.ts'), 'utf8'), /\(\): string/)
   const valid = fs.readFileSync(input, 'utf8')
   fs.writeFileSync(input, valid.replace('(): string', '():'))
-  await assert.rejects(buildPackage(dir), /Invalid Licia declaration/)
+  await assert.rejects(buildPackage(dir), /Invalid Utilities declaration/)
   fs.writeFileSync(input, 'exports = ;')
   await assert.rejects(buildPackage(dir))
   assert.equal(require(output)(), '3')
@@ -157,10 +171,13 @@ test('Licia regenerates a mixed TypeScript and legacy package without publishing
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'node.js'), 'utf8'), /exports.double/)
 })
 
-test('all generated Luna entry points and React wrappers bundle from local source', async () => {
+test('all generated UI entry points and React wrappers bundle from local source', async () => {
   const { build } = require('esbuild')
   const manifest = require('../vendor/manifest.json')
-  for (const { name } of manifest.packages.filter(({ name }) => name.startsWith('luna-'))) {
+  const { localPackage } = await import('../script/lib/local-packages.mjs')
+  const widgets = manifest.packages.map(localPackage).filter(pkg => pkg.folder.startsWith('ui-'))
+  assert.equal(widgets.length, 16)
+  for (const { folder: name } of widgets) {
     const pkgDir = path.join(root, 'vendor/packages', name)
     const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json')))
     for (const entry of ['.', './react'].filter(e => pkg.exports[e])) {
@@ -171,7 +188,7 @@ test('all generated Luna entry points and React wrappers bundle from local sourc
     const css = fs.readFileSync(path.join(pkgDir, name + '.css'), 'utf8')
     assert.ok(css.includes('.' + name), name)
     assert.ok(!css.includes('.' + name + '-' + name), name)
-    if (fs.existsSync(path.join(pkgDir, 'src', name.slice(5), 'icon.css'))) {
+    if (fs.existsSync(path.join(pkgDir, 'src', name.slice('ui-'.length), 'icon.css'))) {
       const { JSDOM } = require('jsdom')
       const postcss = require('postcss')
       const document = new JSDOM(`<span class="${name}-icon-test"></span><span class="other ${name}-icon-test"></span><span class="icon-test"></span>`).window.document
@@ -185,6 +202,6 @@ test('all generated Luna entry points and React wrappers bundle from local sourc
       }
     }
   }
-  assert.equal(typeof require('hdckit').default.createClient, 'function')
-  assert.equal(typeof require('hdckit/dist/hdc/UiDriver').default, 'function')
+  assert.equal(typeof require('@scrcpy-plus/hdc-client').default.createClient, 'function')
+  assert.equal(typeof require('@scrcpy-plus/hdc-client/dist/hdc/UiDriver').default, 'function')
 })

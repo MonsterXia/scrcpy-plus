@@ -85,7 +85,7 @@ test('auxiliary process store polls only while mounted and ignores disposed resu
 test('metric errors are visible, retry recovers, and late unmounted metrics cannot reschedule', async t => {
   const requests = [], timers = new Set()
   const Component = load('src/share/renderer/process/components/Graph.tsx', {
-    'luna-performance-monitor/react': () => null,
+    '@scrcpy-plus/ui-performance-monitor/react': () => null,
     '../store': { theme: 'dark' }, 'common/theme': {}, '../../../common/i18n': { t: key => key },
   }, {
     main: { getCpuAndMem: () => { const request = deferred(); requests.push(request); return request.promise } },
@@ -118,7 +118,7 @@ test('main shell mounts xterm with its configured font and workspace palette', a
     '@xterm/addon-webgl': { WebglAddon: class {} }, '@xterm/addon-canvas': { CanvasAddon: class {} },
     '@xterm/addon-unicode11': { Unicode11Addon: class {} }, '@xterm/xterm/css/xterm.css': {},
     '../../store': { target: null, theme: 'dark' }, 'common/theme': { fontFamilyCode: 'configured-code-font' },
-    'common/util': { t: key => key }, 'licia/isHidden': () => false, 'share/renderer/lib/contextMenu': () => {},
+    'common/util': { t: key => key }, '@scrcpy-plus/utilities/isHidden': () => false, 'share/renderer/lib/contextMenu': () => {},
   }, { main: { on: () => () => {} }, ResizeObserver: class { observe() {} disconnect() {} } }).default
   await mount(t, () => React.createElement(Component, { visible: true, onCreate() {}, onSessionIdChange() {} }))
   assert.equal(options[0].fontFamily, 'configured-code-font')

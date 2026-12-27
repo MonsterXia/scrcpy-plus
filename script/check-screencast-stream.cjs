@@ -3,14 +3,14 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
-const { Hdc, UiDriver } = require('hdckit')
+const { Hdc, UiDriver } = require('@scrcpy-plus/hdc-client')
 const { loadConnection } = require('../test/helpers/uitest-stream.cjs')
 const { releaseProbeForward } = require('./lib/probe-forward.cjs')
 
 const root = path.resolve(__dirname, '..')
 // Initial vendored parser in this repository's history.
 const baseline = '3d0720b65ff2c9cfe3f507f88f0e0be1a0f021b2'
-const previous = execFileSync('git', ['show', `${baseline}:vendor/packages/hdckit/src/hdc/UiDriver.ts`], { cwd: root, encoding: 'utf8' })
+const previous = execFileSync('git', ['show', `${baseline}:vendor/packages/hdc-client/src/hdc/UiDriver.ts`], { cwd: root, encoding: 'utf8' })
 const report = {
   scope: 'Live JPEG transport; identical TCP chunks fed to old and current parsers; no screen contents saved',
   baseline,

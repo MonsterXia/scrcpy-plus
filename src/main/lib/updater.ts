@@ -1,6 +1,6 @@
 import { autoUpdater } from 'electron-updater'
 import { app, autoUpdater as nativeUpdater } from 'electron'
-import isMac from 'licia/isMac'
+import isMac from '@scrcpy-plus/utilities/isMac'
 import { ReleaseProvider } from './ReleaseProvider'
 import { getSettingsStore } from './store'
 import { beginUpdateRecovery, closingForUpdate, setClosingForUpdate } from './updateQuit'

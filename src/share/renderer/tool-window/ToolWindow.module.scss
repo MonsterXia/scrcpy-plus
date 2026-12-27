@@ -19,7 +19,7 @@
   color-scheme: light;
 
   // Keep column grips above cells and below the drawer's overlay.
-  :global(.luna-data-grid-resizer) {
+  :global(.ui-data-grid-resizer) {
     z-index: 1;
   }
 

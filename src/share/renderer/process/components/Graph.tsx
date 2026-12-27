@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import PerformanceMonitor from 'luna-performance-monitor/react'
+import PerformanceMonitor from '@scrcpy-plus/ui-performance-monitor/react'
 import { observer } from 'mobx-react-lite'
 import { useEffect, useRef, useState } from 'react'
 import { colorPrimary, colorSuccess } from 'common/theme'

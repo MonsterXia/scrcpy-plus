@@ -57,7 +57,7 @@ test('layout preview draws only a decoded current image and releases pointer han
     {
       '../../store': { layout: { border: false } },
       'common/theme': { colorPrimary: '#2469db' },
-      'luna-image-viewer/react': ({ image }) => {
+      '@scrcpy-plus/ui-image-viewer/react': ({ image }) => {
         viewed.push([image.width, image.height])
         return null
       },
@@ -150,8 +150,8 @@ test('layout overlays use document order and pick the smallest box at device coo
     {
       '../../store': { layout: { border: true } },
       'common/theme': { colorPrimary: '#2469db' },
-      'licia/pointerEvent': (type) => 'mouse' + type,
-      'luna-image-viewer/react': ({ image }) => {
+      '@scrcpy-plus/utilities/pointerEvent': (type) => 'mouse' + type,
+      '@scrcpy-plus/ui-image-viewer/react': ({ image }) => {
         canvas = image
         return null
       },

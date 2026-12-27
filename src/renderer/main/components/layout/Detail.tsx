@@ -2,7 +2,7 @@
 import type { Element } from '@xmldom/xmldom'
 import { observer } from 'mobx-react-lite'
 import { copyPanelText } from '../../lib/util'
-import toNum from 'licia/toNum'
+import toNum from '@scrcpy-plus/utilities/toNum'
 import { t } from 'common/util'
 import styles from './Detail.module.scss'
 

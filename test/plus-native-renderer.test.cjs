@@ -24,10 +24,10 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
     'common/util': { t: (key, args) => key + (args?.path || args?.name || '') },
     'share/renderer/lib/util': { isFileDrop: event => event.dataTransfer.types.includes('Files'), notify: message => notices.push(message) },
     'share/renderer/components/ToolbarIcon': load('src/share/renderer/components/ToolbarIcon.tsx').default,
-    'luna-toolbar/react': {
+    '@scrcpy-plus/ui-toolbar/react': {
       __esModule: true,
       default: ({ children }) => React.createElement('div', null, children),
-      LunaToolbarSpace: () => null,
+      UiToolbarSpace: () => null,
     },
     '../screencast/lib/H264Decoder': class {
       constructor(output, error, reset) { outputs.push(output); decoderErrors.push(error); decoderResets.push(reset) }

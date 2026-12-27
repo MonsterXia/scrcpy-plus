@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
+import { localPackage } from './local-packages.mjs'
 import { digest, readJson } from './desktop-inventory.mjs'
 
 const licenseFile = /^(?:licen[cs]es?|copying)(?:[._-]|$)/i
@@ -86,7 +87,7 @@ function textsFor(root, stage, pkg) {
     supplement('mz-LICENSE')
     texts['mz reference'] = 'Matching attribution from https://github.com/normalize/mz/blob/f3d4c7933ab03ad60353bacd70663614ab4482e9/LICENSE. The precise revision adapted by fs-extra is unspecified.'
   }
-  if (directory === 'vendor/packages/licia') {
+  if (directory === 'vendor/packages/utilities') {
     // Unused compatibility modules remain available in the public source tree.
     // A new group in the desktop graph requires a matching reviewed.json pin.
     const uses = (...names) => names.some(module => files.includes(directory + '/' + module + '.js'))
@@ -102,20 +103,20 @@ function textsFor(root, stage, pkg) {
 // The review file pins inputs, never generated sections. A separate operation
 // may write a candidate for review. Builds and checks never update the pins.
 export function desktopMaterials(root, stage, inventory) {
-  const manifest = readJson(root, 'vendor/manifest.json')
+  const local = readJson(root, 'vendor/manifest.json').packages.map(localPackage)
   const tango = readJson(root, 'vendor/tango/SOURCE.json')
   const records = []
   for (const pkg of inventory.packages) {
     const { directory, name, version } = pkg
     try {
-      const source = manifest.packages.find(item => directory === 'vendor/packages/' + item.name)
+      const source = local.find(item => directory === item.directory)
       const protocol = tango.packages.find(item => directory === 'vendor/tango/' + item.name.split('/').at(-1))
       if (source || protocol) {
         const upstream = source ?? protocol
         assert.ok(name === upstream.name && version === upstream.version, 'Local version differs from vendor source')
         pkg.source = source ? source.repository + '\nSource commit: ' + source.gitHead :
           protocol.repository.url + ' (' + (protocol.repository.directory || '.') + ')'
-        pkg.modifications = source ? 'Local implementations and adaptations. See the Scrcpy Plus implementation credits and vendor/README.md.' :
+        pkg.modifications = source ? 'Upstream package: ' + source.upstreamName + '. Local implementations and adaptations. See the Scrcpy Plus implementation credits and vendor/README.md.' :
           'Compiled from vendored TypeScript. Local ADB changes include channel lifetime, flow control and shared device tracking. See vendor/README.md.'
         if (name === '@yume-chan/adb' && pkg.files.includes(directory + '/esm/daemon/crypto.js')) {
           // Stale Tango output can still contain the retired inline implementation.
@@ -130,7 +131,7 @@ export function desktopMaterials(root, stage, inventory) {
       throw new Error(name + '@' + version + ' from ' + directory + ': ' + error.message, { cause: error })
     }
   }
-  for (const source of [...manifest.packages, ...tango.packages]) {
+  for (const source of [...local, ...tango.packages]) {
     assert.ok(records.some(({ pkg }) => pkg.name === source.name && pkg.version === source.version),
       'Review retired or missing vendor attribution: ' + source.name + '@' + source.version)
   }

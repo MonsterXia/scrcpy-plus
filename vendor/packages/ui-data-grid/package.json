@@ -1,0 +1,37 @@
+{
+  "name": "@scrcpy-plus/ui-data-grid",
+  "version": "2.1.1",
+  "description": "Grid for displaying datasets",
+  "main": "cjs/data-grid/index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liriliri/luna.git"
+  },
+  "keywords": [
+    "ui"
+  ],
+  "author": "redhoodsu",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/liriliri/luna/issues"
+  },
+  "homepage": "https://github.com/liriliri/luna#readme",
+  "module": "esm/data-grid/index.js",
+  "peerDependencies": {
+    "@scrcpy-plus/ui-menu": "^0.2.0"
+  },
+  "exports": {
+    ".": {
+      "import": "./esm/data-grid/index.js",
+      "require": "./cjs/data-grid/index.js"
+    },
+    "./css": "./ui-data-grid.css",
+    "./ui-data-grid.css": "./ui-data-grid.css",
+    "./package.json": "./package.json",
+    "./react": {
+      "import": "./esm/data-grid/react.js",
+      "require": "./cjs/data-grid/react.js"
+    }
+  },
+  "private": true
+}

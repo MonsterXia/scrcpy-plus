@@ -5,7 +5,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import type { Client } from 'hdckit'
+import type { Client } from '@scrcpy-plus/hdc-client'
 
 export type DeviceClient = Pick<Client, 'getTarget' | 'options'>
 

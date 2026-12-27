@@ -3,7 +3,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const load = require('./helpers/load-automation.cjs')
 
-test('desktop handlers route all six channels to the requested hdckit target', async () => {
+test('desktop handlers route all six channels to the requested HDC client target', async () => {
   const handlers = new Map()
   const service = load('src/main/lib/hdc/port.ts', {
     'share/main/lib/util': { handleEvent: (channel, listener) => handlers.set(channel, listener) },

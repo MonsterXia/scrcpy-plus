@@ -24,4 +24,4 @@
 
 ### TEST-02 两个 Chrome runner 没有逐模块确认保留用例已注册
 
-- **P3 · 已修复。** DOM runner 原来只断言总数至少等于模块数。浏览器原语 runner 使用固定总数，依然缺少每个模块的注册判定。一个模块完全漏测时，其他模块的用例数可掩盖缺口。两个 runner 现在拒绝没有注册任何用例的模块，再检查已有总数。添加空注册的合成模块后，修复前两项都因未拒绝而失败。修复后使用本机真实 Chrome 运行两个测试文件，共 25 项通过、0 跳过。DOM runner 实测保留的 45 条上游用例仍全部执行。[DOM 回归](../../../../test/licia-dom-rewrite.test.cjs)、[浏览器原语回归](../../../../test/licia-browser-primitives-rewrite.test.cjs)
+- **P3 · 已修复。** DOM runner 原来只断言总数至少等于模块数。浏览器原语 runner 使用固定总数，依然缺少每个模块的注册判定。一个模块完全漏测时，其他模块的用例数可掩盖缺口。两个 runner 现在拒绝没有注册任何用例的模块，再检查已有总数。添加空注册的合成模块后，修复前两项都因未拒绝而失败。修复后使用本机真实 Chrome 运行两个测试文件，共 25 项通过、0 跳过。DOM runner 实测保留的 45 条上游用例仍全部执行。[DOM 回归](../../../../test/utilities-dom-rewrite.test.cjs)、[浏览器原语回归](../../../../test/utilities-browser-primitives-rewrite.test.cjs)

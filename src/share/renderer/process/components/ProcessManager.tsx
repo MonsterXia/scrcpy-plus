@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import LunaDataGrid from 'luna-data-grid/react'
-import type { DataGridNode } from 'luna-data-grid'
+import UiDataGrid from '@scrcpy-plus/ui-data-grid/react'
+import type { DataGridNode } from '@scrcpy-plus/ui-data-grid'
 import { computed } from 'mobx'
 import { observer } from 'mobx-react-lite'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
@@ -44,10 +44,10 @@ export default observer(function ProcessManager() {
   useEffect(() => {
     const surface = host.current!
     const annotate = () => {
-      for (const row of surface.querySelectorAll<RowElement>('.luna-data-grid-node')) {
+      for (const row of surface.querySelectorAll<RowElement>('.ui-data-grid-node')) {
         const data = row.dataGridNode?.data
         if (data) {
-          // Luna sorts the numeric byte count. Format the rendered cell without
+          // UI sorts the numeric byte count. Format the rendered cell without
           // rounding its sort key, including two sizes with the same label.
           const cell = row.cells[2]
           const memory = formatMemory(Number(data.memory))
@@ -80,7 +80,7 @@ export default observer(function ProcessManager() {
       {store.error ? t('toolProcessUnavailable') : store.loading ? t('toolLoading') : t('toolProcessEmpty')}
     </div>}
     <div className={style.grid} ref={host} role="region" aria-label={t('processManager')} aria-busy={store.loading} onKeyDown={navigate}>
-      <LunaDataGrid data={rows} uniqueId="key" selectable height={height} rowHeight={28}
+      <UiDataGrid data={rows} uniqueId="key" selectable height={height} rowHeight={28}
         headerContextMenu={false} theme={store.theme}
         columns={columns.get()}
         onSelect={node => {

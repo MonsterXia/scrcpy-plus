@@ -31,7 +31,7 @@ window.HTMLDialogElement.prototype.close = function () {
   this.removeAttribute('open')
 }
 
-// Vite resolves these extensionless ESM imports too. Use the installed Luna
+// Vite resolves these extensionless ESM imports too. Use the installed Ui
 // implementations with shared React, substituting only layout-only browser APIs.
 const widgets = vm.createContext({
   require,
@@ -48,9 +48,9 @@ const widgets = vm.createContext({
 vm.runInContext(
   buildSync({
     stdin: {
-      contents: `export { default as Modal } from 'luna-modal/react';
-    export { default as Grid } from 'luna-data-grid/react';
-    export * as Toolbar from 'luna-toolbar/react';`,
+      contents: `export { default as Modal } from '@scrcpy-plus/ui-modal/react';
+    export { default as Grid } from '@scrcpy-plus/ui-data-grid/react';
+    export * as Toolbar from '@scrcpy-plus/ui-toolbar/react';`,
       resolveDir: path.resolve(__dirname, '..'),
     },
     bundle: true,
@@ -65,7 +65,7 @@ vm.runInContext(
 
 const row = (port = 1001) => ({ local: `tcp:${port}`, remote: 'tcp:2001' })
 
-// Actual component, portal, MobX, React and Luna modal/toolbar/grid. Controlled
+// Actual component, portal, MobX, React and UI modal/toolbar/grid. Controlled
 // bridge promises never access HDC or real ports. Capture the real registered
 // callbacks to await event handlers (React does not return their promises).
 async function fixture(
@@ -109,9 +109,9 @@ async function fixture(
   const h = React.createElement
   const toolbar = { __esModule: true, ...widgets.Widgets.Toolbar }
   for (const name of [
-    'LunaToolbarInput',
-    'LunaToolbarSelect',
-    'LunaToolbarButton',
+    'UiToolbarInput',
+    'UiToolbarSelect',
+    'UiToolbarButton',
   ]) {
     const Widget = toolbar[name]
     toolbar[name] = (props) => {
@@ -126,9 +126,9 @@ async function fixture(
     'share/renderer/lib/util': {
       notify: (...args) => notifications.push(args),
     },
-    'luna-modal/react': widgets.Widgets.Modal,
-    'luna-toolbar/react': toolbar,
-    'luna-data-grid/react': (props) =>
+    '@scrcpy-plus/ui-modal/react': widgets.Widgets.Modal,
+    '@scrcpy-plus/ui-toolbar/react': toolbar,
+    '@scrcpy-plus/ui-data-grid/react': (props) =>
       h(widgets.Widgets.Grid, {
         ...props,
         onCreate(instance) {

@@ -30,7 +30,7 @@ const widgetContext = vm.createContext({
 })
 vm.runInContext(
   buildSync({
-    entryPoints: [require.resolve('luna-toolbar/react')],
+    entryPoints: [require.resolve('@scrcpy-plus/ui-toolbar/react')],
     bundle: true,
     platform: 'browser',
     format: 'iife',
@@ -62,7 +62,7 @@ function load(file, mocks, globals = {}, allExports = false) {
   )
   return allExports ? module.exports : module.exports.default
 }
-// Actual Toolbar, React hooks, MobX observer and installed Luna widgets.
+// Actual Toolbar, React hooks, MobX observer and installed UI widgets.
 // Timers and capture stats are controlled.
 async function fixture(
   t,
@@ -81,14 +81,14 @@ async function fixture(
         './Toolbar.module.scss': {}, 'common/util': { t: key => key },
       }),
       './MirrorToolsPanel': load('src/renderer/screencast/components/MirrorToolsPanel.tsx', {
-        './Toolbar.module.scss': {}, 'luna-toolbar/react': widgets,
+        './Toolbar.module.scss': {}, '@scrcpy-plus/ui-toolbar/react': widgets,
       }, {}, true),
       './Toolbar.module.scss': {},
       'common/util': { t: (key) => key },
-      'luna-toolbar/react': widgets,
+      '@scrcpy-plus/ui-toolbar/react': widgets,
       'share/renderer/components/ToolbarIcon': load('src/share/renderer/components/ToolbarIcon.tsx', {}),
-      'licia/fullscreen': {},
-      'licia/download': {},
+      '@scrcpy-plus/utilities/fullscreen': {},
+      '@scrcpy-plus/utilities/download': {},
     },
     {
       document,

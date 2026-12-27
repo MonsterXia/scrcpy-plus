@@ -15,12 +15,12 @@
   min-inline-size: 0;
   overflow: auto;
 
-  > :global(.luna-dom-viewer) {
+  > :global(.ui-dom-viewer) {
     block-size: 100%;
     overflow: auto;
   }
 
-  :global(.luna-dom-viewer-tree-item):focus-visible {
+  :global(.ui-dom-viewer-tree-item):focus-visible {
     outline: 2px solid var(--workspace-accent);
     outline-offset: -2px;
   }

@@ -7,14 +7,14 @@ import {
   type SetStateAction,
 } from 'react'
 import { observer } from 'mobx-react-lite'
-import LunaImageViewer from 'luna-image-viewer/react'
-import type ImageViewer from 'luna-image-viewer'
-import base64 from 'licia/base64'
-import convertBin from 'licia/convertBin'
-import dataUrl from 'licia/dataUrl'
-import download from 'licia/download'
-import fileSize from 'licia/fileSize'
-import loadImg from 'licia/loadImg'
+import UiImageViewer from '@scrcpy-plus/ui-image-viewer/react'
+import type ImageViewer from '@scrcpy-plus/ui-image-viewer'
+import base64 from '@scrcpy-plus/utilities/base64'
+import convertBin from '@scrcpy-plus/utilities/convertBin'
+import dataUrl from '@scrcpy-plus/utilities/dataUrl'
+import download from '@scrcpy-plus/utilities/download'
+import fileSize from '@scrcpy-plus/utilities/fileSize'
+import loadImg from '@scrcpy-plus/utilities/loadImg'
 import { t } from 'common/util'
 import { notify } from 'share/renderer/lib/util'
 import { toPng, writeImageClipboard } from '../../lib/util'
@@ -278,7 +278,7 @@ const ScreenshotPanel = observer(function ScreenshotPanel({
       )}
       <div className={styles.stage}>
         {frame ? (
-          <LunaImageViewer
+          <UiImageViewer
             className={styles.viewer}
             image={frame.source}
             onCreate={(instance) => {

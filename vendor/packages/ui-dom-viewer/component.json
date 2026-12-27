@@ -1,0 +1,8 @@
+{
+  "name": "dom-viewer",
+  "version": "1.8.4",
+  "description": "Dom tree navigator",
+  "widget": {
+    "react": true
+  }
+}

@@ -116,24 +116,24 @@ async function fixture(
     'share/renderer/lib/contextMenu': (_event, template) => {
       menu = template
     },
-    'licia/toEl': (html) => html,
-    'luna-toolbar/react': {
+    '@scrcpy-plus/utilities/toEl': (html) => html,
+    '@scrcpy-plus/ui-toolbar/react': {
       __esModule: true,
       default: Container,
-      LunaToolbarCheckbox: ({ onChange, disabled }) =>
+      UiToolbarCheckbox: ({ onChange, disabled }) =>
         h('button', {
           'data-action': 'system',
           disabled,
           onClick: () => onChange(true),
         }),
-      LunaToolbarInput: Empty,
-      LunaToolbarSeparator: Empty,
-      LunaToolbarSpace: Empty,
-      LunaToolbarText: Empty,
+      UiToolbarInput: Empty,
+      UiToolbarSeparator: Empty,
+      UiToolbarSpace: Empty,
+      UiToolbarText: Empty,
     },
     'share/renderer/components/ToolbarIcon': ({ icon, onClick, disabled }) =>
       h('button', { 'data-action': icon, onClick, disabled }),
-    'luna-icon-list/react': (props) => {
+    '@scrcpy-plus/ui-icon-list/react': (props) => {
       iconProps = props
       return h(
         'div',
@@ -147,7 +147,7 @@ async function fixture(
         ),
       )
     },
-    'luna-data-grid/react': (props) => {
+    '@scrcpy-plus/ui-data-grid/react': (props) => {
       gridProps = props
       return null
     },

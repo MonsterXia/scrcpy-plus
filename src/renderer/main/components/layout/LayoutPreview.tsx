@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type { Document, Element } from '@xmldom/xmldom'
-import pointerEvent from 'licia/pointerEvent'
-import type ImageViewer from 'luna-image-viewer'
-import LunaImageViewer from 'luna-image-viewer/react'
+import pointerEvent from '@scrcpy-plus/utilities/pointerEvent'
+import type ImageViewer from '@scrcpy-plus/ui-image-viewer'
+import UiImageViewer from '@scrcpy-plus/ui-image-viewer/react'
 import { observer } from 'mobx-react-lite'
 import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
 import {
@@ -109,7 +109,7 @@ export default observer(function LayoutPreview({
   return (
     <div className={styles.preview}>
       {bitmap && (
-        <LunaImageViewer
+        <UiImageViewer
           className={styles.viewer}
           image={canvas}
           onCreate={onImageViewerCreate}
