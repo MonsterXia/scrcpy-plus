@@ -7,6 +7,7 @@ import type { WorkflowRunInfo } from 'common/automation/desktopWorkflow'
 import type { WorkflowReport } from 'common/automation/workflow'
 import { workflowIdentity } from 'common/automation/workflowRetry'
 import { reason } from 'common/automation/workflowLabels'
+import { useWorkflowBindings, WorkflowVariables, type WorkflowBindings } from './WorkflowVariables'
 import Style from './AutomationPanel.module.scss'
 
 interface Props {
@@ -14,9 +15,8 @@ interface Props {
   runInfo: WorkflowRunInfo
   targets: ITarget[]
   name: (device: string) => string
-  bindingsReady: boolean
-  values: Record<string, string>
-  retry: (selected: string[]) => void
+  names: string[]
+  retry: (selected: string[], data: WorkflowBindings) => void
 }
 
 export const RetryFailures = observer(function RetryFailures({
@@ -24,8 +24,7 @@ export const RetryFailures = observer(function RetryFailures({
   runInfo,
   targets,
   name,
-  bindingsReady,
-  values,
+  names,
   retry,
 }: Props) {
   const [selected, setSelected] = useState<string[]>([])
@@ -40,8 +39,9 @@ export const RetryFailures = observer(function RetryFailures({
     setSelected([])
     setConfirmed(false)
   }, [scope])
-  useEffect(() => setConfirmed(false), [values])
   const chosen = selected.filter((device) => keys.includes(device))
+  const bindings = useWorkflowBindings(targets, chosen, names)
+  useEffect(() => setConfirmed(false), [bindings.data])
   return (
     <fieldset className={Style.retry}>
       <h3>{t('flowRetryTitle')}</h3>
@@ -68,13 +68,18 @@ export const RetryFailures = observer(function RetryFailures({
               </label>
             )
           })}
-          {!bindingsReady && <p>{t('flowRetryVariables')}</p>}
+          {!!chosen.length && !!names.length && (
+            <>
+              <p>{t('flowRetryVariables')}</p>
+              <WorkflowVariables kind="retry" bindings={bindings} name={name} />
+            </>
+          )}
           <label>
             <input
               type="checkbox"
               data-flow="confirm-retry"
               checked={confirmed}
-              disabled={!chosen.length || !bindingsReady}
+              disabled={!chosen.length || !bindings.ready}
               onChange={(e) => setConfirmed(e.currentTarget.checked)}
             />
             {t('flowRetryConfirmed')}
@@ -82,8 +87,8 @@ export const RetryFailures = observer(function RetryFailures({
           <button
             type="button"
             data-action="flow-retry"
-            disabled={!chosen.length || !bindingsReady || !confirmed}
-            onClick={() => retry(chosen)}
+            disabled={!chosen.length || !bindings.ready || !confirmed}
+            onClick={() => retry(chosen, bindings.data)}
           >
             {t('flowRetrySelected', { count: chosen.length })}
           </button>

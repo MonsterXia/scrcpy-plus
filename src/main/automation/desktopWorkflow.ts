@@ -169,14 +169,15 @@ export class DesktopWorkflow {
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures', 'checkpoint', 'retryOf')
+          fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets',
+            'parallelism', 'captureFailures', 'checkpoint', 'retryOf')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
           const index = value.checkpoint
           if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) ||
               index < 1 || index > run.script.steps.length || !this.deps.readCheckpoint)) invalid()
-          const attempt = this.retries.begin(run, value.retryOf, this.deps.call)
+          const attempt = this.retries.begin(run, value.retryOf, this.deps.call, value.variableTargets)
           const output = this.exports
           output.clear()
           const checkpoint: WorkflowCheckpoint | undefined = index === undefined ? undefined : {

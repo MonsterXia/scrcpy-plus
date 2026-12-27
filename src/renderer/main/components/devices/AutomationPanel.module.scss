@@ -295,14 +295,32 @@
     gap: 12px;
   }
 }
-.variables label {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  overflow-wrap: anywhere;
+.variables h3 {
+  margin-right: auto;
 }
-.variables input {
-  flex: 1;
+.variableRow {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 10px;
+  background: var(--workspace-bg);
+}
+.variableCells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px;
+  label {
+    display: grid;
+    align-content: end;
+    gap: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  input,
+  select {
+    width: 100%;
+  }
 }
 .execution {
   padding-top: 16px;
@@ -360,11 +378,12 @@
 }
 .panel fieldset.retry {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 14px 16px;
   border-radius: 12px;
   background: var(--workspace-bg);
-  label {
+  > label {
     display: flex;
     align-items: baseline;
     gap: 8px;

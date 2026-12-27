@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
-import { bindWorkflowTarget, canRetryFailure } from '../../common/automation/workflowRetry'
+import { bindWorkflowTarget, canRetryFailure, variableTarget } from '../../common/automation/workflowRetry'
 import type { WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
 import type { WorkflowRun, WorkflowReport } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
 
 // Only the latest execution can authorize a retry. Retain neither variable
-// bindings nor screen or hierarchy data. The renderer never supplies identity.
+// bindings nor screen or hierarchy data. Preview fingerprints can reject
+// changed targets, but only the service can establish retry eligibility.
 export class WorkflowRetry {
   private previous?: { info: WorkflowRunInfo; script: string }
   private sequence = 0
@@ -16,7 +17,17 @@ export class WorkflowRetry {
     this.sequence++
   }
 
-  begin(run: WorkflowRun, retryOf: unknown, call: PhoneRequest) {
+  begin(run: WorkflowRun, retryOf: unknown, call: PhoneRequest, variableTargets?: unknown) {
+    const selected = new Map<string, string>()
+    if (variableTargets !== undefined) {
+      if (!Array.isArray(variableTargets) || variableTargets.length !== run.devices.length ||
+          new Set(variableTargets).size !== run.devices.length) invalid()
+      for (const [index, device] of run.devices.entries()) {
+        const fingerprint = variableTargets[index]
+        if (typeof fingerprint !== 'string' || !fingerprint) invalid()
+        selected.set(device, fingerprint)
+      }
+    }
     const script = JSON.stringify(run.script)
     const previous = this.previous
     const allowed = new Map(previous?.info.eligible.map(({ device, identity }) => [device, identity]))
@@ -33,21 +44,24 @@ export class WorkflowRetry {
     const identities = new Map<string, string>()
     const requestFor = (device: string): PhoneRequest => {
       const devices = (inventory: unknown) => isRecord(inventory) ? inventory.devices : undefined
+      const expected = selected.get(device)
       let initial: ReturnType<typeof bindWorkflowTarget>
       const changed = (): never => {
         identities.delete(device)
         throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
       }
       const confirm = (inventory: unknown) => {
-        if (!initial) return changed()
-        initial.check(devices(inventory))
-        if (initial.status === 'stable') identities.set(device, initial.connection)
+        if (retryOf !== undefined && !initial) return changed()
+        const targets = devices(inventory)
+        if (expected && variableTarget(targets, device) !== expected) changed()
+        initial?.check(targets)
+        if (initial?.status === 'stable') identities.set(device, initial.connection)
       }
       return async (operation, params, context) => {
-        // A later step may follow a long wait. Check again immediately
-        // before a retry sends input or launches an app by device key.
+        // A later step may follow a long wait. Recheck retries and one-off
+        // connections without a session identity before dispatching writes.
         const writing = operation.startsWith('input.') || operation === 'apps.start'
-        if (retryOf !== undefined && writing) {
+        if (writing && (retryOf !== undefined || (expected && !initial))) {
           identities.delete(device)
           confirm(await call('devices.list', {}, context))
         }
@@ -58,10 +72,12 @@ export class WorkflowRetry {
           throw error
         })
         if (operation === 'devices.list') {
-          initial = bindWorkflowTarget(devices(result), device)
+          const targets = devices(result)
+          if (expected && variableTarget(targets, device) !== expected) changed()
+          initial = bindWorkflowTarget(targets, device)
           if (retryOf !== undefined && (initial?.status !== 'stable' || initial.connection !== allowed.get(device)))
             changed()
-        } else if (operation === 'sessions.wait' && initial) {
+        } else if (operation === 'sessions.wait' && (initial || expected)) {
           // Session start performs its own discovery. Bind the first run
           // and retries to the same target on both sides of acquisition.
           confirm(await call('devices.list', {}, context))

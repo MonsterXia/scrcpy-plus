@@ -22,6 +22,7 @@ import { WorkflowExample } from './WorkflowExample'
 import { WorkflowDrafts } from './WorkflowDrafts'
 import { WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowJson } from './WorkflowJson'
+import { useWorkflowBindings, WorkflowVariables, type WorkflowBindings } from './WorkflowVariables'
 import { WorkflowResults } from './WorkflowResults'
 import { RetryFailures } from './RetryFailures'
 import { WorkflowHistoryDialog } from './WorkflowHistory'
@@ -78,7 +79,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const suggestions = useRef(new WeakMap<WorkflowStep, { label: string; role: string }>())
   const [undo, setUndo] = useState<WorkflowStep[]>()
   const [panel, setPanel] = useState<'json' | 'library' | 'example' | 'drafts'>()
-  const [values, setValues] = useState<Record<string, string>>({})
+  const names = variableNames(steps)
+  const bindings = useWorkflowBindings(targets, devices, names)
   const [parallelism, setParallelism] = useState(maxParallel)
   const [recording, setRecording] = useState<RecordingStatus>()
   const [pending, setPending] = useState(false)
@@ -117,7 +119,6 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const draftButton = useRef<HTMLButtonElement>(null)
   const runArea = useRef<HTMLDivElement>(null)
   const script: Workflow = { version: 1, steps }
-  const names = variableNames(steps)
   const busy = !!(running || recording || pending)
   const editing = panel === 'json'
   const labels = deviceLabels(targets)
@@ -137,7 +138,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     clearResults()
     setUndo(steps)
     setSteps(next)
-    setValues({})
+    bindings.clear()
   }
   function valid(result: WorkflowResponse) {
     if (!result.error) return true
@@ -147,6 +148,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   async function record() {
     if (devices.length !== 1 || busy) return
     reset()
+    bindings.clear()
     setPending(true)
     clearResults()
     setPanel(undefined)
@@ -198,8 +200,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       setPending(false)
     }
   }
-  async function run(selected = devices, retryOf?: number) {
-    if (busy || editing || !selected.length || !steps.length || !bindingsReady) return
+  async function run(selected: string[], data: WorkflowBindings, retryOf?: number) {
+    if (busy || editing || !selected.length || !steps.length) return
     reset()
     clearResults()
     captureRequested.current = captureFailures
@@ -213,15 +215,14 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       cancelling: false,
       progress: selected.map((device) => ({ device, completed: 0 })),
     })
-    const variables = Object.fromEntries(names.map((key) => [key, values[key]]))
-    setValues({})
+    bindings.clear()
     try {
       const result = await main.phoneWorkflow({
         command: 'run',
         devices: selected,
         retryOf,
         script,
-        variables,
+        ...data,
         parallelism,
         captureFailures,
         ...(checkpoint ? { checkpoint } : {}),
@@ -260,7 +261,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     if (!active) {
       setShowHistory(false)
       clearCheckpoint()
-      setValues({})
+      bindings.clear()
       setCaptureFailures(false)
       setImages(undefined)
       captureRequested.current = false
@@ -304,8 +305,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
 
   const all = devices.length === Math.min(keys.length, maxDevices)
   const canRecord = !busy && !editing && devices.length === 1 && steps.length < maxSteps
-  const bindingsReady = names.every((key) => Object.hasOwn(values, key) && !!values[key])
-  const canRun = !busy && !editing && steps.length > 0 && !!devices.length && bindingsReady
+  const canRun = !busy && !editing && steps.length > 0 && !!devices.length && bindings.ready
   const runName = (key: string) => runNames.get(key) ?? key
 
   return (
@@ -481,24 +481,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         ) : (
           <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current} />
         )}
-        {!editing && !!names.length && !running && (
-          <div className={Style.variables}>
-            <h3>{t('flowVariables')}</h3>
-            <p>{t('flowVariablesHint')}</p>
-            {names.map((key) => (
-              <label key={key}>
-                {key}
-                <input
-                  autoComplete="new-password"
-                  type="password"
-                  data-variable={key}
-                  maxLength={16384}
-                  value={Object.hasOwn(values, key) ? values[key] : ''}
-                  onChange={(e) => setValues({ ...values, [key]: e.currentTarget.value })}
-                />
-              </label>
-            ))}
-          </div>
+        {active && !editing && !!names.length && !running && (
+          <WorkflowVariables kind="run" bindings={bindings} name={name} />
         )}
       </fieldset>
       <div ref={runArea} className={Style.execution}>
@@ -557,7 +541,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               data-action="flow-run"
               className={Style.primary}
               disabled={!canRun}
-              onClick={() => void run()}
+              onClick={() => void run(devices, bindings.data)}
             >
               <span className="icon-play" aria-hidden="true" />
               {t('flowRun')}
@@ -587,9 +571,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
                 runInfo={runInfo}
                 targets={targets}
                 name={runName}
-                bindingsReady={bindingsReady}
-                values={values}
-                retry={(selected) => void run(selected, runInfo.id)}
+                names={names}
+                retry={(selected, data) => void run(selected, data, runInfo.id)}
               />
             )}
           </>

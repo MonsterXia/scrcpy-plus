@@ -2,6 +2,7 @@
 import type { McpAccess } from './mcp'
 import { AutomationFault, invalid, isRecord, validateParameters } from './protocol'
 import type { ErrorCode, Outcome, ParameterSchema } from './protocol'
+import { variableBindings } from './workflowVariables'
 
 export const maxDevices = 8
 export const maxSteps = 100
@@ -38,6 +39,7 @@ export interface WorkflowRun {
   devices: string[]
   script: Workflow
   variables: Record<string, string>
+  variablesByDevice?: ReadonlyMap<string, Record<string, string>>
   parallelism: number
   image: boolean
 }
@@ -223,21 +225,7 @@ export function parseRun(
   const devices = parseDevices(params.devices)
   const { parallelism = maxParallel, image = false, variables = {} } = params
   const names = variableNames(parsed.steps)
-  if (
-    !isRecord(variables) ||
-    Object.keys(variables).length !== names.length ||
-    names.some((n) => {
-      const s = variables[n]
-      return (
-        !Object.hasOwn(variables, n) ||
-        typeof s !== 'string' ||
-        !s.length ||
-        s.length > 16384 ||
-        s.includes('\0')
-      )
-    })
-  )
-    invalid('Supply exactly the named input variables: ' + names.join(', '))
+  const bindings = variableBindings(names, devices, variables, params.variableRows)
   if (
     typeof parallelism !== 'number' ||
     !Number.isInteger(parallelism) ||
@@ -251,6 +239,6 @@ export function parseRun(
     devices,
     parallelism,
     image,
-    variables: { ...variables } as Record<string, string>,
+    ...bindings,
   }
 }
