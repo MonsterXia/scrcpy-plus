@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
+import { desktopProbeOptions } from './lib/desktop-probe-profile.cjs'
 import { runtimeMaterials } from './lib/electron-runtime-notices.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -74,15 +75,15 @@ try {
       return !(mingw && (normalized === mingw || normalized.startsWith(mingw + '/'))) && !existsSync(path.join(directory, 'node.exe'))
     }).join(path.delimiter)
   }
-  application = await electron.launch({
+  application = await electron.launch(desktopProbeOptions(profile, {
     env: runtimeEnvironment,
     executablePath,
     cwd: installDir,
-    args: [`--user-data-dir=${profile}`, '--enable-logging',
+    args: ['--enable-logging',
       ...(evidenceDir && isWindows ? ['--force-device-scale-factor=' + scale] : [])],
     chromiumSandbox: true,
     timeout: 30_000,
-  })
+  }))
   child = application.process()
   const appendOutput = (chunk) => {
     output = (output + chunk.toString()).slice(-32_000)

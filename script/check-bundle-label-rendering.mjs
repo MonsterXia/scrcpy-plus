@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { _electron } from 'playwright-core'
+import { desktopProbeOptions } from './lib/desktop-probe-profile.cjs'
 import probeContract from './lib/application-probe-contract.cjs'
 const { confirmationActions, findConfirmationAction } = probeContract
 
@@ -15,8 +16,8 @@ await writeFile(path.join(profile, 'data/main.json'), JSON.stringify({ panel: 'a
 const label = '<img data-label-injection src=x onerror="window.__labelInjected=true"> A&B'
 let app
 try {
-  app = await _electron.launch({ executablePath: createRequire(import.meta.url)('electron'),
-    args: [path.resolve('dist'), `--user-data-dir=${profile}`], chromiumSandbox: true })
+  app = await _electron.launch(desktopProbeOptions(profile, { executablePath: createRequire(import.meta.url)('electron'),
+    args: [path.resolve('dist')], chromiumSandbox: true }))
   const page = await app.firstWindow()
   await page.locator('[data-workspace]').waitFor()
   await app.evaluate(({ ipcMain }, label) => {

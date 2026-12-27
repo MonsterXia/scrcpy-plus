@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { _electron } from 'playwright-core'
+import { desktopProbeOptions } from './lib/desktop-probe-profile.cjs'
 
 assert.ok(process.argv[2], 'Pass an evidence directory')
 const outputDir = path.resolve(process.argv[2])
@@ -28,8 +29,8 @@ async function waitFor(check, timeout = 180_000) {
   throw new Error('Timed out waiting for the application list')
 }
 try {
-  application = await _electron.launch({ executablePath: createRequire(import.meta.url)('electron'),
-    args: [path.resolve('dist'), `--user-data-dir=${profile}`, '--enable-logging'], chromiumSandbox: true })
+  application = await _electron.launch(desktopProbeOptions(profile, { executablePath: createRequire(import.meta.url)('electron'),
+    args: [path.resolve('dist'), '--enable-logging'], chromiumSandbox: true }))
   const child = application.process()
   const append = (chunk) => { output = (output + chunk.toString()).slice(-128_000) }
   child.stdout?.on('data', append); child.stderr?.on('data', append)

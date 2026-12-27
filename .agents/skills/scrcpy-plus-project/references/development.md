@@ -112,6 +112,8 @@ main 的开发监听和生产构建都用精确别名将 `electron-updater` 的 
 
 ## 测试范围与验收
 
+应用列表、标签与图标、商店回退、HAP 拖放和安装、Windows 更新菜单及 `smoke-app.mjs` 启动验收使用 `script/lib/desktop-probe-profile.cjs`。`desktopProbeOptions(profile, options)` 将临时目录的绝对路径同时传给 Electron 的 `--user-data-dir` 和主进程的 `SCRCPY_PLUS_PROFILE`。传入自定义环境时保留代理、HDC 端口和过滤后的 `PATH`。配置隔离只限定桌面数据目录，脚本仍可能发现设备或执行指定操作。涉及真实设备及安装包时，请按对应验收条件准备。
+
 投屏性能验证脚本：`node script/check-native-video.cjs <报告.json>` 在真实 Electron 中使用生产 CaptureUiDriver/ScreencastClient 测量 H.264 输入/绘制，验证缩放重启和重开；`node script/check-screencast-stream.cjs <报告.json>` 对照 JPEG 原/修复 TCP 解析器。关闭主应用、只连接一台手机并保持动态画面；先运行 `npm run resources` 准备原生资源，H.264 探针与应用一样自动部署。可追加 `--without-preinstalled` 临时移走原有库以验证独立部署，脚本先写恢复记录，子进程 finally 与父进程超时恢复共用校验逻辑；恢复失败保留记录并报错。普通运行不移动原有库。两者只保存统计，不保存屏幕帧；复用的 HDC 转发不可被探针删除。无设备回归包括 native-video-protocol、native-video-stream、native-video-resources、native-video-archive、native-video-deployment、native-video-command、probe-backup、h264-decoder、uitest-stream、capture-sessions 和 screencast-lifecycle。实时采样不能替代长期性能/旋转/拔插验收，资源来源和兼容范围见 `docs/maintenance/native-video-deployment.md`，早期流接入记录见 `docs/maintenance/screencast-video-design.md`。
 
 本地依赖回归见 `test/vendor.test.cjs`；工具库的原始用例位于 `vendor/packages/utilities/test/`，由 `script/test-utilities.mjs` 选择 Node 适用模块，在临时目录运行。生产/fallback 两种模式均明确保留 4 项外部夹具测试为 pending；浏览器/manual 用例保留但不自动运行。修改流程、排除原因及生成器边界见[工具库维护说明](../../../../vendor/packages/utilities/MAINTENANCE.md)，目录和构建职责见[仓库结构指南](../../../../docs/repository-guide.md)。

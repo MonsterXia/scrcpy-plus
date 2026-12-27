@@ -13,6 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { _electron } from 'playwright-core'
+import { desktopProbeOptions } from './lib/desktop-probe-profile.cjs'
 import { runLiveProbe, closeOwnedApplication } from './lib/live-probe-lifecycle.mjs'
 
 assert.ok(process.argv[2], 'Pass an evidence directory')
@@ -82,8 +83,8 @@ async function verify({ step, acquire, signal }) {
   const env = { ...process.env }, proxyUrl = `http://127.0.0.1:${proxy.address().port}`
   for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy']) env[key] = proxyUrl
   env.NO_PROXY = env.no_proxy = 'localhost,127.0.0.1'
-  application = await acquire(() => _electron.launch({ executablePath: createRequire(import.meta.url)('electron'), env,
-    args: [path.resolve('dist'), `--user-data-dir=${profile}`], chromiumSandbox: true, timeout: 30000 }), closeOwnedApplication)
+  application = await acquire(() => _electron.launch(desktopProbeOptions(profile, { executablePath: createRequire(import.meta.url)('electron'), env,
+    args: [path.resolve('dist')], chromiumSandbox: true, timeout: 30000 })), closeOwnedApplication)
   const child = application.process()
   const capture = chunk => { diagnostics = (diagnostics + chunk.toString()).slice(-128000) }
   child.stdout?.on('data', capture); child.stderr?.on('data', capture)
