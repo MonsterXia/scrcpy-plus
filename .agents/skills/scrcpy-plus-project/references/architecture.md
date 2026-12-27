@@ -269,7 +269,7 @@ HDC 跟踪或设备代次失效后，原生会话通过旧 gRPC 连接尝试停�
 - `src/common/util.ts` 注册独立 `en-US` / `zh-CN` 业务词典，与 `src/share/common/langs` 合并；`t()` 在缺词时兜底英文，未知 key 原样显示。主进程启动解析已保存/系统语言；renderer 在页面懒加载前同步 i18n、HTML lang 和 UiModal。设置页语言保存后，主进程广播有效语言，菜单与已打开窗口立即更新。开发步骤与检查器边界见[国际化开发流程](internationalization.md)。
 - `src/main/lib/SettingsStore.ts` 保留 Store 的 get/set/change 接口。配置写入使用同步临时文件替换，变更事件和 IPC 回执均在提交后发布。窗口移动和缩放暂存最近的几何数据，平时合并写入，关闭或销毁时提交最后一份快照。回归见 `test/settings-persistence.test.cjs`、`test/desktop-profile-stores.test.cjs` 和 `test/shared-window-lifecycle.test.cjs`。
 - 1.0.5 主窗口语义 token 集中在 `workspace/Workspace.module.scss`，由 workspace 根的 data-theme 选择；主窗口拥有的反馈由 `useMainFeedback` 加显式作用域。关于、应用日志和 Electron 进程管理器使用 `share/renderer/tool-window/` 局部 token；不向独立投屏/升级窗口或共享全局主题扩散。旧主 Toolbar/Tabs/Target/SettingsModal 已由工作台、DeviceSwitcher 与独立设置页替代。主窗口原生选择框统一使用 `workspace/SelectControl` 的 SVG 箭头与留白，设备摘要复用同一箭头；保留原生键盘和下拉行为。
-- 本地 `@scrcpy-plus/ui-data-grid` 的可选 `rowHeight` 同步 CSS 与虚拟滚动位置；默认 20px 保持兼容，应用列表显式用 32px，调试列表和独立进程工具用 28px。不能只改行 CSS 高度。
+- 本地 `@scrcpy-plus/ui-data-grid` 的可选 `rowHeight` 同步 CSS 与虚拟滚动位置；默认 20px 保持兼容，应用列表显式用 32px，调试列表和独立进程工具用 28px。不能只改行 CSS 高度。应用列表、设备进程、WebView 和独立进程工具通过 `rowAccessibility` 提供行标签和数据属性，表格负责虚拟滚动和键盘焦点。列格式化用 `format`，保留数值排序。详见[表格适配](../../../../vendor/README.md#数据表格-本地适配)。
 - 独立进程工具的 store 由窗口组件显式启动/停止轮询，图表忽略卸载后的采样；应用日志卸载时取消订阅及待渲染帧，忽略迟到的快照。
 - 共享主题源是 `src/common/theme.json`，`npm run gen:theme` 生成 `src/renderer/theme.scss` 与 `src/common/theme.ts`。
 - 图标名来自 `src/renderer/icon/*.svg`；`npm run gen:icon` 用本仓 Node 脚本生成 `src/renderer/icon.css`。界面图标随文字颜色显示，Windows 正文与控件使用系统字体栈。

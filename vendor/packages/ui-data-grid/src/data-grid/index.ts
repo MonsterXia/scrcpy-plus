@@ -7,23 +7,31 @@ export interface IColumn {
   sortable?: boolean
   visible?: boolean
   weight?: number
+  format?(value: unknown): string
   comparator?: (left: any, right: any) => number
 }
-export interface IOptions {
+export interface RowAccessibility {
+  label: string
+  dataset?: Record<string, string | undefined>
+}
+export interface IOptions<T extends RowData = RowData> {
+  rowAccessibility?(data: T): RowAccessibility
+  onRowActivate?(data: T, row: HTMLTableRowElement): void
+  selectOnNavigate?: boolean
   columns: IColumn[]
   height?: number
   minHeight?: number
   maxHeight?: number
   rowHeight?: number
-  filter?: string | RegExp | ((node: DataGridNode) => boolean)
+  filter?: string | RegExp | ((node: DataGridNode<T>) => boolean)
   selectable?: boolean
   multiSelections?: boolean
   headerContextMenu?: boolean
   theme?: string
 }
 export interface IDataGridNodeOptions { selectable?: boolean }
-type RowData = Record<string, any>
-type RowInput = RowData | [RowData, IDataGridNodeOptions]
+export type RowData = Record<string, any>
+export type RowInput<T extends RowData = RowData> = T | [T, IDataGridNodeOptions]
 type Listener = (...args: any[]) => void
 const prefix = 'ui-data-grid-'
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
@@ -38,17 +46,19 @@ function rowHeight(value?: number) {
 function sortValue(value: any) { return value?.nodeType === 1 ? value.textContent ?? '' : value }
 function cellText(value: any): string { return String(sortValue(value) ?? '') }
 
-export class DataGridNode {
+export class DataGridNode<T extends RowData = RowData> {
   readonly container = element('tr', 'node')
   selectable: boolean
   private rendered?: RowData
   private dirty = true
-  private layout?: string[]
-  constructor(private grid: DataGrid, public data: RowData, options: IDataGridNodeOptions) {
+  private layout?: readonly IColumn[]
+  private describe?: IOptions<T>['rowAccessibility']
+  private accessibility?: RowAccessibility
+  constructor(private grid: DataGrid<T>, public data: T, options: IDataGridNodeOptions) {
     this.selectable = !!options.selectable
     Object.assign(this.container, { dataGridNode: this })
   }
-  update(data: RowData, selectable: boolean) {
+  update(data: T, selectable: boolean) {
     this.data = data
     this.selectable = selectable
     this.dirty = true
@@ -57,32 +67,54 @@ export class DataGridNode {
   select() { this.container.classList.add(prefix + 'selected') }
   deselect() { this.container.classList.remove(prefix + 'selected') }
 
+  private updateAccessibility() {
+    const previous = this.accessibility
+    this.describe = this.grid.getOption('rowAccessibility')
+    const next = this.describe?.(this.data)
+    if (!next && !previous) return
+    this.accessibility = next
+    const row = this.container
+    if (!next || !this.selectable) row.removeAttribute('tabindex')
+    else if (row.tabIndex !== 0) row.tabIndex = 0
+    if (!next) row.removeAttribute('aria-label')
+    else if (previous?.label !== next.label) row.setAttribute('aria-label', next.label)
+    for (const key of Object.keys(previous?.dataset ?? {})) {
+      if (next?.dataset?.[key] === undefined) delete row.dataset[key]
+    }
+    for (const [key, value] of Object.entries(next?.dataset ?? {})) {
+      if (value !== undefined && previous?.dataset?.[key] !== value) row.dataset[key] = value
+    }
+  }
+
   render(force = true) {
-    const ids = this.grid.visibleIds
+    const columns = this.grid.visibleColumns
     this.container.classList.toggle(prefix + 'selectable', this.selectable)
-    if (!force && this.layout === ids && !this.dirty) return
+    if (!force && this.layout === columns && !this.dirty && this.describe === this.grid.getOption('rowAccessibility')) return
     this.dirty = false
+    this.updateAccessibility()
     const cells = this.container.cells
-    while (cells.length > ids.length) this.container.deleteCell(-1)
-    for (const [index, id] of ids.entries()) {
+    while (cells.length > columns.length) this.container.deleteCell(-1)
+    for (const [index, { id, format }] of columns.entries()) {
       const cell = cells[index] ?? this.container.insertCell()
       const value = this.data[id]
-      if (this.layout === ids && this.rendered && this.rendered[id] === value) continue
-      if (value?.nodeType === 1) cell.replaceChildren(value)
+      const previous = this.layout?.[index]
+      if (previous?.id === id && previous.format === format && this.rendered?.[id] === value) continue
+      if (format) cell.textContent = format(value)
+      else if (value?.nodeType === 1) cell.replaceChildren(value)
       else cell.textContent = cellText(value)
     }
-    this.layout = ids
+    this.layout = columns
     this.rendered = { ...this.data }
   }
 }
 
-export default class DataGrid {
-  nodes: DataGridNode[] = []
+export default class DataGrid<T extends RowData = RowData> {
+  nodes: DataGridNode<T>[] = []
   visibleIds: string[] = []
-  private view: DataGridNode[] = []
-  private selected: DataGridNode[] = []
-  private anchor?: DataGridNode
-  private options: IOptions
+  private view: DataGridNode<T>[] = []
+  private selected: DataGridNode<T>[] = []
+  private anchor?: DataGridNode<T>
+  private options: IOptions<T>
   private listeners = new Map<string, Set<Listener>>()
   private head = element('div', 'header-container')
   private header = element('table', 'header')
@@ -91,30 +123,32 @@ export default class DataGrid {
   private table = element('table', 'data')
   private body = this.table.createTBody()
   private columns: IColumn[] = []
+  get visibleColumns(): readonly IColumn[] { return this.columns }
   private sort?: { id: string; ascending: boolean }
   private widths = new Map<string, number>()
   private visibility = new Map<string, boolean>()
   private resize?: ResizeObserver
   private stopDrag?: () => void
   private media = window.matchMedia?.('(prefers-color-scheme: dark)')
-  private clicks = new Map<ReturnType<typeof setTimeout>, DataGridNode>()
+  private clicks = new Map<ReturnType<typeof setTimeout>, DataGridNode<T>>()
   private headerMenu?: Menu
   private destroyed = false
   private originalTab: string | null
   private fitted = false
 
-  constructor(readonly container: HTMLElement, options: IOptions) {
+  constructor(readonly container: HTMLElement, options: IOptions<T>) {
     this.originalTab = container.getAttribute('tabindex')
     this.options = { minHeight: 41, maxHeight: Infinity, selectable: false, multiSelections: false,
       headerContextMenu: false, filter: '', ...options, rowHeight: rowHeight(options.rowHeight) }
     container.classList.add('ui-data-grid')
-    container.tabIndex = 0
+    container.tabIndex = options.rowAccessibility ? -1 : 0
     this.head.append(this.header)
     this.space.append(this.table)
     this.viewport.append(this.space)
     container.append(this.head, this.viewport)
     this.viewport.addEventListener('scroll', this.paint)
     this.container.addEventListener('click', this.blankClick)
+    this.container.addEventListener('keydown', this.rowKeyDown)
     this.body.addEventListener('click', this.rowEvent)
     this.body.addEventListener('dblclick', this.rowEvent)
     this.body.addEventListener('contextmenu', this.rowEvent)
@@ -150,14 +184,14 @@ export default class DataGrid {
     for (const listener of Array.from(this.listeners.get(name) ?? [])) listener(...args)
     return this
   }
-  getOption<K extends keyof IOptions>(key: K) { return this.options[key] }
-  setOption<K extends keyof IOptions>(key: K | Partial<IOptions>, value?: IOptions[K]) {
+  getOption<K extends keyof IOptions<T>>(key: K) { return this.options[key] }
+  setOption<K extends keyof IOptions<T>>(key: K | Partial<IOptions<T>>, value?: IOptions<T>[K]) {
     if (typeof key === 'object') {
-      for (const name of Object.keys(key) as (keyof IOptions)[]) this.setOption(name, key[name])
+      for (const name of Object.keys(key) as (keyof IOptions<T>)[]) this.setOption(name, key[name])
       return
     }
     const old = this.options[key]
-    if (key === 'rowHeight') value = rowHeight(value as number) as IOptions[K]
+    if (key === 'rowHeight') value = rowHeight(value as number) as IOptions<T>[K]
     if (Object.is(value, old)) return
     if (key === 'columns' && (this.visibility.size || this.widths.size)) {
       // Translate the labels without resetting the user's column choices.
@@ -165,14 +199,18 @@ export default class DataGrid {
         ...column,
         ...(this.widths.has(column.id) ? { weight: this.widths.get(column.id) } : {}),
         ...(this.visibility.has(column.id) && column.visible === undefined ? { visible: this.visibility.get(column.id) } : {}),
-      })) as IOptions[K]
+      })) as IOptions<T>[K]
     }
     this.options[key] = value!
     if (key === 'theme') this.setTheme()
     else if (key === 'columns') { this.updateColumns(); this.refresh() }
     else if (key === 'filter') this.refresh()
+    else if (key === 'rowAccessibility') {
+      this.container.tabIndex = value ? -1 : 0
+      this.paint()
+    }
     else if (key === 'multiSelections' && !value) this.changeSelection(this.selected.slice(-1))
-    else {
+    else if (key !== 'onRowActivate' && key !== 'selectOnNavigate') {
       if (key === 'height') this.fitted = false
       this.measure()
     }
@@ -185,16 +223,16 @@ export default class DataGrid {
     this.container.classList.toggle(prefix + 'theme-light', !dark)
   }
 
-  append(data: RowData, options: IDataGridNodeOptions = {}) {
+  append(data: T, options: IDataGridNodeOptions = {}) {
     const node = new DataGridNode(this, data, { selectable: this.options.selectable, ...options })
     this.nodes.push(node)
     this.refresh()
     return node
   }
-  remove(node: DataGridNode) { this.nodes = this.nodes.filter(item => item !== node); this.refresh() }
+  remove(node: DataGridNode<T>) { this.nodes = this.nodes.filter(item => item !== node); this.refresh() }
   clear() { this.nodes = []; this.refresh() }
-  setData(rows: RowInput[], uniqueId?: string) {
-    const previous = new Map<any, DataGridNode>()
+  setData(rows: RowInput<T>[], uniqueId?: string) {
+    const previous = new Map<any, DataGridNode<T>>()
     if (uniqueId) for (const node of this.nodes) previous.set(node.data[uniqueId], node)
     this.nodes = rows.map(input => {
       const [data, settings] = Array.isArray(input) ? input : [input, {}]
@@ -210,13 +248,13 @@ export default class DataGrid {
 
   getSelected() { return this.selected.slice() }
   clearSelection() { this.changeSelection([]) }
-  getActiveNode(): DataGridNode | null { return this.selected[this.selected.length - 1] ?? null }
-  selectSingle(node: DataGridNode) {
+  getActiveNode(): DataGridNode<T> | null { return this.selected[this.selected.length - 1] ?? null }
+  selectSingle(node: DataGridNode<T>) {
     if (!node?.selectable || !this.view.includes(node)) return
     this.anchor = node
     this.changeSelection([node])
   }
-  private changeSelection(next: DataGridNode[]) {
+  private changeSelection(next: DataGridNode<T>[]) {
     if (next.length === this.selected.length && next.every((node, i) => node === this.selected[i])) return
     this.selected.forEach(node => node.deselect())
     this.selected = next
@@ -229,9 +267,38 @@ export default class DataGrid {
     const control = (event.target as Element).closest('.' + prefix + 'node, .' + prefix + 'sortable, .' + prefix + 'resizer')
     if (!control) this.changeSelection([])
   }
+  private rowNode(row: EventTarget | null) {
+    return (row as (HTMLTableRowElement & { dataGridNode?: DataGridNode<T> }) | null)?.dataGridNode
+  }
+  private rowKeyDown = (event: KeyboardEvent) => {
+    if (!this.options.rowAccessibility || event.defaultPrevented) return
+    const node = this.rowNode(event.target)
+    if (event.target !== this.container && (!node?.selectable || node.container.parentElement !== this.body)) return
+    if (node && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault()
+      if (this.options.onRowActivate) this.options.onRowActivate(node.data, node.container)
+      else node.container.click()
+      return
+    }
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+    event.preventDefault()
+    const step = event.key === 'ArrowDown' ? 1 : -1
+    // If no selectable row is mounted, resume from the near edge of the viewport.
+    let index = node ? this.view.indexOf(node) + step
+      : step > 0 ? Math.floor(this.viewport.scrollTop / this.options.rowHeight!)
+      : Math.min(this.view.length, Math.ceil((this.viewport.scrollTop + this.viewportHeight()) / this.options.rowHeight!)) - 1
+    while (this.view[index] && !this.view[index].selectable) index += step
+    const next = this.view[index]
+    if (!next) return
+
+    // A run of non-selectable records can put the destination outside the rendered window.
+    this.reveal(index)
+    if (!next.container.isConnected) this.paint()
+    next.container.focus({ preventScroll: true })
+    if (this.options.selectOnNavigate) next.container.click()
+  }
   private rowEvent = (event: MouseEvent) => {
-    const row = (event.target as Element).closest<HTMLTableRowElement>('tr')
-    const node: DataGridNode | undefined = (row as (HTMLTableRowElement & { dataGridNode?: DataGridNode }) | null)?.dataGridNode
+    const node = this.rowNode((event.target as Element).closest('tr'))
     if (!node) return
     const group = this.selected
     const deferCollapse = event.type === 'click' && this.options.multiSelections && group.length > 1 &&
@@ -268,6 +335,9 @@ export default class DataGrid {
   }
 
   private refresh() {
+    const focused = this.options.rowAccessibility && this.body.contains(document.activeElement)
+      ? this.rowNode(document.activeElement) : undefined
+    const previousIndex = focused && this.view.indexOf(focused)
     const option = this.options.filter
     const filter = typeof option === 'string' ? option.trim().toLowerCase() : option
     this.view = this.nodes.filter(node => {
@@ -287,10 +357,12 @@ export default class DataGrid {
       const visible = new Set(this.view)
       this.changeSelection(this.selected.filter(node => node.selectable && visible.has(node)))
     }
-    this.measure()
+    // Follow a keyed row that moved in the sorted data, but never undo a user's scroll.
+    const index = focused?.selectable ? this.view.indexOf(focused) : -1
+    this.measure(index !== previousIndex ? index : -1)
   }
   fit() { this.fitted = true; this.measure() }
-  private measure() {
+  private measure(revealIndex = -1) {
     if (this.destroyed) return
     const pixels = this.options.rowHeight!
     this.container.style.setProperty('--ui-data-grid-row-height', pixels + 'px')
@@ -307,20 +379,36 @@ export default class DataGrid {
     }
     this.viewport.style.height = Math.max(0, height - header - border) + 'px'
     this.head.style.marginRight = Math.max(0, this.viewport.offsetWidth - this.viewport.clientWidth) + 'px'
+    if (revealIndex >= 0) this.reveal(revealIndex)
     this.paint()
   }
 
+  private reveal(index: number) {
+    const top = this.options.rowHeight! * index
+    const bottom = top + this.options.rowHeight!
+    const height = this.viewportHeight()
+    if (top < this.viewport.scrollTop) this.viewport.scrollTop = top
+    else if (bottom > this.viewport.scrollTop + height) this.viewport.scrollTop = bottom - height
+  }
+  private viewportHeight() {
+    return this.viewport.clientHeight || parseFloat(this.viewport.style.height) || this.options.rowHeight!
+  }
   private paint = () => {
     const pixels = this.options.rowHeight!
-    const count = Math.max(1, Math.ceil((this.viewport.clientHeight || parseFloat(this.viewport.style.height) || pixels) / pixels))
+    const count = Math.max(1, Math.ceil(this.viewportHeight() / pixels))
     const first = Math.max(0, Math.min(this.view.length - count, Math.floor(this.viewport.scrollTop / pixels)))
     // Application themes use nth-child(even) for stripes. Start each window
     // on an even record index so parity survives virtual scroll.
     const start = 2 * Math.floor(Math.max(0, first - 4) / 2)
     const wanted = this.view.slice(start, first + count + 5)
+    if (this.options.rowAccessibility) {
+      const tabIndex = wanted.length && !wanted.some(node => node.selectable) ? 0 : -1
+      if (this.container.tabIndex !== tabIndex) this.container.tabIndex = tabIndex
+    }
     const active = document.activeElement as HTMLElement | null
     const focused = active?.closest<HTMLTableRowElement>('tr')
     const owned = !!focused && this.body.contains(focused)
+    const focusedNode = owned ? this.rowNode(focused) : undefined
     const keep = new Set(wanted.map(node => node.container))
     for (const row of Array.from(this.body.rows)) if (!keep.has(row)) row.remove()
     for (const [index, node] of wanted.entries()) {
@@ -328,16 +416,17 @@ export default class DataGrid {
       if (this.body.rows[index] !== node.container) this.body.insertBefore(node.container, this.body.rows[index] ?? null)
     }
     this.table.style.top = start * pixels + 'px'
-    if (owned && document.activeElement !== active) {
+    const lostTabStop = this.options.rowAccessibility && focused === active && !focusedNode?.selectable
+    if (owned && (document.activeElement !== active || lostTabStop)) {
       if (this.container.closest('[inert]') || (document.activeElement !== document.body &&
         !this.container.contains(document.activeElement))) return
-      if (active?.isConnected) { active.focus({ preventScroll: true }); return }
-      const previousIndex = this.view.indexOf((focused as any).dataGridNode)
+      if (active?.isConnected && !lostTabStop) { active.focus({ preventScroll: true }); return }
+      const previousIndex = focusedNode ? this.view.indexOf(focusedNode) : -1
       const candidates = this.view.slice(first, first + count).map(node => node.container)
       if (previousIndex >= first + count) candidates.reverse()
       if (focused!.isConnected) candidates.unshift(focused!)
       for (const row of candidates) {
-        if (!row.hasAttribute('tabindex') && focused!.tabIndex >= 0) row.tabIndex = focused!.tabIndex
+        if (!this.options.rowAccessibility && !row.hasAttribute('tabindex') && focused!.tabIndex >= 0) row.tabIndex = focused!.tabIndex
         const focusable = row.tabIndex >= 0 ? row : row.querySelector<HTMLElement>(
           'button:enabled, a[href], input:enabled, select:enabled, textarea:enabled, [contenteditable="true"], [tabindex]:not([tabindex="-1"])')
         if (focusable && !focusable.closest('[inert]')) {
@@ -483,6 +572,7 @@ export default class DataGrid {
     this.clicks.clear()
     this.viewport.removeEventListener('scroll', this.paint)
     this.container.removeEventListener('click', this.blankClick)
+    this.container.removeEventListener('keydown', this.rowKeyDown)
     this.body.removeEventListener('click', this.rowEvent)
     this.body.removeEventListener('dblclick', this.rowEvent)
     this.body.removeEventListener('contextmenu', this.rowEvent)

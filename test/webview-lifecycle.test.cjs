@@ -695,6 +695,31 @@ test('WebView empty and search no-result states remain distinct and title text i
   assert.match(f.container.textContent, /webviewNoResults/)
 })
 
+test('WebView arrows cross virtual windows of ambiguous pages and refresh the accessible title', async t => {
+  const f = await fixture(t)
+  const pages = [page('first'), ...Array.from({ length: 60 }, () => page('duplicate')), page('last')]
+  await complete(f, 0, pages)
+  const find = id => f.container.querySelector('[data-webview-id="' + id + '"]')
+  const press = key => act(async () => {
+    document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }))
+  })
+  find('first').focus()
+  await press('ArrowDown')
+  const last = find('last')
+  assert.ok(last)
+  assert.equal(document.activeElement, last)
+  assert.equal(last.classList.contains('ui-data-grid-selected'), true)
+  assert.equal(find('duplicate'), null)
+  await f.tick()
+  const changed = { ...page('last'), title: 'Now playing' }
+  await complete(f, 1, [...pages.slice(0, -1), changed])
+  assert.equal(document.activeElement, last)
+  assert.equal(last.getAttribute('aria-label'), 'Now playing, ' + changed.url)
+  await press('ArrowUp')
+  assert.equal(document.activeElement, find('first'))
+  assert.equal(find('first').classList.contains('ui-data-grid-selected'), true)
+})
+
 test('real WebView grid rows are keyboard reachable and keep focus on selection renders', async (t) => {
   const f = await fixture(t)
   await complete(f, 0)

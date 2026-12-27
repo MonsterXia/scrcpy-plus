@@ -54,9 +54,8 @@ interface Props {
   launch: (info: IBundleInfo) => void
   menu: (event: PointerEvent, info: IBundleInfo) => void
 }
-interface Item extends HTMLElement {
-  dataGridNode?: { data: { info: IBundleInfo } }
-  icon?: { data: { info: IBundleInfo } }
+interface IconItem extends HTMLElement {
+  icon?: Icon
 }
 export default observer(function ApplicationCollection({ entries, visible, matches, android, details, select, launch, menu }: Props) {
   const host = useRef<HTMLDivElement>(null)
@@ -76,37 +75,36 @@ export default observer(function ApplicationCollection({ entries, visible, match
   }), [entries])
   const data = useMemo(() => listView ? visible.map(gridRow) : [], [listView, visible])
   const filter = useCallback((icon: Icon) => matches(bundleOf(icon)), [matches])
-  useWindowResize(() => { if (host.current?.querySelector('.ui-data-grid')) grid.current?.fit() })
+  useWindowResize(() => { if (listView) grid.current?.fit() })
 
   useEffect(() => {
+    if (listView) return
     const container = host.current!
     function annotate() {
-      container.querySelector('.ui-data-grid')?.setAttribute('tabindex', '-1')
-      for (const el of container.querySelectorAll<Item>('.ui-data-grid-node, .ui-icon-list-item')) {
-        const info = (el.icon || el.dataGridNode)?.data.info
-        if (!info) continue
+      for (const el of container.querySelectorAll<IconItem>('.ui-icon-list-item')) {
+        if (!el.icon) continue
+        const info = bundleOf(el.icon)
         el.tabIndex = 0
         el.dataset.applicationItem = info.bundleName
         el.setAttribute('aria-label', [info.label, info.bundleName].join(', '))
-        if (el.icon) el.setAttribute('role', 'button')
+        el.setAttribute('role', 'button')
       }
     }
     const changes = new window.MutationObserver(annotate)
     changes.observe(container, { childList: true, subtree: true })
     annotate()
     return () => changes.disconnect()
-  }, [])
+  }, [listView])
 
-  function navigate(event: React.KeyboardEvent<HTMLDivElement>) {
-    const el = (event.target as HTMLElement).closest<Item>('[data-application-item]')
-    if (!el) return
-    const info = (el.icon || el.dataGridNode)?.data.info
-    if (info && ['Enter', ' '].includes(event.key)) {
+  function navigateIcons(event: React.KeyboardEvent<HTMLDivElement>) {
+    const el = (event.target as HTMLElement).closest<IconItem>('[data-application-item]')
+    if (!el?.icon) return
+    if (['Enter', ' '].includes(event.key)) {
       event.preventDefault()
-      details(info, el)
+      details(bundleOf(el.icon), el)
     } else if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
       event.preventDefault()
-      const items = Array.from(event.currentTarget.querySelectorAll<Item>('[data-application-item]'))
+      const items = Array.from(event.currentTarget.querySelectorAll<IconItem>('[data-application-item]'))
       const next = items[items.indexOf(el) + (event.key === 'ArrowUp' ? -1 : 1)]
       next?.focus()
       next?.scrollIntoView?.({ block: 'nearest' })
@@ -118,7 +116,7 @@ export default observer(function ApplicationCollection({ entries, visible, match
   }
 
   return <div ref={host} className={Style.collection} data-list={listView} data-dropping={dropping}
-    onKeyDown={navigate} onDrop={resetDrag} onDragEnter={() => { dragDepth.current++ }}
+    onKeyDown={listView ? undefined : navigateIcons} onDrop={resetDrag} onDragEnter={() => { dragDepth.current++ }}
     onDragLeave={() => { if (--dragDepth.current <= 0) resetDrag() }}
     onDragOver={event => { if (isFileDrop(event)) { event.preventDefault(); setDropping(true) } }}
     onErrorCapture={event => {
@@ -127,6 +125,10 @@ export default observer(function ApplicationCollection({ entries, visible, match
     }}>
     {listView ? <Grid data={data} columns={android ? androidColumns.get() : columns.get()}
       uniqueId="bundleName" rowHeight={32} selectable
+      rowAccessibility={({ info }) => ({
+        label: [info.label, info.bundleName].join(', '), dataset: { applicationItem: info.bundleName },
+      })}
+      onRowActivate={({ info }, row) => details(info, row)}
       onCreate={instance => { grid.current = instance; instance.fit() }}
       onSelect={node => { if (!Array.isArray(node)) select(node.data.info) }}
       onDeselect={() => select()}
