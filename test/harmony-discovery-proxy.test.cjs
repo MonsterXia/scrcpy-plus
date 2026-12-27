@@ -67,13 +67,20 @@ async function fixture(t) {
     assert.equal(fs.statSync(settings.hdcPath).size, 0)
     const client = Hdc.createClient({ host: '127.0.0.1', port, bin: settings.hdcPath })
     const child = Object.assign(new EventEmitter(), { exitCode: null, signalCode: null })
-    return { process: () => child, client, close: async () => {
-      try { await duringClose(client) }
-      finally {
-        child.exitCode = 0
-        child.emit('exit')
-      }
-    } }
+    return {
+      client,
+      process() {
+        if (child.exitCode !== null) throw new TypeError('Application handle disposed after close')
+        return child
+      },
+      async close() {
+        try { await duringClose(client) }
+        finally {
+          child.exitCode = 0
+          child.emit('exit')
+        }
+      },
+    }
   }, verify, 5000)
   return { run, report, commands, removed: () => !fs.existsSync(profile) }
 }

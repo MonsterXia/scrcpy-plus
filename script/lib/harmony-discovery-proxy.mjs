@@ -155,8 +155,10 @@ export async function runDiscoveryProbe(report, launch, verify, timeoutMs = 60_0
         safeToRemove = false
         return launch(profile, proxy.env)
       }, async owned => {
+        // Playwright can dispose its process mapping as soon as close resolves.
+        const child = owned.process()
         await closeOwnedApplication(owned)
-        assert.equal(owned.process().exitCode, 0)
+        assert.equal(child.exitCode, 0)
         safeToRemove = true
       })
       await step(() => verify(application, proxy))
