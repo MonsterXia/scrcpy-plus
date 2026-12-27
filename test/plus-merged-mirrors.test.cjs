@@ -43,6 +43,7 @@ function fixture() {
       isAlwaysOnTop: () => !!win.pinned,
       setAlwaysOnTop: (value) => {
         win.pinned = value
+        win.emit('always-on-top-changed')
       },
       setTitle() {},
       isMinimized: () => false,
@@ -98,6 +99,10 @@ function fixture() {
       },
     }
     window.mirrorView = view
+    window.syncMirrorPin = () => {
+      const current = window.mirrorHost ?? window
+      webContents.pin = { windowId: current.id, pinned: current.isAlwaysOnTop() }
+    }
     window.syncMirrorTitlebar = () => {
       assert.equal(view.parent, window.contentView)
       assert.equal(window.mirrorHost, undefined)
@@ -202,13 +207,76 @@ for (const mode of ['display', 'control']) for (const change of ['reload', 'spli
   })
 }
 
+test('only a new host inherits pins and every live tile follows the current window', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const f = fixture()
+  const sources = ['android', 'harmony', 'ios'].map(f.source)
+  const [android, harmony, ios] = sources
+  const store = new Map([['alwaysOnTop', true]])
+  const owners = new Map(sources.map(s => [s.view.webContents, s.window]))
+  let pin
+  const api = load('src/main/window/mirrorPin.ts', {
+    electron: { ipcMain: { handle(name, callback) {
+      assert.equal(name, 'mirrorPin')
+      pin = callback
+    } } },
+    'share/main/lib/window': { mirrorOwner: sender => owners.get(sender) },
+    '../lib/store': { getScreencastStore: () => store },
+  })
+  api.initMirrorPin()
+  api.restoreHarmonyPin(harmony.window)
+  assert.equal(harmony.window.isAlwaysOnTop(), true)
+  const event = source => {
+    const sender = source.view.webContents
+    sender.mainFrame ??= {}
+    return { sender, senderFrame: sender.mainFrame }
+  }
+  assert.throws(() => pin({ ...event(android), senderFrame: {} }, android.window.id), /Invalid mirror/)
+  assert.throws(() => pin({ sender: {} }, ios.window.id), /Invalid mirror/)
+  pin(event(android))
+  assert.deepEqual(android.view.webContents.pin, { windowId: android.window.id, pinned: false })
+  pin(event(android), ios.window.id)
+  assert.equal(ios.window.isAlwaysOnTop(), false)
+  pin(event(android), android.window.id)
+  assert.equal(android.window.isAlwaysOnTop(), true)
+  f.showMergedMirrors(() => sources)
+  const host = f.host
+  assert.equal(host.isAlwaysOnTop(), true)
+  pin(event(ios), ios.window.id)
+  assert.equal(host.isAlwaysOnTop(), true)
+  pin(event(harmony), host.id)
+  t.mock.timers.tick(750)
+  f.showMergedMirrors(() => sources)
+  assert.equal(host.isAlwaysOnTop(), false)
+  for (const source of sources)
+    assert.deepEqual(source.view.webContents.pin, { windowId: host.id, pinned: false })
+  assert.equal(store.get('alwaysOnTop'), true)
+  host.setAlwaysOnTop(true)
+  assert.ok(sources.every(s => s.view.webContents.pin.pinned))
+  pin(event(ios), host.id)
+  host.close()
+  pin(event(harmony), host.id)
+  for (const source of sources) {
+    assert.equal(source.window.isAlwaysOnTop(), source !== ios)
+    assert.deepEqual(source.view.webContents.pin, { windowId: source.window.id, pinned: source !== ios })
+  }
+  pin(event(harmony), harmony.window.id)
+  assert.equal(store.get('alwaysOnTop'), false)
+  f.showMergedMirrors(() => sources)
+  assert.equal(f.host.isAlwaysOnTop(), true)
+  pin(event(ios), host.id)
+  assert.equal(f.host.isAlwaysOnTop(), true)
+  assert.equal(store.get('alwaysOnTop'), false)
+  f.closeMergedMirrors()
+})
+
 test('aspect changes refit the group and full-screen tools expand only their own view', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] })
   const f = fixture(),
     a = f.source('ios'),
     b = f.source('harmony')
-  f.showMergedMirrors(() => [a, b])
   b.window.setAlwaysOnTop(true)
+  f.showMergedMirrors(() => [a, b])
   t.mock.timers.tick(250)
   assert.equal(f.host.isAlwaysOnTop(), true)
   const oldHeight = f.host.getBounds().height

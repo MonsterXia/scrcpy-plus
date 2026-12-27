@@ -19,9 +19,12 @@ import { CheckpointResults } from './CheckpointResults'
 import { actionNames } from 'common/automation/workflowLabels'
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowExample } from './WorkflowExample'
-import { WorkflowJson, WorkflowLibrary } from './WorkflowLibrary'
+import { WorkflowDrafts } from './WorkflowDrafts'
+import { WorkflowLibrary } from './WorkflowLibrary'
+import { WorkflowJson } from './WorkflowJson'
 import { WorkflowResults } from './WorkflowResults'
 import { RetryFailures } from './RetryFailures'
+import { WorkflowHistoryDialog } from './WorkflowHistory'
 import Style from './AutomationPanel.module.scss'
 import { deviceLabels } from './deviceProfiles'
 
@@ -74,7 +77,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   // and undo but cannot transfer to an imported or replaced step.
   const suggestions = useRef(new WeakMap<WorkflowStep, { label: string; role: string }>())
   const [undo, setUndo] = useState<WorkflowStep[]>()
-  const [panel, setPanel] = useState<'json' | 'library' | 'example'>()
+  const [panel, setPanel] = useState<'json' | 'library' | 'example' | 'drafts'>()
   const [values, setValues] = useState<Record<string, string>>({})
   const [parallelism, setParallelism] = useState(maxParallel)
   const [recording, setRecording] = useState<RecordingStatus>()
@@ -106,8 +109,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     captureRequested.current = false
   }
   const [notice, setNotice] = useState('')
+  const [showHistory, setShowHistory] = useState(false)
+  const [historyFailed, setHistoryFailed] = useState(false)
   const [error, setError] = useState<keyof typeof errorMessages | { skipped: number }>()
   const revision = useRef(0)
+  const libraryButton = useRef<HTMLButtonElement>(null)
+  const draftButton = useRef<HTMLButtonElement>(null)
   const runArea = useRef<HTMLDivElement>(null)
   const script: Workflow = { version: 1, steps }
   const names = variableNames(steps)
@@ -122,6 +129,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }
   const reset = () => {
     setNotice('')
+    setHistoryFailed(false)
     setError(undefined)
   }
   const change = (next: WorkflowStep[]) => {
@@ -219,6 +227,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         ...(checkpoint ? { checkpoint } : {}),
       })
       if (valid(result)) {
+        setHistoryFailed(!!result.historyFailed)
         setReport(result.report)
         setRunInfo(result.runInfo)
         if (captureRequested.current) setImages(result.failureImages)
@@ -249,6 +258,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }, [scope])
   useEffect(() => {
     if (!active) {
+      setShowHistory(false)
       clearCheckpoint()
       setValues({})
       setCaptureFailures(false)
@@ -322,6 +332,10 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
                 : t('flowSelectAll')}
             </button>
           )}
+          <button type="button" data-action="flow-history" aria-haspopup="dialog" disabled={busy}
+            onClick={() => setShowHistory(true)}>
+            {t('historyTitle')}
+          </button>
           {recording ? (
             <>
               <button
@@ -391,6 +405,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         )}
       </section>
       {!!notice && <p role="status">{notice}</p>}
+      {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
       {!!error && <p role="alert">{typeof error === 'string' ? errorMessages[error]() : t('flowSkipped', { count: error.skipped })}</p>}
       <fieldset disabled={busy} className={Style.editor}>
         <div className={Style.bar}>
@@ -418,7 +433,18 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           </button>
           <button
             type="button"
+            data-action="flow-drafts"
+            ref={draftButton}
+            disabled={editing || panel === 'library'}
+            aria-haspopup="dialog"
+            onClick={() => setPanel('drafts')}
+          >
+            {t('flowDrafts')}
+          </button>
+          <button
+            type="button"
             data-action="flow-library"
+            ref={libraryButton}
             disabled={editing}
             aria-pressed={panel === 'library'}
             onClick={() => setPanel(panel === 'library' ? undefined : 'library')}
@@ -437,12 +463,21 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         {panel === 'example' && (
           <WorkflowExample steps={steps} load={change} close={() => setPanel(undefined)} />
         )}
-        {panel === 'library' && <WorkflowLibrary script={script} change={change} />}
+        {panel === 'library' && <WorkflowLibrary active={active} script={script} change={change} />}
+        {panel === 'drafts' && active && (
+          <WorkflowDrafts
+            close={(saved) => {
+              setPanel(saved ? 'library' : undefined)
+              if (saved) setNotice(t('flowSaved'))
+              requestAnimationFrame(() => (saved ? libraryButton : draftButton).current?.focus())
+            }}
+          />
+        )}
         {!editing && !!steps.length && !steps.some(isAssertion) && (
           <p data-flow="unverified">{t('flowNoAssertions')}</p>
         )}
         {editing ? (
-          <WorkflowJson script={script} change={change} close={() => setPanel(undefined)} />
+          <WorkflowJson active={active} script={script} change={change} close={() => setPanel(undefined)} />
         ) : (
           <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current} />
         )}
@@ -467,6 +502,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         )}
       </fieldset>
       <div ref={runArea} className={Style.execution}>
+        {historyFailed && <p role="alert">{t('historyWriteFailed')}</p>}
         <div className={Style.bar}>
           <label>
             {t('flowParallel')}

@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: MIT
+// node script/check-android-trends.cjs [--compare] after building main, preload and renderer. No device I/O.
+const assert = require('node:assert/strict')
+const { once } = require('node:events')
+const fs = require('node:fs/promises')
+const { createServer } = require('node:net')
+const { tmpdir } = require('node:os')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+const { desktopProbeOptions } = require('./lib/desktop-probe-profile.cjs')
+const pkg = require('../package.json')
+const root = path.resolve(__dirname, '..')
+const device = { key: 'android:trend', name: 'Pixel fixture', platform: 'android', transport: 'usb',
+  state: 'ready', connectionGeneration: 1 }
+
+function boot() {
+  const { app, ipcMain } = require('electron')
+  assert.equal(process.env.SCRCPY_PLUS_PROFILE, path.join(app.getAppPath(), 'profile'))
+  assert.ok(Number(process.env.OHOS_HDC_SERVER_PORT) > 0)
+  const name = 'org.example.trend'
+  const row = { name, pid: '71', uid: '10100', user: 'u0_a100', bundleName: name }
+  const scope = { platform: 'android', androidUserId: '0', connectionGeneration: 1 }
+  globalThis.samples = []
+  const reads = {
+    getDevices: () => ({ targets: [device], errors: [] }),
+    getDeviceOverview: () => ({ name: device.name, osVersion: 'Android 16' }),
+    'android:selectTools': (_, key) => key === device.key ? device.connectionGeneration : undefined,
+    'android:getProcesses': () => ({ rows: [row], scope }),
+    'android:sampleProcess'(_, key, request, target) {
+      if (!target) return // Cancel an outstanding read.
+      assert.equal(key, device.key)
+      assert.deepEqual(target, { generation: 1, user: '0', uid: row.uid, pid: 71, name })
+      return globalThis.samples.shift() ?? { state: 'unavailable' }
+    },
+  }
+  const register = ipcMain.handle.bind(ipcMain)
+  ipcMain.handle = (id, handler) => register(id, Object.hasOwn(reads, id) ? reads[id] : handler)
+  // The 60 s background renewal runs outside the discovery IPC boundary.
+  setTimeout(() => app.exit(124), 45000).unref()
+  require(path.join(root, pkg.main))
+}
+
+// The application tracks HDC independently of the simulated Android inventory.
+function emptyHdc(report) {
+  const sockets = new Set()
+  const server = createServer(socket => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+    socket.on('error', () => socket.destroy())
+    const send = body => {
+      const size = Buffer.alloc(4)
+      size.writeUInt32BE(body.length)
+      socket.write(Buffer.concat([size, body]))
+    }
+    const hello = Buffer.alloc(16)
+    hello.write('OHOS HDC')
+    send(hello)
+    let pending = Buffer.alloc(0), first = true
+    socket.on('data', bytes => {
+      pending = Buffer.concat([pending, bytes])
+      while (pending.length >= 4 && pending.length >= 4 + pending.readUInt32BE(0)) {
+        const end = 4 + pending.readUInt32BE(0)
+        const command = pending.subarray(4, end).toString()
+        pending = pending.subarray(end)
+        if (first) first = false
+        else if (command === 'list targets') {
+          report.hdcPolls++
+          send(Buffer.from('[Empty]'))
+        } else if (command !== 'alive') report.unexpectedHdcCommands++
+      }
+    })
+  })
+  return { server, async close() {
+    const closed = server.listening && once(server, 'close')
+    server.close()
+    for (const socket of sockets) socket.destroy()
+    await closed
+  } }
+}
+
+function sample(uptime, ticks, mib, count, start = '123') {
+  return { state: 'ok', start, uptime, hz: 100, ticks, rss: mib * 1024,
+    draws: { stream: 'fixture', at: uptime * 1000, count } }
+}
+
+async function comparison({ page, profile, capture, restored }) {
+  const opener = page.locator('#panel-process[aria-hidden="false"] [data-action="performance-comparison"]')
+  const dialog = page.getByRole('dialog')
+  const baseline = dialog.locator('select[name="baseline"]')
+  const candidate = dialog.locator('select[name="candidate"]')
+  const action = name => dialog.locator('[data-action="summary-' + name + '"]')
+  const versions = ['fixture-v1', 'fixture-v2']
+  async function checkSaved(expected) {
+    const data = JSON.parse(await fs.readFile(path.join(profile, 'data/main.json'), 'utf8'))
+    const saved = data.performanceSummaries ?? []
+    assert.deepEqual(saved.map(item => item.version).sort(), expected)
+    for (const summary of saved) {
+      assert.equal(summary.count, 3)
+      assert.equal(summary.metrics.cpu.n, 2)
+      assert.equal(summary.metrics.cpu.mean, 62.5)
+      assert.equal(summary.metrics.cpu.peak, 125)
+    }
+    assert.doesNotMatch(JSON.stringify(saved), /"(?:samples|points|ticks|draws|uptime|uid|pid|stream|deviceKey)":/)
+  }
+  await checkSaved(restored ? [versions[1]] : [])
+  await opener.click()
+  if (restored) {
+    await baseline.locator('option').filter({ hasText: versions[1] }).waitFor({ state: 'attached' })
+    assert.ok(!(await baseline.textContent()).includes(versions[0]))
+    await capture('restored', dialog)
+  } else {
+    for (const version of versions) {
+      await action('new').click()
+      await dialog.locator('input[name="version"]').fill(version)
+      await dialog.locator('input[name="model"]').fill('Pixel fixture')
+      await dialog.locator('input[name="scenario"]').fill('Open the project list')
+      await dialog.locator('input[name="recent"]').fill('3')
+      if (version === versions[0]) await capture('form', dialog)
+      await action('save').click()
+      await baseline.locator('option').filter({ hasText: version }).waitFor({ state: 'attached' })
+    }
+    await checkSaved(versions)
+    assert.ok((await baseline.locator('option:checked').textContent()).includes(versions[0]))
+    assert.ok((await candidate.locator('option:checked').textContent()).includes(versions[1]))
+    const cpu = dialog.locator('[data-summary-metric="cpu"]')
+    assert.deepEqual(await cpu.locator('strong').allTextContents(), ['62.5 · 2', '62.5 · 2'])
+    assert.equal(await cpu.locator('[data-delta] b').innerText(), '0.0')
+    await cpu.scrollIntoViewIfNeeded()
+    await capture('comparison', dialog)
+    const confirm = page.getByRole('alertdialog')
+    await action('delete').click()
+    await confirm.locator('[data-confirm-cancel]:focus').waitFor()
+    await page.keyboard.press('Tab')
+    assert.ok(await confirm.evaluate(node => node.contains(document.activeElement)))
+    await page.keyboard.press('Escape')
+    await confirm.waitFor({ state: 'hidden' })
+    await dialog.locator('[data-action="summary-delete"]:focus').waitFor()
+    await action('delete').click()
+    assert.ok((await confirm.innerText()).includes(versions[0]))
+    await capture('confirm', confirm)
+    await confirm.locator('[data-confirm-cancel]').click()
+    await checkSaved(versions)
+    await action('delete').click()
+    await confirm.locator('[data-confirm-accept]').click()
+    await baseline.locator('option:checked').filter({ hasText: versions[1] }).waitFor({ state: 'attached' })
+    await checkSaved([versions[1]])
+    await capture('deleted', dialog)
+  }
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  assert.ok(await opener.evaluate(node => node === document.activeElement))
+}
+
+async function drive({ app, page, language, evidence, report, phase, profile }) {
+  const t = require('../src/common/langs/' + language + '.json')
+  const panel = page.locator('#panel-process[aria-hidden="false"] [data-sampling]')
+  const trends = panel.locator('[data-trends]')
+  const cursor = trends.getByRole('slider', { name: t.processSampleCursor })
+  const button = key => panel.getByRole('button', { name: t[key], exact: true })
+  const feed = samples => app.evaluate((_, data) => { globalThis.samples = data }, samples)
+  async function values(attribute, expected) {
+    for (const [i, metric] of ['cpu', 'memory', 'fps'].entries()) {
+      const value = expected[i] === undefined ? '—' : expected[i].toFixed(1)
+      assert.equal(await trends.locator('[data-' + attribute + '="' + metric + '"]').textContent(),
+        attribute === 'peak' ? t.processSamplePeak.replace('{{value}}', value) : value)
+    }
+  }
+  async function capture(stage, surface = panel) {
+    const prefix = path.join(evidence, language + '-' + stage)
+    await surface.waitFor()
+    await page.screenshot({ path: prefix + '.png' })
+    const snapshot = await surface.ariaSnapshot()
+    if (surface === panel) assert.ok(snapshot.includes(t.processSampleTitle))
+    else {
+      assert.ok(snapshot.trim())
+      assert.ok(await surface.evaluate(node => node.scrollWidth <= node.clientWidth + 1 &&
+        [...node.querySelectorAll(':scope > footer > button')].every(button => {
+          const rect = button.getBoundingClientRect()
+          return rect.height > 0 && rect.top >= 0 && rect.bottom <= window.innerHeight
+        })))
+    }
+    await fs.writeFile(prefix + '.aria.txt', snapshot)
+    report.steps.push({ stage, mode: await panel.getAttribute('data-sampling'), points: await panel.locator('[data-point]').count() })
+  }
+  if (phase === 'restore') {
+    await page.locator('[data-navigation="process"][aria-current="page"]').waitFor()
+    await panel.waitFor()
+    assert.equal(await panel.locator('[data-point]').count(), 0)
+    return comparison({ page, profile, capture, restored: true })
+  }
+  await page.locator('[data-device-row="' + device.key + '"]').waitFor()
+  await page.locator('[data-navigation="overview"]').click()
+  await page.locator('#workspace-device').selectOption(device.key)
+  await page.locator('[data-navigation="process"]').click()
+  await page.locator('[data-process-pid="71"]').waitFor()
+  assert.ok(await button('processSampleStart').isDisabled())
+  await page.locator('[data-process-pid="71"]').press('Enter')
+  await feed([sample(10, 100, 16, 10), sample(12, 350, 64, 130), sample(14, 350, 0, 130)])
+  await button('processSampleStart').click()
+  if (phase === 'compare') {
+    await panel.locator('[data-point="ok"]').nth(1).waitFor({ state: 'attached', timeout: 15000 })
+    await button('processSampleStop').click()
+    assert.equal(await panel.getAttribute('data-sampling'), 'stopped')
+    await values('peak', [125, 64, 60])
+    return comparison({ page, profile, capture, restored: false })
+  }
+  await panel.locator('[data-point="unavailable"]').first().waitFor({ state: 'attached', timeout: 15000 })
+  await button('pause').click()
+  await panel.locator('[data-point="paused"]').waitFor({ state: 'attached' })
+  assert.equal(await panel.getAttribute('data-sampling'), 'paused')
+  for (const metric of ['cpu', 'memory', 'fps']) {
+    const chart = trends.locator('svg[data-metric="' + metric + '"]')
+    assert.ok(await chart.isVisible())
+    assert.match(await chart.locator('path').first().getAttribute('d'), /L/)
+  }
+  assert.ok(await trends.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+  await values('peak', [125, 64, 60])
+  await cursor.press('Home')
+  await values('reading', [undefined, 16, undefined])
+  await cursor.press('ArrowRight')
+  await values('reading', [125, 64, 60])
+  await capture('peak')
+  await cursor.press('ArrowRight')
+  await values('reading', [0, 0, 0])
+  await cursor.press('ArrowRight')
+  await values('reading', [])
+  assert.ok((await trends.innerText()).includes(t.processSampleUnavailable))
+  await capture('missing')
+  await cursor.press('End')
+  await feed([sample(20, 400, 32, 300)])
+  await button('resume').click()
+  // A pause longer than 5 s makes the new baseline a gap. Neither may
+  // bridge the pause when computing CPU or mirror FPS.
+  await panel.locator('tbody > tr:first-child:is([data-point="baseline"], [data-point="gap"])').waitFor({ state: 'attached' })
+  await button('processSampleStop').click()
+  assert.equal(await panel.getAttribute('data-sampling'), 'stopped')
+  await values('reading', [undefined, 32, undefined])
+  await values('peak', [125, 64, 60])
+  await capture('stopped')
+  // Same PID and UID, different process start times. Discard the new process's RSS.
+  await feed([sample(30, 500, 8, 400), sample(32, 550, 128, 520, '456')])
+  await button('processSampleStart').click()
+  await panel.locator('[data-point="changed"]').waitFor({ state: 'attached' })
+  assert.equal(await panel.getAttribute('data-sampling'), 'stopped')
+  assert.equal(await panel.locator('[data-point]').count(), 2)
+  await values('peak', [undefined, 8, undefined])
+  await values('reading', [])
+  await capture('pid-reused')
+}
+
+async function runWindow({ language, theme, evidence, profile, scratch, port, report, phase }) {
+  const { _electron } = require('playwright-core')
+  const { closeOwnedApplication } = await import('./lib/live-probe-lifecycle.mjs')
+  const { waitForWindowVisible } = await import('./lib/smoke-window.mjs')
+  const env = { ...process.env, OHOS_HDC_SERVER_PORT: String(port) }
+  delete env.ELECTRON_RUN_AS_NODE
+  const initialPolls = report.hdcPolls
+  const instance = { phase, confirmed: false }
+  report.instances.push(instance)
+  const app = await _electron.launch(desktopProbeOptions(profile, {
+    executablePath: require('electron'), args: [scratch], cwd: root, env, timeout: 20000,
+  }))
+  const child = app.process()
+  instance.childPid = child.pid
+  try {
+    const page = await app.firstWindow({ timeout: 15000 })
+    page.setDefaultTimeout(8000)
+    const info = await app.evaluate(({ app }) => ({ profile: app.getPath('userData'), pid: process.pid,
+      parent: process.ppid, port: process.env.OHOS_HDC_SERVER_PORT, version: process.versions.electron }))
+    assert.equal(await fs.realpath(info.profile), profile)
+    assert.equal(info.port, env.OHOS_HDC_SERVER_PORT)
+    assert.equal(info.version, pkg.devDependencies.electron)
+    instance.pid = info.pid
+    assert.ok(child.pid === info.pid || child.pid === info.parent)
+    await page.waitForURL(pathToFileURL(path.join(root, 'dist/renderer/index.html')).href)
+    await waitForWindowVisible(await app.browserWindow(page))
+    await page.locator('html[lang="' + language + '"] [data-workspace][data-theme="' + theme + '"]').waitFor()
+    await drive({ app, page, language, evidence, report, phase, profile })
+    assert.deepEqual(await page.pageErrors(), [])
+    assert.ok(report.hdcPolls > initialPolls)
+    assert.equal(report.unexpectedHdcCommands, 0)
+  } finally {
+    await closeOwnedApplication(app)
+    instance.exitCode = child.exitCode
+    assert.equal(instance.exitCode, 0)
+    if (instance.pid && instance.pid !== child.pid) assert.throws(() => process.kill(instance.pid, 0), { code: 'ESRCH' })
+    instance.confirmed = true
+  }
+}
+
+async function verify(language, theme, evidence, compare) {
+  const scratch = await fs.mkdtemp(path.join(await fs.realpath(tmpdir()), 'plus-trends-'))
+  const profile = path.join(scratch, 'profile')
+  const report = { language, theme, hdcPolls: 0, unexpectedHdcCommands: 0, steps: [], instances: [], passed: false }
+  const hdc = emptyHdc(report)
+  try {
+    await fs.mkdir(path.join(profile, 'data'), { recursive: true })
+    await fs.writeFile(path.join(profile, 'data/settings.json'), JSON.stringify({ language, theme }))
+    const { name, productName, version } = pkg
+    await fs.writeFile(path.join(scratch, 'package.json'), JSON.stringify({ name, productName, version, main: 'boot.cjs' }))
+    await fs.writeFile(path.join(scratch, 'boot.cjs'), 'require(' + JSON.stringify(__filename) + ')')
+    hdc.server.listen(0, '127.0.0.1')
+    await once(hdc.server, 'listening')
+    for (const phase of compare ? ['compare', 'restore'] : ['trends']) {
+      await runWindow({ language, theme, evidence, profile, scratch, port: hdc.server.address().port, report, phase })
+    }
+  } catch (error) {
+    report.error = error.stack
+    throw error
+  } finally {
+    await hdc.close()
+    if (!compare) Object.assign(report, report.instances[0])
+    report.confirmed = report.instances.length > 0 && report.instances.every(instance => instance.confirmed)
+    if (report.confirmed) {
+      await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5 })
+      await assert.rejects(fs.stat(scratch), { code: 'ENOENT' })
+      report.cleaned = true
+    } else report.retainedScratch = scratch
+    report.passed = !report.error && report.cleaned === true
+    await fs.writeFile(path.join(evidence, language + '.json'), JSON.stringify(report, null, 2))
+  }
+  console.log('PASS', language, theme, 'after cleanup')
+}
+
+async function main() {
+  const compare = process.argv[2] === '--compare'
+  assert.equal(process.argv.length, compare ? 3 : 2, 'Expected no arguments or --compare')
+  const base = path.join(root, '.device-regression/evidence')
+  await fs.mkdir(base, { recursive: true })
+  const evidence = await fs.mkdtemp(path.join(base, compare ? 'android-comparison-' : 'android-trends-'))
+  console.log('Evidence:', evidence)
+  await verify('en-US', 'light', evidence, compare)
+  await verify('zh-CN', 'dark', evidence, compare)
+}
+
+if (process.versions.electron) boot()
+else main().catch(error => { console.error(error); process.exitCode = 1 })

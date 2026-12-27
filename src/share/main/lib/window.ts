@@ -18,6 +18,7 @@ export interface MirrorWindow extends BrowserWindow {
   mirrorRatio?: number
   focusMirrorTile?: () => Promise<void>
   syncMirrorTitlebar?: () => void
+  syncMirrorPin?: () => void
 }
 
 interface WindowOptions {
@@ -134,6 +135,13 @@ function attachMirror(win: MirrorWindow, webPreferences?: WebPreferences) {
     owners.delete(contents)
     if (!contents.isDestroyed()) contents.close()
   })
+  win.syncMirrorPin = () => {
+    const current = win.mirrorHost ?? win
+    if (!current.isDestroyed() && !contents.isDestroyed()) {
+      contents.send('mirrorPinChanged', { windowId: current.id, pinned: current.isAlwaysOnTop() })
+    }
+  }
+  win.on('always-on-top-changed', win.syncMirrorPin)
   if (!win.customTitlebar) return
   const notify = (channel: string, value: boolean) => {
     if (independent()) contents.send(channel, value)

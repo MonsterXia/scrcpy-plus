@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
-import { maxSaved } from '../../common/automation/desktopWorkflow'
 import type {
   FailureImage,
+  MissingImage,
   ReadCheckpoint,
   WorkflowCheckpoint,
   RunStatus,
-  SavedWorkflow,
   WorkflowResponse,
 } from '../../common/automation/desktopWorkflow'
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
+import type { McpAccess } from '../../common/automation/mcp'
 import { maxSteps, parseDevices, parseRun, parseWorkflow } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
 import { runWorkflow } from '../../automation/workflowRunner'
@@ -16,82 +16,102 @@ import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
 import { WorkflowExport } from './workflowExport'
+import { WorkflowDrafts } from './workflowDraft'
+import type { workflowFiles } from './workflowFiles'
+import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
+import { workflowLibrary, type LibraryStore } from './workflowLibrary'
 
 interface Dependencies {
+  draftAccess?: () => readonly McpAccess[]
+  historyStore?: HistoryStore
   call: PhoneRequest
   readCheckpoint?: ReadCheckpoint
   ready(): Promise<boolean>
   canRecord(device: string): boolean
   recordingSource?(device: string): RecordingSource | undefined
   recorder: MirrorRecording
-  store: {
-    get(key: string): unknown
-    set(key: string, value: SavedWorkflow[]): void
-  }
-}
-function scriptName(value: unknown) {
-  if (typeof value !== 'string' || !value.trim() || value.length > 64 || /[\r\n\0]/.test(value))
-    invalid('Invalid name')
-  return value.trim()
+  store: LibraryStore
 }
 function fields(value: Record<string, unknown>, ...keys: string[]) {
   if (Object.keys(value).some((key) => key !== 'command' && !keys.includes(key))) invalid()
 }
 
 export class DesktopWorkflow {
+  private drafts: WorkflowDrafts
   private exports = new WorkflowExport()
   private retries = new WorkflowRetry()
   private running?: { status: RunStatus; abort: AbortController }
-  constructor(private deps: Dependencies) {}
+  private history?: LocalWorkflowHistory
+  constructor(private deps: Dependencies) {
+    if (deps.historyStore) this.history = new LocalWorkflowHistory(deps.historyStore)
+    this.drafts = new WorkflowDrafts(deps.draftAccess)
+  }
+
+  submitDraft(params: Record<string, unknown>, clientId: string) {
+    return this.drafts.submit(params, clientId)
+  }
 
   reset() {
+    this.drafts.clear()
     this.exports = new WorkflowExport()
     this.retries.clear()
     this.deps.recorder.finish()
     this.running?.abort.abort()
   }
 
-  private list(): SavedWorkflow[] {
-    const saved = this.deps.store.get('scripts') ?? []
-    if (!Array.isArray(saved) || saved.length > maxSaved) invalid()
-    return saved.map((entry) => {
-      if (!isRecord(entry)) invalid()
-      return {
-        name: scriptName(entry.name),
-        script: parseWorkflow(entry.script),
-      }
-    })
-  }
-
-  private edit(value: Record<string, unknown>): WorkflowResponse {
-    const name = scriptName(value.name)
-    const saved = this.list()
-    const index = saved.findIndex((item) => item.name === name)
-    if (value.command === 'save') {
-      fields(value, 'name', 'script', 'replace')
-      const item = { name, script: parseWorkflow(value.script) }
-      if (index >= 0) {
-        if (value.replace !== true) throw new AutomationFault('BUSY', 'Name in use')
-        saved[index] = item
-      } else {
-        if (saved.length >= maxSaved) invalid()
-        saved.push(item)
-      }
-    } else {
-      fields(value, 'name')
-      if (index < 0) throw new AutomationFault('NOT_FOUND', 'Script unavailable')
-      saved.splice(index, 1)
-    }
-    // Never save bindings, device keys or any run-time results.
-    this.deps.store.set('scripts', saved)
-    return { saved }
-  }
-
-  async handle(value: unknown, saveReport?: (html: string) => Promise<boolean>): Promise<WorkflowResponse> {
+  async handle(
+    value: unknown,
+    saveReport?: (html: string) => Promise<boolean>,
+    files?: ReturnType<typeof workflowFiles>,
+  ): Promise<WorkflowResponse> {
     const { recorder } = this.deps
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'drafts':
+          fields(value)
+          return { drafts: this.drafts.list() }
+        case 'reject-draft': {
+          fields(value, 'id')
+          const draft = this.drafts.get(value.id)
+          this.drafts.remove(draft.id)
+          return { drafts: this.drafts.list() }
+        }
+        case 'save-draft': {
+          fields(value, 'id', 'name', 'script')
+          const draft = this.drafts.get(value.id)
+          const script = parseWorkflow(value.script, draft.allow)
+          const { saved } = workflowLibrary(this.deps.store, { command: 'save', name: value.name, script })
+          this.drafts.remove(draft.id)
+          return { saved, drafts: this.drafts.list() }
+        }
+        case 'import-file':
+          fields(value)
+          if (!files) invalid()
+          return await files.importFile()
+        case 'export-file':
+          fields(value, 'script')
+          if (!files) invalid()
+          return await files.exportFile(parseWorkflow(value.script))
+        case 'history': {
+          fields(value, 'script')
+          if (!this.history) throw new AutomationFault('UNAVAILABLE', 'History unavailable')
+          const currentVersion = value.script === undefined ? undefined : scriptVersion(parseWorkflow(value.script))
+          return { history: this.history.read(), currentVersion }
+        }
+        case 'set-history-limit':
+        case 'clear-history': {
+          const clear = value.command === 'clear-history'
+          if (clear) fields(value)
+          else fields(value, 'limit')
+          if (this.running) throw new AutomationFault('BUSY', 'Busy')
+          if (!this.history) throw new AutomationFault('UNAVAILABLE', 'History unavailable')
+          return { history: clear ? this.history.clear() : this.history.configure(value.limit) }
+        }
+        case 'preview-issue':
+        case 'save-issue':
+          fields(value, 'runId', 'row', 'description', 'screenshot', 'omitted')
+          return await this.exports.issue(value, saveReport)
         case 'preview-report':
         case 'save-report':
           fields(value, 'runId')
@@ -101,11 +121,13 @@ export class DesktopWorkflow {
           recorder.refresh()
           return { recording: recorder.status, running: this.running?.status }
         case 'list':
-          fields(value)
-          return { saved: this.list() }
         case 'save':
         case 'delete':
-          return this.edit(value)
+        case 'edit-script':
+        case 'new-folder':
+        case 'edit-folder':
+        case 'delete-folder':
+          return workflowLibrary(this.deps.store, value)
         case 'record': {
           fields(value, 'device', 'capacity')
           const { capacity = maxSteps } = value
@@ -171,20 +193,38 @@ export class DesktopWorkflow {
           try {
             if (!(await this.deps.ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
             const failureImages: FailureImage[] | undefined = value.captureFailures ? [] : undefined
+            const missingImages: Record<number, MissingImage> = {}
+            const startedAt = Date.now()
+            const started = new Set<string>()
             const report = await runWorkflow(run, {
               failureImages,
+              missingImages,
               checkpoint: checkpoint && this.deps.readCheckpoint &&
                 { index: checkpoint.index, frames: checkpoint.frames, read: this.deps.readCheckpoint },
               deadline: Date.now() + 600000,
               signal: abort.signal,
-              requestFor: attempt.requestFor,
+              requestFor: device => {
+                started.add(device)
+                return attempt.requestFor(device)
+              },
               progress: (deviceIndex, completed) => {
                 status.progress[deviceIndex].completed = completed
               },
             })
-            const runInfo = attempt.finish(report, abort.signal.aborted)
-            output.capture(report, run.script.steps, runInfo)
+            const runInfo = {
+              ...attempt.finish(report, abort.signal.aborted),
+              ...(failureImages && { missingImages }),
+            }
+            output.capture(report, run.script.steps, runInfo, failureImages)
+            let historyFailed = false
+            try {
+              this.history?.record(run.script, report, runInfo, startedAt, started)
+            } catch {
+              // A profile write failure must not turn a completed run into an uncertain one.
+              historyFailed = true
+            }
             return {
+              ...(historyFailed && { historyFailed }),
               report,
               runInfo,
               ...(failureImages && { failureImages }),

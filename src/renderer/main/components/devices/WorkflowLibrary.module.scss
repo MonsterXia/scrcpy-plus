@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: MIT
+.path {
+  flex: 1;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.label {
+  flex: 1;
+  min-width: 110px;
+  overflow-wrap: anywhere;
+  small { display: block; }
+}
+.editor {
+  display: grid;
+  gap: 14px;
+  label {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  select { text-overflow: ellipsis; }
+}

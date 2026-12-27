@@ -217,6 +217,15 @@
   white-space: pre;
   overflow: auto;
 }
+.filePreview {
+  margin: 12px 0 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--workspace-bg);
+  white-space: pre-wrap;
+  font: 12px/1.6 ui-monospace, monospace;
+  user-select: text;
+}
 .steps {
   padding-block: 0;
   margin: 0;

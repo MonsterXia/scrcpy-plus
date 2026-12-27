@@ -175,7 +175,7 @@ exports.screencastMain = function (
             return { endpoint, signal, assertCurrent: () => signal.throwIfAborted() }
           },
         }
-        if (id === '../lib/store') return { getScreencastStore: () => ({}) }
+        if (id === '../lib/store') return { getScreencastStore: () => ({ get: () => false }) }
         if (id === './uitestDriverPool') {
           const { UiTestDriverPool, openUiTestDriver } = load(path.resolve(path.dirname(file), id + '.ts'))
           return { UiTestDriverPool: class extends UiTestDriverPool {

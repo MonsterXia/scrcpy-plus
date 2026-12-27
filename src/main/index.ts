@@ -23,6 +23,7 @@ import { init as initMenu } from './lib/menu'
 import { init as initScreencastPreparation } from './lib/screencastPreparation'
 import { init as initUpdater } from './lib/updater'
 import { registerProblemReports } from './window/problemReport'
+import { initMirrorPin } from './window/mirrorPin'
 import { showWin } from './window/main'
 
 const logger = log('main')
@@ -45,10 +46,11 @@ app.on('ready', () => {
   }), code => logger.error(code))
 
   initScreencastPreparation()
+  initMirrorPin()
   showWin()
   const webContents = getWin('main')?.webContents
   if (!webContents) throw new Error('Main window unavailable after startup')
-  initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller, runtime.recordingSource, runtime.taps)
+  initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller, runtime.recordingSource, runtime.taps, runtime.register)
   initHarmonyToolDocument(webContents)
   registerProblemReports()
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)

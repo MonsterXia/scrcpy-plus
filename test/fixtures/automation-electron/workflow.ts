@@ -7,6 +7,7 @@ import * as path from 'node:path'
 import { PNG } from 'pngjs'
 import { i18n, resolveLocale } from '../../../src/share/common/i18n'
 import { DesktopWorkflow } from '../../../src/main/automation/desktopWorkflow'
+import JsonFileStore from '../../../src/main/lib/JsonFileStore'
 import { saveWorkflowReport } from '../../../src/main/automation/saveWorkflowReport'
 import { mirrorRecording } from '../../../src/main/automation/mirrorRecording'
 import type { ITarget, NativeMirrorInput } from '../../../src/common/types'
@@ -43,6 +44,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
     )
   })
   const runner = new DesktopWorkflow({
+    historyStore: new JsonFileStore(path.join(scratch, 'profile', 'data', 'phone-workflow-history.json')),
     recorder: mirrorRecording,
     readCheckpoint: async (id, c) => {
       c.signal.throwIfAborted()
@@ -169,10 +171,11 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
       await win.loadFile(path.join(scratch, 'mirror.html'))
     },
     async deviceRequest(original, event, value) {
-      if (['save', 'list', 'delete'].includes(value.command)) return original(event, value)
+      if (['save', 'list', 'delete', 'new-folder', 'edit-folder', 'delete-folder', 'edit-script'].includes(value.command))
+        return original(event, value)
       // Keep the real main-document owner check for every simulated request.
       await original(event, { command: 'status' })
-      if (value.command === 'preview-report') {
+      if (['preview-report', 'preview-issue', 'save-issue'].includes(value.command)) {
         // The simulated runner is bundled separately from the main process
         // and has its own locale. Read the same temporary profile preference.
         const file = path.join(scratch, 'profile', 'data', 'settings.json')

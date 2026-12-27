@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { HostFilePublishError, publishDownloadedFile } from '../common/hostFilePublish'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
-import { AutomationFault, isRecord, MAX_REQUEST_BYTES, operations, parseRequest, snapshotOutcomeUnknown } from '../common/automation/protocol'
+import { AutomationFault, isRecord, MAX_REQUEST_BYTES, parseRequest, snapshotOutcomeUnknown, transportOperations } from '../common/automation/protocol'
 import type { AutomationRequest, AutomationResult, ErrorCode } from '../common/automation/protocol'
 import { readDiscovery, readPrivateJson, secureDirectory } from './discovery'
 
@@ -53,7 +53,7 @@ export async function callAutomation(value: AutomationRequest, options: ClientOp
   if (body.length > MAX_REQUEST_BYTES) throw new AutomationFault('INVALID_ARGUMENT', 'Request exceeds 1 MiB')
   return new Promise((resolve, reject) => {
     let sent = false, settled = false
-    const uncertain = () => sent && !operations[parsed.operation].readOnly
+    const uncertain = () => sent && !transportOperations[parsed.operation].readOnly
     const invalidResponse = (error: unknown) => {
       const fault = error instanceof AutomationFault ? error : new AutomationFault('INTERNAL', 'Malformed service response')
       return uncertain() ? new AutomationFault(fault.code, fault.message, 'unknown', false) : fault
