@@ -563,6 +563,8 @@
   "processSampleCpu": "CPU (%)",
   "processSampleRss": "RSS (MiB)",
   "processSampleTime": "Local time",
+  "processSamplePeak": "Peak {{value}}",
+  "processSampleCursor": "Inspect sample",
   "processSampleFps": "Mirror FPS",
   "processSampleStatus": "Sample status",
   "processSampleMethod": "CPU is process time per elapsed second (100% per core). RSS is resident memory. Mirror FPS counts desktop draws, independent of app FPS. Last 120 samples, about 2 s apart. — means unavailable.",

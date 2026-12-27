@@ -563,6 +563,8 @@
   "processSampleCpu": "CPU (%)",
   "processSampleRss": "RSS (MiB)",
   "processSampleTime": "本地时间",
+  "processSamplePeak": "峰值 {{value}}",
+  "processSampleCursor": "查看采样点",
   "processSampleFps": "投屏绘制 FPS",
   "processSampleStatus": "采样状态",
   "processSampleMethod": "CPU 按进程耗时占经过时间计算，单核为 100%。RSS 为常驻内存。投屏帧率只统计桌面绘制，不代表应用自身帧率。约每 2 秒采样，保留最近 120 条。— 表示无可用读数。",
