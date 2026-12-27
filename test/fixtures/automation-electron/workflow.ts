@@ -172,7 +172,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
       if (['save', 'list', 'delete'].includes(value.command)) return original(event, value)
       // Keep the real main-document owner check for every simulated request.
       await original(event, { command: 'status' })
-      if (value.command === 'preview-report') {
+      if (['preview-report', 'preview-issue', 'save-issue'].includes(value.command)) {
         // The simulated runner is bundled separately from the main process
         // and has its own locale. Read the same temporary profile preference.
         const file = path.join(scratch, 'profile', 'data', 'settings.json')

@@ -2,6 +2,7 @@
 import { maxSaved } from '../../common/automation/desktopWorkflow'
 import type {
   FailureImage,
+  MissingImage,
   ReadCheckpoint,
   WorkflowCheckpoint,
   RunStatus,
@@ -92,6 +93,10 @@ export class DesktopWorkflow {
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'preview-issue':
+        case 'save-issue':
+          fields(value, 'runId', 'row', 'description', 'screenshot', 'omitted')
+          return await this.exports.issue(value, saveReport)
         case 'preview-report':
         case 'save-report':
           fields(value, 'runId')
@@ -171,8 +176,10 @@ export class DesktopWorkflow {
           try {
             if (!(await this.deps.ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
             const failureImages: FailureImage[] | undefined = value.captureFailures ? [] : undefined
+            const missingImages: Record<number, MissingImage> = {}
             const report = await runWorkflow(run, {
               failureImages,
+              missingImages,
               checkpoint: checkpoint && this.deps.readCheckpoint &&
                 { index: checkpoint.index, frames: checkpoint.frames, read: this.deps.readCheckpoint },
               deadline: Date.now() + 600000,
@@ -182,8 +189,11 @@ export class DesktopWorkflow {
                 status.progress[deviceIndex].completed = completed
               },
             })
-            const runInfo = attempt.finish(report, abort.signal.aborted)
-            output.capture(report, run.script.steps, runInfo)
+            const runInfo = {
+              ...attempt.finish(report, abort.signal.aborted),
+              ...(failureImages && { missingImages }),
+            }
+            output.capture(report, run.script.steps, runInfo, failureImages)
             return {
               report,
               runInfo,
