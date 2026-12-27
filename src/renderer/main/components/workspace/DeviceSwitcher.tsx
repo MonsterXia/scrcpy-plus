@@ -7,7 +7,7 @@ import store from '../../store'
 import { isOverviewDevice } from '../../workspace'
 import Style from './DeviceSwitcher.module.scss'
 
-const platformNames = {
+export const platformNames = {
   harmony: 'HarmonyOS',
   ios: 'iOS',
   android: 'Android',
