@@ -773,6 +773,27 @@ test('title-bar close keeps the original native session until backend cleanup is
   assert.equal(controller.sessions.get(original).state, 'stopped')
 })
 
+test('app quit can close a native window after best-effort shutdown reports persistent backend failure', async t => {
+  const phone = usbIphone('01234567')
+  const f = managedMirror(t, phone)
+  await f.nativeMirrors.start(phone)
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const backend = f.backends[0], close = backend.close
+  backend.close = async () => { throw Error('offline during shutdown') }
+  try {
+    await assert.rejects(f.nativeMirrors.dispose(), { name: 'AggregateError' })
+    assert.equal(win.isDestroyed(), false)
+    let prevented = false
+    win.emit('close', { preventDefault() { prevented = true } })
+    if (!prevented) win.destroy()
+    assert.equal(win.isDestroyed(), true)
+    await new Promise(setImmediate)
+  } finally {
+    backend.close = close
+  }
+})
+
 test('GUI starts are not queued behind a slow stop, and timed-out cleanup can be joined', async t => {
   const phone = { ...target(), state: 'ready' }
   const f = managedMirror(t, phone)

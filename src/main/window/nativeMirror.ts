@@ -243,7 +243,9 @@ class NativeMirrors {
       recordingEpoch: () => session.backend instanceof AndroidMirror ? session.backend.recordingEpoch : undefined,
     })
     win.on('close', event => {
-      if (!closingForUpdate && session.automation) {
+      // After dispose() the final app.quit() must be able to close the
+      // window even if best-effort backend cleanup reported a failure.
+      if (!this.disposed && !closingForUpdate && session.automation) {
         event.preventDefault()
         void this.stop(id, 'gui').catch(() => {})
         return
