@@ -66,6 +66,8 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 ## IPC 边界
 
+Android 应用详情的 [启动测量](../../../../docs/scrcpy-plus/android-launch.md) 通过 `android:measureApplication` 和 `android:cancelLaunch` 调用 `androidTools.ts`。主进程 `androidLaunch.ts` 用清单的连接代次和用户核对进程状态，复用应用启动和 UI Automator 层级读取。关闭抽屉、离开应用、切换连接或重载窗口都会取消检查。
+
 多端投屏的连接诊断（`devices/Diagnostics.tsx` → `diagnoseDevices` → `src/main/lib/devices/index.ts`）不运行全量发现和会话清理。Android 只枚举 WebUSB 和已有 ADB，接口错误跟随原 USB 对象，枚举成功不代表授权。鸿蒙只探测当前 HDC 服务握手与有限 param get，控制和画面状态取自当前文档采集代次，首绘使用投屏页面已有回执。渲染端因视频失败重启 JPEG 时通过 `startCaptureScreen` 的 `videoFallback` 标记与无解码器的普通 JPEG 区分。iPhone 复核 usbmux DeviceID，用无清理的 inspect 和 WDA GET /status 检查开发者模式及 Runner。版本符合下限不证明服务可用。仅显式点击才经 `openIosMirror` 复核设备并打开准备或截图模式，已有投屏使用 `focusMirror`。模拟范围见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
 
@@ -148,6 +150,8 @@ React 组件 / MobX store
 `hdc/hilogSessions.ts` 在暂停或关闭时使当前流的在途 PID 名称补全失效；恢复只接受恢复后的记录。主动关闭会解除订阅并结束 reader。HDC 客户端读到远端结束或读取错误时也会通知会话解除订阅，丢弃在途补全并经 `deviceLogsEnded` 通知窗口退出实时状态并显示中断。迟到的暂停/恢复/关闭 IPC 为无操作。PID 查询失败时保留活动记录并记警告，显示层以 `pid-<数字>` 回退；已失效回调不更新缓存或发送记录。此边界不取消共享 PID 查询，也不撤回已发送 IPC；renderer 的“清除”仅清空本地记录。
 
 鸿蒙操作中的 `connectKey` 对应 HDC 设备键。需要校验连接的操作还会传入 `connectionGeneration`。`hdc/base.ts` 提供 shell、端口与按设备分组的运行时缓存。
+
+工作区的[长截图](../../../../docs/scrcpy-plus/scroll-capture.md)由 `Workspace` 顶栏挂载 `screenshot/ScrollCapture.tsx`，设备面板重新挂载时仍可报告连接中断。连续采集使用 `screencap(key, connection)` 绑定 Android 的 `androidAttachment` 或鸿蒙的 `connectionGeneration`，iPhone 用 `ios:wdaSnapshot` 第四个参数核对 USB DeviceID。`stitch.ts` 仅从同尺寸的原图估算相邻内容重叠，歧义留给手工校正。预览画布交给 `ios:saveWdaScreenshot` 的 `scroll` 变体另存 PNG。
 
 三端截图工具和问题报告共用 `renderer/components/ScreenshotEditor.tsx`，`annotations.ts` 将指针或键盘选区换算到原始像素。合成副本在新画布上绘制。工作区复用 `ios:saveWdaScreenshot` 的主文档检查、保存对话框与原子写入，`annotated` 选项使用独立文件名。投屏中的编辑器只将 PNG 交回报告草稿。
 
@@ -368,6 +372,8 @@ Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`And
 合并投屏由 `main/window/mergedMirrors.ts` 把各独立窗口原有的 `mirrorView` 移入同一个 BrowserWindow，并按设备比例与 44 个逻辑像素的可见标题高度设置 bounds。macOS 将各视图顶边向上移 28 个逻辑像素，文档内部等量下移标题和按钮，AppKit 的标题栏命中区域落在可见内容外；HTML 全屏时视图填满宿主。独立与合并始终使用同一个 WebContents 绑定会话、解码、工具栏和输入队列。新建镜像时由 `main/window/mirrorTitle.ts` 根据设备名、型号和系统分配唯一标题，独立窗口使用 `MirrorTarget.mirrorTitle`，合并分栏使用 `MirrorSource.heading` 的设备名和型号／系统两行，主进程将标题高度一并发给视图。拆分时将视图挂回各自窗口并恢复标题与尺寸，批量显示后仅激活一个窗口。独立窗口的焦点通知只同步界面状态，避免再次激活镜像文档而争抢焦点。原生菜单回调发回打开菜单的文档，菜单坐标包含设备视图在宿主窗口内的偏移。
 
 独立窗口和合并宿主共用 [投屏窗口操作](../../../../docs/scrcpy-plus/mirror-windows.md)。`main/window/mirrorPin.ts` 通过 `mirrorPin` 核对发送文档和当前窗口，`share/main/lib/window.ts` 与 `mergedMirrors.ts` 在置顶或归属变化时通过 `mirrorPinChanged` 回传系统状态。鸿蒙只在创建独立窗口时恢复置顶偏好。
+
+`main/window/mirrorOpacity.ts` 处理 `mirrorOpacity`。滑杆读取和调整均以当前宿主为准，`mirrorOpacityChanged` 将系统读回的百分比分发给同一窗口的投屏文档，`null` 表示系统无法调整。窗口不透明度不写入配置。
 
 投屏来源的 `claimGui` 回调在聚焦现有窗口时声明 GUI 所有权。选择合并中的设备会恢复宿主、退出其他设备的 HTML 全屏，再将键盘焦点交给所选设备的 WebContents。F12 直接打开触发快捷键的文档的开发者工具。自动化最后一个 lease 释放后，GUI 已接管的会话继续运行。iPhone 手动准备期间，同一设备的自动重连暂停，准备成功后由设置对话框重新打开会话。Android 临时概览连接单独保留清理所有权，关闭失败后必须重试释放，其他读取或投屏连接才能再次取得 USB。
 

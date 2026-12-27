@@ -73,6 +73,7 @@ function load(cleanup = {}, windowAvailable = true) {
     },
     './window/problemReport': () => ({ registerProblemReports() {} }),
     './window/mirrorPin': () => ({ initMirrorPin() {} }),
+    './window/mirrorOpacity': () => ({ initMirrorOpacity() {} }),
     electron: () => ({ app }),
     'node:crypto': () => ({ randomUUID() {
       events.push('create UUID')

@@ -21,6 +21,7 @@ export interface IosLayoutElement {
 
 export interface IosWdaSnapshot {
   png: string
+  rotation: number
   width: number
   height: number
   screenWidth: number
@@ -28,6 +29,6 @@ export interface IosWdaSnapshot {
   elements?: IosLayoutElement[]
 }
 
-export type IpcIosWdaSnapshot = (deviceKey: string, panel: IosWdaPanel, requestId: string) => Promise<IosWdaSnapshot>
+export type IpcIosWdaSnapshot = (deviceKey: string, panel: IosWdaPanel, requestId: string, generation?: number) => Promise<IosWdaSnapshot>
 export type IpcCancelIosWdaSnapshot = (requestId: string) => Promise<void>
-export type IpcSaveIosWdaScreenshot = (png: string, requestId: string, variant?: 'annotated') => Promise<boolean>
+export type IpcSaveIosWdaScreenshot = (png: string, requestId: string, variant?: 'annotated' | 'scroll') => Promise<boolean>

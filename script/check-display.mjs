@@ -92,6 +92,7 @@ const sourceFiles = [
   'src/renderer/screencast/lib/ScreencastClient.ts',
   'src/share/main/lib/window.ts',
   'src/renderer/screencast/components/MirrorToolsPanel.tsx',
+  'src/renderer/screencast/components/MirrorOpacityControl.tsx',
   'test/fixtures/display/main.cjs',
   'test/fixtures/display/renderer.tsx',
   'script/check-display.mjs',
@@ -238,7 +239,13 @@ for (const pixels of [
                     getComputedStyle(toolbar).overflowX,
                     getComputedStyle(toolbar).overflowY,
                   ],
-                  controls: [...toolbar.querySelectorAll('button,select')].map(
+                  hasTools: [
+                    '.icon-power', '.icon-volume', '.icon-volume-down', '.icon-back',
+                    '.icon-circle', '.icon-camera', '.icon-pin', '.icon-fullscreen',
+                    '.icon-list', '.icon-debug', 'select', 'input[data-mirror-opacity]',
+                    'button[data-reset-opacity]',
+                  ].every(selector => toolbar.querySelector(selector)),
+                  controls: [...toolbar.querySelectorAll('button,select,input')].map(
                     rect,
                   ),
                   font: getComputedStyle(toolbar).fontFamily,
@@ -303,7 +310,7 @@ for (const pixels of [
                       width / height,
                   ) < 0.01,
                 toolbarAccessible:
-                  metrics.controls.length === 10 &&
+                  metrics.hasTools &&
                   metrics.controls.every(
                     (r) =>
                       r.width > 0 &&
@@ -330,7 +337,7 @@ for (const pixels of [
               // Check real wheel reachability, not just programmatic scrolling.
               const toolbarReachability = []
               const toolbarLocator = page.locator('#screencast-tools')
-              const controls = toolbarLocator.locator('button,select')
+              const controls = toolbarLocator.locator('button,select,input')
               for (let index = 0; index < (await controls.count()); index++) {
                 const control = controls.nth(index)
                 let position
@@ -368,7 +375,8 @@ for (const pixels of [
                 toolbarReachability.push({ index, ...position })
               }
               checks.toolbarWheelReachable =
-                toolbarReachability.length === 10 &&
+                metrics.hasTools &&
+                toolbarReachability.length === metrics.controls.length &&
                 toolbarReachability.every((p) => p.hit)
               // In the extreme-width scenario controls may live in scrollable
               // rows; normal widths must continue showing all controls at once.

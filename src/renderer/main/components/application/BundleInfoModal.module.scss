@@ -20,6 +20,30 @@
   font-size: 12px;
   &:enabled:hover { background: var(--workspace-hover); }
 }
+.launch {
+  margin-block-start: 18px;
+  padding: 12px;
+  background: var(--workspace-hover);
+  border-radius: 10px;
+  color: var(--workspace-text);
+  font-size: 13px;
+  summary { cursor: pointer; font-weight: 600; }
+  p { color: var(--workspace-secondary); margin-block: 8px; }
+  form { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+  select, input, button {
+    min-inline-size: 0;
+    padding: 6px 8px;
+    font: inherit;
+    color: inherit;
+    background: var(--workspace-surface);
+    border: 1px solid var(--workspace-line);
+    border-radius: 6px;
+  }
+  button:enabled { color: var(--workspace-accent); cursor: pointer; }
+  button:disabled { opacity: .6; }
+  [role='status']:not(:empty) { margin-block-start: 10px; }
+  strong { display: block; margin-block-start: 4px; }
+}
 .fields {
   margin: 24px 0 0;
   > div {
