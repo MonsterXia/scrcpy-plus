@@ -227,11 +227,11 @@ test('path-bearing errors remain recoverable after device changes and after leav
     '../../store': store,
     'common/util': { t: (key, values) => values?.path ? `${key} ${values.path}` : key },
     'share/renderer/lib/util': { notify() {} },
-    '../lib/useHapDrop': () => {},
+    '../lib/usePackageDrop': () => {},
   }
   for (const path of [
     'devices/Devices', 'overview/Overview', 'application/Application', 'process/Process', 'shell/Shell',
-    'layout/Layout', 'webview/Webview', 'screenshot/Screenshot', 'hilog/Hilog', 'settings/SettingsContent',
+    'layout/Layout', 'webview/Webview', 'screenshot/Screenshot', 'deviceLogs/DeviceLogs', 'settings/SettingsContent',
     'ios/IosDeviceTools', 'ios/IosWdaTools', 'ios/IosWebTools',
   ]) mocks[`./components/${path}`] = () => null
   const App = load('src/renderer/main/App.tsx', mocks, { main: {

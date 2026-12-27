@@ -48,7 +48,7 @@ export function androidGetBundleCatalog(key: string, system = true, expectedUser
   return withAndroidAdb(key, async (adb, lease) => {
     const user = await currentUser(adb, undefined, expectedUser)
     const output = await shell(adb, `pm list packages${system ? '' : ' -3'} --user ${user}`)
-    return { names: [...parsePackages(output).keys()].sort(), scope: { androidUserId: user, connectionGeneration: lease.generation } }
+    return { names: [...parsePackages(output).keys()].sort(), scope: { platform: 'android' as const, androidUserId: user, connectionGeneration: lease.generation } }
   })
 }
 
@@ -102,7 +102,7 @@ function mapPackageRecord(record: unknown, names: string[], supportsCleanCache: 
     versionName: typeof fields.versionName === 'string' ? fields.versionName : '',
     installTime: typeof fields.installTime === 'number' ? fields.installTime : 0,
     apiTargetVersion: typeof fields.apiTargetVersion === 'number' ? fields.apiTargetVersion : 0,
-    mainAbility: typeof fields.mainAbility === 'string' && isActivity(name, fields.mainAbility) ? fields.mainAbility : undefined,
+    launchEntry: typeof fields.mainAbility === 'string' && isActivity(name, fields.mainAbility) ? fields.mainAbility : undefined,
     icon, supportsCleanCache, vendor: '', releaseType: '',
   }
 }
@@ -145,7 +145,7 @@ export function androidGetBundleInfos(key: AndroidTarget, names: string[], signa
             undefined, signal,
           ).catch(() => '')
           signal?.throwIfAborted()
-          info.mainAbility = resolver.split(/\r?\n/).map(line => line.trim()).find(line => isActivity(name, line))
+          info.launchEntry = resolver.split(/\r?\n/).map(line => line.trim()).find(line => isActivity(name, line))
           infos.push(info)
         } catch {
           signal?.throwIfAborted()
@@ -216,7 +216,7 @@ export function androidGetProcesses(key: string) {
 export function androidGetProcessCatalog(key: string, expectedUser?: string) {
   return withAndroidAdb(key, async (adb, lease) => {
     const user = await currentUser(adb, undefined, expectedUser)
-    const scope = { androidUserId: user, connectionGeneration: lease.generation }
+    const scope = { platform: 'android' as const, androidUserId: user, connectionGeneration: lease.generation }
     const output = await shell(adb, 'ps -A -o PID,UID,USER,PCPU,TIME,RSS,NAME 2>/dev/null || ps')
     const [header, ...lines] = output.split(/\r?\n/)
     if (!/^\s*PID\s+UID\s+USER\s+(?:PCPU|%CPU)\s+TIME\s+RSS\s+NAME\s*$/.test(header)) {

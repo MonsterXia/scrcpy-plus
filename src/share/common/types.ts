@@ -45,7 +45,7 @@ type ProcessUsage = {
   memory: number
 }
 
-export interface IProcess extends ProcessUsage {
+export interface DesktopProcess extends ProcessUsage {
   pid: number
   type: string
   name: string
@@ -55,6 +55,6 @@ export interface IProcess extends ProcessUsage {
 }
 
 export type IpcGetCpuAndMem = () => Promise<ProcessUsage>
-export type IpcGetProcessData = () => Promise<IProcess[]>
+export type IpcGetProcessData = () => Promise<DesktopProcess[]>
 export type IpcKillProcess = Command<[pid: number, creationTime?: number]>
 export type IpcOpenDevtools = Command<[webContentsId: number]>

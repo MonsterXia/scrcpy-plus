@@ -63,7 +63,6 @@ const named = bindNamed({
   cancelDeviceFiles: invoke<(id: string) => Promise<void>>,
   getHarmonyTargets: invoke<Desktop.IpcGetHarmonyTargets>,
   getDeviceOverview: invoke<Desktop.IpcGetDeviceOverview>,
-  activateHarmonyShell: invoke<Desktop.IpcActivateHarmonyShell>,
   getHarmonyOverview: invoke<Desktop.IpcGetHarmonyOverview>,
   iosSetup: invoke<IpcIosSetup>,
   openHdcCli: invoke<Command>,

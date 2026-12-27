@@ -1,24 +1,25 @@
 import { useLayoutEffect } from 'react'
+import type { AppOperationScope, ITarget } from 'common/types'
 import { installDroppedBundles } from './util'
 
 interface DropOptions {
   enabled?: boolean
   blockInstall?: boolean
-  // Omit outside Applications. A null user means the catalog is unavailable.
-  catalogUserId?: string | null
+  // Omit outside Applications. A null scope means the catalog is unavailable.
+  catalogScope?: AppOperationScope | null
 }
 
 // Swap the window listener at commit, before a drop can reach the previous panel or device.
-export default function useHapDrop(
-  connectKey?: string,
-  connectionGeneration?: number,
-  { enabled = true, catalogUserId, blockInstall = false }: DropOptions = {},
+export default function usePackageDrop(
+  target: Pick<ITarget, 'key' | 'platform' | 'connectionGeneration'> | null | undefined,
+  { enabled = true, catalogScope, blockInstall = false }: DropOptions = {},
 ) {
+  const key = target?.platform === 'ios' ? undefined : target?.key
+  const harmonyGeneration = target?.platform === 'harmony' ? target.connectionGeneration : undefined
   useLayoutEffect(() => {
     if (!enabled) return
-    const device = connectionGeneration === undefined ? undefined : { connectionGeneration }
-    const scope = catalogUserId === undefined ? device
-      : catalogUserId ? { ...device, androidUserId: catalogUserId } : null
+    const scope = catalogScope === undefined && harmonyGeneration !== undefined
+      ? { platform: 'harmony' as const, connectionGeneration: harmonyGeneration } : catalogScope
     const onDragOver = (event: DragEvent) => {
       if (Array.from(event.dataTransfer?.types || []).includes('Files')) {
         event.preventDefault()
@@ -28,7 +29,7 @@ export default function useHapDrop(
       if (event.defaultPrevented || !event.dataTransfer?.files.length) return
       event.preventDefault()
       if (blockInstall) return
-      void installDroppedBundles(connectKey, Array.from(event.dataTransfer.files), scope)
+      void installDroppedBundles(key, Array.from(event.dataTransfer.files), scope)
     }
     document.addEventListener('dragover', onDragOver)
     document.addEventListener('drop', onDrop)
@@ -36,5 +37,5 @@ export default function useHapDrop(
       document.removeEventListener('dragover', onDragOver)
       document.removeEventListener('drop', onDrop)
     }
-  }, [connectKey, connectionGeneration, enabled, catalogUserId, blockInstall])
+  }, [key, harmonyGeneration, enabled, catalogScope, blockInstall])
 }

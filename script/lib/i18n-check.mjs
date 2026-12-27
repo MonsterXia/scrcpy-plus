@@ -8,7 +8,7 @@ const fields = new Set(['label', 'title', 'placeholder', 'description', 'message
 // tied to a file and value; never exempt whole directories or English sentences.
 const literals = {
   'src/renderer/main/components/process/Process.tsx': ['% CPU', 'PID'],
-  'src/share/renderer/process/components/ProcessMananger.tsx': ['% CPU', 'PID'],
+  'src/share/renderer/process/components/ProcessManager.tsx': ['% CPU', 'PID'],
   'src/share/renderer/process/components/Graph.tsx': ['CPU'],
   'src/renderer/main/components/webview/Webview.tsx': ['URL'],
   'src/renderer/screencast/components/Toolbar.tsx': ['FPS'],

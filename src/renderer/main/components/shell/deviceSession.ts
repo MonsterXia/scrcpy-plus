@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type { Terminal } from '@xterm/xterm'
+import type { ShellSessionId } from 'common/types'
+
+type SessionHandle = ShellSessionId | ''
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'ended' | 'error'
 interface Bindings {
@@ -8,10 +11,10 @@ interface Bindings {
   current: () => boolean
   fit: () => void
   status: (status: SessionStatus) => void
-  publish: (id: string) => void
+  publish: (id: SessionHandle) => void
 }
 
-async function release(id: string) {
+async function release(id: SessionHandle) {
   if (!id) return
   try {
     await main.killShell(id)
@@ -22,15 +25,15 @@ async function release(id: string) {
 
 export function bindDeviceSession(term: Terminal, binding: Bindings) {
   let open = true
-  let handle = ''
+  let handle: SessionHandle = ''
   let attempt = 0
   const attached = () => open && binding.current()
-  const owns = (id: string) => !!id && attached() && handle === id
-  const publish = (id: string) => {
+  const owns = (id: SessionHandle): id is ShellSessionId => !!id && attached() && handle === id
+  const publish = (id: SessionHandle) => {
     handle = id
     binding.publish(id)
   }
-  async function write(id: string, data: string | Uint8Array) {
+  async function write(id: SessionHandle, data: string | Uint8Array) {
     if (!owns(id)) return
     try {
       await main.writeShell(id, data)
@@ -66,7 +69,7 @@ export function bindDeviceSession(term: Terminal, binding: Bindings) {
     void release(old)
     binding.status('loading')
     term.reset()
-    let id = ''
+    let id: SessionHandle = ''
     let adopted = false
     try {
       id = await main.createShell(binding.device)
@@ -77,18 +80,17 @@ export function bindDeviceSession(term: Terminal, binding: Bindings) {
       binding.fit()
       publish(id)
       adopted = true
-      if (id.startsWith('android:')) {
+      if (binding.android) {
         await main.resizeAndroidShell(id, term.rows, term.cols)
         if (!owns(id)) return
       }
       binding.status('ready')
-      // The Android backend releases buffered output on the first write.
-      if (id.startsWith('android:')) await main.writeShell(id, '')
-      else await main.activateHarmonyShell(id)
+      // Both backends wait for the receiver before forwarding a prompt or EOF.
+      await main.activateShell(id)
     } catch {
       if (id && !adopted) void release(id)
       if (attached() && version === attempt && (!adopted || owns(id))) {
-        if (adopted && !id.startsWith('android:')) {
+        if (adopted) {
           publish('')
           void release(id)
         }

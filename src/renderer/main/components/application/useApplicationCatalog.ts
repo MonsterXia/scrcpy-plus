@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { IAppDeviceScope, IBundleInfo } from 'common/types'
+import type { AppOperationScope, IBundleInfo } from 'common/types'
 import { t } from 'common/util'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
@@ -9,7 +9,7 @@ interface Catalog {
   entries: IBundleInfo[]
   busy: boolean
   incomplete: boolean
-  scope?: IAppDeviceScope
+  scope?: AppOperationScope
 }
 
 const empty: Catalog = { entries: [], busy: false, incomplete: false }
@@ -82,7 +82,7 @@ export function useApplicationCatalog(device: string | undefined, connectionGene
 
     reload.current = refresh
     void refresh()
-    const unsubscribe = main.on('bundleInstalled', (changed: string) => {
+    const unsubscribe = main.on('applicationListChanged', (changed: string) => {
       if (changed === key) void refresh()
     })
     return () => {

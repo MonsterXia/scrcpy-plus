@@ -3,13 +3,13 @@ import { app, BrowserWindow, ipcMain, webContents } from 'electron'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import { url as inspectorUrl } from 'node:inspector'
 import { cpus } from 'node:os'
-import type { IProcess } from '../../common/types'
+import type { DesktopProcess } from '../../common/types'
 import { t } from '../../common/i18n'
 import { isDev } from '../../common/util'
 import { create, loadPage } from '../lib/window'
 
-type Sample = IProcess & { managed: boolean }
-type Sampler = () => Promise<IProcess | void>
+type Sample = DesktopProcess & { managed: boolean }
+type Sampler = () => Promise<DesktopProcess | void>
 const providers: Sampler[] = []
 const coreCount = Math.max(cpus().length, 1)
 let sampling: Promise<Sample[]> | undefined

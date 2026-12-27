@@ -1562,9 +1562,14 @@ test('desktop drop through Android IPC never installs the next APK for a replace
     return { path: file }
   })
   await assert.rejects(main.installBundle('android:a', items[0].path), /scope/)
+  for (const scope of [{ platform: 'android', connectionGeneration: 1 },
+    { platform: 'android', androidUserId: '12' },
+    { platform: 'harmony', connectionGeneration: 1, androidUserId: '12' }]) {
+    assert.throws(() => invoke('stopBundle')('android:a', 'org.example', scope), /scope/)
+  }
   assert.equal(await util.installDroppedBundles('android:a', items), true)
   assert.deepEqual(sent, ['12'])
-  assert.deepEqual(changed, [['bundleInstalled', 'android:a']])
+  assert.deepEqual(changed, [['applicationListChanged', 'android:a']])
   assert.deepEqual(notices, ['bundleInstalling', 'bundleInstalled', 'bundleInstalling', 'apkUserChanged'])
 })
 

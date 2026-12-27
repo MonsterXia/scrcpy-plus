@@ -10,6 +10,7 @@ import '@xterm/xterm/css/xterm.css'
 import { copyText } from 'share/renderer/lib/clipboard'
 import { fontFamilyCode } from 'common/theme'
 import { t } from 'common/util'
+import type { ShellSessionId } from 'common/types'
 import contextMenu from 'share/renderer/lib/contextMenu'
 import store from '../../store'
 import { bindDeviceSession, type SessionStatus } from './deviceSession'
@@ -17,7 +18,7 @@ import Style from './Term.module.scss'
 
 interface TermProps {
   onCreate: (term: Terminal) => void
-  onSessionIdChange: (id: string) => void
+  onSessionIdChange: (id: ShellSessionId | '') => void
   visible: boolean
 }
 
@@ -122,7 +123,7 @@ export default observer(function Term(props: TermProps) {
     <div className={Style.term} ref={host} onContextMenu={menu} />
     {status === 'loading' && <div className={Style.notice} role="status">{t('shellConnecting')}</div>}
     {(status === 'error' || status === 'ended') && <div className={Style.notice} role="alert">
-      {t(status === 'ended' ? 'androidShellEnded' : 'shellSessionError')}
+      {t(status === 'ended' ? 'shellEnded' : 'shellSessionError')}
       <button type="button" onClick={() => void view.current?.session.start()}>{t('retry')}</button>
     </div>}
   </div>

@@ -6,12 +6,12 @@ import type DataGrid from 'luna-data-grid'
 import Grid from 'luna-data-grid/react'
 import fileSize from 'licia/fileSize'
 import { t } from 'common/util'
-import type { IAppDeviceScope } from 'common/types'
+import type { AppOperationScope } from 'common/types'
 import { useWindowResize } from 'share/renderer/lib/hooks'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
 import ConfirmDialog from '../workspace/ConfirmDialog'
-import { useProcessSnapshot, type DeviceProcess } from './useProcessSnapshot'
+import { useProcessSnapshot, type ProcessSnapshotRow } from './useProcessSnapshot'
 import Style from './Process.module.scss'
 import AndroidPerformance from './AndroidPerformance'
 
@@ -28,7 +28,7 @@ const tableColumns = computed(() => [
   column('user', t('user')),
 ])
 
-function processIdentity(row: DeviceProcess) {
+function processIdentity(row: ProcessSnapshotRow) {
   return JSON.stringify([row.pid == null ? null : String(row.pid), row.name, row.bundleName, row.user ?? null, row.uid ?? null])
 }
 
@@ -43,7 +43,7 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
   const { onlyBundle } = store.process
   const [filter, setFilter] = useState('')
   const [selectedIdentity, setSelectedIdentity] = useState<string>()
-  const [confirmation, setConfirmation] = useState<{ identity: string; bundle: string; scope: IAppDeviceScope }>()
+  const [confirmation, setConfirmation] = useState<{ identity: string; bundle: string; scope: AppOperationScope }>()
   const [stopping, setStopping] = useState(false)
   const pendingStop = useRef<symbol>(undefined)
   const grid = useRef<DataGrid>(null)
@@ -73,7 +73,7 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
     const host = surfaceRef.current!
     function labelRows() {
       host.querySelector('.luna-data-grid')?.setAttribute('tabindex', '-1')
-      for (const el of host.querySelectorAll<HTMLElement & { dataGridNode?: { data: DeviceProcess } }>('.luna-data-grid-node')) {
+      for (const el of host.querySelectorAll<HTMLElement & { dataGridNode?: { data: ProcessSnapshotRow } }>('.luna-data-grid-node')) {
         const row = el.dataGridNode?.data
         if (row) {
           el.tabIndex = 0

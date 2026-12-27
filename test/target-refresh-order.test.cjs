@@ -592,10 +592,10 @@ async function mountDeviceToolsApp(t, f) {
   const mocks = {
     './store': f.store,
     '../../store': f.store,
-    '../lib/useHapDrop': () => {},
+    '../lib/usePackageDrop': () => {},
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify() {} },
-    './components/common/loading': { PannelLoading: () => null },
+    './components/common/loading': { PanelLoading: () => null },
     './components/ios/IosDeviceTools': ({ deviceKey }) => React.createElement('div', { 'data-ios-tools': deviceKey }),
     './components/shell/Shell': () => {
       React.useEffect(() => { desktopMounts.push(f.store.toolDevice?.key) }, [])
@@ -604,7 +604,7 @@ async function mountDeviceToolsApp(t, f) {
   }
   for (const name of [
     'devices/Devices', 'application/Application',
-    'process/Process', 'layout/Layout', 'webview/Webview', 'hilog/Hilog',
+    'process/Process', 'layout/Layout', 'webview/Webview', 'deviceLogs/DeviceLogs',
     'screenshot/Screenshot', 'settings/SettingsContent', 'ios/IosWdaTools', 'ios/IosWebTools',
   ]) mocks['./components/' + name] = () => null
 

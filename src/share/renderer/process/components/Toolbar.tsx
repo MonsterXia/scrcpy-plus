@@ -5,10 +5,10 @@ import { t } from '../../../common/i18n'
 import { isDev } from '../../../common/util'
 import ToolConfirm from '../../tool-window/ToolConfirm'
 import store from '../store'
-import type { IProcess } from '../../../common/types'
+import type { DesktopProcess } from '../../../common/types'
 import style from './Toolbar.module.scss'
 
-function stillSelected(row: IProcess | null) {
+function stillSelected(row: DesktopProcess | null) {
   const selected = store.process
   return !store.error && !!row && row.managed !== false && selected?.pid === row.pid && selected.creationTime === row.creationTime &&
     selected.webContentsId === row.webContentsId && selected.type === row.type &&
@@ -17,7 +17,7 @@ function stillSelected(row: IProcess | null) {
 }
 
 export default observer(function Toolbar() {
-  const [target, setTarget] = useState<IProcess | null>(null)
+  const [target, setTarget] = useState<DesktopProcess | null>(null)
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const mounted = useRef(false)

@@ -40,7 +40,7 @@ test('overview clears stale details after a failed refresh and recovers on retry
       default: ({ children }) => h('div', null, children),
       LunaToolbarSpace: Empty,
     },
-    '../common/loading': { PannelLoading: () => h('div', { 'data-loading': true }) },
+    '../common/loading': { PanelLoading: () => h('div', { 'data-loading': true }) },
     './PortMappingModal': Empty,
     './RemoteControllerModal': Empty,
   }

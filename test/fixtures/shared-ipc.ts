@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Type-check only. Exercise the same public methods that the renderer sees.
 import type { OpenDialogReturnValue, SaveDialogReturnValue } from 'electron'
-import type { IProcess as DeviceProcess, ITarget } from 'common/types'
+import type { DeviceProcess, ITarget } from 'common/types'
 import type * as Desktop from 'share/common/types'
 import type shared from 'share/preload/main'
 import type main from '../../src/preload/main'
@@ -15,11 +15,11 @@ dialog.visible = 1
 // @ts-expect-error the close callback is required
 const incomplete: Desktop.IModalProps = { visible: true }
 
-const worker: Desktop.IProcess = { pid: 73, type: 'Utility', name: 'Probe', cpu: 0, memory: 24 }
-const page: Desktop.IProcess = { ...worker, webContentsId: 7, managed: true, creationTime: 100 }
+const worker: Desktop.DesktopProcess = { pid: 73, type: 'Utility', name: 'Probe', cpu: 0, memory: 24 }
+const page: Desktop.DesktopProcess = { ...worker, webContentsId: 7, managed: true, creationTime: 100 }
 declare const device: DeviceProcess
 // @ts-expect-error device rows do not have a desktop process identity
-const local: Desktop.IProcess = device
+const local: Desktop.DesktopProcess = device
 // @ts-expect-error desktop PIDs are numbers
 page.pid = '73'
 // @ts-expect-error the ownership flag is boolean when supplied
@@ -34,7 +34,7 @@ declare const handlers: {
   save: Desktop.IpcShowSaveDialog
 }
 const history: string[] = handlers.logs()
-const rows: Promise<Desktop.IProcess[]> = handlers.list()
+const rows: Promise<Desktop.DesktopProcess[]> = handlers.list()
 const opened: void = handlers.open('https://example.org')
 const saved: Promise<SaveDialogReturnValue> = handlers.save({})
 // @ts-expect-error a log snapshot is synchronous on the main side
@@ -44,11 +44,25 @@ handlers.list = () => [worker]
 
 declare const bridge: typeof shared
 declare const desktop: typeof main
+const harmonyScope = { platform: 'harmony', connectionGeneration: 7 } as const
+const androidScope = { platform: 'android', connectionGeneration: 8, androidUserId: '0' } as const
+desktop.stopBundle('device', 'org.example', harmonyScope)
+desktop.startBundle('android:usb', 'org.example', 'org.example/.Main', androidScope)
+// @ts-expect-error the application catalog owns each write's connection generation
+desktop.stopBundle('device', 'org.example')
+// @ts-expect-error an Android write cannot omit the catalog user
+desktop.stopBundle('android:usb', 'org.example', { platform: 'android', connectionGeneration: 8 })
+// @ts-expect-error a Harmony operation cannot borrow an Android user
+desktop.uninstallBundle('device', 'org.example', { platform: 'harmony', connectionGeneration: 7, androidUserId: '0' })
+// @ts-expect-error every installation needs a pinned connection
+desktop.installBundle('device', 'example.hap', { platform: 'harmony' })
+// @ts-expect-error pinned metadata reads also require the operation scope
+desktop.getBundleInfos('android:usb', ['org.example'])
 const logs: Promise<string[]> = bridge.getLogs()
 const marked: Promise<string[]> = desktop.getLogs('snapshot')
 const cleared: Promise<number> = desktop.clearLogs('reset')
 const unsubscribe: () => void = desktop.on('terminalLogBoundary', (id: string) => {})
-const processes: Promise<Desktop.IProcess[]> = desktop.getProcessData()
+const processes: Promise<Desktop.DesktopProcess[]> = desktop.getProcessData()
 const usage: Promise<{ cpu: number; memory: number }> = desktop.getCpuAndMem()
 const stopped: Promise<void> = desktop.killProcess(worker.pid)
 desktop.killProcess(page.pid, page.creationTime)
@@ -70,6 +84,18 @@ desktop.sendToWindow('main', 'change', 'name', 1, { visible: false })
 const stored: Promise<void> = desktop.setSettingsStore('scale', 0.5)
 desktop.setMemStore('paths', ['a', 'b'])
 desktop.getMainStore('layout')
+
+async function streamRequests() {
+  const shell = await desktop.createShell('fixture')
+  const logs = await desktop.openDeviceLogs('fixture')
+  await desktop.activateShell(shell)
+  await desktop.resumeDeviceLogs(logs)
+  // @ts-expect-error log handles cannot be used as interactive shells
+  await desktop.writeShell(logs, 'example')
+  // @ts-expect-error shell handles cannot be used to close logs
+  await desktop.closeDeviceLogs(shell)
+}
+
 // @ts-expect-error dimensions use numeric values
 desktop.openWindow('https://example.org', undefined, { width: '640' })
 // @ts-expect-error a channel is required before the variable payload
