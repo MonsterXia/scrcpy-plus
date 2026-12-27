@@ -30,6 +30,7 @@ const args = {
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start', true],
   sampleAndroidProcess: ['android:fixture', 'request'], androidDraws: ['request', 10, 3],
   androidAudio: [true], androidAudioAck: [1],
+  androidPlaybackPreferences: [{ volume: 30, muted: true }],
   beginMirrorApkBatch: [], installMirrorApk: ['batch-1', '/tmp/sample.apk'], endMirrorApkBatch: ['batch-1'],
   beginAndroidInstall: ['android:fixture'], endAndroidInstall: [1], nativeMirrorVideo: [false, 'decode-error'],
   nativeMirrorInput: [{ type: 'touch', action: 'down', x: 4, y: 9 }], nativeMirrorAck: [3],

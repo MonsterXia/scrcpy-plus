@@ -43,6 +43,58 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   if (!initialSession) await act(async () => listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
   return { host, installs, notices, menus, listeners, inputs, acks, decoded, outputs, fits, frameStates, decoderErrors, decoderResets, videos, opens, main }
 }
+async function audioFixture(t) {
+  const reads = [], calls = [], closed = []
+  const f = await fixture(t, 'android', 'usb', { AudioContext: class {
+    createGain() { return { connect() {}, disconnect() {}, gain: { value: 1 } } }
+    async resume() {}
+    async close() { closed.push(this) }
+  } })
+  f.main.androidPlaybackPreferences = () => new Promise(resolve => reads.push(resolve))
+  f.main.androidAudio = async enabled => {
+    calls.push(enabled)
+    f.listeners.get('androidAudioState')(enabled ? 'playing' : 'off')
+  }
+  const click = key => act(async () => [...f.host.querySelectorAll('button')].find(b => b.textContent === key).click())
+  return { ...f, reads, calls, closed, click }
+}
+test('Android waits for local levels and never starts forwarding after cancellation or disconnect', async t => {
+  const f = await audioFixture(t)
+  const { reads, calls, closed, click } = f
+  await click('androidSoundEnable')
+  assert.deepEqual(calls, [])
+  await click('androidSoundDisable')
+  await click('androidSoundEnable')
+  await act(async () => reads[0]({ volume: 20, muted: true }))
+  assert.deepEqual(calls, [false])
+  await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'disconnected' }))
+  await act(async () => reads[1]({ volume: 50, muted: false }))
+  assert.deepEqual(calls, [false, false])
+  assert.equal(closed.length, 2)
+})
+
+test('temporary playback never saves, and write failures leave local controls available', async t => {
+  const { main, host, reads, calls, click } = await audioFixture(t)
+  await click('androidSoundEnable')
+  await act(async () => reads[0](null))
+  assert.match(host.textContent, /androidSoundTemporary/)
+  assert.equal(host.querySelector('input[type=range]').value, '100')
+  await click('androidSoundMute')
+  await click('androidSoundReset')
+  assert.equal(reads.length, 1)
+  await click('androidSoundDisable')
+  await click('androidSoundEnable')
+  await act(async () => reads[1]({ volume: 45, muted: true }))
+  main.androidPlaybackPreferences = async () => { throw Error('read only') }
+  await click('androidSoundUnmute')
+  assert.match(host.textContent, /settingsSaveFailed/)
+  main.androidPlaybackPreferences = async next => next === null && { volume: 100, muted: false }
+  await click('androidSoundReset')
+  assert.doesNotMatch(host.textContent, /settingsSaveFailed|androidSoundTemporary/)
+  assert.equal(host.querySelector('input[type=range]').value, '100')
+  assert.deepEqual(calls, [true, false, true])
+})
+
 for (const platform of ['android', 'ios']) test(platform + ' exposes the pin before the first frame', async t => {
   const f = await fixture(t, platform, 'usb', {}, { state: 'starting' })
   const pin = f.host.querySelector('button[aria-label="alwaysOnTop"]')
