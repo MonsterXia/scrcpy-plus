@@ -365,6 +365,8 @@ Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`And
 
 独立窗口和合并宿主共用 [投屏窗口操作](../../../../docs/scrcpy-plus/mirror-windows.md)。`main/window/mirrorPin.ts` 通过 `mirrorPin` 核对发送文档和当前窗口，`share/main/lib/window.ts` 与 `mergedMirrors.ts` 在置顶或归属变化时通过 `mirrorPinChanged` 回传系统状态。鸿蒙只在创建独立窗口时恢复置顶偏好。
 
+`main/window/mirrorOpacity.ts` 处理 `mirrorOpacity`。滑杆读取和调整均以当前宿主为准，`mirrorOpacityChanged` 将系统读回的百分比分发给同一窗口的投屏文档，`null` 表示系统无法调整。窗口不透明度不写入配置。
+
 投屏来源的 `claimGui` 回调在聚焦现有窗口时声明 GUI 所有权。选择合并中的设备会恢复宿主、退出其他设备的 HTML 全屏，再将键盘焦点交给所选设备的 WebContents。F12 直接打开触发快捷键的文档的开发者工具。自动化最后一个 lease 释放后，GUI 已接管的会话继续运行。iPhone 手动准备期间，同一设备的自动重连暂停，准备成功后由设置对话框重新打开会话。Android 临时概览连接单独保留清理所有权，关闭失败后必须重试释放，其他读取或投屏连接才能再次取得 USB。
 
 ## iOS USB WDA / ReplayKit

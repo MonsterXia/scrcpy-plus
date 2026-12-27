@@ -35,6 +35,7 @@ const args = {
   nativeMirrorInput: [{ type: 'touch', action: 'down', x: 4, y: 9 }], nativeMirrorAck: [3],
   nativeMirrorFit: [320, 640, 12, 8], showScreencast: [key], closeScreencast: [],
   fitScreencast: [500, 640, 32], mirrorPin: [42], getScreencastTarget: [], reportScreencastState: [1, 'starting'],
+  mirrorOpacity: [{ windowId: 42, percent: 75 }],
   createCaptureSession: [key], getDisplaySize: [key], startCaptureScreen: [session, 0.5, 7, false, true],
   retryCaptureVideo: [session, 7, 2], finishCaptureVideo: [session, 7, 2, true], stopCaptureScreen: [session],
   inputKey: [key, 3], touchDown: [key, 2, 6], touchMove: [key, 3, 7], touchUp: [key, 4, 8],

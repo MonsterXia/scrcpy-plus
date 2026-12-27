@@ -78,6 +78,9 @@ handle('getTheme', doc => doc.language === 'en-US' ? 'light' : 'dark')
 handle('getLanguage', doc => doc.language)
 handle('isCustomTitlebar', () => false)
 handle('getScreencastStore', (_, key) => prefs[key])
+handle('mirrorOpacity', (doc, change) => {
+  doc.win.webContents.send('mirrorOpacityChanged', { windowId: doc.win.id, percent: change?.percent ?? 100 })
+})
 handle('setScreencastStore', (_, key, value) => { prefs[key] = value })
 handle('getScreencastTarget', doc => ({ key: doc.key, name: doc.key, mirrorTitle: doc.key }))
 handle('mirrorPin', (doc, id) => {

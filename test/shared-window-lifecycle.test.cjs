@@ -124,6 +124,21 @@ test('a live window still appears and persists its position after resize', t => 
   win.destroy()
 })
 
+test('mirror window updates only reach documents in the same physical host', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const api = fixture()
+  const host = api.create({ name: 'host' })
+  const mirrors = ['first', 'second', 'other'].map(name => api.create({ name, detachable: true }))
+  const messages = () => mirrors.map(m => m.mirrorView.webContents.messages.length)
+  mirrors[0].mirrorHost = mirrors[1].mirrorHost = host
+  api.sendToMirrors(host, 'mirrorOpacityChanged', { percent: 50 })
+  assert.deepEqual(messages(), [1, 1, 0])
+  mirrors[0].mirrorHost = undefined
+  api.sendToMirrors(mirrors[0], 'mirrorOpacityChanged', { percent: 100 })
+  assert.deepEqual(messages(), [2, 1, 0])
+  assert.deepEqual(host.webContents.messages, [])
+})
+
 test('detachable custom titlebars receive independent window events and restore state from their own window', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const api = fixture()
