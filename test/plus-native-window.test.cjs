@@ -748,6 +748,68 @@ test('an iPhone kept by a client or a GUI still reconnects and awaits a fresh pr
   assert.equal(f.windows.length, 1)
 })
 
+test('title-bar close keeps the original native session until backend cleanup is confirmed', async t => {
+  const phone = { ...target(), state: 'ready' }
+  const f = managedMirror(t, phone)
+  const { controller, nativeMirrors, client } = f
+  await nativeMirrors.start(phone)
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const id = nativeMirrors.list()[0].id
+  const original = controller.sessions.forDevice(phone.key)
+  let closes = 0
+  f.backends[0].close = async () => { if (++closes === 1) throw Error('lost response') }
+  let prevented = false
+  win.emit('close', { preventDefault() { prevented = true } })
+  if (!prevented) win.destroy()
+  await new Promise(setImmediate)
+  assert.equal(win.isDestroyed(), false)
+  assert.equal(controller.sessions.forDevice(phone.key), original)
+  assert.equal(controller.sessions.get(original).state, 'error')
+  assert.equal(nativeMirrors.list()[0].cleanupOnly, true)
+  await assert.rejects(controller.start(phone.key, client()), { code: 'BUSY' })
+  await nativeMirrors.stop(id, 'gui')
+  assert.equal(win.isDestroyed(), true)
+  assert.equal(controller.sessions.get(original).state, 'stopped')
+})
+
+test('GUI starts are not queued behind a slow stop, and timed-out cleanup can be joined', async t => {
+  const phone = { ...target(), state: 'ready' }
+  const f = managedMirror(t, phone)
+  const { controller, nativeMirrors, client } = f
+  await nativeMirrors.start(phone)
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const id = nativeMirrors.list()[0].id
+  const original = controller.sessions.forDevice(phone.key)
+  const pending = Promise.withResolvers()
+  let closes = 0
+  f.backends[0].close = async () => { if (++closes === 1) await pending.promise }
+  controller.sessions.cleanupTimeoutMs = 25
+  const stop = nativeMirrors.stop(id, 'gui')
+  const rejected = assert.rejects(stop, { code: 'OUTCOME_UNKNOWN' })
+  const start = nativeMirrors.start(phone).then(() => 'started', () => 'blocked')
+  try {
+    assert.equal(await Promise.race([start, new Promise(resolve => setImmediate(() => resolve('queued')))]), 'blocked')
+    await rejected
+    assert.equal(controller.sessions.get(original).state, 'error')
+    assert.equal(nativeMirrors.list()[0].state, 'error')
+    const reports = win.frames.filter(([channel]) => channel === 'nativeMirrorState')
+    assert.equal(reports.at(-1)[1].cleanupOnly, true)
+    assert.equal(reports.at(-1)[1].state, 'error')
+    await assert.rejects(controller.start(phone.key, client()), { code: 'BUSY' })
+    const retry = nativeMirrors.stop(id, 'gui')
+    assert.equal(closes, 1)
+    pending.resolve()
+    await retry
+    assert.equal(controller.sessions.get(original).state, 'stopped')
+    assert.equal(f.windows.length, 1)
+  } finally {
+    pending.resolve()
+    await Promise.allSettled([start, rejected])
+  }
+})
+
 test('a failed Android stop accepts an explicit GUI stop retry without granting control', async t => {
   const phone = { ...target(), state: 'ready' }
   const f = managedMirror(t, phone)

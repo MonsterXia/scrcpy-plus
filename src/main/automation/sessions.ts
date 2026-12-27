@@ -7,7 +7,12 @@ import type { AutomationContext } from '../../common/automation/protocol'
 
 export type SessionState = 'starting' | 'authorizing' | 'waiting' | 'running' | 'disconnected' | 'error' | 'stopping' | 'stopped'
 export interface SessionInfo { sessionId: string; deviceKey: string; platform: string; name: string; state: SessionState; revision: number }
-export interface SessionControls { close(): Promise<void>; hide(): void; show(): void }
+export interface SessionControls {
+  close(): Promise<void>
+  hide(): void
+  show(): void
+  cleanupState?(state: 'stopping' | 'error'): void
+}
 interface Lease { exclusive?: boolean; leaseId: string; clientId: string; input: AbortController }
 // Cleanup outlives both a caller's deadline and a rejected backend close.
 // Its lease IDs identify who can retry release, never who can use the mirror.
@@ -86,7 +91,15 @@ export class AutomationSessions {
     if (state === 'stopped') return this.closed(id)
     if (state === 'stopping') this.beginCleanup(entry)
     else if (entry.cleanup && state !== 'error') return
-    if (entry.info.state !== state) { entry.info.state = state; entry.info.revision++ }
+    if (entry.info.state === state) return
+    entry.info.state = state
+    entry.info.revision++
+    // A caller can time out while the underlying close is still pending.
+    // Keep the window and device list in sync with the same bounded wait.
+    if (entry.cleanup && (state === 'stopping' || state === 'error')) {
+      try { entry.controls.cleanupState?.(state) }
+      catch { console.warn('Mirror cleanup status unavailable') }
+    }
   }
   closed(id: string) {
     const entry = this.entries.get(id)

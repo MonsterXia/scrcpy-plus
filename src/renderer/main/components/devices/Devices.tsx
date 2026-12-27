@@ -63,6 +63,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
   const favorite = (key: string) => Number(!!labels.get(key)?.favorite)
   const running = new Set(sessions.filter(session => session.state === 'running').map(session => session.deviceKey))
   const byDevice = new Map(sessions.map(session => [session.deviceKey, session]))
+  const layoutCount = sessions.filter(session => !session.cleanupOnly && session.state !== 'stopping').length
   const available = discovered.filter(device => !byDevice.has(device.key))
   available.sort((a, b) => favorite(b.key) - favorite(a.key))
   const selectable = available.filter(ready).map(device => device.key)
@@ -238,13 +239,13 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     <section aria-labelledby="mirror-sessions-heading" className={Style.section}>
       <div className={Style.sectionHeading}>
         <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{sessions.length}</span></h2>
-        <div className={Style.layoutControls}><span>{t('plusLayoutScope', { count: sessions.length })}</span>
+        <div className={Style.layoutControls}><span>{t('plusLayoutScope', { count: layoutCount })}</span>
           {layout === 'merged' && <button type="button" data-action="sync-tap" disabled={!!busy || running.size < 2}
             onClick={() => setSync({ key: '' })}>{t('tapGroupTitle')}</button>}
           {activePanel && <CompareScreens sessions={sessions} disabled={!!busy} />}
           <div className={Style.segmented} role="group" aria-label={t('plusLayoutMode')}>
             {(['independent', 'merged'] as const).map(value => <button type="button" key={value} data-layout={value}
-              aria-pressed={layout === value} disabled={!!busy || !sessions.length} onClick={() => void applyLayout(value)}>
+              aria-pressed={layout === value} disabled={!!busy || !layoutCount} onClick={() => void applyLayout(value)}>
               {t(value === 'independent' ? 'plusLayoutIndependent' : 'plusLayoutMerged')}
             </button>)}
           </div>

@@ -292,7 +292,7 @@ Android/Harmony 的 `automation/adapters/webTools.ts` 通过设备前台进程�
 
 `installSource.ts` 返回设备结果 value 与独立 cleanupConfirmed，清理异常不覆盖设备结果；harmonyTools 将确认安装和清理状态分别交付。GUI 遥控器键仍经过统一输入门禁，保留既有方向、确定及应用切换键码。
 
-`AutomationSessions.inUse` 通过窗口观察器提供统一的使用权判断，覆盖 GUI、自动化租约和首次启动中等待取得租约的请求。最后一位使用者退出或强制停止时，`sessions.ts` 立即撤销输入并保留清理记录。即使后端关闭失败、状态回到 `error`，旧租约也只能用于重试释放。超时后的重试等待同一项关闭操作，确认关闭后按 leaseId 保留重复释放记录五分钟。原生窗口和鸿蒙窗口通过 `getMirrorSessions` 的 `cleanupOnly` 标志区分待清理与连接失败。此时不再提供窗口聚焦、重连或布局入口，`stopMirrorSession` 可显式重试停止，原生窗口的 `nativeMirrorState` 也传递该标志。
+`AutomationSessions.inUse` 通过窗口观察器提供统一的使用权判断，覆盖 GUI、自动化租约和首次启动中等待取得租约的请求。最后一位使用者退出或强制停止时，`sessions.ts` 立即撤销输入并保留清理记录。即使后端关闭失败、状态回到 `error`，旧租约也只能用于重试释放。标题栏关闭、投屏页停止和最后一份租约释放都等待 `closeBackend` 对应的后端清理。`cleanupState` 同步等待与失败状态。超时后的重试等待同一项关闭操作，确认关闭后按 leaseId 保留重复释放记录五分钟。原生窗口和鸿蒙窗口通过 `getMirrorSessions` 的 `cleanupOnly` 标志区分待清理与连接失败。此时不再提供窗口聚焦、重连或布局入口，`stopMirrorSession` 可显式重试停止，原生窗口的 `nativeMirrorState` 也传递该标志。
 
 `CaptureScope.signal` 在 dispose 时取消原生视频启动/升档，传入 `NativeVideo.start` 与 `connectNativeVideo`；取消首帧等待仍走 onEnd 和 owned 资源清理。首帧已成功时取消监听不得抢先销毁返回的 stream。`SCRCPY_PLUS_CAPTURE_TRACE=1` 可启用 close/队列、首帧、onEnd、资源回收的时间点日志，默认关闭，不包含设备标识、命令、画面或原始错误；单设备隔离复现便于对应阶段。`onEnd-ended` 仅表示等待结束，必须看到 cleanup/close confirmed 才能确认释放。
 
