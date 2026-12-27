@@ -7,9 +7,10 @@ import { pathToFileURL } from 'node:url'
 import { isDev } from 'share/common/util'
 import { getUserDataPath, resolve } from 'share/main/lib/util'
 import { callAutomation } from '../../automation/client'
-import { defaultMcpPreferences, validPreferences } from '../../common/automation/mcp'
+import { defaultMcpPreferences, policyFor, validPreferences } from '../../common/automation/mcp'
 import type { McpSetup } from '../../common/automation/mcp'
-import { isRecord } from '../../common/automation/protocol'
+import { AutomationFault, isRecord } from '../../common/automation/protocol'
+import type { OperationHandler } from './service'
 import { getSettingsStore } from '../lib/store'
 import { mcpLaunch } from './mcpConfig'
 import { probeMcp } from './mcpProbe'
@@ -31,6 +32,7 @@ export function initMcpDesktop(
   controller: AutomationController,
   recordingSource: (key: string) => RecordingSource | undefined,
   taps: TapGroup,
+  register: (name: string, handler: OperationHandler) => void,
 ) {
   const url = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   function owner(e: IpcMainInvokeEvent) {
@@ -110,12 +112,22 @@ export function initMcpDesktop(
   })
   const flows = new DesktopWorkflow({
     ready,
+    draftAccess: () => {
+      const preferences = current()
+      return preferences.mode === 'automation' ? policyFor(preferences).allow : []
+    },
     call: phoneClient(profile),
     recorder: mirrorRecording,
     readCheckpoint: (id, context) => controller.checkpoint(id, context),
     recordingSource,
     canRecord: (device) => controller.sessions.canRecord(device),
     store: new JsonFileStore(getUserDataPath('data/phone-workflows.json')),
+  })
+  // Only the main window can inspect, edit or commit a proposal.
+  register('workflow.draft', async (params, context) => {
+    if (contents.isDestroyed() || contents.mainFrame.url !== url)
+      throw new AutomationFault('UNAVAILABLE', 'Open the desktop workspace first')
+    return flows.submitDraft(params, context.clientId)
   })
   const comparison = new MirrorComparison(controller)
   const workspace = BrowserWindow.fromWebContents(contents)

@@ -107,7 +107,7 @@ try {
     const names = Object.keys(server.tools)
     const expected = ['phone_back', 'phone_home', 'phone_list', 'phone_observe',
       'phone_open_app', 'phone_swipe', 'phone_tap', 'phone_type', 'phone_wait']
-    if (mode === 'automation') expected.push('phone_parallel','phone_record','phone_test','phone_replay')
+    if (mode === 'automation') expected.push('phone_parallel','phone_record','phone_test','phone_replay','phone_draft')
     assert.deepEqual(names.sort(), expected.sort())
     if (mode === 'automation') assert.equal(requireOk(await call('phone_record', { command: 'status' })).active, false)
     const status = requireOk(await call('phone_list', { statusOnly: true }))

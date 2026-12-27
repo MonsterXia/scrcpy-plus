@@ -94,6 +94,21 @@ export const operations: Record<string, OperationSchema> = {
   'ports.add': { description: descriptions['ports.add'], readOnly: false, parameters: { device: identity, direction: portDirection, local: identity, remote: identity }, required: ['device','direction','local','remote'] },
   'ports.remove': { description: descriptions['ports.remove'], readOnly: false, parameters: { device: identity, direction: portDirection, local: identity, remote: identity }, required: ['device','direction','local','remote'] },
 }
+// Adapter-only requests share the authenticated transport. Keep them out of
+// the public operation list used by the CLI and full-mode MCP clients.
+export const transportOperations: Record<string, OperationSchema> = {
+  ...operations,
+  'workflow.draft': {
+    description: descriptions.phone_draft,
+    readOnly: false,
+    parameters: {
+      script: { type: 'string', minLength: 1, maxLength: 65536 },
+      input: { type: 'boolean' },
+      launch: { type: 'boolean' },
+    },
+    required: ['script', 'input', 'launch'],
+  },
+}
 export interface AutomationRequest {
   apiVersion: 1; requestId: string; clientId: string; operation: string
   params: Record<string, unknown>; timeoutMs: number
@@ -110,8 +125,8 @@ export function parseRequest(value: unknown): AutomationRequest {
   for (const field of ['requestId', 'clientId']) {
     if (typeof value[field] !== 'string' || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(value[field] as string)) invalid(`Invalid ${field}`)
   }
-  if (typeof value.operation !== 'string' || !Object.hasOwn(operations, value.operation)) invalid('Unknown operation')
-  const definition = operations[value.operation as string]
+  if (typeof value.operation !== 'string' || !Object.hasOwn(transportOperations, value.operation)) invalid('Unknown operation')
+  const definition = transportOperations[value.operation]
   const timeoutMs = validateParameters(definition, value.params, value.timeoutMs)
   return { apiVersion: 1, requestId: value.requestId as string, clientId: value.clientId as string, operation: value.operation as string, params: value.params as Record<string, unknown>, timeoutMs }
 }

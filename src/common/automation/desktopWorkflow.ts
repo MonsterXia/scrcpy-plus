@@ -2,6 +2,8 @@
 import type { AutomationContext, ErrorCode } from './protocol'
 import type { ComparisonFrame, FrameMetadata } from './frames'
 import type { Workflow, WorkflowReport } from './workflow'
+import type { WorkflowDraft } from './workflowDraft'
+export type { WorkflowDraft } from './workflowDraft'
 
 export interface SavedWorkflow {
   name: string
@@ -9,6 +11,9 @@ export interface SavedWorkflow {
 }
 export const maxSaved = 30
 export type WorkflowCommand =
+  | { command: 'drafts' }
+  | { command: 'reject-draft'; id: string }
+  | ({ command: 'save-draft'; id: string } & SavedWorkflow)
   | { command: 'preview-report' | 'save-report'; runId: number }
   | { command: 'status' | 'list' | 'finish' | 'discard' | 'cancel' }
   | { command: 'record'; device: string; capacity?: number }
@@ -45,6 +50,7 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  drafts?: WorkflowDraft[]
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo
