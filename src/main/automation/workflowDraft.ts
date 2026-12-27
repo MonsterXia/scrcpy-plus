@@ -62,8 +62,10 @@ export class WorkflowDrafts {
         'Review pending drafts in the desktop app first'
       )
     const id = randomUUID()
-    const draft = {
+    const draft: WorkflowDraft = {
       id,
+      // Provenance is a display hint only. It grants no additional access.
+      ...(params.source === 'recording' && { source: params.source }),
       script: parsed,
       allow,
       expiresAt: Date.now() + lifetime,

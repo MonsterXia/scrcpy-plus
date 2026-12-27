@@ -391,7 +391,7 @@ export class IosMirror {
     result.push({ type: 'pointerUp' })
     return result
   }
-  input(input: NativeMirrorInput, expected?: { width: number; height: number; rotation?: number }, accepted?: () => void) {
+  input(input: NativeMirrorInput, expected?: { width: number; height: number; rotation?: number }, accepted?: () => void, pasteCurrent?: () => boolean) {
     const receivedAt = Date.now(), signal = this.inputLifetime.signal
     const guard = this.inputGuard()
     return this.enqueue(async () => {
@@ -422,7 +422,10 @@ export class IosMirror {
         const end = { x: Math.max(0, Math.min(1, input.x + input.dx / 2)), y: Math.max(0, Math.min(1, input.y + input.dy / 2)), at: 250 }
         await this.write('/mobilerun/actions?scale=1', this.actions(geometry, [{ x: input.x, y: input.y, at: 0 }, end]), signal, guard)
         this.refreshAfterGesture(signal)
-      } else if (input.type === 'text') await this.text(input.text, signal, guard)
+      } else if (input.type === 'text') await this.text(input.text, signal, () => {
+        guard()
+        if (pasteCurrent && !pasteCurrent()) throw new StaleIosInput()
+      })
       else await this.key(input.keyCode, signal, guard)
       accepted?.()
     }).catch(error => {

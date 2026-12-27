@@ -46,13 +46,21 @@ function setup(mode, started) {
 for (const mode of ['disabled', 'enabled', 'error', 'disconnect', 'wrong', 'large', 'cancel']) {
   test('desktop keeps device 2 step 4 failure and releases both leases with capture ' + mode, async () => {
     const started = Promise.withResolvers()
-    const { run, calls, cancel } = setup(mode, started)
+    const { run, calls, cancel, handle } = setup(mode, started)
     const pending = run(steps, mode === 'disabled' ? {} : { captureFailures: true })
     if (mode === 'cancel') {
       await started.promise
       await cancel()
     }
-    const { report, failureImages } = await pending
+    const { report, failureImages, runInfo } = await pending
+    const { issueText } = await handle({ command: 'preview-issue', runId: runInfo.id, row: 1, description: '' })
+    assert.match(issueText, /ASSERTION_FAILED/)
+    assert.doesNotMatch(issueText, /private|android:|Next/)
+    if (mode === 'disconnect') assert.match(issueText, /original mirror session/)
+    if (mode === 'large') assert.match(issueText, /image size limit/)
+    if (mode === 'cancel') assert.match(issueText, /screenshot was cancelled/)
+    if (mode === 'error') assert.match(issueText, /No screenshot available/)
+    assert.ok(!Object.hasOwn(report, 'missingImages'))
     assert.equal(report.results[0].passed, true)
     const failed = report.results[1]
     assert.equal(failed.steps[3].index, 4)

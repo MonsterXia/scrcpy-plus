@@ -40,11 +40,16 @@ function installFixture() {
   const listeners = new Map(), inputs = [], errors = []
   window.addEventListener('error', event => errors.push(event.message))
   window.addEventListener('unhandledrejection', event => errors.push(String(event.reason)))
-  Object.defineProperty(navigator, 'clipboard', { value: undefined })
+  const clipboard = { reads: 0, text: '投屏 A1\nLine 👋' }
+  Object.defineProperty(navigator, 'clipboard', { value: {
+    async readText() { clipboard.reads++; return clipboard.text },
+  } })
   window.preload = { setTitle() {} }
   window.main = {
     on: (key, fn) => { listeners.set(key, fn); return () => listeners.delete(key) },
     getLanguage: async () => 'en-US',
+    mirrorPin: async () => ({ windowId: 1, pinned: false }),
+    showContextMenu: async (_x, _y, items) => { clipboard.menu = items[0] },
     nativeMirrorInfo: async () => session,
     nativeMirrorInput: async input => inputs.push(input.text ?? input.keyCode ?? input.type),
     nativeMirrorOpen: async () => {},
@@ -65,6 +70,20 @@ function installFixture() {
   }
   window.probe = {
     errors,
+    clipboard,
+    paste(modifier) {
+      if (modifier) key('v', { [modifier]: true })
+      const data = new DataTransfer()
+      data.setData('text/plain', clipboard.text)
+      data.setData('text/html', '<strong>ignored</strong>')
+      const accepted = area.dispatchEvent(new ClipboardEvent('paste', { ...event, clipboardData: data }))
+      if (accepted || area.value) throw Error('Paste must not modify the local editor')
+    },
+    context() {
+      delete clipboard.menu
+      canvas().dispatchEvent(new MouseEvent('contextmenu', event))
+    },
+    choosePaste() { listeners.get('clickContextMenu')(clipboard.menu.click) },
     language: locale => listeners.get('updateLanguage')(locale),
     state: state => listeners.get('nativeMirrorState')({ ...session, state }),
     focus() {
@@ -199,6 +218,21 @@ async function check() {
       }
       await run("probe.begin(); probe.finish('')")
       await expect()
+      const { reads, text: pasted } = await run('probe.clipboard')
+      for (const modifier of ['ctrlKey', 'metaKey', null]) {
+        await run(`probe.paste(${JSON.stringify(modifier)})`)
+        await expect(pasted)
+      }
+      const catalog = require('../src/common/langs/' + locale + '.json')
+      if (platform === 'android') await wait(`document.body.innerText.includes(${JSON.stringify(catalog.nativePasteAndroid)})`)
+      await run('probe.context()')
+      await wait('!!probe.clipboard.menu')
+      assert.equal(await run('probe.clipboard.reads'), reads)
+      assert.equal(await run('probe.clipboard.menu.label'), platform === 'android' ? catalog.nativePasteAndroidMenu : catalog.screencastPasteHost)
+      await run('probe.choosePaste()')
+      await expect(pasted)
+      assert.equal(await run('probe.clipboard.reads'), reads + 1)
+      assert.deepEqual(await other.run('probe.take()'), [])
       assert.equal(await run('probe.keys()'), true, 'Shift+Tab must focus tools')
       await expect('a', ...(platform === 'android' ? [21] : []), 61)
       await run('probe.focus(); probe.begin(); probe.toggle()')

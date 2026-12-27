@@ -144,6 +144,19 @@ test('baseline files omit bindings, script contents and device keys, reports and
   }
 })
 
+test('a baseline never supplies an assertion failure attachment', async t => {
+  const directory = await storage(t)
+  const { run, save, handle } = setup(directory)
+  const { checkpoint, runInfo } = await run([step, { action: 'assert_app', name: 'missing.example' }], { checkpoint: 1 })
+  const { baseline } = await save(checkpoint.runId)
+  const request = { command: 'preview-issue', row: 1, runId: runInfo.id, description: '' }
+  const { issueText } = await handle(request)
+  assert.match(issueText, /ASSERTION_FAILED/)
+  assert.doesNotMatch(issueText, /Build A|baseline|data:image/i)
+  const screenshot = 'data:image/png;base64,' + Buffer.from(baseline.png).toString('base64')
+  assert.equal((await handle({ ...request, screenshot })).error, 'INVALID_ARGUMENT')
+})
+
 test('IPC refuses injected images, paths, forged run IDs, invalid fields and expired or discarded captures', async t => {
   const directory = await storage(t)
   const { run, capture, handle, save, remove, read } = setup(directory)

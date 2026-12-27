@@ -73,7 +73,7 @@ test('desktop validates saved scripts, rejects unknown fields and never commits 
     (await handle('save', { name, script: { ...script, variables: {} } })).error,
     'INVALID_ARGUMENT',
   )
-  assert.deepEqual(await handle('list'), { saved: [] })
+  assert.deepEqual(await handle('list'), { saved: [], folders: [] })
   const result = await handle('save', { name, script })
   assert.deepEqual(result.saved, [{ name, script }])
   assert.equal((await handle('save', { name, script })).error, 'BUSY')
@@ -455,6 +455,25 @@ test('unconfirmed typing cannot leak through a later suggestion or add a type st
   const { captured } = await handle('finish')
   assert.equal(captured.suggestions, undefined)
   assert.deepEqual(captured.script.steps.map(({ action }) => action), ['tap'])
+})
+
+test('multiline paste filters individual rows in earlier and later label suggestions, with a bounded fallback', () => {
+  const { Recording } = load('src/common/automation/recording.ts')
+  for (const lines of [32, 33]) {
+    const recording = new Recording()
+    const tap = label => recording.add(
+      { action: 'tap', x: .5, y: .5, orientation: 'portrait' },
+      { start: 1, target: { label, role: 'Button' } },
+    )
+    tap('Earlier')
+    tap('Search 粘贴标记🚀')
+    recording.excludeInput(['First-line', '粘贴标记🚀', 'Last-line', ...Array(lines - 3).fill('row')].join('\r\n'))
+    tap('Search LAST-LINE')
+    tap('Later')
+    assert.deepEqual(recording.suggestions.map(s => s.label), lines === 32 ? ['Earlier', 'Later'] : [])
+    assert.doesNotMatch(JSON.stringify(recording.snapshot(true)), /粘贴标记|🚀|last-line/i)
+    assert.equal(recording.snapshot().steps.length, 4)
+  }
 })
 
 test('typing echoed into a button cannot become a recorded suggestion', async () => {

@@ -126,7 +126,7 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
       {failed && <p className={Style.alert} role="alert">{t('processLoadError')}</p>}
       {active && device && store.toolDevice?.platform === 'android' && <AndroidPerformance
         key={JSON.stringify([scope?.connectionGeneration, scope?.androidUserId])}
-        device={device} bundle={selected?.bundleName}
+        device={device} model={store.toolDevice.model} bundle={selected?.bundleName}
         target={scope?.connectionGeneration !== undefined && scope.androidUserId && selected?.uid && selected.pid ? {
           generation: scope.connectionGeneration, user: scope.androidUserId, uid: selected.uid,
           pid: Number(selected.pid), name: selected.name,

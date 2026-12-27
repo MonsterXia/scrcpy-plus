@@ -5,7 +5,7 @@ const createRoot = setup(), { act } = React
 async function fixture(t, platform = 'android', transport, extraGlobals = {}, initialSession) {
   const listeners = new Map(), inputs = [], acks = [], decoded = [], outputs = [], fits = []
   const frameStates = [], decoderErrors = [], decoderResets = [], videos = [], opens = []
-  const installs = [], notices = []
+  const installs = [], notices = [], menus = []
   const main = {
     mirrorPin: async id => listeners.get('mirrorPinChanged')({ windowId: 8, pinned: id === 8 }),
     beginMirrorApkBatch: async () => 'batch-1',
@@ -23,6 +23,7 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   const App = load('src/renderer/native-mirror/App.tsx', {
     'common/androidQuality': load('src/common/androidQuality.ts'),
     'common/util': { t: (key, args) => key + (args?.path || args?.name || '') },
+    'share/renderer/lib/contextMenu': (_event, items, current) => menus.push({ items, current }),
     'share/renderer/lib/util': { isFileDrop: event => event.dataTransfer.types.includes('Files'), notify: message => notices.push(message) },
     'share/renderer/components/ToolbarIcon': load('src/share/renderer/components/ToolbarIcon.tsx').default,
     '@scrcpy-plus/ui-toolbar/react': {
@@ -40,7 +41,7 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   await act(async () => root.render(React.createElement(App)))
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
   if (!initialSession) await act(async () => listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
-  return { host, installs, notices, listeners, inputs, acks, decoded, outputs, fits, frameStates, decoderErrors, decoderResets, videos, opens, main }
+  return { host, installs, notices, menus, listeners, inputs, acks, decoded, outputs, fits, frameStates, decoderErrors, decoderResets, videos, opens, main }
 }
 for (const platform of ['android', 'ios']) test(platform + ' exposes the pin before the first frame', async t => {
   const f = await fixture(t, platform, 'usb', {}, { state: 'starting' })
@@ -189,6 +190,123 @@ function keyboard(f) {
     },
   }
 }
+
+function paste(area, text) {
+  const event = new window.Event('paste', { bubbles: true, cancelable: true })
+  event.clipboardData = { getData(type) { assert.equal(type, 'text/plain'); return text } }
+  area.dispatchEvent(event)
+  assert.ok(event.defaultPrevented)
+}
+const multiline = '电脑 A1\nsecond line 👋'
+for (const platform of ['android', 'ios']) test(`${platform} keyboard and native menu paste once, validate plain text and leave no local value`, async t => {
+  const f = await fixture(t, platform, 'usb')
+  const { area, key, input } = keyboard(f)
+  for (const options of [{ ctrlKey: true }, { metaKey: true }, null]) {
+    await act(async () => {
+      if (options) key('v', options)
+      paste(area, multiline)
+      input(multiline)
+    })
+  }
+  assert.equal(area.value, '')
+  assert.deepEqual(f.inputs.map(i => [i.type, i.paste, i.text]), Array(3).fill(['text', true, multiline]))
+  assert.deepEqual(f.notices, platform === 'android' ? Array(3).fill('nativePasteAndroid') : [])
+  f.notices.length = 0
+  await act(async () => {
+    for (const bad of ['', 'x\0y', '👋'.repeat(8193)]) paste(area, bad)
+    paste(area, '👋'.repeat(8192))
+  })
+  assert.deepEqual(f.notices.slice(0, 3),
+    ['nativePastePlainText', 'nativePastePlainText', 'nativePasteTooLong'])
+  assert.equal(f.inputs.length, 4)
+  assert.equal(f.inputs.at(-1).text.length, 16384)
+})
+
+test('context menu reads only on command and discards a late clipboard result after a focus or connection change', async t => {
+  const f = await fixture(t)
+  const other = await fixture(t, 'ios', 'usb')
+  const reads = []
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
+    readText() { const result = Promise.withResolvers(); reads.push(result); return result.promise },
+  } })
+  t.after(() => { delete window.navigator.clipboard })
+  const open = () => {
+    f.host.querySelector('canvas').dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    return f.menus.at(-1)
+  }
+  const abandoned = open()
+  assert.equal(abandoned.items[0].label, 'nativePasteAndroidMenu')
+  keyboard(other)
+  assert.equal(abandoned.current(), false)
+  await abandoned.items[0].click()
+  assert.equal(reads.length, 0)
+  const state = value => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: value })
+  for (const interrupt of [
+    () => { keyboard(other); keyboard(f) },
+    () => { window.dispatchEvent(new window.Event('blur')); keyboard(f) },
+    () => { state('disconnected'); state('running') },
+  ]) {
+    const pending = open().items[0].click()
+    await act(async () => interrupt())
+    reads.at(-1).resolve(multiline)
+    await pending
+    assert.equal(f.inputs.length + other.inputs.length, 0)
+  }
+  const denied = open().items[0].click()
+  reads.at(-1).reject(Error('sensitive'))
+  await denied
+  assert.deepEqual(f.notices, ['nativePasteDenied'])
+  const valid = open().items[0].click()
+  reads.at(-1).resolve(multiline)
+  await valid
+  assert.equal(reads.length, 5)
+  assert.deepEqual(f.inputs.map(i => i.text), [multiline])
+  assert.equal(other.inputs.length, 0)
+})
+
+for (const format of ['png', 'h264']) test(`iPhone ${format} replacement at the same size expires a pending clipboard read`, async t => {
+  const f = await fixture(t, 'ios', 'usb', {
+    Blob, createImageBitmap: async () => ({ width: 390, height: 844, close() {} }),
+  })
+  const canvas = f.host.querySelector('canvas')
+  canvas.getContext = () => ({ drawImage() {} })
+  const frame = async geometryEpoch => {
+    await act(async () => f.listeners.get('nativeMirrorFrame')({
+      sessionId: 'owned-session', sequence: geometryEpoch, timestamp: geometryEpoch, geometryEpoch, format, data: Uint8Array.of(1),
+    }))
+    if (format === 'h264') await act(async () => f.outputs.at(-1)({ displayWidth: 390, displayHeight: 844, close() {} }))
+  }
+  const read = Promise.withResolvers()
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { readText: () => read.promise } })
+  t.after(() => { delete window.navigator.clipboard })
+  await frame(1)
+  canvas.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  const pending = f.menus.at(-1).items[0].click()
+  await frame(2)
+  read.resolve(multiline)
+  await pending
+  assert.deepEqual(f.acks, [1, 2])
+  assert.equal(f.inputs.length, 0)
+  await act(async () => paste(keyboard(f).area, multiline))
+  assert.deepEqual(f.inputs.map(i => i.display.geometryEpoch), [2])
+})
+
+test('iPhone blur drops queued pastes and cancels only pending writes in the main process', async t => {
+  const f = await fixture(t, 'ios', 'usb')
+  const { area } = keyboard(f)
+  const gate = Promise.withResolvers()
+  f.main.nativeMirrorInput = async input => {
+    f.inputs.push(input)
+    if (input.type === 'text') await gate.promise
+  }
+  await act(async () => {
+    paste(area, 'first')
+    paste(area, 'queued')
+    area.blur()
+    gate.resolve()
+  })
+  assert.deepEqual(f.inputs.map(input => input.text ?? input.type), ['first', 'cancelPaste'])
+})
 
 for (const platform of ['android', 'ios']) test(`${platform} commits each composition once on either side of the final input`, async t => {
   const f = await fixture(t, platform, 'usb')

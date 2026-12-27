@@ -33,6 +33,7 @@ Preconditions:
 - **空概览入口**　点击 `[data-navigation="overview"]`，在 `mcp-overview` 确认没有连接设备。点该面板的「设置」，确认仍为 Cursor 和简化模式。在「AI 客户端」选择「其他客户端（JSON）」。`mcp-json` 的启动参数包含 `mcp-json` 和原平台筛选，连接验证 9 个工具。
 
 - **脚本草稿**　同一临时配置重启进入设置。选择多设备自动化，用本机 stdio 模拟客户端提交只读草稿。中文深色在「多端投屏 → 自动化 → MCP 草稿」核对逐步权限警告、取消和拒绝，英文浅色核对修改脚本、命名另存和脚本库文件。查看 `draft-invalid`、`draft-review`、`draft-saved`。客户端无权代替桌面用户确认。
+- **录制交接**　`recorded-draft.cjs` 将模拟手机的操作限制在内存，仅向临时桌面递交已停止的录制。`recording-draft-zh` 核对控件类型、比例坐标警告和变量名后拒绝。`recording-draft-en` 核对重名保护，另存后从磁盘重新读取脚本，用新连接、新模拟设备和新输入值回放。`recording-draft-saved` 应同时保留两个脚本。
 
 ## Gotchas
 

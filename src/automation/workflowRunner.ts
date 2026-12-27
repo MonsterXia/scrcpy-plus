@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { AutomationFault, checkContext, isRecord, MAX_IMAGE_BYTES } from '../common/automation/protocol'
 import type { DeviceReport, StepReport, WorkflowReport, WorkflowRun } from '../common/automation/workflow'
-import type { FailureImage, ReadCheckpoint, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
+import type { FailureImage, MissingImage, ReadCheckpoint, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
 import { phonePlatforms, type PhonePlatform } from '../common/automation/phone'
 import { PhoneController, type PhonePresentation } from './phone'
 import type { PhoneRequest } from './phoneSession'
@@ -13,6 +13,7 @@ interface RunContext {
 }
 interface BatchOptions extends RunContext {
   failureImages?: FailureImage[]
+  missingImages?: Record<number, MissingImage>
   checkpoint?: { frames: WorkflowCheckpoint['frames']; index: number; read: ReadCheckpoint }
   progress?: (deviceIndex: number, completed: number) => void
 }
@@ -91,6 +92,14 @@ async function executeBatch(
     result.screen = screen
   }
 
+  function captureFailure(error: unknown) {
+    const code = error instanceof AutomationFault ? error.code : undefined
+    if (signal.aborted || code === 'CANCELLED') return 'cancelled'
+    if (code === 'TIMEOUT') return 'timeout'
+    if (code === 'NOT_FOUND') return 'disconnected'
+    return 'unavailable'
+  }
+
   // Wait only on the device that just completed this step. Never retry a
   // user action or let image collection change the step's verdict.
   async function capture(phone: PhoneController, row: WorkflowCheckpoint['frames'][number], read: ReadCheckpoint) {
@@ -104,9 +113,7 @@ async function executeBatch(
       row.platform = platform
       row.shot = { status: 'captured', metadata, png: Uint8Array.from(png) }
     } catch (error) {
-      const code = error instanceof AutomationFault ? error.code : undefined
-      row.shot = { status: signal.aborted || code === 'CANCELLED' ? 'cancelled' :
-        code === 'TIMEOUT' ? 'timeout' : code === 'NOT_FOUND' ? 'disconnected' : 'unavailable' }
+      row.shot = { status: captureFailure(error) }
     }
   }
 
@@ -154,11 +161,18 @@ async function executeBatch(
           // the optional diagnostic screenshot cannot be captured.
           if (phone && entry.code === 'ASSERTION_FAILED' && !signal.aborted) {
             const until = Math.min(deadline, Date.now() + 6000)
-            if (options.failureImages && bytesLeft > 0) {
-              const bytes = await phone.failureImage(device, until, signal).catch(() => undefined)
-              if (bytes && reserveImage(bytes, 8 * 1024 * 1024)) {
-                options.failureImages.push({ device, index: entry.index, png: Uint8Array.from(bytes) })
+            if (options.failureImages) {
+              let missing: MissingImage | undefined
+              try {
+                const bytes = bytesLeft > 0 ? await phone.failureImage(device, until, signal) : undefined
+                if (bytes && reserveImage(bytes, 8 * 1024 * 1024)) {
+                  options.failureImages.push({ device, index: entry.index, png: Uint8Array.from(bytes) })
+                } else missing = bytes?.byteLength === 0 ? 'unavailable' : 'limit'
+              } catch (error) {
+                missing = error instanceof AutomationFault && error.code === 'UNAVAILABLE'
+                  ? 'sessionUnavailable' : captureFailure(error)
               }
+              if (missing && options.missingImages) options.missingImages[index] = missing
             } else if (run.image) {
               const screen = await phone.evidence(device, until, signal).catch(() => undefined)
               if (screen) attachScreen(result, screen)

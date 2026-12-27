@@ -995,6 +995,179 @@ test('recording captures only the selected device; portable replay takes fresh b
   assert.equal(data(await record('cancel')).cancelled, true)
 })
 
+test('a stopped recording reaches desktop review once and replays from the library on another phone', async (t) => {
+  const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
+  const store = new Map()
+  const desktop = () => new DesktopWorkflow({
+    draftAccess: () => ['view', 'input'],
+    store,
+    recorder: { finish() {} },
+    ready: assert.fail,
+    call: assert.fail,
+  })
+  const inbox = desktop()
+  t.after(() => inbox.reset())
+  const f = await fixture(t, {
+    ...automation,
+    flags: ['--allow', 'view,input'],
+    custom(request, context, done) {
+      if (request.operation === 'workflow.draft')
+        return done(inbox.submitDraft(request.params, context.clientId))
+    },
+  })
+  const device = android.key
+  const record = (command, extra = {}) => f.call('phone_record', { command, ...extra })
+  const def = (await f.client.listTools()).tools.find((tool) => tool.name === 'phone_record')
+  assert.ok(def.inputSchema.properties.command.enum.includes('submit'))
+  assert.equal(def.inputSchema.properties.recordingId.type, 'string')
+  data(await record('start', { device }))
+  data(await f.call('phone_observe', { device, image: false }))
+  data(await f.call('phone_type', { device, text: 'original value', image: false }))
+  const { recordingId, recording } = data(await record('stop'))
+  assert.match(recordingId, /^[a-f0-9-]{36}$/)
+  assert.deepEqual(recording.steps, [{ action: 'type', variable: 'input1' }])
+  assert.equal(only(f, 'workflow.draft').length, 0)
+  const before = f.calls.length
+  for (const extra of [
+    { device }, { devices: both }, { recording }, { script: recording }, { variables: { input1: 'override' } },
+    { preferLabels: false }, { replace: true }, { source: 'recording' }, { input: true },
+  ]) assert.equal(error(await record('submit', { recordingId, ...extra })).code, 'INVALID_ARGUMENT')
+  assert.equal(error(await record('status', { recordingId })).code, 'INVALID_ARGUMENT')
+  assert.equal(error(await record('submit')).code, 'INVALID_ARGUMENT')
+  assert.equal(error(await record('submit', { recordingId: 'other' })).code, 'NOT_FOUND')
+  const receipt = data(await record('submit', { recordingId }))
+  assert.deepEqual(receipt, { pending: true, id: receipt.id })
+  assert.notEqual(receipt.id, recordingId)
+  assert.match(error(await record('submit', { recordingId })).message, /already submitted/)
+  assert.deepEqual(f.calls.slice(before).map((request) => request.operation), ['workflow.draft'])
+  assert.deepEqual(f.calls[before].params, {
+    script: JSON.stringify(recording), input: true, launch: false, source: 'recording',
+  })
+  assert.notEqual(f.calls[before].clientId, only(f, 'sessions.start')[0].clientId)
+  await f.close()
+
+  const { drafts: [pending] } = await inbox.handle({ command: 'drafts' })
+  assert.equal(pending.id, receipt.id)
+  assert.equal(pending.source, 'recording')
+  assert.deepEqual(pending.script, recording)
+  assert.equal(store.size, 0)
+  const saved = await inbox.handle({ command: 'save-draft', id: pending.id, name: 'reviewed', script: pending.script })
+  assert.deepEqual(saved.drafts, [])
+  const library = await desktop().handle({ command: 'list' })
+  assert.deepEqual(library.saved, [{ name: 'reviewed', script: recording }])
+  const g = await fixture(t, { ...automation, legacy: true })
+  assert.equal(error(await g.call('phone_record', { command: 'submit', recordingId })).code, 'NOT_FOUND')
+  const replay = { recording: library.saved[0].script, devices: [harmony.key] }
+  assert.equal(error(await g.call('phone_replay', replay)).code, 'INVALID_ARGUMENT')
+  assert.deepEqual(g.calls, [])
+  assert.equal(data(await g.call('phone_replay', { ...replay, variables: { input1: 'rebound' } })).passed, true)
+  assert.deepEqual(only(g, 'sessions.start').map((request) => request.params.device), [harmony.key])
+  assert.deepEqual(writes(g).map((request) => request.params), [{ session: 's:' + harmony.key, text: 'rebound' }])
+})
+
+test('recording submission refuses a wait that repeats typed input', async (t) => {
+  const f = await fixture(t, automation)
+  const device = android.key
+  data(await f.call('phone_record', { command: 'start', device }))
+  data(await f.call('phone_observe', { device, image: false }))
+  data(await f.call('phone_type', { device, text: 'Settings', image: false }))
+  data(await f.call('phone_wait', { device, text: 'Settings', image: false }))
+  const stopped = data(await f.call('phone_record', { command: 'stop' }))
+  assert.equal(stopped.submissionUnavailable, 'input-echo')
+  assert.equal(stopped.recordingId, undefined)
+  const attempt = error(await f.call('phone_record', { command: 'submit', recordingId: 'other' }))
+  assert.match(attempt.message, /input/i)
+  assert.doesNotMatch(attempt.message, /Settings/)
+  assert.equal(only(f, 'workflow.draft').length, 0)
+})
+
+test('recording submission permits a manual retry only after a definite refusal', async (t) => {
+  let attempts = 0
+  const f = await fixture(t, {
+    ...automation,
+    custom(request) {
+      if (request.operation === 'workflow.draft')
+        return ++attempts === 1 ? failure('BUSY') : failure('TIMEOUT', 'unknown')
+    },
+  })
+  const device = android.key
+  data(await f.call('phone_record', { command: 'start', device }))
+  data(await f.call('phone_wait', { device, text: 'Settings', image: false }))
+  const { recordingId } = data(await f.call('phone_record', { command: 'stop' }))
+  const submit = () => f.call('phone_record', { command: 'submit', recordingId })
+  assert.equal(error(await submit()).code, 'BUSY')
+  assert.equal(attempts, 1)
+  assert.equal(error(await submit()).outcome, 'unknown')
+  assert.equal(error(await submit()).code, 'OUTCOME_UNKNOWN')
+  assert.equal(attempts, 2)
+})
+
+test('recording IDs reject stale, incomplete, cancelled and concurrent submissions before transport', async (t) => {
+  const { PhoneAutomation } = load('src/mcp/workflowTools.ts')
+  const device = android.key
+  const policy = { mode: 'automation', platforms: mcpPlatforms, allow: ['view'] }
+  const pending = Promise.withResolvers()
+  const deliveries = []
+  const start = t.mock.fn(async () => {})
+  const connection = new PhoneAutomation(async (operation, params) => {
+    switch (operation) {
+      case 'devices.list': return { devices: [android], errors: [] }
+      case 'sessions.start': return { deviceKey: device, platform: 'android', sessionId: 'S', leaseId: 'L' }
+      case 'sessions.get':
+      case 'sessions.wait': return { state: 'running' }
+      case 'sessions.release': return {}
+      case 'layout.dump': return layout(xml())
+      case 'screen.capture': return { frame: { frameId: 'F', sessionId: 'S', width: 240, height: 400, stale: false }, bytes: png }
+      case 'workflow.draft':
+        deliveries.push(params)
+        return pending.promise
+      default: assert.fail(operation)
+    }
+  }, policy, assert.fail, start)
+  t.after(() => connection.close())
+  const run = (name, args) => connection.run(name, args, undefined, signal)
+  const record = (command, extra) => run('phone_record', { command, ...extra })
+  const submit = (recordingId) => record('submit', { recordingId })
+  const capture = async (count) => {
+    await record('start', { device })
+    for (let i = 0; i < count; i++) await run('phone_wait', { device, text: 'Settings', image: false })
+    return record('stop')
+  }
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const first = await capture(1)
+  await record('start', { device })
+  await assert.rejects(submit(first.recordingId), { code: 'BUSY', message: /Stop recording/ })
+  await record('cancel')
+  await assert.rejects(submit(first.recordingId), { code: 'CANCELLED' })
+  for (const [count, reason] of [[0, 'empty'], [101, 'truncated']]) {
+    const stopped = await capture(count)
+    assert.equal(stopped.recordingId, undefined)
+    assert.equal(stopped.submissionUnavailable, reason)
+    await assert.rejects(submit(first.recordingId), { code: 'INVALID_ARGUMENT', message: new RegExp(reason) })
+  }
+  const expired = await capture(1)
+  now += 15 * 60 * 1000
+  await assert.rejects(submit(expired.recordingId), { code: 'NOT_FOUND', message: /expired/ })
+  const { recordingId, recording } = await capture(1)
+  assert.notEqual(recordingId, expired.recordingId)
+  await assert.rejects(submit(expired.recordingId), { code: 'NOT_FOUND', message: /matching/ })
+  const starts = start.mock.callCount()
+  policy.allow = []
+  await assert.rejects(submit(recordingId), { code: 'UNAUTHORIZED' })
+  assert.deepEqual(deliveries, [])
+  policy.allow = ['view']
+  recording.steps[0].text = 'attempted replacement'
+  const firstSubmit = submit(recordingId)
+  await assert.rejects(submit(recordingId), { code: 'BUSY', message: /in progress/ })
+  await assert.rejects(record('start', { device }), { code: 'BUSY' })
+  pending.resolve({ pending: true })
+  assert.deepEqual(await firstSubmit, { pending: true })
+  assert.equal(start.mock.callCount(), starts)
+  assert.equal(deliveries.length, 1)
+  assert.equal(JSON.parse(deliveries[0].script).steps[0].text, 'Settings')
+})
+
 test('numbered recording follows a moved button across MCP connections and the desktop script library', async (t) => {
   const device = android.key
   const size = { width: 1080, height: 2400 }

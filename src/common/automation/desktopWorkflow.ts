@@ -10,6 +10,28 @@ import type { WorkflowDraft } from './workflowDraft'
 export interface SavedWorkflow {
   name: string
   script: Workflow
+  folder?: string
+}
+export interface WorkflowFolder {
+  id: string
+  name: string
+  parent?: string
+}
+// The root has the empty ID. Use the same set for the deletion preview
+// and the actual removal, regardless of storage order or nesting depth.
+export function folderSubtree(folders: readonly WorkflowFolder[], id: string) {
+  const children = new Map<string, string[]>()
+  for (const folder of folders) {
+    const parent = folder.parent ?? ''
+    const group = children.get(parent)
+    if (group) group.push(folder.id)
+    else children.set(parent, [folder.id])
+  }
+  const result = new Set([id])
+  for (const current of result) {
+    for (const child of children.get(current) ?? []) result.add(child)
+  }
+  return result
 }
 export const maxSaved = 30
 export type WorkflowCommand =
@@ -22,11 +44,23 @@ export type WorkflowCommand =
   | { command: 'history'; script?: Workflow }
   | { command: 'set-history-limit'; limit: HistoryLimit }
   | { command: 'clear-history' }
+  | {
+      command: 'preview-issue' | 'save-issue'
+      runId: number
+      row: number
+      description: string
+      screenshot?: string
+      omitted?: 'released' | 'broken'
+    }
   | { command: 'preview-report' | 'save-report'; runId: number }
   | { command: 'status' | 'list' | 'finish' | 'discard' | 'cancel' }
   | { command: 'record'; device: string; capacity?: number }
   | ({ command: 'save'; replace?: boolean } & SavedWorkflow)
-  | { command: 'delete'; name: string }
+  | { command: 'delete'; name: string; folder?: string }
+  | { command: 'edit-script'; name: string; folder: string; newName: string; destination: string }
+  | { command: 'new-folder'; name: string; parent: string }
+  | { command: 'edit-folder'; id: string; name: string; parent: string }
+  | { command: 'delete-folder'; id: string; confirm: true }
   | {
       command: 'run'
       devices: string[]
@@ -65,6 +99,7 @@ export interface WorkflowResponse {
   history?: WorkflowHistory
   currentVersion?: string
   historyFailed?: boolean
+  issueText?: string
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo
@@ -73,6 +108,7 @@ export interface WorkflowResponse {
   captured?: { skipped: number; script: Workflow; suggestions?: TapSuggestion[] }
   running?: RunStatus
   saved?: SavedWorkflow[]
+  folders?: WorkflowFolder[]
   report?: WorkflowReport
   // Separate from the copyable report. An empty list means capture was
   // requested but there were no usable failure images.
@@ -103,8 +139,12 @@ export interface ReportPreview {
 export interface WorkflowRunInfo {
   id: number
   retryOf?: number
+  // Present when capture was requested, even after the renderer drops its
+  // images. Indexed by result position, outside the copyable device report.
+  missingImages?: Record<number, MissingImage>
   eligible: { device: string; identity: string }[]
 }
+export type MissingImage = 'timeout' | 'cancelled' | 'disconnected' | 'limit' | 'unavailable' | 'sessionUnavailable'
 export interface FailureImage {
   device: string
   index: number
