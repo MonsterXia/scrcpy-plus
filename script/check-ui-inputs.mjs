@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Run after build:vendor. Prints a per-package inventory for the current renderer.
 import { localPackage } from './lib/local-packages.mjs'
+import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,6 +12,9 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const read = file => fs.readFileSync(file, 'utf8')
 const manifest = JSON.parse(read(path.join(root, 'vendor/manifest.json')))
 const packages = manifest.packages.map(localPackage).filter(pkg => pkg.folder.startsWith('ui-'))
+
+// Check both source specifiers and resolved package paths, including scoped installs.
+const oldWidget = /(?:^|\/(?:vendor\/packages|node_modules)\/)(?:@scrcpy-plus\/)?(?:luna-[\w-]+|ui-logcat)(?:\/|$)/
 
 function imports(file) {
   const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest)
@@ -29,6 +33,7 @@ for (const { name, folder, directory, version, gitHead } of packages) {
   const utilities = { component: new Set(), shared: new Set() }
   for (const file of files.filter(file => /\.tsx?$/.test(file))) {
     for (const specifier of imports(path.join(source, file))) {
+      assert.doesNotMatch(specifier, oldWidget, 'Obsolete UI dependency in ' + file + ': ' + specifier)
       const dependency = specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/')
       if (dependency !== name && dependency.startsWith('@scrcpy-plus/ui-')) dependencies.add(dependency)
       if (dependency === '@scrcpy-plus/utilities') {
@@ -40,16 +45,19 @@ for (const { name, folder, directory, version, gitHead } of packages) {
     name, version, gitHead, main: pkg.main, module: pkg.module, exports: pkg.exports,
     files, uiDependencies: [...dependencies].sort(),
     componentUtilities: [...utilities.component].sort(), sharedUtilities: [...utilities.shared].sort(),
-    rendererJs: [], rendererCssInputs: [], rendererIconFonts: [],
+    rendererJs: [], rendererCssInputs: new Set(), rendererIconFonts: [],
   }
 }
 
 const outputs = await build({ root, logLevel: 'silent', build: { write: false }, plugins: [{
   name: 'inventory-ui-renderer',
   generateBundle(_, bundle) {
-    for (const id of this.getModuleIds()) {
-      const css = id.replaceAll('\\', '/').match(/\/vendor\/packages\/(ui-[\w-]+)\/([^/?]+\.css)$/)
-      if (css) inventory[css[1]].rendererCssInputs.push(css[2])
+    // Vite folds window-controls.css @imports into one module and watches the resolved styles.
+    for (const id of [...this.getModuleIds(), ...this.getWatchFiles()]) {
+      const file = id.replaceAll('\\', '/').split('?')[0]
+      assert.doesNotMatch(file, oldWidget, 'Obsolete UI package in renderer: ' + file)
+      const css = file.match(/\/vendor\/packages\/(ui-[\w-]+)\/([^/]+\.css)$/)
+      if (css) inventory[css[1]].rendererCssInputs.add(css[2])
     }
     for (const chunk of Object.values(bundle)) {
       if (chunk.type !== 'chunk') continue
@@ -67,5 +75,8 @@ for (const { output } of [outputs].flat()) {
       if (inventory[font[1]]) inventory[font[1]].rendererIconFonts.push(asset.fileName)
     }
   }
+}
+for (const entry of Object.values(inventory)) {
+  entry.rendererCssInputs = [...entry.rendererCssInputs].sort()
 }
 console.log(JSON.stringify(inventory, null, 2))
