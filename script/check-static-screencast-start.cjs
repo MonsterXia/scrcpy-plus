@@ -8,6 +8,7 @@ const { spawn, execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { createHash } = require('node:crypto')
 const { setTimeout: delay } = require('node:timers/promises')
+const { mainWindowReady, selectScreencastTarget, retryVideo, retryVideoLabels } = require('./lib/harmony-target-probe.cjs')
 const root = path.resolve(__dirname, '..')
 const orphanCrash = process.argv.includes('--orphan-crash')
 const orphanRecover = process.argv.includes('--orphan-recover')
@@ -64,11 +65,9 @@ async function launch(executablePath, args, env) {
   child.stderr.on('data', chunk => { diagnostics += chunk })
   child.stdout.on('data', chunk => { diagnostics += chunk })
   const until = Date.now() + 30000
-  // The inspector can listen during Node bootstrap, before Electron's module
-  // exists. Also wait for the main document before injecting observations.
-  while (!diagnostics.includes('main ready and show') || !/Debugger listening on (ws:\/\/[^\s]+)/.test(diagnostics)) {
+  while (!/Debugger listening on (ws:\/\/[^\s]+)/.test(diagnostics)) {
     if (launchError) throw launchError
-    if (Date.now() > until || child.exitCode !== null) throw new Error('App debugging endpoints unavailable')
+    if (Date.now() > until || child.exitCode !== null || child.signalCode !== null) throw new Error('App debugging endpoints unavailable')
     await delay(100)
   }
   const socket = new WebSocket(diagnostics.match(/Debugger listening on (ws:\/\/[^\s]+)/)[1])
@@ -89,16 +88,15 @@ async function launch(executablePath, args, env) {
   }
   socket.onclose = disconnected
   socket.onerror = disconnected
-  const evaluate = async (fn, arg) => {
+  const inspect = async expression => {
     const requestId = ++id
     const reply = new Promise((resolve, reject) => {
       const finish = callback => value => { clearTimeout(timer); pending.delete(requestId); callback(value) }
       const timer = setTimeout(() => pending.get(requestId)?.reject(new Error('Inspector request timed out')), 15000)
       pending.set(requestId, { resolve: finish(resolve), reject: finish(reject) })
     })
-    const electron = "process.getBuiltinModule('module').createRequire(process.cwd()+'/package.json')('electron')"
     try { socket.send(JSON.stringify({ id: requestId, method: 'Runtime.evaluate', params: {
-      expression: `(${fn.toString()})(${electron}, ${JSON.stringify(arg) || 'undefined'})`, returnByValue: true, awaitPromise: true,
+      expression, returnByValue: true, awaitPromise: true,
     } })) } catch (error) { pending.get(requestId)?.reject(error) }
     const message = await reply
     if (message.error || message.result.exceptionDetails) {
@@ -107,6 +105,9 @@ async function launch(executablePath, args, env) {
     }
     return message.result.result.value
   }
+  await waitFor(() => inspect(`(${mainWindowReady})()`), 30_000)
+  const electron = "process.getBuiltinModule('module').createRequire(process.cwd()+'/package.json')('electron')"
+  const evaluate = (fn, arg) => inspect(`(${fn})(${electron}, ${JSON.stringify(arg) || 'undefined'})`)
   return { evaluate, process: () => child, diagnostics: () => diagnostics,
     close: async () => {
       await evaluate(({ app }) => { setTimeout(() => app.quit(), 0) })
@@ -119,14 +120,14 @@ async function launch(executablePath, args, env) {
     },
   }
 }
-async function renderer(fn, cast = false) {
-  return app.evaluate(({ BrowserWindow }, { source, cast }) => {
+async function renderer(fn, cast = false, ...args) {
+  return app.evaluate(({ BrowserWindow }, { source, cast, args }) => {
     const contents = BrowserWindow.getAllWindows().map(win => win.mirrorView?.webContents ?? win.webContents).find(page => {
       const url = page.getURL()
       return cast ? url.includes('page=screencast') : url.includes('index.html') && !url.includes('page=')
     })
-    return contents?.executeJavaScript(`(${source})()`)
-  }, { source: fn.toString(), cast })
+    return contents?.executeJavaScript(`(${source})(...${JSON.stringify(args)})`)
+  }, { source: fn.toString(), cast, args })
 }
 async function waitFor(check, timeout = 60000) {
   const until = Date.now() + timeout
@@ -134,6 +135,9 @@ async function waitFor(check, timeout = 60000) {
     if (Date.now() > until) throw new Error('Window observation timed out')
     await delay(100)
   }
+}
+function waitForVideoRetry(click) {
+  return waitFor(() => renderer(retryVideo, true, retryVideoLabels, click))
 }
 async function verifyActiveCrossHostProtection() {
   const { buildSync } = require('esbuild')
@@ -158,7 +162,7 @@ async function verifyActiveCrossHostProtection() {
   report.crossHostRecovery.activeNativeProcessPreserved = true
 }
 async function run() {
-  const env = { ...process.env }
+  const env = { ...process.env, SCRCPY_PLUS_PROFILE: profile }
   delete env.ELECTRON_RUN_AS_NODE
   if (crossHostRecover) report.crossHostRecovery = { initialLocalRecords: 0 }
   app = await launch(installed || require('electron'),
@@ -175,12 +179,7 @@ async function run() {
   app.process().stdout?.on('data', observe)
   app.process().stderr?.on('data', observe)
   if (!installed) report.mainAssetSha256 = createHash('sha256').update(fs.readFileSync(path.join(root, 'dist/main/index.js'))).digest('hex')
-  await waitFor(() => renderer(() => Boolean(document.querySelector('#app [data-panel="overview"], #app .panel-with-toolbar'))))
-  await renderer(async () => {
-    const targets = await window.main.getHarmonyTargets()
-    if (targets.length !== 1) throw new Error('Exactly one authorized device required')
-    await window.main.setMainStore('target', targets[0])
-  })
+  await waitFor(() => renderer(selectScreencastTarget, false, Boolean(installed)), 30_000)
   if (controlledMotion) await app.evaluate(({ ipcMain }) => {
     const original = ipcMain._invokeHandlers.get('startCaptureScreen')
     if (!original) throw new Error('Capture handler unavailable')
@@ -234,27 +233,17 @@ async function run() {
         throw new Error('Video already active before requested test phase; sample retained, scenario needs repeat')
       }
       if (round === 0 && !controlledMotion) {
-        await renderer(() => document.querySelector('[aria-controls="screencast-tools"]').click(), true)
-        await waitFor(() => renderer(() => [...document.querySelectorAll('button')].some(b => b.textContent === '切换到视频' && !b.disabled), true))
-        await renderer(() => [...document.querySelectorAll('button')].find(b => b.textContent === '切换到视频').click(), true)
+        await waitForVideoRetry(true)
         console.log('MANUAL_RETRY_STARTED_KEEP_PHONE_STATIC')
         await delay(15000)
-        await renderer(() => {
-          const toggle = document.querySelector('[aria-controls="screencast-tools"]')
-          if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click()
-        }, true)
-        await waitFor(() => renderer(() => [...document.querySelectorAll('button')].some(b => b.textContent === '切换到视频' && !b.disabled), true))
+        await waitForVideoRetry(false)
         report.manualRetryRetainedJpeg = await renderer(() => {
           const canvas = document.querySelector('canvas')
           return !!canvas?.width && window.captureTiming.codecs.JPEG > 0 && !window.captureTiming.codecs['H.264']
         }, true)
         assert.ok(report.manualRetryRetainedJpeg)
       } else {
-        if (manualMotion) {
-          await renderer(() => document.querySelector('[aria-controls="screencast-tools"]').click(), true)
-          await waitFor(() => renderer(() => [...document.querySelectorAll('button')].some(b => b.textContent === '切换到视频' && !b.disabled), true))
-          await renderer(() => [...document.querySelectorAll('button')].find(b => b.textContent === '切换到视频').click(), true)
-        }
+        if (manualMotion) await waitForVideoRetry(true)
         console.log('READY_FOR_MOTION: swipe phone continuously for several seconds')
         if (controlledMotion) await renderer(() => {
           window.captureTiming.controlledMotion = 'running'
