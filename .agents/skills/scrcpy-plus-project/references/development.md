@@ -74,7 +74,8 @@ npm start
 
 | 命令 | 作用 / 前提 |
 | --- | --- |
-| `npm run build:main` / `npm run dev` | 预处理同步生成 `dist/cli/{index,mcp}.cjs`。改动 CLI、MCP 或脚本模块后用 `npm run build:cli` 更新入口并重连。桌面 ASAR 嵌入这两个入口和同目录依赖声明。`npm run verify:desktop -- mcp` 验证配置和子进程，`npm run verify:desktop -- workflows` 验证录制、编辑、脚本持久化和测试结果。 |
+| `npm run build:main` / `npm run dev` | 预处理同步生成 `dist/cli/{index,mcp}.cjs`。改动 `src/cli/`、`src/mcp/` 或 `src/automation/` 后用 `npm run build:cli` 更新入口并重连。桌面 ASAR 嵌入这两个入口和同目录依赖声明。`npm run verify:desktop -- mcp` 验证配置和子进程，`npm run verify:desktop -- workflows` 验证录制、编辑、脚本持久化和测试结果。 |
+| `node --test test/automation-workflow-run.test.cjs test/automation-checkpoint.test.cjs` | 用模拟设备比较桌面、CLI 和 MCP 的执行顺序、取消、超时及租约释放，检查断言和检查点共享的截图预算。 |
 | `npm run build:cli -- --metafile-dir dist/cli-audit` | 导出两个 bin 的 esbuild 输入图。`npm run check:automation-package` 核对 tgz 成员、许可、空缓存离线安装和 stdio，默认清理临时包。追加 `-- --keep-archive` 保留通过验收的同一文件。追加 `-- --desktop-profile <已运行桌面的测试配置绝对路径>` 可通过两个安装后的 bin 比对服务状态。独立包构建通过 ESM 重导出替换指定的 Zod 格式，并为仅提供工具的 MCP 服务选择 Node shim，嵌套许可和旧客户端互通见[组件记录](../../../../docs/maintenance/cli-mcp-migration.md)。 |
 | `npm run build:backends` | 从源码构建 Android 设备端服务，刷新资源哈希。无线 AirPlay 已临时停用。CI 的可选 `verify_dev5_upgrade` 检查旧接收器在 NSIS 同目录升级及 DMG 整包替换后的清理。 |
 | `npm run pack:mit -- --no-publish` | 候选命令禁止 `--publish`。它和普通 `pack` 都对 `npm run build` 生成的 dist 检查桌面许可、AirPlay、暂存 iOS 签名器和 USB 流库的根包声明，并从 USB 助手清单与实际暂存文件、目录名识别已知阻断项，通过后才调用封装器。完整验收还须解包同源的两平台成品和 CLI。 |

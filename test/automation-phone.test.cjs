@@ -19,8 +19,8 @@ const { enabledTools, mcpPlatforms, mcpAccess, defaultMcpPreferences, validPrefe
 const { mcpLaunch } = load('src/main/automation/mcpConfig.ts')
 const { mcpOptions } = load('src/mcp/options.ts')
 const { trackAutomation } = load('src/main/automation/phoneClients.ts')
-const { phoneLayout, elementsFor, recordableTarget } = load('src/mcp/phoneLayout.ts')
-const { PhoneController } = load('src/mcp/phone.ts')
+const { phoneLayout, elementsFor, recordableTarget } = load('src/automation/phoneLayout.ts')
+const { PhoneController } = load('src/automation/phone.ts')
 const tools = Object.keys(phoneTools)
 const signal = new AbortController().signal
 const image = new PNG({ width: 240, height: 400 })
@@ -985,7 +985,7 @@ test('numbered recording follows a moved button across MCP connections and the d
 
   const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
   const { MirrorRecording } = load('src/main/automation/mirrorRecording.ts')
-  const { phoneClient } = load('src/mcp/phoneClient.ts')
+  const { phoneClient } = load('src/automation/phoneClient.ts')
   const desktop = new DesktopWorkflow({
     store: new Map(),
     recorder: new MirrorRecording(),
@@ -1110,7 +1110,7 @@ test('numbered search suggestions cannot persist typed input, including normaliz
 })
 
 test('a co-located link elsewhere only makes the unqualified label ambiguous', () => {
-  const { pointerParams } = load('src/mcp/phoneSteps.ts')
+  const { pointerParams } = load('src/automation/phoneSteps.ts')
   const state = phoneLayout('android', layout(`<hierarchy>
     <node class="Button" text="Confirm" bounds="[0,0][100,100]"/>
     <node class="Cell" text="Details" bounds="[0,100][100,200]"/>
@@ -1294,7 +1294,7 @@ test('desktop, CLI and MCP reject a projected tap outside its control before dis
   })
   const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
   const { MirrorRecording } = load('src/main/automation/mirrorRecording.ts')
-  const { phoneClient } = load('src/mcp/phoneClient.ts')
+  const { phoneClient } = load('src/automation/phoneClient.ts')
   const desktop = new DesktopWorkflow({
     store: new Map(),
     recorder: new MirrorRecording(),

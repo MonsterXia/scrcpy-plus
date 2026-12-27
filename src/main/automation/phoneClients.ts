@@ -2,13 +2,7 @@
 import type { McpSetup } from '../../common/automation/mcp'
 import type { AutomationRequest, AutomationContext, AutomationResult } from '../../common/automation/protocol'
 import type { AutomationSessions } from './sessions'
-
-export function isWorkflowClient(id: string) {
-  return /^phone\.workflow\.[a-f0-9-]{36}$/.test(id)
-}
-export function isPhoneClient(id: string) {
-  return /^phone\.[a-f0-9-]{36}$/.test(id) || isWorkflowClient(id)
-}
+import { clientRole } from '../../automation/clientIdentity'
 
 // Phone clients use process-scoped identities. If a host kills the adapter
 // without closing stdin, release only its own leases after inactivity.
@@ -39,7 +33,7 @@ export function trackAutomation(
     timers.set(clientId, timer)
   }
   async function dispatch(request: AutomationRequest, c: AutomationContext) {
-    const phone = isPhoneClient(c.clientId)
+    const phone = clientRole(c) !== 'persistent'
     if (phone) {
       clearTimeout(timers.get(c.clientId))
       timers.delete(c.clientId)

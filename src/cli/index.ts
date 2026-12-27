@@ -1,13 +1,13 @@
 import { createReadStream } from 'node:fs'
 import { readText, writeScreenshot, writeArtifact } from './files'
 import { randomUUID } from 'node:crypto'
-import { defaultProfile } from './profile'
+import { defaultProfile } from '../automation/profile'
 import * as path from 'node:path'
 import { AutomationFault, exitCode, failure, isRecord, operations, parseRequest, publicSchema, success } from '../common/automation/protocol'
 import type { AutomationResult } from '../common/automation/protocol'
-import { callAutomation, resolveClientId } from './client'
+import { callAutomation, resolveClientId } from '../automation/client'
 import { formatResult } from './output'
-import { startService } from './start'
+import { startService } from '../automation/start'
 import { workflowCommand, workflowHelp } from './workflow'
 
 export interface CliIo { stdin?: AsyncIterable<Uint8Array | string>; stdout(data: string | Uint8Array): void; stderr(text: string): void; signal: AbortSignal }

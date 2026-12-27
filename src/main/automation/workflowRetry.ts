@@ -3,7 +3,7 @@ import { AutomationFault, invalid, isRecord } from '../../common/automation/prot
 import { bindWorkflowTarget, canRetryFailure } from '../../common/automation/workflowRetry'
 import type { WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
 import type { WorkflowRun, WorkflowReport } from '../../common/automation/workflow'
-import type { PhoneRequest } from '../../mcp/phoneSession'
+import type { PhoneRequest } from '../../automation/phoneSession'
 
 // Only the latest execution can authorize a retry. Retain neither variable
 // bindings nor screen or hierarchy data. The renderer never supplies identity.

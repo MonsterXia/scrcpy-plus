@@ -22,6 +22,7 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 | 路径 | 职责 |
 | --- | --- |
+| `src/automation/` | 桌面、CLI 和 MCP 共用的 Node 客户端、手机控制和脚本执行 |
 | `src/main/` | Electron 主进程：启动、窗口、设备操作、持久化 |
 | `src/preload/` | `contextBridge`、类型化 IPC 调用封装 |
 | `src/renderer/main/` | 主窗口的设备管理面板 |
@@ -154,7 +155,7 @@ HAP 拖入由主窗口和投屏根组件各注册一次 `src/renderer/lib/useHap
 
 多端投屏的「对比画面」由 `CompareScreens.tsx` 通过 `compareMirror` 请求与取消。主进程 `mcpDesktop.ts` 核对主文档，`MirrorComparison` 管理各栏截止与取消，`AutomationController.compare` 核对 GUI 会话和镜像文档上的新绘制帧。采集只读取镜像 PNG，不持有控制租约或自动保存文件。联动与叠加只读取内存图片。用户在拼图预览中确认保存后，复用系统文件对话框与预加载的 `node.writeFileAtomically`，将已预览的 PNG 原子写入所选位置。详见[页面对比](../../../../docs/scrcpy-plus/screen-comparison.md)。模拟验证见[多端投屏](../../verify-scrcpy-plus/features/mirrors.md)。
 
-Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFiles.tsx`，设备选择沿用 `overviewTarget`。由 `main/lib/devices/deviceFiles.ts` 验证主窗口来源和设备归属、在本地文件对话框之前固定连接，并按请求发送传输和最终写入阶段。Android 目录返回实际 ADB 连接代次，后续操作必须带回该代次。鸿蒙仍按 HDC 发现代次校验。目录沿用自动化目录读取，文件传输由 `deviceFileTransport.ts` 分派到 ADB Sync 或固定端点的 HDC 子进程，`deviceFileOperations.ts` 负责合法路径、暂存和设备端无覆盖发布，`deviceFileSave.ts` 负责桌面端下载的无覆盖发布。文件请求按设备串行，取消在进入最终写入前生效。传输或清理结果无法确认时保留暂存路径，工作区在切换设备后仍可查看恢复提示。批量上传和多选下载使用 `deviceFileBatch.ts`，整队复用同一连接和单文件传输函数。预加载仅通过 `webUtils.getPathForFile` 从拖放的原生文件解析路径。主进程通过 `deviceFileBatch` 发送确认清单和逐项进度，`confirmDeviceFileBatch` 只放行当前队列。`FileBatch.tsx` 展示来源、目标与结果，取消时保留已经进入最终写入的项目。文件页只传输拖入的安装包。USB iPhone 文件仍使用原 AFC 工作区。
+Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFiles.tsx`，设备选择沿用 `overviewTarget`。由 `main/lib/devices/deviceFiles.ts` 验证主窗口来源和设备归属、在本地文件对话框之前固定连接，并按请求发送传输和最终写入阶段。Android 目录返回实际 ADB 连接代次，后续操作必须带回该代次。鸿蒙仍按 HDC 发现代次校验。目录沿用自动化目录读取，文件传输由 `deviceFileTransport.ts` 分派到 ADB Sync 或固定端点的 HDC 子进程，`deviceFileOperations.ts` 负责合法路径、暂存和设备端无覆盖发布，`src/common/hostFilePublish.ts` 供桌面和 Node 客户端无覆盖发布文件。文件请求按设备串行，取消在进入最终写入前生效。传输或清理结果无法确认时保留暂存路径，工作区在切换设备后仍可查看恢复提示。批量上传和多选下载使用 `deviceFileBatch.ts`，整队复用同一连接和单文件传输函数。预加载仅通过 `webUtils.getPathForFile` 从拖放的原生文件解析路径。主进程通过 `deviceFileBatch` 发送确认清单和逐项进度，`confirmDeviceFileBatch` 只放行当前队列。`FileBatch.tsx` 展示来源、目标与结果，取消时保留已经进入最终写入的项目。文件页只传输拖入的安装包。USB iPhone 文件仍使用原 AFC 工作区。
 
 `hdc.ts` 的 `getTargets` 对每个设备单独读取参数并隔离失败，保留可读取设备的原始顺序。版本从可识别的点分数字字段提取；缺失或未知版本返回空字符串并记警告，名称缺失回退到 connectKey，API 字段缺失返回空字符串。`listTargets` 失败记录 error，非空设备列表全部读取失败记录 warn，两者均拒绝 IPC；正常无设备记录 info 并返回空数组；部分设备失败仍返回其余设备。成功返回类型仍为 `ITarget[]`。主窗口 `refreshTargets()` 捕获失败、清空当前可用列表、保留设备偏好、设置 `targetsError` 并返回 false；初始化和设备事件刷新也使用此路径。`workspace/DeviceSwitcher.tsx` 区分读取失败与正常无设备，手动刷新按布尔结果提示成功或错误，并在组件卸载后忽略通知。部分发现失败时可明确确认临时显示的设备；完整发现确认 iPhone 移除后，受影响的 iOS 工具回到概览，期间主动选择的面板优先。
 
@@ -282,7 +283,7 @@ Android 和鸿蒙只在前台投屏时请求保持亮屏。`devices/android.ts` 
 
 ## Agent 自动化服务与 CLI
 
-`src/main/automation/profile.ts` 在主入口最先配置产品名和显式 profile，必须早于 store 和单实例锁。`src/main/index.ts` 在 ready 阶段建立 `runtime.ts`/`service.ts`，向 `lifecycle.ts` 注册 `server.ts` 的启动回调，然后绑定工作区设备事件，`lifecycle.ts` 负责启动中退出和正常关闭。GUI IPC 仍保持既有校验，自动化只通过已注册 schema 调用；已开放状态、发现、会话 lease、截图和输入。`controller.ts`/`sessions.ts` 共享 GUI 与自动化 owner；窗口通过注入的 hooks 保留 sender 检查，GUI 关窗若有 lease 则隐藏；实际销毁才释放。`frameBridge.ts` 仅向已注册当前 mainFrame 请求画布截图，renderer `AutomationFrameSource.ts` 记录真实呈现序号/时间，`frames.ts` 保留已导出引用与动作后屏障。Android/Harmony 输入进入同设备门禁，Harmony trusted API 绑定真实捕获 lease；不伪造 IPC event。`wire.ts` 的有界二进制响应由 CLI 原子落盘。`src/common/automation/` 为机器契约及能力，`src/cli/` 复用鉴权传输但不加载设备库。`script/build-cli.mjs` 生成独立客户端包，`script/build.mjs` 纳入该步骤。当前范围与定位见 [维护记录](../../../../docs/maintenance/agent-automation.md)。
+`src/main/automation/profile.ts` 在主入口最先配置产品名和显式 profile，必须早于 store 和单实例锁。`src/main/index.ts` 在 ready 阶段建立 `runtime.ts`/`service.ts`，向 `lifecycle.ts` 注册 `server.ts` 的启动回调，然后绑定工作区设备事件，`lifecycle.ts` 负责启动中退出和正常关闭。GUI IPC 仍保持既有校验，自动化只通过已注册 schema 调用；已开放状态、发现、会话 lease、截图和输入。`controller.ts`/`sessions.ts` 共享 GUI 与自动化 owner；窗口通过注入的 hooks 保留 sender 检查，GUI 关窗若有 lease 则隐藏；实际销毁才释放。`frameBridge.ts` 仅向已注册当前 mainFrame 请求画布截图，renderer `AutomationFrameSource.ts` 记录真实呈现序号/时间，`frames.ts` 保留已导出引用与动作后屏障。Android/Harmony 输入进入同设备门禁，Harmony trusted API 绑定真实捕获 lease；不伪造 IPC event。`wire.ts` 的有界二进制响应由 CLI 原子落盘。`src/common/automation/` 为机器契约及能力，`src/automation/{discovery,client,phoneClient}.ts` 负责服务发现、鉴权请求和手机操作请求。`src/cli/` 与 `src/mcp/` 通过这些模块访问服务，不加载设备库。`script/build-cli.mjs` 生成独立客户端包，`script/build.mjs` 纳入该步骤。当前范围与定位见 [维护记录](../../../../docs/maintenance/agent-automation.md)。
 
 设备工作区命令按发现记录中的平台和 transport 分派。`automation/adapters/androidTools.ts` 复用 Android GUI 后端，USB iOS 的 `automation/adapters/iosTools.ts` 通过 `devices/ios-workspace-operations.ts` 复用桌面的设备助手、应用写入锁和 IPA 暂存登记。自动化运行时在成功发现设备断连时取消该设备的工作区请求，退出时等待助手结束并清理本机暂存的安装包。概览使用 lockdown。WDA 截屏和布局复用 nativeMirrors 的会话协调。`screen.snapshot` 导出设备原图，`screen.capture` 生成会话 frameId。`mirrors.*` 复用主窗口的布局与聚焦函数。
 
@@ -306,13 +307,15 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 自动化 Harmony 工具：`automation/adapters/harmonyTools.ts` 固定设备并注入 `DeviceOperationContext`；共享 hdc/{base,bundle,port,uitest,hilog} 业务接收显式 context。`hostCommand.ts` 管理单次 HDC 子进程，`layoutXml.ts` 有界 XML，`oneShotShell.ts` 退出标记与输出截断；日志/布局通过 blob 二进制响应交由客户端写文件。
 
-`src/mcp/index.ts` 经 stdio 暴露完整协议、九个简化工具或多设备自动化模式的十三个工具。`common/automation/mcp.ts` 定义配置、工具与权限映射，`mcp/options.ts` 校验启动参数。`phoneSession.ts` 管理选机、临时租约和应用解析，`phoneLayout.ts` 解析 XML 和 XCTest JSON，筛选控件并生成编号列表，`phoneImage.ts` 在 PNG 上绘制编号。`phone.ts` 负责动作前复核、一次派发与回执后的再观察。Android 短英文数字使用 scrcpy 直接注入，其余文本沿用粘贴。`main/automation/phoneClients.ts` 管理异常断开后的临时租约回收和内存操作列表。普通 CLI 协议命令与完整 MCP 仍使用持久客户端身份。
+`src/mcp/index.ts` 经 stdio 暴露完整协议、九个简化工具或多设备自动化模式的十三个工具。`common/automation/mcp.ts` 定义配置、工具与权限映射，`mcp/options.ts` 校验启动参数。`src/automation/phoneSession.ts` 管理选机、临时租约和应用解析，`phoneLayout.ts` 解析 XML 和 XCTest JSON，筛选控件并生成编号列表。`src/mcp/phoneImage.ts` 为 MCP 在 PNG 上绘制编号。`src/automation/phone.ts` 负责动作前复核、一次派发与回执后的再观察。Android 短英文数字使用 scrcpy 直接注入，其余文本沿用粘贴。`main/automation/phoneClients.ts` 管理异常断开后的临时租约回收和内存操作列表。普通 CLI 协议命令与完整 MCP 仍使用持久客户端身份。
 
-`mcp/phoneHit.ts` 统一控件边界投影、中心像素和反向命中校验。编号点击、脚本的文字和资源 ID 点击、录制推荐、同步点击的按控件预览与确认都核对原中心、截图像素和设备取整后的落点。`phoneLayout.ts` 为此保留可见控件的边界，包括禁用控件。Android 的视频宽高只要有一轴不同，两个坐标都沿用服务端的矩阵转换和截断。`ios-layout.ts` 将 WDA 的异常可见性或启用标志记作 `availabilityUnknown`，这份布局仍可查看，但无法确认控件点击。文字可用类型消歧，同步跟随仍要求名称全局唯一。显式坐标和滑动沿用各自的输入路径。
+`src/automation/phoneHit.ts` 统一控件边界投影、中心像素和反向命中校验。编号点击、脚本的文字和资源 ID 点击、录制推荐、同步点击的按控件预览与确认都核对原中心、截图像素和设备取整后的落点。`phoneLayout.ts` 为此保留可见控件的边界，包括禁用控件。Android 的视频宽高只要有一轴不同，两个坐标都沿用服务端的矩阵转换和截断。`ios-layout.ts` 将 WDA 的异常可见性或启用标志记作 `availabilityUnknown`，这份布局仍可查看，但无法确认控件点击。文字可用类型消歧，同步跟随仍要求名称全局唯一。显式坐标和滑动沿用各自的输入路径。
 
-`src/main/index.ts` 为主窗口注册 `mcpDesktop.ts` 中的 `mcpSetup`、`testMcp` 和 `phoneWorkflow`，只接受该窗口主帧和预期 URL。`src/preload/main.ts` 向 `McpSettings.tsx` 提供同名桥接。`mcpConfig.ts` 根据当前可执行文件、profile 和设置生成 TOML 或 JSON，不接受任意命令。`mcpProbe.ts` 以同一命令启动短时子进程，验证握手、工具清单与同实例 doctor。打包版的 AI 客户端设置 `ELECTRON_RUN_AS_NODE=1` 启动 `app.asar/cli/mcp.cjs`，可在需要时通过 `cli/start.ts` 拉起桌面进程。`script/build-cli.mjs` 构建独立包和桌面复用的入口及声明。见 [MCP 文档](../../../../docs/scrcpy-plus/automation/mcp.md)。
+`src/main/index.ts` 为主窗口注册 `mcpDesktop.ts` 中的 `mcpSetup`、`testMcp` 和 `phoneWorkflow`，只接受该窗口主帧和预期 URL。`src/preload/main.ts` 向 `McpSettings.tsx` 提供同名桥接。`mcpConfig.ts` 根据当前可执行文件、profile 和设置生成 TOML 或 JSON，不接受任意命令。`mcpProbe.ts` 以同一命令启动短时子进程，验证握手、工具清单与同实例 doctor。打包版的 AI 客户端设置 `ELECTRON_RUN_AS_NODE=1` 启动 `app.asar/cli/mcp.cjs`，可在需要时通过 `src/automation/start.ts` 拉起桌面进程。`script/build-cli.mjs` 构建独立包和桌面复用的入口及声明。见 [MCP 文档](../../../../docs/scrcpy-plus/automation/mcp.md)。
 
-`common/automation/workflow.ts` 负责版本 1 脚本和每一步的白名单、变量与权限校验。`mcp/workflowTools.ts` 维护每个 stdio 连接的多机观察、录制和并发占用。`mcp/workflowRunner.ts` 被桌面、MCP 和 `cli/workflow.ts` 共用，限制同时运行的设备数，在每台设备上按序执行，独立报告出错步骤并释放临时租约。`phone.workflow.<uuid>` 客户端用独立输入权限，`sessions.ts` 拒绝竞争的脚本和其他输入，用户手动接管后停止余下的自动输入。iPhone 自动启动视频、断线恢复和解码失败回退通过 `AutomationWindowObserver.automaticVideo` 进入同一设备队列。只有用户输入或手动切换视频才走 `input` 触发接管。
+`common/automation/workflow.ts` 负责版本 1 脚本和每一步的白名单、变量与权限校验。`mcp/workflowTools.ts` 维护每个 stdio 连接的多机观察、录制和并发占用。桌面 `desktopWorkflow.ts` 保留重跑身份复核、进度和检查点读取，`cli/workflow.ts` 负责文件输入、JUnit 和退出码。三者调用 `src/automation/workflowRunner.ts` 的 `runWorkflow`，每台设备有独立脚本控制器。执行器在取消和超时后停止排队步骤，按请求顺序返回结果，统一限制每次运行的画面总量为 32 MiB，并在诊断结束后释放本次租约。`phone_parallel` 通过 `runParallelStep` 借用交互控制器，脚本结束不会释放既有交互租约。
+
+`src/automation/clientIdentity.ts` 统一生成 `phone.<uuid>` 交互身份和 `phone.workflow.<uuid>` 脚本身份，同步点击也用后者。服务鉴权和 v1 请求校验通过后按 `clientId` 识别角色，供请求上下文和租约复用。角色不作为请求字段或授权凭证。`sessions.ts` 拒绝竞争的脚本和其他输入，用户手动接管后停止余下的自动输入。iPhone 自动启动视频、断线恢复和解码失败回退通过 `AutomationWindowObserver.automaticVideo` 进入同一设备队列。只有用户输入或手动切换视频才走 `input` 触发接管。
 
 `Devices.tsx` 打开 `AutomationPanel.tsx`，经 preload 同名 `phoneWorkflow` IPC 调用 `desktopWorkflow.ts`。脚本库使用单独的 `data/phone-workflows.json`，参数与运行时绑定不经通用日志。`nativeMirrorInput` 和鸿蒙的 `touchDown`、`touchUp`、`screencastInput`、投屏系统键成功后交给 `mirrorRecording.ts`，鸿蒙触摸额外携带已绘制的物理尺寸或取消标识。只收集已选 GUI 来源的动作，文本转变量，后端自动化输入不进入录制。Android 与 HarmonyOS 录制开始和状态轮询时，`recordingLayout.ts` 从 `runtime.ts` 绑定的同一投屏连接预读层级，只缓存短时命中区域和安全候选。iOS 的 WebDriverAgent 会串行处理层级读取与触控，录制时不预读。输入开始即消费快照，按下和松开都命中同一控件后，`phoneWorkflow` 的 `finish` 才在脚本外返回 `captured.suggestions`。编辑器按步骤对象关联推荐，只有用户确认的文字和类型能进入脚本。手动填写的 Android `resourceId` 由共享 `workflow.ts` 校验，`phoneLayout.ts` 按原始节点核对唯一目标，`phone.ts` 在派发前复核前台包与完整层级。见[脚本契约](../../../../docs/scrcpy-plus/automation/workflows.md)。
 

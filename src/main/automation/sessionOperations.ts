@@ -1,4 +1,4 @@
-import { isWorkflowClient } from './phoneClients'
+import { clientRole } from '../../automation/clientIdentity'
 import type { AutomationController } from './controller'
 import type { createAutomationService } from './service'
 import type { SessionState } from './sessions'
@@ -8,7 +8,7 @@ export function registerSessionOperations(service: ReturnType<typeof createAutom
   service.register('sessions.list',async()=>controller.sessions.list())
   service.register('sessions.get', async (p,c) => {
     const info = controller.sessions.get(p.session as string)
-    if (isWorkflowClient(c.clientId)) controller.sessions.assertInputOwner(info.deviceKey, c.clientId)
+    if (clientRole(c) === 'workflow') controller.sessions.assertInputOwner(info.deviceKey, c)
     return info
   })
   service.register('sessions.wait',(p,c)=>controller.sessions.wait(p.session as string,(p.state || 'running') as SessionState,c))

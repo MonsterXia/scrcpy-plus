@@ -3,7 +3,7 @@ import * as path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { AutomationFault, isRecord, MAX_IMAGE_BYTES } from '../common/automation/protocol'
 import { validArtifact } from '../common/automation/wire'
-import { HostFilePublishError, publishDownloadedFile } from '../main/lib/devices/deviceFileSave'
+import { HostFilePublishError, publishDownloadedFile } from '../common/hostFilePublish'
 export async function writeScreenshot(value: unknown, output: string, overwrite: boolean) {
   if (!isRecord(value) || !isRecord(value.frame) || !(value.bytes instanceof Uint8Array) || !value.bytes.byteLength || value.bytes.byteLength > MAX_IMAGE_BYTES) throw new AutomationFault('INTERNAL', 'Invalid screenshot result')
   return writeOutput(value.bytes,value.frame,output,overwrite)

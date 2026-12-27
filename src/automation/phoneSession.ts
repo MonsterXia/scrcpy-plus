@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID } from 'node:crypto'
-import type { PhonePlatform } from '../common/automation/mcp'
+import type { PhonePlatform } from '../common/automation/phone'
+import { createPhoneIdentity, type PhoneRole } from './clientIdentity'
 import { AutomationFault, checkContext, invalid, isRecord } from '../common/automation/protocol'
 import type { AutomationContext } from '../common/automation/protocol'
 
@@ -24,12 +24,12 @@ export function malformed(): never {
 
 export class PhoneSession {
   // Never share the full-mode persisted client or another stdio connection's lease.
-  readonly clientId: string
+  readonly identity: ReturnType<typeof createPhoneIdentity>
   private selected?: string
   private current?: PhoneLease
   private pendingRelease?: Promise<void>
-  constructor(readonly call: PhoneRequest, private platforms: readonly PhonePlatform[], private workflow = false) {
-    this.clientId = (workflow ? 'phone.workflow.' : 'phone.') + randomUUID()
+  constructor(readonly call: PhoneRequest, private platforms: readonly PhonePlatform[], role: PhoneRole) {
+    this.identity = createPhoneIdentity(role)
   }
 
   async list(c: AutomationContext) {
@@ -67,7 +67,7 @@ export class PhoneSession {
       if (isRecord(info) && info.state === 'running') return this.current
       // Pinned workflows release in finally so a failed diagnostic read
       // cannot swallow a separate failure to release the original lease.
-      if (!pinned || !this.workflow) await this.release()
+      if (!pinned || this.identity.clientRole !== 'workflow') await this.release()
     }
     if (pinned)
       throw new AutomationFault(
@@ -110,7 +110,7 @@ export class PhoneSession {
     } catch (error) {
       // The workflow runner records lease cleanup separately from the
       // original failure, including a failed identity check after start.
-      if (!this.workflow) await this.release()
+      if (this.identity.clientRole !== 'workflow') await this.release()
       throw error
     }
   }
@@ -121,7 +121,7 @@ export class PhoneSession {
     if (!previous) return
     this.current = undefined
     const context = {
-      clientId: this.clientId,
+      ...this.identity,
       signal: new AbortController().signal,
       deadline: Date.now() + 17000,
     }

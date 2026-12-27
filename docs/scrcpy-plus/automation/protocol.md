@@ -35,11 +35,11 @@ POSIX 目录使用 0700，凭据文件使用 0600，并拒绝符号链接目录�
 
 - 契约与退出码：`src/common/automation/protocol.ts`。
 - 能力：`src/common/automation/capabilities.ts`。
-- 传输/鉴权/发现：`src/main/automation/{server,auth,discovery}.ts`。
+- `src/main/automation/{server,auth}.ts` 处理服务端传输和鉴权。`src/automation/{discovery,client}.ts` 负责服务发现和本地客户端连接。
 - 业务注册与设备适配：`src/main/automation/service.ts`。
 - 生命周期/profile：`src/main/automation/{lifecycle,profile}.ts`、`src/main/index.ts`。
 - 响应编码：`src/common/automation/wire.ts`。两个 bin 的响应解码、二进制长度与 artifact 校验：`src/common/automation/wireReader.ts`。
-- 客户端/参数/输出：`src/cli/`。
+- `src/cli/` 处理命令行参数和输出，`src/mcp/` 管理工具和权限。桌面、CLI 和 MCP 在 `src/automation/workflowRunner.ts` 执行脚本。
 
 协议不兼容的更改必须调整版本；兼容新增操作同步 schema、CLI 参考、能力矩阵和对应测试。
 
@@ -73,7 +73,7 @@ Android 设备发现结果可含 `androidAttachment`，用于本次桌面进程�
 
 `phone_*` 在 [MCP 简化和多设备自动化模式](mcp.md)注册，使用已有 v1 操作管理会话、帧和输入。编号由单个 stdio 进程维护，不能当作 `frameId` 传给服务。`phone.` 前缀加 UUID 是临时客户端身份，服务在空闲超时后回收其租约。现有 CLI 和完整 MCP 的持久身份规则不变。
 
-[自动化测试与回放](workflows.md)由客户端串联已有的 44 个 v1 操作，不新增通用脚本执行接口。每个运行目标使用 `phone.workflow.<uuid>` 临时客户端，独立获取和释放租约。服务拒绝与正在运行的脚本竞争的输入和启动应用操作。用户在投屏窗口接管后，该设备的后续自动操作会被取消。一次运行的设备列表和变量仅在运行期使用。
+[自动化测试与回放](workflows.md)由客户端串联已有的 44 个 v1 操作，不新增通用脚本执行接口。服务在鉴权后根据 v1 的 `clientId` 识别临时客户端，请求中不能指定角色。每个运行目标使用 `phone.workflow.<uuid>` 独立获取和释放租约。`phone.<uuid>` 交互客户端的投屏仍可使用，脚本运行后应重新观察再点击。服务拒绝与正在运行的脚本竞争的输入和启动应用操作。用户在投屏窗口接管后，该设备的后续自动操作会被取消。一次运行的设备列表和变量仅在运行期使用。
 
 Android 的 `apps.list` 可传 `withAndroidUser:true` 返回 `{bundles,androidUserId}`，便于从应用枚举到启动固定同一用户。所有平台的 `apps.list` 可传 `matchLabel`，返回显示名去除首尾空白、忽略大小写后完整匹配的标识数组。`layout.dump` 可传 `withDisplay:true`。Android 在 XML 附件元数据中提供当前 `wm size`（优先覆盖尺寸），根据 XML rotation 为 1 或 3 时交换宽高。鸿蒙提供当前显示尺寸。iOS JSON 保留屏幕点尺寸和可获取的 `enabled`、`visible`、`focused` 布尔值。
 

@@ -3,18 +3,22 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { AutomationFault, checkContext, invalid, isRecord } from '../common/automation/protocol'
 import type { AutomationContext } from '../common/automation/protocol'
 import type { ReadCheckpoint } from '../common/automation/desktopWorkflow'
-import type { PhonePlatform } from '../common/automation/mcp'
-import type { annotateFrame } from './phoneImage'
+import type { PhonePlatform } from '../common/automation/phone'
+import type { PhoneRole } from './clientIdentity'
 import type { Recording } from '../common/automation/recording'
 import type { WorkflowStep } from '../common/automation/workflow'
 import { assertText, pointerParams, recordedAction, StepFailure } from './phoneSteps'
-import type { StepParams } from './phoneSteps'
+import type { PhoneParams, StepParams } from './phoneSteps'
 import { elementsFor, layoutMatches, phoneLayout, recordableTarget } from './phoneLayout'
 import type { PhoneElement, PhoneLayout } from './phoneLayout'
 import { projectedTap, type TapFrame } from './phoneHit'
-import type { PhoneParams } from './phoneTools'
 import { childContext, malformed, PhoneSession, resolveApp } from './phoneSession'
 import type { PhoneLease, PhoneRequest } from './phoneSession'
+
+export interface PhonePresentation {
+  annotate?: (bytes: Uint8Array, frame: { width: number; height: number }, elements: PhoneElement[]) => Uint8Array
+  ids?: { next: number }
+}
 
 interface StepOptions {
   device: string
@@ -78,14 +82,12 @@ export class PhoneController {
   constructor(
     call: PhoneRequest,
     platforms: readonly PhonePlatform[],
-    private options: {
-      annotate?: typeof annotateFrame
-      ids?: { next: number }
+    private options: PhonePresentation & {
       onIdle?: () => void
-      workflow?: boolean
+      role?: PhoneRole
     } = {},
   ) {
-    this.session = new PhoneSession(call, platforms, options.workflow)
+    this.session = new PhoneSession(call, platforms, options.role ?? 'interactive')
     this.ids = options.ids ?? { next: 1 }
   }
   async evidence(device: string, deadline: number, signal: AbortSignal) {
@@ -127,7 +129,7 @@ export class PhoneController {
     if (this.closed) throw new AutomationFault('CANCELLED', 'Phone connection closed')
     if (this.busy) throw new AutomationFault('BUSY', 'Wait for the previous phone operation to finish')
     const context = {
-      clientId: this.session.clientId,
+      ...this.session.identity,
       deadline,
       signal: AbortSignal.any([signal, this.shutdown.signal]),
     }
@@ -139,7 +141,7 @@ export class PhoneController {
     } finally {
       this.busy = false
       if (this.closed) this.cleanup()
-      else {
+      else if (this.session.identity.clientRole === 'interactive') {
         this.idle = setTimeout(() => {
           this.cleanup()
           this.options.onIdle?.()
@@ -198,6 +200,7 @@ export class PhoneController {
       this.latest = undefined
       if (step.delayMs) await pause(step.delayMs, c)
       const lease = await this.session.ensure(device, c, pinned)
+      checkContext(c)
       const p: StepParams = { device, image }
       switch (step.action) {
         case 'observe':
@@ -210,11 +213,13 @@ export class PhoneController {
         case 'assert_text':
         case 'assert_not_text': {
           const layout = await this.layout(lease, c)
+          checkContext(c)
           assertText(layout, step.text, step.action === 'assert_text')
           return returnScreen ? this.observe(lease, p, c, undefined, layout) : undefined
         }
         case 'assert_app': {
           const top = await this.call('apps.top', { device }, c)
+          checkContext(c)
           if (!isRecord(top) || typeof top.name !== 'string' || !top.name) malformed()
           if (top.name !== step.name) throw new StepFailure('ASSERTION_FAILED', 'Unexpected foreground app')
           return returnScreen ? this.observe(lease, p, c) : undefined

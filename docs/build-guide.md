@@ -59,7 +59,7 @@ GitHub Actions 的[跨作业缓存](../.github/actions/hdc-cache/action.yml)默�
 
 ## 编译、检查与打包
 
-`npm run build:main` 和 `npm run dev` 的预处理会生成 `dist/cli/`。改动 `src/mcp/`、`src/cli/` 或共用脚本模块后运行 `npm run build:cli` 刷新开发目录，重新连接 MCP。安装包将 `cli/index.cjs`、`cli/mcp.cjs` 和 `cli/THIRD_PARTY_LICENSES.txt` 纳入 ASAR，利用 Electron 内置运行环境。打包前在临时目录独立重建并逐字节比对这三个文件。内置命令行调用见[多设备测试与回放](scrcpy-plus/automation/workflows.md)。独立 CLI 的 npm 包仍需 Node.js。开发与打包检查见 [MCP 接入](scrcpy-plus/automation/mcp.md)。
+`npm run build:main` 和 `npm run dev` 的预处理会生成 `dist/cli/`。改动 `src/mcp/`、`src/cli/` 或共用的 `src/automation/` 模块后运行 `npm run build:cli` 刷新开发目录，重新连接 MCP。安装包将 `cli/index.cjs`、`cli/mcp.cjs` 和 `cli/THIRD_PARTY_LICENSES.txt` 纳入 ASAR，利用 Electron 内置运行环境。打包前在临时目录独立重建并逐字节比对这三个文件。内置命令行调用见[多设备测试与回放](scrcpy-plus/automation/workflows.md)。独立 CLI 的 npm 包仍需 Node.js。开发与打包检查见 [MCP 接入](scrcpy-plus/automation/mcp.md)。
 
 独立 CLI/MCP 的验收先执行 `npm run build:cli`，再执行 `npm run check:automation-package`。后者打包一次，在干净目录重建两个入口，对照归档内的文件、许可和技能文档，然后用空缓存离线安装并测试 CLI 和 MCP。默认清理临时包。要保留交付文件，第二条命令使用 `npm run check:automation-package -- --keep-archive`，输出 `release/<版本>/scrcpy-plus-cli-<版本>.tgz` 及其 SHA-256。macOS 的 PR 打包检查不上传该文件。正式发行会在上传前复核文件摘要。
 

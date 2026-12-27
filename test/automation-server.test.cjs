@@ -49,6 +49,32 @@ test('request limits and invalid payloads never reach handlers', async t => {
   }
   assert.equal(calls, 0)
 })
+test('v1 resolves legacy phone identities only after authorization and rejects internal workflow metadata', async t => {
+  const seen = []
+  const f = await fixture(t, async (request, context) => {
+    seen.push([request.clientId, context.clientRole])
+    return { apiVersion: 1, requestId: request.requestId, ok: true, data: {} }
+  })
+  const headers = { authorization: `Bearer ${f.discovery.token}`, 'x-scrcpy-instance': f.discovery.instanceId }
+  const uuid = '00000000-0000-4000-8000-000000000001'
+  const cases = [
+    ['phone.' + uuid, 'interactive'],
+    ['phone.workflow.' + uuid, 'workflow'],
+    ['cli:' + uuid, 'persistent'],
+    ['phone.workflow.incomplete', 'persistent'],
+    ['desktop-check', 'persistent'],
+  ]
+  for (const [clientId] of cases) {
+    const body = JSON.stringify({ ...req, clientId })
+    assert.equal((await post(f.endpoint, {}, body)).status, 403)
+    for (const extra of [{ clientRole: 'workflow' }, { checkWorkflowTarget: true }]) {
+      const forged = JSON.stringify({ ...req, clientId, ...extra })
+      assert.equal((await post(f.endpoint, headers, forged)).body.error.code, 'INVALID_ARGUMENT')
+    }
+    assert.equal((await post(f.endpoint, headers, body)).body.ok, true)
+  }
+  assert.deepEqual(seen, cases)
+})
 test('deadline aborts a hung handler and returns bounded structured timeout', async t => {
   let aborted = false
   const f = await fixture(t, async (_r, context) => {
@@ -154,7 +180,7 @@ test('failed discovery publication releases socket ownership so startup can be r
   const server = await startAutomationServer({ profilePath, instanceId: 'recovered', dispatch: async () => ({}) }); t.after(() => server.close())
 })
 test('native single-instance ownership can recover a partial legacy lock', async t => {
-  const { acquireOwnership } = load('src/main/automation/discovery.ts')
+  const { acquireOwnership } = load('src/automation/discovery.ts')
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'plus-partial-lock-'))
   t.after(() => fs.rm(directory, { recursive: true, force: true }))
   const file = path.join(directory, 'server.lock')
@@ -168,7 +194,7 @@ test('native single-instance ownership can recover a partial legacy lock', async
   }
 })
 test('discovery rejects non-loopback endpoints and stopped process records', async t => {
-  const { readDiscovery } = load('src/main/automation/discovery.ts')
+  const { readDiscovery } = load('src/automation/discovery.ts')
   const f = await fixture(t)
   const file = path.join(f.profilePath, 'automation', 'discovery.json')
   await fs.writeFile(file, JSON.stringify({ ...f.discovery, endpoint: 'http://example.com:9000' }))

@@ -1,5 +1,7 @@
 # 独立 CLI / MCP 输入与随包声明
 
+下文保留各次审核时的源码路径。当前两个入口从 [src/automation](../../src/automation/) 引用本地连接、手机控制与脚本执行，和桌面共用 [hostFilePublish.ts](../../src/common/hostFilePublish.ts) 发布文件。用 `npm run build:cli -- --metafile-dir dist/cli-audit` 导出当前输入图，[包测试](../../test/automation-cli-package.test.cjs) 会核对两个入口各自实际包含的模块与随包声明。
+
 ## 2026-12-12 独立包的 MIT 授权与复验
 
 基线 `c1078a43`。按本次对 Scrcpy Plus 自有实现和文档的授权，`scrcpy-plus-cli` 的两个入口、自有协议实现、随包自动化文档和生成的包元数据采用 MIT。[构建脚本](../../script/build-cli.mjs)将 [LICENSES/MIT.txt](../../LICENSES/MIT.txt) 原文写入包内 `LICENSE`，固定 `license` 为 `MIT`。根清单只提供发行版本号，esbuild 加载该清单时也只暴露 `version`。桌面组合发行许可、历史包及第三方材料的授权范围不变。
@@ -46,7 +48,7 @@ macOS 27.2.1 arm64、Node 22.22.3、npm 10.9.8，按[离线复验步骤](#离线
 
 **独立包现已列出实际写入两条入口的全部五个 MIT 模块。** 在 `9c11adf8` 发现漏列，同步主干 `3e87e037` 后复现并修复。验证平台为 macOS 27.2.1 arm64、Node 22.22.3、npm 10.9.8。
 
-`783c91f0` 引入的 [deviceFileSave.ts](../../src/main/lib/devices/deviceFileSave.ts) 首行标有 MIT。`6cc0f6dd` 将它接入 CLI 的 `files.ts`、`client.ts` 和共享的 `discovery.ts`。两条 bin 都实际包含该文件，分别写入 5,212 与 5,220 字节。旧版 [构建脚本](../../script/build-cli.mjs) 在 MCP 分支手列四个本地模块。tgz 内的 `THIRD_PARTY_LICENSES.txt` 有完整的项目 MIT 正文，路径列表缺少上述第五个模块。原安装检查只比对构建目录和安装目录的 notices，两处会一起漏列。现在构建清单补入该路径，[包测试](../../test/automation-cli-package.test.cjs) 从两张构建图交叉核对路径清单。
+`783c91f0` 引入的 [deviceFileSave.ts](../../src/common/hostFilePublish.ts) 首行标有 MIT。`6cc0f6dd` 将它接入 CLI 的 `files.ts`、`client.ts` 和共享的 `discovery.ts`。两条 bin 都实际包含该文件，分别写入 5,212 与 5,220 字节。旧版 [构建脚本](../../script/build-cli.mjs) 在 MCP 分支手列四个本地模块。tgz 内的 `THIRD_PARTY_LICENSES.txt` 有完整的项目 MIT 正文，路径列表缺少上述第五个模块。原安装检查只比对构建目录和安装目录的 notices，两处会一起漏列。现在构建清单补入该路径，[包测试](../../test/automation-cli-package.test.cjs) 从两张构建图交叉核对路径清单。
 
 ### 两条入口的实际输入
 

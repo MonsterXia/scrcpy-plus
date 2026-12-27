@@ -5,7 +5,7 @@ import { lstat, mkdtemp, rm, rmdir } from 'node:fs/promises'
 import path from 'node:path'
 import { deviceFilePath, isDeviceFileName, type DeviceFileError, type DeviceFileRequest } from '../../../common/deviceFiles'
 import { UnconfirmedProcessCleanup } from '../../../common/automation/protocol'
-import { HostFilePublishError, publishDownloadedFile } from './deviceFileSave'
+import { HostFilePublishError, publishDownloadedFile } from '../../../common/hostFilePublish'
 import { listDeviceShellDirectory, ShellDirectoryFailure } from '../../automation/adapters/directoryListing'
 
 interface DeviceFileTransport {

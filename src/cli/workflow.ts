@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { createReadStream } from 'node:fs'
-import { mcpPlatforms } from '../common/automation/mcp'
 import { AutomationFault, invalid, MAX_REQUEST_BYTES, success } from '../common/automation/protocol'
 import { parseRun, parseWorkflow, variableNames } from '../common/automation/workflow'
-import { PhoneController } from '../mcp/phone'
-import { phoneClient } from '../mcp/phoneClient'
-import { runWorkflow } from '../mcp/workflowRunner'
+import { phoneClient } from '../automation/phoneClient'
+import { runWorkflow } from '../automation/workflowRunner'
 import { readText, writeOutput } from './files'
 import { checkJUnitPath, workflowJUnit } from './junit'
 
@@ -73,7 +71,7 @@ export async function workflowCommand(
   const report = await runWorkflow(run, {
     signal: options.signal,
     deadline: options.deadline,
-    controller: () => new PhoneController(call, mcpPlatforms, { workflow: true }),
+    requestFor: () => call,
   })
   let code = report.passed ? 0 : 1
   if (args.junit !== undefined) {

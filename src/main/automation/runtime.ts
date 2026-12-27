@@ -26,7 +26,8 @@ import { AutomationFault, checkContext } from '../../common/automation/protocol'
 import type { AutomationContext } from '../../common/automation/protocol'
 import type { InputAction } from './input'
 import { executeInput, UnsafeInputFault } from './input'
-import { isPhoneClient, trackAutomation } from './phoneClients'
+import { trackAutomation } from './phoneClients'
+import { clientRole } from '../../automation/clientIdentity'
 import { createAutomationService } from './service'
 import { nativeMirrors } from '../window/nativeMirror'
 import * as screencast from '../window/screencast'
@@ -44,7 +45,7 @@ export function createAutomationRuntime(instanceId: string, version: string) {
     perform: async (source,action,geometry,context,checkPresentation) => {
       if (source.target.platform === 'android') {
         const send = nativeMirrors.inputBackend(source.target.key, geometry)
-        return executeInput(action, geometry, androidInput(send, isPhoneClient(context.clientId)), context, checkPresentation)
+        return executeInput(action, geometry, androidInput(send, clientRole(context) !== 'persistent'), context, checkPresentation)
       }
       if (source.target.platform === 'ios' && source.target.transport === 'usb') {
         checkContext(context)
@@ -152,10 +153,10 @@ export function createAutomationRuntime(instanceId: string, version: string) {
         { signal, clientId: 'desktop-recording', deadline: Date.now() + 3500 }, target),
     }
   }
-  const taps: TapGroup = new TapGroup((mirror, clientId) => {
+  const taps: TapGroup = new TapGroup((mirror, client) => {
     const currentTile = pinMergedTile(mirror.key)
     if (!currentTile) return 'disconnected'
-    return controller.claimTap(mirror, clientId, target => {
+    return controller.claimTap(mirror, client, target => {
       const route = target.platform === 'harmony' ? dependencies.bindRoute(target) : undefined
       const handlers = target.platform === 'android' ? androidTools :
         target.platform === 'ios' ? iosWorkspace.tools : harmony
