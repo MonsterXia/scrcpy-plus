@@ -77,14 +77,74 @@ export async function checkLog({ host, locale, theme, assert, until }) {
       message: 'line-' + i,
       ...data,
     })
+  const setSearch = (index, value) => {
+    const input = host.querySelectorAll('input[type=search]')[index]
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    ).set.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const exceptions = () => host.querySelector('button[data-log-exceptions]')
+  const groups = () => [...host.querySelectorAll('li[data-exception-kind]')]
+  const current = () => rows().find(row => row.getAttribute('aria-current') === 'true')
+  const runtime = { tag: 'AndroidRuntime', pid: 42, level: 6 }
+  const fatal = 'FATAL EXCEPTION: main'
+  const ordinary = 'Retrying after a crash report error'
+  const sampleStart = performance.now()
+  let count = 0
+  for (const ms of ['123', '124']) {
+    const date = '2026-01-02T03:04:05.' + ms
+    emit(count++, { ...runtime, date, message: fatal })
+    emit(count++, { ...runtime, date, pid: 73, message: ordinary })
+    emit(count++, { ...runtime, date, message: 'Process: com.test, PID: 42' })
+    emit(count++, { ...runtime, date, message: 'java.lang.RuntimeException: test' })
+    emit(count++, { ...runtime, date, message: '    at com.test.Main.run(Main.java:12)' })
+  }
+  emit(count++, { ...runtime, pid: 77, message: fatal })
+  // Leave both crashes outside the rendered slice before opening the index.
+  for (; count < 250; count++) emit(count)
+  const sampleMs = performance.now() - sampleStart
+  await until(() => rows().at(-1)?.textContent.endsWith('line-249'), 'live tail')
+  button('pause').click()
+  await until(() => button('resume'), 'pause logging')
+  emit(0, { ...runtime, pid: 99, message: fatal })
+  setSearch(2, 'Retrying')
+  await until(() => rows().length === 2 && rows().every(row => row.textContent.endsWith(ordinary)), 'ordinary errors only')
+  await download('deviceLogSaveFiltered', ['123', '124'].map(ms =>
+    '01-02 03:04:05.' + ms + ' 73    8     E AndroidRuntime: ' + ordinary))
+  exceptions().click()
+  await until(() => groups().length === 3, 'paused index includes hidden crashes, excludes late arrivals')
+  const [initial, repeated, partial] = groups()
+  assert(initial.dataset.exceptionKind === 'crash' && repeated.dataset.exceptionKind === 'crash' &&
+    partial.dataset.exceptionKind === 'partial', 'repeated crashes and truncated record stay separate')
+  assert(repeated.textContent.includes('03:04:05.124') && repeated.textContent.includes('42') &&
+    repeated.textContent.includes('RuntimeException'), 'time, process and exception summary')
+  repeated.querySelector('button').click()
+  await until(() => !groups().length && current()?.textContent.endsWith(fatal) &&
+    current().textContent.includes('03:04:05.124'), 'jump to the exact repeated crash')
+  assert(!host.querySelectorAll('input[type=search]')[2].value && button('resume'), 'reveal original without resuming')
+  await until(() => {
+    const bounds = current()?.getBoundingClientRect()
+    const frame = viewport.getBoundingClientRect()
+    return bounds && bounds.bottom > frame.top && bounds.top < frame.bottom
+  }, 'jumped row is visible')
+  button('resume').click()
+  await until(() => button('pause'), 'resume logging')
+  button('scrollToEnd').click()
   const start = performance.now()
-  for (let i = 0; i < 11000; i++) emit(i)
-  const appendMs = Math.round(performance.now() - start)
+  for (let i = count; i < 11000; i++) emit(i)
+  const appendMs = Math.round(sampleMs + performance.now() - start)
   await until(
     () => rows().at(-1)?.textContent.endsWith('line-10999'),
     'follow 11,000 records',
   )
   assert(rows().length < 220, 'bounded log DOM')
+  exceptions().click()
+  await until(() => host.innerText.includes(t('deviceLogNoExceptions')), 'evicted groups disappear')
+  assert(!groups().length, 'ordinary records are not crashes')
+  exceptions().click()
+  await until(() => !host.innerText.includes(t('deviceLogNoExceptions')), 'close empty index')
   viewport.scrollTop = 0
   await until(
     () => rows()[0]?.textContent.endsWith('line-1000'),
@@ -111,14 +171,6 @@ export async function checkLog({ host, locale, theme, assert, until }) {
       viewport.scrollTop > 0,
     'filter change follows latest match after manual scroll',
   )
-  const setSearch = (index, value) => {
-    const input = host.querySelectorAll('input[type=search]')[index]
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      'value',
-    ).set.call(input, value)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  }
   const messageInput = host.querySelectorAll('input[type=search]')[2]
   assert(
     messageInput?.getAttribute('aria-label') === t('deviceLogSearchMessage'),
@@ -258,6 +310,22 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   assert(report().conditions.includes(t('processName') + ' · :worker'), 'report lists the process filter')
   await download('deviceLogSaveFiltered', [prefix + 'first\n  Trace  \n', prefix + 'second trace'])
   await download('deviceLogSaveAll', [literal, 'first\n  Trace  \n', 'second trace', 'other'].map(m => prefix + m))
+  const stack = 'Error name: TypeError\nError message: bad\nStacktrace:\n    at run (entry/src/main/Index.ets:4:9)'
+  emit(5, { ...hilog, level: 6, message: stack })
+  exceptions().click()
+  await until(() => groups().length === 1 && groups()[0].dataset.exceptionKind === 'stack', 'HiLog multiline exception')
+  const [group] = groups()
+  assert(group.textContent.includes('app.demo:worker') && group.textContent.includes('TypeError'), 'HiLog process and summary')
+  group.querySelector('button').click()
+  await until(() => current()?.querySelector('.ui-log-viewer-message')?.textContent === stack, 'jump to full HiLog message')
+  await download('deviceLogSaveAll', [
+    ...[literal, 'first\n  Trace  \n', 'second trace', 'other'].map(m => prefix + m),
+    prefix.replace(' I ', ' E ') + stack,
+  ])
+  exceptions().click()
+  await until(() => groups().length === 1, 'reopen retained exception')
+  button('clear').click()
+  await until(() => !rows().length && !groups().length && button('deviceLogSaveAll').disabled, 'clear retained logs')
   root.unmount()
   assert(
     listeners.size === 0 &&
