@@ -145,6 +145,19 @@ test('save rechecks current and original grants, validates edits, never overwrit
   assert.deepEqual(await list(), [])
 })
 
+test('reviewed drafts save to the library root without replacing a nested namesake or a folder', async t => {
+  const { desktop, submit, save, list, disk } = setup(t)
+  const { folders } = await desktop.handle({ command: 'new-folder', name: '归档', parent: '' })
+  const nested = { name: 'check', script: workflow(type), folder: folders[0].id }
+  await desktop.handle({ command: 'save', ...nested })
+  const { id } = submit()
+  assert.deepEqual(await save(id, read, '归档'), { error: 'BUSY' })
+  assert.equal((await list())[0].id, id)
+  const saved = [nested, { name: 'check', script: read }]
+  assert.deepEqual(await save(id), { drafts: [], saved })
+  assert.deepEqual(disk.get('scripts'), { version: 2, entries: saved, folders })
+})
+
 test('pending drafts are bounded and expire even if the timer has not fired yet', async t => {
   const { submit, list, save, disk } = setup(t)
   const now = Date.now()

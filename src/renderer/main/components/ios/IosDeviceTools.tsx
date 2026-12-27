@@ -6,6 +6,7 @@ import type { ITarget } from 'common/types'
 import type { IosAppRow, IosFileRow, IosLogRow, IosProcessRow, IosWorkspaceRequest } from 'common/iosWorkspace'
 import { deviceErrorText } from './deviceErrorText'
 import ConfirmDialog from '../workspace/ConfirmDialog'
+import { connectionKey, indexApps, useAppFilter } from '../application/appSearch'
 import AppFavorites, { useAppFavorites } from '../application/AppFavorites'
 import Style from './IosDeviceTools.module.scss'
 
@@ -156,7 +157,14 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
-  const [query, setQuery] = useState('')
+  const device = applications && targets.find(item => item.key === deviceKey)
+  const connection = device ? connectionKey(device) : undefined
+  const filter = useAppFilter(connection)
+  useEffect(() => {
+    if (connection) indexApps(connection, busy || error ? [] : apps.map(app => ({
+      id: app.bundleId, name: app.name,
+    })))
+  }, [connection, busy, error, apps])
   const [confirm, setConfirm] = useState<{ request: Mutation; name: string }>()
   const [notice, setNotice] = useState('')
   useEffect(() => {
@@ -193,13 +201,13 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
     finally { setBusy(false) }
   }
   const alert = error && deviceErrorText(error)
-  const match = query.trim().toLowerCase()
-  const selectedApps = apps.filter(a => (a.name + ' ' + a.bundleId).toLowerCase().includes(match))
+  const match = filter.query.trim().toLowerCase()
+  const selectedApps = apps.filter(app => filter.matches(app.bundleId, app.name))
   const selectedProcesses = processes.filter(p => (p.pid + ' ' + p.name + ' ' + (p.bundleId || '')).toLowerCase().includes(match))
   const action = t(confirm?.request.op === 'terminate' ? 'iosToolsTerminate' : 'iosToolsUninstall')
   return <section className={Style.page} data-ios-tool={panel} aria-busy={busy}>
     <h1>{t(applications ? 'application' : 'process')}</h1>
-    <div className={Style.toolbar}><Filter value={query} change={setQuery} />
+    <div className={Style.toolbar}><Filter value={filter.query} change={filter.change} />
       <button disabled={busy} onClick={() => setRevision(n => n + 1)}>{t('refresh')}</button>
       {applications && <button disabled={busy} onClick={() => void apply({ op: 'install' })}>{t('iosToolsInstall')}</button>}
     </div>
