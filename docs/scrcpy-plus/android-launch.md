@@ -14,3 +14,5 @@
 在同一设备、系统用户和应用版本下使用同一条件。记录 Android 版本、应用版本、包名、启动组件、匹配类型与值、启动前状态和结果。分别用已停止且确认无进程的应用、已运行的应用打开一次。换成不存在的目标，即使已看到投屏画面也应超时。禁用页面读取的测试环境应显示不可用。
 
 [原始样例测试](../../test/android-launch.test.cjs)使用模拟 ADB 命令输出、UI Automator XML 和可控时钟。模拟 Android 16、用户 12、`com.example.notes/.Main` 下，停止样例的 `Read & edit` 第二次才出现，耗时 2140 毫秒。已运行样例的 `com.example.notes:id/open` 第一次即命中，耗时 950 毫秒。数值用于核对计时逻辑，不代表真机速度。
+
+Windows x64、Node 22.22.2 验证了上述样例、前台切换、权限错误、取消和超时。运行 `node --test --test-concurrency=1 test/android-launch.test.cjs test/android-apps.test.cjs` 通过 20 项。首次 CI 暴露预加载接口清单缺项，补上测量和取消两个通道后，`node --test test/shared-preload.test.cjs` 通过 9 项。本轮未连接手机，真实应用两种状态下的测量仍待复测。
