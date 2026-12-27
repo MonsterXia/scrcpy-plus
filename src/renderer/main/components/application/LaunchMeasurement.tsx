@@ -79,13 +79,18 @@ export default observer(function LaunchMeasurement({ target, name, activity, bus
       <input aria-label={t('launchTarget')} value={value} maxLength={256} disabled={measuring}
         placeholder={field === 'text' ? t('launchTextHint') : name + ':id/submit'}
         onChange={event => { setValue(event.currentTarget.value); setResult(undefined) }} />
-      {measuring ? <button type="button" onClick={() => { cancel(); setMeasuring(false) }}>
+      {measuring ? <button type="button" onClick={event => {
+        event.preventDefault()
+        cancel()
+        setMeasuring(false)
+      }}>
         {t('launchCancel')}</button> :
         <button type="submit" disabled={busy || !value.trim()}>{t('launchStart')}</button>}
     </form>
     <div role="status">{measuring ? t('launchWaiting') : result && <>
       {t('launchPlatform', { release: result.release || t('unknown'), user: scope.androidUserId })}
-      <div>{t(result.before === 'stopped' ? 'launchCold' : result.before === 'running' ? 'launchRunning' : 'launchUnknown')}</div>
+      <div>{result.before === 'stopped' ? t(result.state === 'failed' ? 'launchStopped' : 'launchCold') :
+        t(result.before === 'running' ? 'launchRunning' : 'launchUnknown')}</div>
       <strong>{outcome(result)}</strong>
     </>}</div>
   </details>

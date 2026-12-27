@@ -33,7 +33,7 @@ function parsePackages(output: string) {
   for (const line of output.split(/\r?\n/)) {
     if (!line.trim()) continue
     const match = /^package:(\S+?)(?:\s+uid:\s*(\d+))?\s*$/.exec(line)
-    if (!match || !packagePattern.test(match[1]))
+    if (!match || !packagePattern.test(match[1]) || (packages.has(match[1]) && packages.get(match[1]) !== match[2]))
       throw new Error('Unexpected Android package list')
     packages.set(match[1], match[2])
   }

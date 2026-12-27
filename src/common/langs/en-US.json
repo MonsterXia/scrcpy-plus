@@ -154,6 +154,7 @@
   "launchWaiting": "Checking processes and waiting for the page…",
   "launchPlatform": "Android {{release}} · User {{user}}",
   "launchCold": "Not running before launch · Cold start",
+  "launchStopped": "Not running before launch",
   "launchRunning": "Already running · Regular open",
   "launchUnknown": "Prior process state unknown · Regular open",
   "launchReady": "Target verified in {{ms}} ms",

@@ -74,6 +74,7 @@ test('missing, conflicting, cross-user or shared UID evidence never proves cold 
   const f = fixture(t)
   for (const [command, output] of [
     ['pm list packages -U --user 12', packages + '\npackage:shared uid:1210123'],
+    ['pm list packages -U --user 12', 'package:com.example.notes uid:1201000\n' + packages],
     ['pm list packages -U --user 12', packages.replace('1210123', '10123')],
     ['ps -A -o PID,UID', 'PID UID'], ['ps -A -o PID,UID', ps + '\nmalformed'],
     ['cmd activity get-uid-state 1210123', '2 (TOP)'],
@@ -103,6 +104,15 @@ test('hidden, disabled, empty, other-package, password or partial matches time o
   let token = 0
   f.raw.activity = () => foreground.replace('6cbb', String(++token))
   assert.equal((await f.run()).state, 'timeout')
+})
+
+test('a missing resumed record during launch can recover, persistent absence is unavailable', async t => {
+  const f = fixture(t)
+  let reads = 0
+  f.raw.activity = () => ++reads === 1 ? 'mResumedActivity=null' : foreground
+  assert.equal((await f.run()).elapsedMs, 1220)
+  f.raw.activity = 'mResumedActivity=null'
+  assert.equal((await f.run()).state, 'unavailable')
 })
 
 test('page access errors and lost connections cannot produce timing claims', async t => {

@@ -154,6 +154,7 @@
   "launchWaiting": "正在检查进程并等待目标页面…",
   "launchPlatform": "Android {{release}} · 用户 {{user}}",
   "launchCold": "启动前未运行 · 冷启动",
+  "launchStopped": "启动前未运行",
   "launchRunning": "启动前已运行 · 普通打开",
   "launchUnknown": "无法确认启动前进程状态 · 普通打开",
   "launchReady": "已确认目标可用，耗时 {{ms}} 毫秒",

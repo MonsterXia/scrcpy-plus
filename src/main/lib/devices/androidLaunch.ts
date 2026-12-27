@@ -79,20 +79,25 @@ export async function measureLaunch(key: string, request: LaunchRequest, cancel:
         lease.assertCurrent()
         await currentUser(adb, signal, user)
         const foreground = await resumedActivity(adb, signal)
-        if (!foreground) throw Error('Foreground activity unavailable')
+        // Activity transitions can briefly leave no resumed record.
+        if (!foreground) {
+          await delay(250, undefined, { signal })
+          continue
+        }
         const xml = await androidDumpLayout(target, 4 * 1024 * 1024, signal)
         const match = hasTarget(xml, request)
         const after = await resumedActivity(adb, signal)
         await currentUser(adb, signal, user)
         lease.assertCurrent()
         signal.throwIfAborted()
-        if (!after) throw Error('Foreground activity unavailable')
         const elapsed = performance.now() - start
         if (elapsed >= 15000) break
-        checked = true
-        if (match && foreground.name === name && foreground.user === user &&
-            after.name === name && after.user === user && after.token === foreground.token)
-          return { ...context, state: 'ready', elapsedMs: Math.round(elapsed) }
+        if (after) {
+          checked = true
+          if (match && foreground.name === name && foreground.user === user &&
+              after.name === name && after.user === user && after.token === foreground.token)
+            return { ...context, state: 'ready', elapsedMs: Math.round(elapsed) }
+        }
         await delay(250, undefined, { signal })
       }
     } catch {
