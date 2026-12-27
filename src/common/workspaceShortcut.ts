@@ -3,6 +3,8 @@ import type { ITarget, WorkspaceShortcut } from './types'
 import { deviceId } from './deviceIdentity'
 
 export const shortcutsKey = 'workspaceShortcuts'
+// Electron assigns this accelerator to the toggleDevTools menu role.
+export const developerToolsChord = 'Ctrl+Shift+I'
 
 export function targetKey(binding: WorkspaceShortcut) {
   return JSON.stringify([binding.deviceId, binding.kind, binding.androidUserId, binding.bundleId])
@@ -19,7 +21,7 @@ const supported = /^Ctrl\+Shift\+[A-Z0-9]$/
 export function currentShortcut(value: unknown): value is WorkspaceShortcut {
   if (!value || typeof value !== 'object') return false
   const { chord, kind, deviceId: id, deviceLabel, bundleId, appLabel, androidUserId } = value as WorkspaceShortcut
-  if (typeof chord !== 'string' || !supported.test(chord) || typeof deviceLabel !== 'string' || !deviceLabel ||
+  if (typeof chord !== 'string' || !supported.test(chord) || chord === developerToolsChord || typeof deviceLabel !== 'string' || !deviceLabel ||
       typeof id !== 'string' || !/^(?:android\/android:|ios\/ios:|harmony\/)[a-zA-Z0-9_.-]{1,128}$/.test(id)) return false
   if (kind === 'mirror') return bundleId === undefined && androidUserId === undefined
   return kind === 'app' && typeof bundleId === 'string' && !!bundleId.trim() &&

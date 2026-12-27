@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { developerToolsChord } from 'common/workspaceShortcut'
+
 // Keep a deliberately small set of physical keys. In particular, Shift+1 may
 // produce "!" and AltGr may be reported as Ctrl+Alt.
 export function shortcutChord(event: KeyboardEvent) {
@@ -9,7 +11,9 @@ export function shortcutChord(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && code === 'K') return 'search'
   if (event.altKey || event.metaKey || /^F\d+$/.test(event.key) ||
       event.ctrlKey && !event.shiftKey || ['Escape', 'Delete', 'Tab', 'Space'].includes(event.code)) return 'reserved'
-  return event.ctrlKey && event.shiftKey && /^[A-Z0-9]$/.test(code) ? 'Ctrl+Shift+' + code : 'invalid'
+  if (!event.ctrlKey || !event.shiftKey || !/^[A-Z0-9]$/.test(code)) return 'invalid'
+  const chord = 'Ctrl+Shift+' + code
+  return chord === developerToolsChord ? 'reserved' : chord
 }
 
 export function modalOpen() {

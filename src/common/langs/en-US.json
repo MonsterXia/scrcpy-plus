@@ -251,7 +251,7 @@
   "settingsSaveFailed": "Could not save settings. Check that the application data folder is writable and try again.",
   "workspaceProduct": "Scrcpy Plus",
   "workspaceShortcuts": "Keyboard shortcuts",
-  "shortcutScope": "Press Ctrl+Shift and a letter or number, then save. Shortcuts work only in the focused main window, outside text fields and dialogs. Each shortcut stays linked to the device shown below.",
+  "shortcutScope": "Press Ctrl+Shift and a letter or number, then save. Ctrl+Shift+I is reserved for developer tools. Shortcuts work only in the focused main window, outside text fields and dialogs. Each shortcut stays linked to the device shown below.",
   "shortcutUnavailable": "Could not start. Check the device, user and favorite, then try again.",
   "shortcutSearchConflict": "This shortcut opens workspace search. Choose another combination.",
   "shortcutReserved": "This combination is reserved. Choose Ctrl+Shift and a letter or number.",

@@ -251,7 +251,7 @@
   "settingsSaveFailed": "设置保存失败，请确认应用数据目录可写后重试。",
   "workspaceProduct": "Scrcpy Plus",
   "workspaceShortcuts": "快捷键",
-  "shortcutScope": "按 Ctrl+Shift 加字母或数字，再保存。快捷键仅在主窗口处于前台且未编辑文字或打开弹窗时生效，始终绑定下方标明的设备。",
+  "shortcutScope": "按 Ctrl+Shift 加字母或数字，再保存。Ctrl+Shift+I 为开发者工具保留。快捷键仅在主窗口处于前台且未编辑文字或打开弹窗时生效，始终绑定下方标明的设备。",
   "shortcutUnavailable": "无法启动，请检查设备、用户和收藏应用后重试。",
   "shortcutSearchConflict": "该组合已用于主窗口搜索，请换一个组合。",
   "shortcutReserved": "该组合为保留快捷键，请用 Ctrl+Shift 加字母或数字。",

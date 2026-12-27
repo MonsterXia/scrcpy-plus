@@ -77,6 +77,7 @@ test('warn about reserved, invalid, search and duplicate chords without changing
   await f.open()
   for (const [options, message] of [
     [{ code: 'F4', key: 'F4', altKey: true }, 'shortcutReserved'],
+    [{ code: 'KeyI', key: 'I' }, 'shortcutReserved'],
     [{ code: 'KeyB', key: 'b', ctrlKey: false, shiftKey: false }, 'shortcutInvalid'],
     [{ code: 'KeyK', key: 'k', shiftKey: false }, 'shortcutSearchConflict'],
     [{}, 'shortcutConflict'],
@@ -141,4 +142,12 @@ test('a changed user, withdrawn favorite or new attachment invalidates a draft',
   await f.edit('mirror', 1)
   await f.save('mirror')
   assert.equal(f.bindings().length, 0)
+})
+
+test('the developer tools accelerator is rejected when loaded from disk', async t => {
+  const f = await fixture(t, [{ ...mirror, chord: 'Ctrl+Shift+I' }])
+  await f.key(1, window, { code: 'KeyI', key: 'I' })
+  assert.equal(f.calls.length, 0)
+  await f.open()
+  assert.equal(f.host.querySelector('[role=alert]').textContent, 'shortcutLoadError')
 })
