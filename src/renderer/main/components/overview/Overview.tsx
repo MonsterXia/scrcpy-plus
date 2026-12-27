@@ -7,7 +7,7 @@ import type { ITarget } from 'common/types'
 import { t } from 'common/util'
 import { copyPanelText } from '../../lib/util'
 import store from '../../store'
-import { PannelLoading } from '../common/loading'
+import { PanelLoading } from '../common/loading'
 import PortMappingModal from './PortMappingModal'
 import RemoteControllerModal from './RemoteControllerModal'
 import Style from './Overview.module.scss'
@@ -312,7 +312,7 @@ export default observer(function Overview({
           )}
           {isLoading && Object.keys(overview).length === 0 ? (
             <div className={Style.loading}>
-              <PannelLoading />
+              <PanelLoading />
             </div>
           ) : (
             <DeviceInformation target={target} details={{ ...overview, brand: reportedBrand || brand || '', model: device?.model || '' }}

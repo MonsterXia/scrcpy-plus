@@ -8,7 +8,7 @@ import { notify } from 'share/renderer/lib/util'
 import useHapDrop from '../../../lib/useHapDrop'
 import { installBundles } from '../../../lib/util'
 import store from '../../store'
-import { PannelLoading } from '../common/loading'
+import { PanelLoading } from '../common/loading'
 import ConfirmDialog from '../workspace/ConfirmDialog'
 import { actionLabels, type BundleAction } from './ApplicationActions'
 import BundleInfoModal from './BundleInfoModal'
@@ -230,7 +230,7 @@ export default observer(function Application() {
         <button type="button" disabled={catalog.busy} onClick={catalog.refresh}>{t('refresh')}</button>
       </div>}
       <div className={Style.body} aria-busy={catalog.busy}>
-        {catalog.busy && noData ? <PannelLoading /> :
+        {catalog.busy && noData ? <PanelLoading /> :
           <ApplicationCollection entries={catalog.entries} visible={visible} matches={matches}
             android={android} details={details} select={info => setSelectedBundle(info?.bundleName ?? '')}
             launch={info => choose('open', info)} menu={menu} />}

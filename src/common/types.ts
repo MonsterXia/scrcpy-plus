@@ -120,7 +120,7 @@ export interface IBundleInfo {
   mainAbility?: string
 }
 
-export interface IProcess {
+export interface DeviceProcess {
   name: string
   uid?: string
   pid?: string
@@ -179,7 +179,7 @@ export type IpcStopBundle = DeviceRequest<void, [bundleName: string, scope?: IAp
 export type IpcCleanBundleData = IpcStopBundle
 export type IpcCleanBundleCache = IpcStopBundle
 export type IpcUninstallBundle = IpcStopBundle
-export type IpcGetProcesses = DeviceRequest<{ rows: IProcess[]; scope: IAppDeviceScope }, [scope?: IAppDeviceScope]>
+export type IpcGetProcesses = DeviceRequest<{ rows: DeviceProcess[]; scope: IAppDeviceScope }, [scope?: IAppDeviceScope]>
 export type IpcCreateShell = DeviceRequest<string>
 export type IpcActivateHarmonyShell = (sessionId: string) => void
 export type IpcResizeAndroidShell = (sessionId: string, rows: number, cols: number) => Promise<void>
