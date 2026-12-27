@@ -110,7 +110,7 @@ export async function openDiscoveryProxy(profile, report, upstreamPort = Number(
           assert.equal(typeof values[name], 'string', 'Missing target parameter ' + name)
           return values[name].trim()
         }
-        return { name: param('const.product.name'), model: param('const.product.model'),
+        return { name: param('const.product.name'), model: values['const.product.model']?.trim() || undefined,
           software: param('const.product.software.version'), api: param('const.ohos.apiversion') }
       } finally { clearTimeout(timer) }
     },

@@ -16,6 +16,10 @@ function frame(value) {
 // Local fixture only. Nothing is sent to a system HDC service.
 async function fixture(t) {
   const commands = []
+  const parameters = {
+    'const.product.name': 'Phone', 'const.product.model': 'Model',
+    'const.product.software.version': 'OS 5.0', 'const.ohos.apiversion': '15',
+  }
   const server = net.createServer(socket => {
     socket.on('error', () => {})
     socket.write(frame('OHOS HDC'.padEnd(16, '\0')))
@@ -35,11 +39,9 @@ async function fixture(t) {
         const command = body.toString()
         commands.push(command)
         if (command === 'shell echo ready\n') socket.end(frame('ready'))
-        else if (command === 'shell param get') socket.end(frame([
-          'const.product.name = Phone', 'const.product.model = Model',
-          'const.product.software.version = OS 5.0', 'const.ohos.apiversion = 15',
-        ].join('\n')))
-        else if (command === 'list targets') socket.end(frame('phone\n'))
+        else if (command === 'shell param get') {
+          socket.end(frame(Object.entries(parameters).map(pair => pair.join(' = ')).join('\n')))
+        } else if (command === 'list targets') socket.end(frame('phone\n'))
         else socket.destroy()
       }
     })
@@ -82,7 +84,7 @@ async function fixture(t) {
       },
     }
   }, verify, 5000)
-  return { run, report, commands, removed: () => !fs.existsSync(profile) }
+  return { run, report, commands, parameters, removed: () => !fs.existsSync(profile) }
 }
 
 test('discovery and independent metadata checks use the same isolated read-only server', async t => {
@@ -100,6 +102,22 @@ test('discovery and independent metadata checks use the same isolated read-only 
   assert.equal(f.report.syntheticFault, true)
   assert.equal(f.report.blockedCommandCount, 0)
   assert.deepEqual(f.commands, ['list targets', 'shell echo ready\n', 'shell param get', 'shell echo ready\n', 'list targets'])
+  assert.ok(f.removed())
+})
+
+test('missing or blank model is optional while the other independent parameter checks remain required', async t => {
+  const f = await fixture(t)
+  await f.run(async (_, proxy) => {
+    delete f.parameters['const.product.model']
+    assert.deepEqual(await proxy.parameters('phone'), { name: 'Phone', model: undefined, software: 'OS 5.0', api: '15' })
+    for (const [key, value] of Object.entries(f.parameters)) {
+      delete f.parameters[key]
+      await assert.rejects(proxy.parameters('phone'), error => error.message.includes('Missing target parameter ' + key))
+      f.parameters[key] = value
+    }
+    f.parameters['const.product.model'] = '  '
+    assert.equal((await proxy.parameters('phone')).model, undefined)
+  })
   assert.ok(f.removed())
 })
 
