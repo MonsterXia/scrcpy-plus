@@ -11,6 +11,7 @@ import { closingForUpdate } from '../lib/updateQuit'
 import { reportActions } from '../automation/reportActions'
 import type { ReportSource } from './problemReport'
 import { createMirrorTarget } from './mirrorTitle'
+import { restoreHarmonyPin } from './mirrorPin'
 import { fitScreencast, restoreScreencastBounds } from './screencastBounds'
 
 interface Screencast {
@@ -103,10 +104,6 @@ function registerIpc() {
   })
   ipcMain.handle('fitScreencast', (event, width, height, inset) => fitScreencast(sender(event).window, width, height, inset))
   ipcMain.handle('closeScreencast', event => requestClose(sender(event)))
-  ipcMain.handle('setScreencastAlwaysOnTop', (event, enabled) => {
-    if (typeof enabled !== 'boolean') throw new Error('Invalid always-on-top value')
-    sender(event).window.setAlwaysOnTop(enabled)
-  })
   ipcReady = true
 }
 
@@ -266,6 +263,7 @@ export function showWin(target: HarmonyTarget, gui = true) {
     name: 'screencast-' + encodeURIComponent(target.key),
     width: 500, height: 640, minWidth: 320, minHeight: 320, detachable: true,
   })
+  restoreHarmonyPin(win)
   const document = win.mirrorView?.webContents ?? win.webContents
   const entry: Screencast = { window: win, document, target: details, documentGeneration: 1, ready: false, state: 'starting', gui }
   document.on('did-start-navigation', navigation => {

@@ -68,7 +68,9 @@ async function fixture(
   t,
   { strict = false, target = { key: 'synthetic-a' }, captureClient } = {},
 ) {
-  const store = observable({ session: { target, client: captureClient }, scale: 1, alwaysOnTop: false })
+  const store = observable({ session: { target, client: captureClient }, scale: 1 })
+  let receivePin
+  const pins = []
   const timers = new Map()
   let clock = 0, nextTimer = 0
   const Toolbar = load(
@@ -76,6 +78,20 @@ async function fixture(
     {
       '../store': store,
       '../../components/ReportRecording': () => null,
+      '../../components/MirrorPin': load('src/renderer/components/MirrorPin.tsx', {
+        'common/util': { t: key => key },
+        'share/renderer/components/ToolbarIcon': load('src/share/renderer/components/ToolbarIcon.tsx', {}),
+      }, { main: {
+        on(channel, receive) {
+          assert.equal(channel, 'mirrorPinChanged')
+          receivePin = receive
+          return () => { receivePin = undefined }
+        },
+        async mirrorPin(id) {
+          if (id === undefined) receivePin({ windowId: 3, pinned: false })
+          else pins.push(id)
+        },
+      } }),
       '../../components/ProblemReport': () => null,
       './ToolbarToggle': load('src/renderer/screencast/components/ToolbarToggle.tsx', {
         './Toolbar.module.scss': {}, 'common/util': { t: key => key },
@@ -132,6 +148,8 @@ async function fixture(
   )
   return {
     container: document.body,
+    pins,
+    get receivePin() { return receivePin },
     timers,
     tick: async (ms) => {
       clock += ms
@@ -149,6 +167,19 @@ async function fixture(
     button: () => document.body.querySelector('.icon-power').closest('button'),
   }
 }
+
+test('the pin button waits for the window state and follows reparenting without remounting', async t => {
+  const f = await fixture(t, { strict: true })
+  const button = f.container.querySelector('[aria-label="alwaysOnTop"]')
+  await act(async () => button.click())
+  assert.equal(button.getAttribute('aria-pressed'), 'false')
+  await act(async () => f.receivePin({ windowId: 4, pinned: true }))
+  assert.equal(button.getAttribute('aria-pressed'), 'true')
+  await act(async () => button.click())
+  assert.deepEqual(f.pins, [3, 4])
+  await f.unmount()
+  assert.equal(f.receivePin, undefined)
+})
 
 test('capture status measures elapsed paint rate, resets on restart, and stops sampling when hidden', async (t) => {
   let stats = { codec: null, frames: 0, generation: 1 }

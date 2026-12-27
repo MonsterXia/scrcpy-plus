@@ -115,7 +115,7 @@ const named = bindNamed({
   fitScreencast: invoke<Desktop.IpcFitScreencast>,
   getScreencastTarget: invoke<() => Promise<Desktop.ScreencastTarget>>,
   reportScreencastState: invoke<(documentGeneration: number, state: Desktop.ScreencastState) => void>,
-  setScreencastAlwaysOnTop: invoke<Desktop.IpcSetScreencastAlwaysOnTop>,
+  mirrorPin: invoke<Desktop.IpcMirrorPin>,
   createCaptureSession: invoke<Desktop.IpcCreateCaptureSession>,
   getDisplaySize: invoke<Desktop.IpcGetDisplaySize>,
   startCaptureScreen: invoke<Desktop.IpcStartCaptureScreen>,

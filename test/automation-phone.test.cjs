@@ -680,7 +680,7 @@ test('XCTest conversion carries visibility, focus and enabled state, and conceal
 
 const automation = { mode: 'automation', devices: [android, harmony] }
 const both = [android.key, harmony.key]
-test('automation advertises 13 tools, maintains independent phone IDs and ordered PNGs during parallel execution', async (t) => {
+test('automation advertises 14 tools, maintains independent phone IDs and ordered PNGs during parallel execution', async (t) => {
   const pending = new Set()
   const bothStarted = Promise.withResolvers()
   const guard = setTimeout(() => bothStarted.resolve(), 5000)
@@ -700,7 +700,7 @@ test('automation advertises 13 tools, maintains independent phone IDs and ordere
     },
   })
   const advertised = (await f.client.listTools()).tools
-  assert.equal(advertised.length, 13)
+  assert.equal(advertised.length, 14)
   assert.deepEqual(advertised.find((tool) => tool.name === 'phone_observe').inputSchema.required, ['device'])
   assert.equal(error(await f.call('phone_observe')).code, 'INVALID_ARGUMENT')
   const result = await f.call('phone_parallel', {
@@ -733,6 +733,91 @@ test('automation advertises 13 tools, maintains independent phone IDs and ordere
     ['s:' + android.key],
   )
   assert.equal(new Set(only(f, 'sessions.start').map((r) => r.clientId)).size, 2)
+})
+
+test('drafts from current and legacy clients use only their own desktop review channel', async (t) => {
+  const custom = (_request, _context, done) => done({ pending: true })
+  const f = await fixture(t, { ...automation, flags: ['--allow', 'view'], custom })
+  const defs = (await f.client.listTools()).tools
+  assert.equal(defs.length, 8)
+  const draft = defs.find((tool) => tool.name === 'phone_draft')
+  assert.deepEqual(draft.inputSchema.required, ['script'])
+  assert.deepEqual(
+    draft.inputSchema.properties.script,
+    defs.find((tool) => tool.name === 'phone_replay').inputSchema.properties.recording,
+  )
+  assert.doesNotMatch(JSON.stringify(draft.inputSchema), /"tap"|"open_app"|"variables"|"devices"/)
+  assert.equal(draft.annotations.readOnlyHint, false)
+  assert.equal(draft.annotations.destructiveHint, false)
+  assert.equal(draft.annotations.idempotentHint, false)
+  const script = { version: 1, steps: [{ action: 'assert_text', text: 'Ready' }] }
+  assert.deepEqual(data(await f.call('phone_draft', { script })), { pending: true })
+  assert.deepEqual(f.calls.map((request) => request.operation), ['workflow.draft'])
+  assert.deepEqual(f.calls[0].params, { script: JSON.stringify(script), input: false, launch: false })
+  assert.match(f.calls[0].clientId, /^phone\.workflow\.[a-f0-9-]{36}$/)
+  assert.equal(error(await f.call('phone_replay', { devices: both })).code, 'INVALID_ARGUMENT')
+  assert.equal(f.calls.length, 1)
+
+  const g = await fixture(t, { ...automation, legacy: true, flags: ['--allow', 'view,input'], custom })
+  const typed = { version: 1, steps: [{ action: 'type', variable: 'input1' }] }
+  assert.deepEqual(data(await g.call('phone_draft', { script: typed })), { pending: true })
+  assert.deepEqual(g.calls.map((request) => request.operation), ['workflow.draft'])
+  assert.deepEqual(g.calls[0].params, { script: JSON.stringify(typed), input: true, launch: false })
+  assert.notEqual(f.calls[0].clientId, g.calls[0].clientId)
+})
+
+test('drafts reject denied steps, invalid scripts, bindings and excess data before dispatch', async (t) => {
+  const f = await fixture(t, { ...automation, flags: ['--allow', 'view'] })
+  const script = { version: 1, steps: [{ action: 'observe' }] }
+  for (const step of [{ action: 'tap', label: 'Go' }, { action: 'open_app', name: 'App' }]) {
+    const denied = error(await f.call('phone_draft', { script: { version: 1, steps: [...script.steps, step] } }))
+    assert.equal(denied.code, 'UNAUTHORIZED')
+    assert.match(denied.message, /^Step 2:/)
+  }
+  const oversized = Array(100).fill({ action: 'wait', text: '\u0001'.repeat(255) })
+  for (const params of [
+    {},
+    { script: { ...script, version: 2 } },
+    { script: { ...script, variables: { input1: 'sample' } } },
+    { script, variables: { input1: 'sample' } },
+    { script, input: true },
+    { script, devices: both },
+    { script, timeoutMs: 0 },
+    { script: { version: 1, steps: oversized } },
+  ]) assert.equal(error(await f.call('phone_draft', params)).code, 'INVALID_ARGUMENT')
+  assert.deepEqual(f.calls, [])
+  const g = await fixture(t, automation)
+  const invalid = { version: 1, steps: [{ action: 'type', variable: 'constructor' }] }
+  const fault = error(await g.call('phone_draft', { script: invalid }))
+  assert.equal(fault.code, 'INVALID_ARGUMENT')
+  assert.match(fault.message, /^Step 1:/)
+  assert.deepEqual(g.calls, [])
+})
+
+test('drafts skip desktop startup and cancel in-flight delivery on disconnect', async () => {
+  const { PhoneAutomation } = load('src/mcp/workflowTools.ts')
+  const requests = []
+  const connection = new PhoneAutomation(
+    (operation, params, context) => {
+      requests.push({ operation, params, context })
+      return new Promise((resolve) => context.signal.addEventListener('abort', () => resolve('cancelled'), { once: true }))
+    },
+    { mode: 'automation', platforms: mcpPlatforms, allow: ['view', 'launch'] },
+    assert.fail,
+    () => assert.fail('Draft delivery must never start the desktop'),
+  )
+  const script = { version: 1, steps: [{ action: 'open_app', name: 'App' }] }
+  const abort = new AbortController()
+  const first = connection.run('phone_draft', { script }, undefined, abort.signal)
+  assert.deepEqual(requests[0].params, { script: JSON.stringify(script), input: false, launch: true })
+  abort.abort()
+  assert.equal(await first, 'cancelled')
+  const second = connection.run('phone_draft', { script }, undefined, signal)
+  assert.equal(requests[1].context.signal.aborted, false)
+  assert.equal(requests[1].context.clientId, requests[0].context.clientId)
+  connection.close()
+  assert.equal(await second, 'cancelled')
+  assert.deepEqual(requests.map((request) => request.operation), ['workflow.draft', 'workflow.draft'])
 })
 
 test('automation rejects malformed scripts, denied nested writes and missing bindings before touching a phone', async (t) => {

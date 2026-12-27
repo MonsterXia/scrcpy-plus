@@ -473,10 +473,10 @@ async function mcp({ page, disk, act, capture, profile, report }) {
   await checkJson('claude', 'simple', 'view,input,launch')
   await select(mode,'mode','automation')
   await checkJson('claude', 'automation', 'view,input,launch')
-  await test('mcp-automation', 13)
+  await test('mcp-automation', 14)
   await access(false)
   await checkJson('claude', 'automation', 'view')
-  await test('mcp-automation-view', 7, 'Open apps')
+  await test('mcp-automation-view', 8, 'Open apps')
   await access(true)
   await select(mode,'mode','full')
   for(const [name,key] of [[/Install or remove apps/,'manage'],[/Run arbitrary shell/,'shell']]) {
@@ -1039,6 +1039,13 @@ async function verify(feature) {
       })
       const run = { feature, report, evidence, scratch, profile, disk, hdc }
       await withWindow(run, 'devices', recipes[feature])
+      if (feature === 'mcp') {
+        const relaunch = { action: 'relaunch', panel: 'settings' }
+        report.steps.push(relaunch)
+        const drive = require('../../../test/fixtures/automation-electron/drafts.cjs')
+        await withWindow(run, 'settings', drive, 'ready-drafts')
+        relaunch.completed = true
+      }
       if (feature === 'profiles' || feature === 'groups') {
         const relaunch = { action: 'relaunch', panel: 'devices' }
         report.steps.push(relaunch)
@@ -1067,7 +1074,7 @@ async function verify(feature) {
         report.exits.every(exit => exit.code === 0 && !exit.signal)
     }
     assert.ok(report.cleaned)
-    assert.equal(report.instances.length, ['appearance', 'profiles', 'groups'].includes(feature) ? 2 : 1)
+    assert.equal(report.instances.length, ['appearance', 'mcp', 'profiles', 'groups'].includes(feature) ? 2 : 1)
     assert.deepEqual(report.exits.map(exit => exit.pid), report.instances.map(instance => instance.childPid))
     assert.ok(report.steps.every(step => !step.action || step.completed), 'Unfinished verification action')
     assert.equal(report.unexpectedHdcCommands, 0)

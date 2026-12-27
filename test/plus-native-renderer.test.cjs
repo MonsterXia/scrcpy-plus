@@ -7,6 +7,7 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   const frameStates = [], decoderErrors = [], decoderResets = [], videos = [], opens = []
   const installs = [], notices = []
   const main = {
+    mirrorPin: async id => listeners.get('mirrorPinChanged')({ windowId: 8, pinned: id === 8 }),
     beginMirrorApkBatch: async () => 'batch-1',
     installMirrorApk: async (_batch, file) => { installs.push(file) },
     endMirrorApkBatch: async () => {},
@@ -41,6 +42,15 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   if (!initialSession) await act(async () => listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
   return { host, installs, notices, listeners, inputs, acks, decoded, outputs, fits, frameStates, decoderErrors, decoderResets, videos, opens, main }
 }
+for (const platform of ['android', 'ios']) test(platform + ' exposes the pin before the first frame', async t => {
+  const f = await fixture(t, platform, 'usb', {}, { state: 'starting' })
+  const pin = f.host.querySelector('button[aria-label="alwaysOnTop"]')
+  assert.equal(pin.disabled, false)
+  assert.equal(pin.getAttribute('aria-pressed'), 'false')
+  await act(async () => pin.click())
+  assert.equal(pin.getAttribute('aria-pressed'), 'true')
+  assert.deepEqual(f.inputs, [])
+})
 test('an unconfirmed stop offers to retry the stop without opening another native backend', async t => {
   const f = await fixture(t, 'ios', 'usb')
   const stops = []
@@ -97,6 +107,9 @@ test('Android mirror toolbar sends device keys only while connected', async t =>
   const buttons = Array.from(panel.querySelectorAll('button[aria-label]'))
   const report = buttons.pop()
   assert.equal(buttons.pop().getAttribute('aria-label'), 'reportStart')
+  const pin = buttons.pop()
+  assert.equal(pin.getAttribute('aria-label'), 'alwaysOnTop')
+  assert.equal(pin.disabled, false)
   assert.equal(report.getAttribute('aria-label'), 'reportTitle')
   assert.equal(report.disabled, false)
   assert.deepEqual(buttons.map(b => b.getAttribute('aria-label')), ['back', 'home', 'volumeUp', 'volumeDown'])
@@ -107,6 +120,7 @@ test('Android mirror toolbar sends device keys only while connected', async t =>
   assert.equal(panel.querySelector('select').value, 'default')
   await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'disconnected' }))
   assert.ok(buttons.every(b => b.disabled))
+  assert.equal(pin.disabled, false)
   f.main.reportDetails = async () => ({ client: '1.2.3', disconnected: true })
   await act(async () => report.click())
   assert.match(document.querySelector('dialog pre').textContent, /reportDisconnected/)
@@ -121,15 +135,15 @@ for (const platform of ['android', 'ios']) test(`${platform} canvas forwards Tab
   canvas.focus()
   const pressTab = shiftKey => {
     const event = new window.KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })
-    canvas.dispatchEvent(event)
+    document.activeElement.dispatchEvent(event)
     return event.defaultPrevented
   }
   await act(async () => assert.equal(pressTab(false), true))
-  assert.ok(document.activeElement === canvas)
+  assert.ok(document.activeElement === f.host.querySelector('textarea'))
   await act(async () => assert.equal(pressTab(true), true))
   assert.ok(document.activeElement === toggle)
   canvas.focus()
-  assert.equal(document.activeElement, canvas)
+  assert.equal(document.activeElement, f.host.querySelector('textarea'))
   for (const state of ['starting', 'disconnected']) {
     await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state }))
     canvas.focus()
@@ -138,6 +152,112 @@ for (const platform of ['android', 'ios']) test(`${platform} canvas forwards Tab
     assert.ok(document.activeElement === toggle)
   }
   assert.deepEqual(f.inputs.map(input => input.keyCode), [61])
+})
+
+for (const platform of ['android', 'ios']) test(`${platform} becoming ready transfers canvas focus but leaves the toolbar alone`, async t => {
+  const f = await fixture(t, platform, 'usb', {}, { state: 'starting' })
+  const state = value => act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: value }))
+  const canvas = f.host.querySelector('canvas')
+  canvas.focus()
+  assert.equal(document.activeElement, canvas)
+  await state('running')
+  assert.ok(document.activeElement === f.host.querySelector('textarea'))
+  await act(async () => {
+    for (const key of ['a', 'ArrowLeft', 'Tab']) {
+      document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, key }))
+    }
+  })
+  assert.deepEqual(f.inputs.map(i => i.text ?? i.keyCode), platform === 'android' ? ['a', 21, 61] : ['a', 61])
+  await state('disconnected')
+  const toggle = document.querySelector(`[aria-controls="${platform}-mirror-tools"]`)
+  await act(async () => toggle.focus())
+  await state('running')
+  assert.ok(document.activeElement === toggle)
+})
+
+function keyboard(f) {
+  f.host.querySelector('canvas').focus()
+  const area = f.host.querySelector('textarea')
+  assert.ok(area && document.activeElement === area)
+  return {
+    area,
+    key: (key, options = {}) => area.dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, key, ...options })),
+    compose: (type, data = '') => area.dispatchEvent(new window.CompositionEvent(type, { bubbles: true, data })),
+    input(data, isComposing = false) {
+      area.value = data
+      area.dispatchEvent(new window.InputEvent('input', { bubbles: true, data, isComposing }))
+    },
+  }
+}
+
+for (const platform of ['android', 'ios']) test(`${platform} commits each composition once on either side of the final input`, async t => {
+  const f = await fixture(t, platform, 'usb')
+  const { area, key, compose, input } = keyboard(f)
+  const text = '投屏测试 A1'
+  for (const before of [true, false]) {
+    const count = f.inputs.length
+    await act(async () => {
+      key('t', { keyCode: 229 })
+      compose('compositionstart')
+      input('tou', true)
+      key('Backspace')
+      key('ArrowDown')
+      key('Enter', { isComposing: true })
+      if (before) input(text)
+    })
+    assert.equal(f.inputs.length, count)
+    await act(async () => {
+      compose('compositionend', text)
+      if (!before) input(text)
+      key('Enter', { keyCode: 229 })
+      input(text)
+      compose('compositionend', text)
+    })
+    assert.equal(f.inputs.length, count + 1)
+    assert.equal(f.inputs.at(-1).text, text)
+    assert.equal(area.value, '')
+  }
+  await act(async () => {
+    compose('compositionstart')
+    input('qu', true)
+    key('Escape')
+    compose('compositionend')
+    key('A')
+    key('ArrowLeft')
+  })
+  assert.equal(area.value, '')
+  assert.deepEqual(f.inputs.map(i => i.text ?? i.keyCode), [text, text, 'A', ...(platform === 'android' ? [21] : [])])
+})
+
+test('native IME discards candidates across panes, tools, window blur and rapid reconnect', async t => {
+  const a = await fixture(t, 'android', 'usb')
+  const b = await fixture(t, 'ios', 'usb')
+  const state = value => a.listeners.get('nativeMirrorState')({ id: 'owned-session', state: value })
+  for (const interrupt of [
+    () => keyboard(b).compose('compositionend', 'old'),
+    () => document.querySelector('[aria-controls="android-mirror-tools"]').click(),
+    () => window.dispatchEvent(new window.Event('blur')),
+    () => { state('disconnected'); state('running') },
+  ]) {
+    const editor = keyboard(a)
+    await act(async () => {
+      editor.compose('compositionstart')
+      editor.input('old', true)
+      interrupt()
+    })
+    assert.equal(editor.area.value, '')
+    await act(async () => {
+      editor.compose('compositionend', 'old')
+      editor.input('old')
+    })
+    assert.equal(a.inputs.length + b.inputs.length, 0)
+  }
+  const next = keyboard(b)
+  await act(async () => {
+    next.compose('compositionstart')
+    next.compose('compositionend', 'new')
+  })
+  assert.deepEqual(b.inputs.map(i => i.text), ['new'])
 })
 
 for (const reset of ['decode failure', 'backpressure reset']) test('Android resumes automation capture on a new keyframe after same-stream ' + reset, async t => {

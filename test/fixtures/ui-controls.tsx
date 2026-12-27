@@ -20,6 +20,7 @@ function emit(channel: string, ...args: unknown[]) {
 Object.assign(window, {
   main: {
     getLanguage: async () => 'zh-CN',
+    mirrorPin: async () => emit('mirrorPinChanged', { windowId: 1, pinned: false }),
     on(channel: string, handler: (...args: unknown[]) => void) {
       const forward = (event: Event) => handler(...(event as CustomEvent<unknown[]>).detail)
       events.addEventListener(channel, forward)

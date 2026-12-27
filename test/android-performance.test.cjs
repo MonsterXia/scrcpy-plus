@@ -3,6 +3,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const load = require('./helpers/load-automation.cjs')
 const { PerformanceHistory } = load('src/renderer/main/components/process/performanceHistory.ts')
+const { timeAxis, trend } = load('src/renderer/main/components/process/performanceTrend.ts')
 const target = { pid: 123, name: 'app.sample:worker', user: '10', uid: '1010020', generation: 1 }
 const stat = '123 (worker ) thread) S 1 0 0 0 0 0 0 0 0 0 45 5 0 0 0 0 0 0 123456789 0 0 0'
 const output = ['10', '100', '33.25 12.30', stat, 'Name: app.sample\nUid:\t1010020 1010020\nVmRSS:\t24576 kB\n',
@@ -96,4 +97,36 @@ test('a full day remains bounded and preserves missing CPU and RSS as gaps', () 
   assert.equal(history.points.at(-1).time, 43080*2000)
   history.append(86400000, { ...counters(43200), rss: undefined, hz: undefined })
   assert.deepEqual(history.points[0], { time: 86400000, state: 'ok', fps: 24 })
+})
+
+test('trends follow elapsed time, retain isolated zeros and break each missing series separately', () => {
+  const points = [
+    { time: 100, state: 'baseline', memory: 20 },
+    { time: 1100, state: 'ok', cpu: 0, memory: 25, fps: 0 },
+    { time: 3100, state: 'ok', cpu: 150, fps: 0 },
+    { time: 4100, state: 'ok', memory: 0 },
+    { time: 10100, state: 'gap', memory: 10 },
+  ]
+  const axis = timeAxis(points)
+  assert.deepEqual(axis, [0, 10, 30, 40, 100])
+  const cpu = trend(points, axis, 'cpu')
+  assert.equal(cpu.peak, 150)
+  assert.deepEqual(cpu.heights, [undefined, 95, 5, undefined, undefined])
+  assert.equal(trend(points, axis, 'fps').peak, 0)
+  const rss = trend(points, axis, 'memory')
+  assert.equal(rss.peak, 25)
+  assert.equal(rss.path, 'M0,23l0,0L10,5M40,95l0,0M100,59l0,0')
+  assert.deepEqual(timeAxis([{ time: 1 }]), [50])
+  assert.deepEqual(timeAxis([{ time: 2 }, { time: 1 }, { time: 4 }]), [0, 0, 100])
+})
+
+test('old peaks expire and a restarted run has independent baselines and no stale FPS', () => {
+  const history = new PerformanceHistory()
+  history.append(0, { ...counters(0), rss: 102400 })
+  for (let n = 1; n <= 120; n++) history.append(n * 2000, counters(n))
+  const points = history.points.slice().reverse()
+  assert.equal(trend(points, timeAxis(points), 'memory').peak, 24)
+  const restarted = new PerformanceHistory()
+  restarted.append(250000, { ...counters(0), start: '202' })
+  assert.deepEqual(trend(restarted.points, [50], 'fps'), { peak: undefined, heights: [undefined], path: '' })
 })

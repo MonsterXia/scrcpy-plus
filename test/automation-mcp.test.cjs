@@ -21,6 +21,9 @@ test('real SDK stdio lists shared schemas, validates before dispatch and preserv
  let calls=0;const f=await fixture(t,async r=>{calls++;return r.operation==='input.key'?{apiVersion:1,requestId:r.requestId,ok:false,error:{code:'UNSUPPORTED',message:'view only',retryable:false,outcome:'not-started'}}:ok(r,{devices:[]})})
  const {tools}=await f.client.listTools();const schema=load('src/common/automation/protocol.ts').operations
  assert.equal(tools.length,Object.keys(schema).length)
+ assert.ok(!tools.some(({name})=>name==='phone_draft'||name==='workflow_draft'))
+ assert.equal(Object.hasOwn(load('src/common/automation/protocol.ts').publicSchema().operations,'workflow.draft'),false)
+ for(const name of ['phone_draft','workflow_draft']) assert.equal((await f.client.callTool({name,arguments:{}})).isError,true)
  const tap=tools.find(t=>t.name==='input_tap');assert.equal(tap.inputSchema.additionalProperties,false);assert.equal(tap.annotations.readOnlyHint,false);assert.equal(tap.annotations.destructiveHint,true)
  assert.equal(tools.find(t=>t.name==='screen_capture').annotations.readOnlyHint,true)
  const invalid=await f.client.callTool({name:'input_tap',arguments:{session:'s',frame:'f',x:-1,y:1}});assert.equal(invalid.isError,true);assert.equal(calls,0)
