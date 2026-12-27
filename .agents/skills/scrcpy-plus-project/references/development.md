@@ -120,11 +120,21 @@ main 的开发监听和生产构建都用精确别名将 `electron-updater` 的 
 
 该脚本同时记录阶段时序及最多 2000 条 shell 响应摘要，包含丢弃数、关闭和分类停用标志。响应观察器超限时仅停止分类，仍透传原始流；`output` 不是命令成功或退出码。USB 模式弹窗的人工等待须与实际命令耗时分开，见[重连诊断说明](../../../../docs/maintenance/M2-2-reconnect-diagnostics.md)。
 
-完整概览真机验收可在完整 build 后运行 `node script/check-overview-live.mjs <证据目录> --all-stages`。它在隔离 Electron 配置中保留真实 preload/IPC/getOverview/UI，通过只读命令白名单代理分别注入五阶段明确错误和无回复，验证详情清空、连接关闭及下一次恢复。省略 `--all-stages` 仅检查内存/屏幕。脚本需要一台已授权设备和已有 HDC 服务，不启动/停止服务或写入设备；报告只保留布尔结果、计数、耗时、源码及实际构建资产哈希。受控故障不等于物理断连、授权失败、负载或长期空闲验收，详见 [完整概览记录](../../../../docs/maintenance/M2-2-overview-live.md)。
+`script/check-overview-live.mjs` 是需要授权手机的概览验收脚本。它直接读取 `getHarmonyOverview`，并通过概览页检查 `getDeviceOverview`。`--all-stages` 尝试对五个读取阶段注入错误和超时。省略时只检查内存和屏幕。历史验收见[完整概览记录](../../../../docs/maintenance/M2-2-overview-live.md)。
 
-`test/targets.test.cjs` 通过现有 esbuild/VM 测试方式加载真实 `hdc.ts` 并调用其注册的 `getTargets` 处理器，只替换 HDC、Electron 和初始化副作用边界。覆盖逐设备失败、同步目标查找失败、版本格式/缺失值、显示字段归一化、空列表/全失败/枚举失败诊断及下一次刷新恢复。测试无需真机或真实共享模块初始化，不替代实际连接变化验证。
+本轮未用真机复测此脚本。运行前须清除外部 `SCRCPY_PLUS_PROFILE`，避免应用优先使用该目录。旧断言假定概览失败后品牌与型号一律变为未知，当前界面仍可展示设备发现结果中的品牌和型号。应先修正隔离和断言，再用此脚本验收。
 
-真机设备枚举可在完整 `npm run build` 后运行 `node script/check-targets-live.mjs <证据目录>`；加 `--reconnect` 后按输出提示拔出 USB，等待确认断开再接回。脚本使用隔离用户配置，观察真实 HDC → IPC → renderer 设备列表、当前选择、select 控件和 `changeTarget` 事件；不模拟连接事件，不停止开发机已有 HDC 服务。此脚本运行本地 dist，属于未发布源码构建验证；打包安装启动仍由 CI 验证。输出将已发现设备 key 替换为 `DEVICE_n`，公开归档前仍需检查日志。
+`test/targets.test.cjs` 通过现有 esbuild/VM 测试方式加载真实 `hdc.ts` 并调用其注册的 `getHarmonyTargets` 处理器，只替换 HDC、Electron 和初始化副作用边界。覆盖逐设备失败、同步目标查找失败、版本格式/缺失值、显示字段归一化、空列表/全失败/枚举失败诊断及下一次刷新恢复。测试无需真机或真实共享模块初始化，不替代实际连接变化验证。
+
+跨平台设备列表使用 `getDevices`，返回设备及各平台的发现错误。预加载层保留 `getTargets` 和 `getOverview` 两个旧别名，用于兼容既有调用方。
+
+在本地完成 `npm run build` 后，枚举验收使用一台已授权的鸿蒙设备和本机已有的 HDC 服务。下列命令分别使用独立证据目录。
+
+- `node script/check-targets-live.mjs <证据目录>` 核对原始参数、IPC 设备列表、概览页的当前选择和下拉选项。加 `--reconnect` 后，按提示拔出 USB，等到 `DISCONNECTED` 再接回。须确认同一设备消失后以新的连接代次出现。`changeTarget` 事件数只用于诊断。
+- `node script/check-target-refresh-live.mjs <证据目录>` 在代理中模拟枚举失败，核对列表清空、错误提示和刷新恢复。
+- `node script/check-target-parameters-live.mjs <证据目录>` 在代理中模拟参数读取失败，核对设备不可用状态和刷新恢复。
+
+三个脚本均运行本地 `dist`，用临时配置和 `script/lib/harmony-discovery-proxy.mjs` 将 HDC 只读请求转到 `127.0.0.1` 的 `OHOS_HDC_SERVER_PORT` 端口（默认 `8710`）。`hdcPath` 指向临时空文件，脚本不启停 HDC 服务。概览详情用空对象代替，设备发现、IPC 与选择器使用应用实现。正常退出与代理关闭均纳入检查。核对 `report.json` 时注意故障注入和设备拔插的区别。枚举报告以 `DEVICE_n` 替换已识别的设备标识，失败时省略原始应用输出。对外分享前仍须检查报告和日志。
 
 `test/bundles.test.cjs` 同时加载真实 `hdc/bundle.ts` 与 `hdc/base.ts`，调用已注册的 getBundleInfos 处理器，仅替换 HDC transport、在线元数据与 Electron 注册边界。覆盖混合命令失败/错误文本/坏 JSON、缺失主模块、分隔符碰撞、包名对应关系、在线失败回退及下一次刷新。模拟删除/重装不等于真机安装/卸载验收。
 
@@ -245,7 +255,9 @@ M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更�
 
 `native-video-ownership.test.cjs` 覆盖持久记录、真实双进程争抢与认领者退出，`native-video-deployment.test.cjs` 覆盖恢复时设备 PID/starttime、转发归属和不完整 socket 清单；这些均不是设备验收。
 
-`check-static-screencast-start.cjs` 等待主窗口 ready and show 日志后连接 inspector，避免在 Node bootstrap 阶段误加载 Electron 模块。真实异常退出验收须先关闭其他实例、准备一台已解锁设备，再为两次命令设置相同的绝对临时目录 `SCRCPY_TEST_RECOVERY_PROFILE`（不要使用日常配置）：第一次追加 `--orphan-crash`，实际 H.264 绘制后强制结束本次测试进程并断言记录仍在；第二次追加 `--orphan-recover`，断言旧会话替换、新会话绘制以及正常退出后记录清空。两次均可在报告路径后指定同一安装程序路径。第二次必须执行；若中途失败，保留临时目录并按记录检查精确归属，不可按名称前缀批量清理手机进程。报告仅保存统计，不保存帧、设备标识或会话 PID。范围与限制见[专项记录](../../../../docs/maintenance/screencast-orphan-recovery.md)。
+`check-static-screencast-start.cjs` 通过主进程 inspector 确认主窗口可见且文档已加载，再等待预加载接口就绪。当前构建用 `getHarmonyTargets`，仅当指定的安装版缺少该方法时才调用 `getTargets`。v1.0.4 只有旧列表。v1.0.5 和当前构建还要核对 `getDevices` 中的设备、就绪状态和连接代次。若旧预发布版提供双列表却缺失连接代次（如 `v1.0.5-dev.6`），脚本会停止并说明原因。视频重试在展开的投屏工具栏内根据中英文词条查找唯一可用按钮。
+
+真实异常退出验收须先关闭其他实例、准备一台已解锁设备，再为两次命令设置相同的绝对临时目录 `SCRCPY_TEST_RECOVERY_PROFILE`（不要使用日常配置）：第一次追加 `--orphan-crash`，实际 H.264 绘制后强制结束本次测试进程并断言记录仍在；第二次追加 `--orphan-recover`，断言旧会话替换、新会话绘制以及正常退出后记录清空。两次均可在报告路径后指定同一安装程序路径。第二次必须执行；若中途失败，保留临时目录并按记录检查精确归属，不可按名称前缀批量清理手机进程。报告仅保存统计，不保存帧、设备标识或会话 PID。范围与限制见[专项记录](../../../../docs/maintenance/screencast-orphan-recovery.md)。
 
 ## 跨电脑投屏残留验证
 

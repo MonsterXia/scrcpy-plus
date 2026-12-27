@@ -6,7 +6,7 @@
 
 ## UI-01 · P1 · 同一次拖入的多个 APK 可安装到不同 Android 用户
 
-[工作区拖放](../../../src/renderer/lib/useHapDrop.ts#L12-L18)只传设备键及可选连接代际。[安装循环](../../../src/renderer/lib/util.ts#L33-L86)逐个调用 IPC，[接收端](../../../src/main/lib/devices/androidTools.ts#L39-L42)透传可选的 `androidUserId`。[安装逻辑](../../../src/main/lib/devices/android.ts#L331-L367)会检查每个文件传输前后的用户，但没有给整次拖放固定同一用户。用户在两个文件之间切换账号时，后续包可以写入另一个用户的环境。应用页使用了目录返回的范围，但[空目录不会保存范围](../../../src/renderer/main/components/application/useApplicationCatalog.ts#L37-L52)，[安装按钮](../../../src/renderer/main/components/application/Application.tsx#L161-L165)也存在回退路径。
+[工作区拖放](https://github.com/MonsterXia/scrcpy-plus/blob/40db0801dbe9a272e2d4781a046d5daa8f7ef62b/src/renderer/lib/useHapDrop.ts#L12-L18)只传设备键及可选连接代际。[安装循环](../../../src/renderer/lib/util.ts#L33-L86)逐个调用 IPC，[接收端](../../../src/main/lib/devices/androidTools.ts#L39-L42)透传可选的 `androidUserId`。[安装逻辑](../../../src/main/lib/devices/android.ts#L331-L367)会检查每个文件传输前后的用户，但没有给整次拖放固定同一用户。用户在两个文件之间切换账号时，后续包可以写入另一个用户的环境。应用页使用了目录返回的范围，但[空目录不会保存范围](../../../src/renderer/main/components/application/useApplicationCatalog.ts#L37-L52)，[安装按钮](../../../src/renderer/main/components/application/Application.tsx#L161-L165)也存在回退路径。
 
 **合成复现**　组合 [拖放测试](../../../test/hap-drop.test.cjs) 与 [Android 测试](../../../test/plus-devices.test.cjs#L699)的替身，调用实际 `installDroppedBundles → android:installBundle → installAndroidApk`。同一设备一次拖入两个临时文件。在第一个文件清理时将模拟用户从 12 切换为 24。记录到两次安装派发，目标用户依次为 `[12, 24]`。显式传入 `androidUserId='12'` 的对照组仅派发给 12。该对照下安装循环仍返回 true，表示已有文件成功，不能据此断言全部成功。未在真机执行安装。该时序与[前次排查的上传途中换用户](../code-review-2026-12-10/follow-up/devices.md#dev2-01-android-用户切换后旧确认可能清除另一用户的应用数据)不同。
 

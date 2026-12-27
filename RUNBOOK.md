@@ -1,5 +1,13 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 桌面接口与本地包（2026-12-27）
+
+主干 [`1139f148`](https://github.com/MonsterXia/scrcpy-plus/commit/1139f1482f52b8df916b238cd2c49928ae60e149) 已合入[12 项经过独立审查的修改](docs/maintenance/SOURCES.md#桌面接口与本地包)。应用通过 `@scrcpy-plus/hdc-client`、`@scrcpy-plus/utilities` 和 `@scrcpy-plus/ui-*` 使用本地包。[来源清单](vendor/manifest.json)保留上游提交和导入哈希，各包的 `LICENSE` 保留原始署名和许可。设备发现、工具设备、投屏选择和应用操作目标的含义见[术语表](GLOSSARY.md)。
+
+Windows x64 上的 `npm test` 通过 3,690 项、跳过 20 项、失败 0 项。工具库两种加载方式各通过 606 项，各有 4 项待外部夹具。应用与 Vite 类型检查、代码检查和中英文词条检查通过。Electron 45 的 9 个桌面场景均通过，12 个实例全部退出，129 对截图和无障碍快照齐全。
+
+本轮用模拟设备复测了发现失败、参数读取失败及两种断线重连。未接入手机、运行实际安装版或发布新版本。[#406](https://github.com/MonsterXia/scrcpy-plus/issues/406) 与 [#426](https://github.com/MonsterXia/scrcpy-plus/issues/426) 仍需真机，验收条件见下节。
+
 ## 设备目标、投屏与自动化（2026-12-27）
 
 截至主干 [`e969f4d0`](https://github.com/MonsterXia/scrcpy-plus/commit/e969f4d0bacb0b4819a302169a8025f9257838f9)，[36 张桌面功能工单](docs/maintenance/SOURCES.md#桌面功能工单)中已完成 34 张，包括三端界面对比和一键 Bug 采集。[七项重构](docs/maintenance/SOURCES.md#设备与自动化重构)也已合入。执行文件操作和重跑工作流前会重新核对设备。Android 视频配置变化后，必须等新画面绘制完成才能发起触摸。桌面、CLI 和 MCP 现已共用工作流执行逻辑。

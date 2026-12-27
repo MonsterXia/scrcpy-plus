@@ -40,16 +40,18 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 ## 本地依赖与构建职责
 
-应用仍使用原包名导入，根 `package.json` 通过 `file:vendor/packages/*` 指向 18 个本地包。`src/share` 和 `src/renderer/icon` 为普通跟踪目录；旧子模块初始化仅适用于 v1.0.3 及更早 tag。
+应用从 `@scrcpy-plus/hdc-client`、`@scrcpy-plus/utilities` 的工具子路径和 `@scrcpy-plus/ui-*` 组件导入代码。根 `package.json` 通过 `file:vendor/packages/*` 引用这 18 个包，另从 `file:vendor/ui-controls` 引用共享控件。日志组件使用 `@scrcpy-plus/ui-log-viewer`。`script/lib/local-packages.mjs` 负责将来源清单中的上游名称映射到项目包名和目录。
 
-- `script/build-vendor.mjs`：统一编译入口、源码监听与成功完成标记。
+`src/share` 和 `src/renderer/icon` 是普通跟踪目录。旧子模块初始化仅适用于 v1.0.3 及更早的标签。
+
+- `npm run build:vendor` 先通过 `script/build-vendor.mjs` 编译清单中的 18 个包并写入完成标记，再用 `script/build-tango.mjs` 编译 Tango 协议模块。开发模式的 `--watch` 监听 18 个包的 `src/` 目录。
 - `script/lib/vendor-build.mjs`：编译 HDC 客户端和 UI 组件、生成声明、处理样式与图标选择器前缀，并调用工具库生成器。
 - `script/lib/utilities-build.mjs`：汇总工具模块子路径、声明和环境索引。456 个 TypeScript 模块由 `utilities-typescript.mjs` 编译。调用盘点见[组件记录](../../../../docs/maintenance/licia-platform-migration.md)。
 - `script/lib/vendor-vite.mjs`：本地 CommonJS 支持、工具库浏览器预打包及依赖重编译后的 Vite 重启。
 - `script/lib/vendor-notices.mjs`：汇总来源和许可证；`script/build.mjs` 将其与应用 LICENSE 放入发行目录。
 - `script/test-utilities.mjs`：原始 Node 用例选择、临时夹具及隔离 fallback 测试。
 
-原始文件、生成产物及命令的对应关系见[仓库结构指南](../../../../docs/repository-guide.md)，二次适配规则见 [vendor README](../../../../vendor/README.md)。原生 HDC/uitestkit 仍由资源脚本下载；内置 HDC 客户端 源码不包含原生 HDC 的编译工程。
+原始文件、生成产物及命令的对应关系见[仓库结构指南](../../../../docs/repository-guide.md)，二次适配规则见 [vendor README](../../../../vendor/README.md)。原生 HDC/uitestkit 仍由资源脚本下载；内置 HDC 客户端源码不包含原生 HDC 的编译工程。
 
 ## 启动和页面
 
@@ -102,9 +104,9 @@ React 组件 / MobX store
   → 鸿蒙设备
 ```
 
-主窗口和投屏根组件通过 `src/renderer/lib/usePackageDrop.ts` 在窗口客户区接收安装包，Android 应用面板打开时由该面板接管主窗口的拖入并沿用清单作用域。面板局部 drop 只清理高亮，避免重复安装。`installDroppedBundles` 提取文件、识别大小写扩展名并处理无设备/不支持/读路径失败，调用共用 `installBundles`。Android 主窗口在应用页以外通过 `beginAndroidInstall` 固定连接和用户。HarmonyOS 在派发前检测到连接失效会返回 `connection-changed` 并终止整批。单包错误和派发后结果不确定的异常按单包报告，逐包通知中的文件路径按文本转义。共享通知容器随 `fullscreenchange` 移入/移出全屏元素，长路径可在窄窗口内换行。`installBundle` IPC → `hdc/bundle.ts` → 本地 HDC 客户端 `InstallCommand` 使用 `hdc install -r` 显式覆盖，不先卸载；大写 `.HAP` 复制为临时小写扩展名以兼容原生 HDC，成功/失败均清理，不改原件。
+主窗口和鸿蒙投屏窗口通过 `src/renderer/lib/usePackageDrop.ts` 接收安装包。Android 原生投屏窗口通过 `native-mirror/App.tsx` 调用 `installDroppedApks`，由主进程核对投屏会话。Android 应用面板打开时由该面板接管主窗口的拖入并沿用清单作用域。面板局部 drop 只清理高亮，避免重复安装。`installDroppedBundles` 提取文件、识别大小写扩展名并处理无设备/不支持/读路径失败，调用共用 `installBundles`。Android 主窗口在应用页以外通过 `beginAndroidInstall` 固定连接和用户。HarmonyOS 在派发前检测到连接失效会返回 `connection-changed` 并终止整批。单包错误和派发后结果不确定的异常按单包报告，逐包通知中的文件路径按文本转义。共享通知容器随 `fullscreenchange` 移入/移出全屏元素，长路径可在窄窗口内换行。`installBundle` IPC → `hdc/bundle.ts` → 本地 HDC 客户端 `InstallCommand` 使用 `hdc install -r` 显式覆盖，不先卸载；大写 `.HAP` 复制为临时小写扩展名以兼容原生 HDC，成功/失败均清理，不改原件。
 
-请求类型集中在 `src/common/types.ts`。主进程设备处理器集中在 `src/main/lib/hdc/`，注册由 `src/main/lib/hdc.ts` 的 `init()` 串起；窗口类处理器在 `src/main/window/`。
+请求类型集中在 `src/common/types.ts`。跨平台发现和概览在 `src/main/lib/devices/index.ts` 的 `init()` 中注册。鸿蒙处理器由 `src/main/lib/hdc.ts` 的 `init()` 和同名目录下的模块注册。窗口处理器在 `src/main/window/`。
 
 捕获的 create/start/stop 和 retryCaptureVideo/finishCaptureVideo 通道由 `hdc/captureSessions.ts` 直接注册 `ipcMain.handle`，保留并验证 Electron sender/senderFrame；不能套用会丢弃 event 的共享 handleEvent。投屏窗口须在 loadPage 前注册到会话管理器。视频升档使用原 lease、generation 和独立 promotion ID，JPEG 持续显示至 renderer 确认实际绘制；启动等待不占设备输入队列，driver 负责关闭前等待尝试和清理完成。详见 [JPEG 恢复视频](../../../../docs/maintenance/screencast-video-upgrade.md)。
 
@@ -132,7 +134,8 @@ React 组件 / MobX store
 
 | 功能 | UI 入口 | 设备实现 |
 | --- | --- | --- |
-| 设备选择、概览、按键、截图 | `workspace/DeviceSwitcher.tsx`、`overview/`、`screenshot/` | `hdc.ts` |
+| 设备选择与概览 | `workspace/DeviceSwitcher.tsx`、`overview/Overview.tsx`、`files/DeviceFiles.tsx` | `devices/index.ts` 注册 `getDevices` 和 `getDeviceOverview`。鸿蒙入口在 `hdc.ts` |
+| 鸿蒙按键与截图 | `overview/`、`screenshot/` | `hdc.ts` |
 | 应用安装、启停、卸载、信息 | `application/`，安装公共方法在 `src/renderer/lib/util.ts` | `hdc/bundle.ts` |
 | 进程列表 | `process/Process.tsx` | `hdc/base.ts` 的 `getProcesses` 绑定设备传输，`hdc/processList.ts` 读取并解析进程快照 |
 | 交互 shell | `shell/Shell.tsx`、`shell/Term.tsx` | `hdc/shell.ts` 的独占 transport、HDC 分帧与不透明 sessionId。渲染器接管句柄后通过 `activateShell` 启动转发。15 秒未认领的 transport 自动关闭。 |
@@ -142,19 +145,23 @@ React 组件 / MobX store
 | 设备日志 | `deviceLogs/DeviceLogs.tsx`、`deviceLogs/useLogStream.ts` | `openDeviceLogs`、`pauseDeviceLogs`、`resumeDeviceLogs`、`closeDeviceLogs` 共用于 Android Logcat 和鸿蒙 HiLog。Android 由 `devices/androidStreams.ts` 处理。鸿蒙由 `hdc/hilogSessions.ts` 处理，PID 名称缓存由 `hdc/base.ts` 提供。自动化限时采集仍使用独立 reader。 |
 | 设置 | `settings/SettingsContent.tsx`、`src/renderer/main/store/settings.ts` | `src/main/lib/store.ts` 和 `src/main/window/main.ts` |
 
-`hdc/hilogSessions.ts` 在暂停或关闭时使当前流的在途 PID 名称补全失效；恢复只接受恢复后的记录。主动关闭会解除订阅并结束 reader。HDC 客户端 读到远端结束或读取错误时也会通知会话解除订阅，丢弃在途补全并经 `deviceLogsEnded` 通知窗口退出实时状态并显示中断。迟到的暂停/恢复/关闭 IPC 为无操作。PID 查询失败时保留活动记录并记警告，显示层以 `pid-<数字>` 回退；已失效回调不更新缓存或发送记录。此边界不取消共享 PID 查询，也不撤回已发送 IPC；renderer 的“清除”仅清空本地记录。
+`hdc/hilogSessions.ts` 在暂停或关闭时使当前流的在途 PID 名称补全失效；恢复只接受恢复后的记录。主动关闭会解除订阅并结束 reader。HDC 客户端读到远端结束或读取错误时也会通知会话解除订阅，丢弃在途补全并经 `deviceLogsEnded` 通知窗口退出实时状态并显示中断。迟到的暂停/恢复/关闭 IPC 为无操作。PID 查询失败时保留活动记录并记警告，显示层以 `pid-<数字>` 回退；已失效回调不更新缓存或发送记录。此边界不取消共享 PID 查询，也不撤回已发送 IPC；renderer 的“清除”仅清空本地记录。
 
-设备参数统一使用 `connectKey`（来自 `ITarget.key`）。`hdc/base.ts` 提供 shell、端口与按设备分组的运行时缓存；不要误认为它是持久化 store。
+鸿蒙操作中的 `connectKey` 对应 HDC 设备键。需要校验连接的操作还会传入 `connectionGeneration`。`hdc/base.ts` 提供 shell、端口与按设备分组的运行时缓存。
 
 三端截图工具和问题报告共用 `renderer/components/ScreenshotEditor.tsx`，`annotations.ts` 将指针或键盘选区换算到原始像素。合成副本在新画布上绘制。工作区复用 `ios:saveWdaScreenshot` 的主文档检查、保存对话框与原子写入，`annotated` 选项使用独立文件名。投屏中的编辑器只将 PNG 交回报告草稿。
 
 鸿蒙独立截图由 `hdc.ts/captureDeviceJpeg` 提供给桌面 `screencap` 与自动化 `screen.snapshot`。它在创建暂存前验证请求，固定同一 HDC 主机、端口和可执行文件，再用 `finiteShell` 采集、用 `hostCommand` 取回。`finiteShell` 在尝试写入实际截图命令时登记远端文件的清理责任。通常在事务结束时尝试删除本机暂存，远端仅在登记后按原端点尝试一次，有独立 5 秒预算。Windows 批处理包装器停止时以启动 PID 为根终止进程树，并最多等待 5 秒确认关闭。若停止无法确认，返回 `OUTCOME_UNKNOWN` 并保留本机和远端暂存。桌面预算为 30 秒，自动化使用原请求截止。结果分别交付 Base64 与有界 JPEG 字节。
 
-`hdc/finiteShell.ts` 是有限命令适配器：调用方显式提供服务 IP/端口、总截止和可选 AbortSignal；模块独占 TCP socket，取消后 destroy 并等待本地 close，不管理共享 HDC 服务。`getHarmonyOverview` 按顺序执行五条固定只读命令：`param get` 10 秒、`SP_daemon -deviceinfo` 15 秒、`uname -a` 10 秒、`cat /proc/meminfo` 10 秒、`hidumper -s RenderService -a screen` 15 秒。每条独立计时，没有统一概览截止。一次概览固定同一服务端点，换服后，已发命令继续受自己的截止约束，结束后拒绝，后续读取不再启动。任一读取失败后也不回退旧 shell。设备信息和内存按完整字段名读取，内核没有构建标记时保留完整行。它们与 Hdc.createClient 共用显式端点：host 为 `127.0.0.1`，port 按锁定 factory 的规则从 `OHOS_HDC_SERVER_PORT` 解析一次，空值/非数字回退 8710，非法范围明确拒绝。概览不再自动启动 HDC 服务；初始化 tracker、getHarmonyTargets 的 host listTargets 及其他 HDC 客户端 调用保留原服务启动路径。getHarmonyTargets 在 host 列举完成后，对每设备 param get 并发使用同一有限模块和 10 秒预算；失败独立过滤，保留健康设备及原顺序，全部失败仍拒绝。换服时先切换客户端，再清空旧设备和通知各调用方。自动探测到同端口的新 HDC PID 时同样替换客户端。旧列表、参数或跟踪器刷新不得在新客户端生效后交付，目标移除会从已经发起的鸿蒙设备清单和多端汇总中剔除该设备，保留同客户端上的其余设备。桌面合并发现给 HarmonyOS 分支 6.5 秒，可以取消已打开的枚举及参数读取，并允许下一次刷新。HDC 客户端 的 host 列举也使用有界读取。设备从成功枚举中消失时撤销原连接代际。定向历史证据见 `docs/maintenance/M2-2-target-deadlines.md`。base.shell、终端、HiLog 和投屏的一般准备未迁移；控制服务恢复检查单独使用 finiteShell。hello 仅接受 16 或已观察到的 44 字节，首八字节匹配 OHOS HDC，尾部不回显，回复为原 banner 12 字节及目标 32 字节。未知长度、截断和 16 MiB 输出超限继续拒绝；更多协议变体与预算校准仍需验证。详见 `docs/maintenance/M2-2-overview-deadlines.md`、`docs/maintenance/M2-2-handshake-compat.md` 及内存/屏幕历史报告。
+`hdc/finiteShell.ts` 是有限命令适配器：调用方显式提供服务 IP/端口、总截止和可选 AbortSignal；模块独占 TCP socket，取消后 destroy 并等待本地 close，不管理共享 HDC 服务。`getHarmonyOverview` 按顺序执行五条固定只读命令：`param get` 10 秒、`SP_daemon -deviceinfo` 15 秒、`uname -a` 10 秒、`cat /proc/meminfo` 10 秒、`hidumper -s RenderService -a screen` 15 秒。每条独立计时，没有统一概览截止。一次概览固定同一服务端点，换服后，已发命令继续受自己的截止约束，结束后拒绝，后续读取不再启动。任一读取失败后也不回退旧 shell。设备信息和内存按完整字段名读取，内核没有构建标记时保留完整行。它们与 Hdc.createClient 共用显式端点：host 为 `127.0.0.1`，port 按锁定 factory 的规则从 `OHOS_HDC_SERVER_PORT` 解析一次，空值/非数字回退 8710，非法范围明确拒绝。概览不再自动启动 HDC 服务；初始化 tracker、getHarmonyTargets 的 host listTargets 及其他 HDC 客户端 调用保留原服务启动路径。getHarmonyTargets 在 host 列举完成后，对每设备 param get 并发使用同一有限模块和 10 秒预算；失败独立过滤，保留健康设备及原顺序，全部失败仍拒绝。换服时先切换客户端，再清空旧设备和通知各调用方。自动探测到同端口的新 HDC PID 时同样替换客户端。旧列表、参数或跟踪器刷新不得在新客户端生效后交付，目标移除会从已经发起的鸿蒙设备清单和多端汇总中剔除该设备，保留同客户端上的其余设备。桌面合并发现给 HarmonyOS 分支 6.5 秒，可以取消已打开的枚举及参数读取，并允许下一次刷新。HDC 客户端的 host 列举也使用有界读取。设备从成功枚举中消失时撤销原连接代际。定向历史证据见 `docs/maintenance/M2-2-target-deadlines.md`。base.shell、终端、HiLog 和投屏的一般准备未迁移；控制服务恢复检查单独使用 finiteShell。hello 仅接受 16 或已观察到的 44 字节，首八字节匹配 OHOS HDC，尾部不回显，回复为原 banner 12 字节及目标 32 字节。未知长度、截断和 16 MiB 输出超限继续拒绝；更多协议变体与预算校准仍需验证。详见 `docs/maintenance/M2-2-overview-deadlines.md`、`docs/maintenance/M2-2-handshake-compat.md` 及内存/屏幕历史报告。
 
 `hdc/parameters.ts` 的同步 `parseTargetParameters` 供枚举及概览有限读取共用；旧 `getTargetParameters` reader 导出保留，但这两个处理器不再经其读取。解析前拒绝行首 `[Fail]`、`[E` 加六位数字 `]`、`error:` 等明确命令错误；合法参数值中的同名文本不算错误，缺少可选字段仍交给上层兼容处理。解析层不修改服务生命周期或共享 shell。
 
-概览 `Overview.refresh()` 在读取失败后清空旧概览并提示错误，释放加载状态后允许再次刷新，避免将上次数据呈现为当前结果。设备选择器位于概览内，`overviewTarget` 支持 Android/Harmony/USB iOS（排除 AirPlay）；`selectOverviewTarget` 切换概览设备，`selectHarmonyTarget` 只更新 `harmonyTarget` 并沿用磁盘键 `target`。无平台的历史偏好按鸿蒙匹配，只能由本次发现结果恢复为在线设备。`store.toolDevice` 提供 Android 与鸿蒙共用工具的当前设备，iPhone 工具独立使用 `overviewTarget`。概览组件不跟随 HDC target key 重挂载，以 key/平台/state 的语义身份管理读取会话，禁止以设备对象引用判断轮询中的同一设备。统一 IPC `getDeviceOverview` 按当前发现记录分派；Android 固定只读命令与有界读取见 `devices/androidOverview.ts`，连接复用/临时连接/停止期归属见 `devices/android.ts`。多端投屏页的勾选启动与已创建窗口排列范围独立，`getMirrorLayout`/`focusMirror` 不创建或重启视频会话。
+概览页和 Android、鸿蒙文件页共用 `DeviceSwitcher`。USB iPhone 工具中断时，`App.tsx` 也会显示该选择器。`overviewTarget` 支持 Android、鸿蒙和 USB iPhone，排除 AirPlay。`selectOverviewTarget` 更新概览选择，选中鸿蒙时还调用 `selectHarmonyTarget` 更新 `harmonyTarget`。后者沿用磁盘键 `target`。无平台的历史偏好按鸿蒙匹配，只能由本次发现结果恢复为在线设备。`store.toolDevice` 提供 Android 与鸿蒙共用工具的当前设备，iPhone 工具独立使用 `overviewTarget`。
+
+`Overview.tsx` 按平台、设备键、状态和连接代次 `connectionGeneration` 区分读取会话。`refresh()` 向 `getDeviceOverview` 传入设备键和连接代次。切换会话后丢弃迟到结果。当前会话读取失败时清空旧概览、提示错误并允许再次刷新。主进程按当前发现记录分派，鸿蒙还会核对连接代次。Android 的只读命令和读取时限见 `devices/androidOverview.ts`，连接复用与释放见 `devices/android.ts`。
+
+多端投屏页独立维护勾选列表。`getMirrorLayout` 和 `focusMirror` 只作用于已有窗口，不创建或重启视频会话。
 
 合并投屏的「同步点击」入口在 `renderer/main.tsx` 的合并标题按钮与 `Devices.tsx`。标题按钮只能通过 `chooseTapPrimary` 请求打开主窗口，由 `mergedMirrors.ts` 核对来源。仅主文档可调用 `syncTap`。桌面端 `TapGroupDialog` 只在静态主设备预览上选点。`automation/tapGroup.ts` 在主进程保存本组的选点和单次确认，借 `AutomationController.claimTap` 占用已存在的可见投屏。切换跟随方式时，`syncTap` 的 `refresh` 在原组内撤销预览再取图。按控件跟随由 `tapControl.ts` 在主进程核对唯一控件与各自中心，预览和确认共用同一套匹配逻辑。入口、页面校验、输入与终止边界详见[同步点击](../../../../docs/scrcpy-plus/sync-taps.md)。
 
@@ -162,7 +169,11 @@ React 组件 / MobX store
 
 Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFiles.tsx`，设备选择沿用 `overviewTarget`。由 `main/lib/devices/deviceFiles.ts` 验证主窗口来源和设备归属、在本地文件对话框之前固定连接，并按请求发送传输和最终写入阶段。Android 目录返回实际 ADB 连接代次，后续操作必须带回该代次。鸿蒙仍按 HDC 发现代次校验。目录沿用自动化目录读取，文件传输由 `deviceFileTransport.ts` 分派到 ADB Sync 或固定端点的 HDC 子进程，`deviceFileOperations.ts` 负责合法路径、暂存和设备端无覆盖发布，`src/common/hostFilePublish.ts` 供桌面和 Node 客户端无覆盖发布文件。文件请求按设备串行，取消在进入最终写入前生效。传输或清理结果无法确认时保留暂存路径，工作区在切换设备后仍可查看恢复提示。批量上传和多选下载使用 `deviceFileBatch.ts`，整队复用同一连接和单文件传输函数。预加载仅通过 `webUtils.getPathForFile` 从拖放的原生文件解析路径。主进程通过 `deviceFileBatch` 发送确认清单和逐项进度，`confirmDeviceFileBatch` 只放行当前队列。`FileBatch.tsx` 展示来源、目标与结果，取消时保留已经进入最终写入的项目。文件页只传输拖入的安装包。USB iPhone 文件仍使用原 AFC 工作区。
 
-`hdc.ts` 的 `getHarmonyTargets` 对每个设备单独读取参数并隔离失败，保留可读取设备的原始顺序。版本从可识别的点分数字字段提取；缺失或未知版本返回空字符串并记警告，名称缺失回退到 connectKey，API 字段缺失返回空字符串。`listTargets` 失败记录 error，非空设备列表全部读取失败记录 warn，两者均拒绝 IPC；正常无设备记录 info 并返回空数组；部分设备失败仍返回其余设备。直接读取 HDC 返回 `HdcTarget[]`。`getDevices()` 汇总三端，返回 `DeviceDiscovery`，其中每个 `ITarget` 都有 `platform`，仅鸿蒙带 `ohosVersion` 和 `sdkVersion`。预加载保留 `getTargets` 和 `getOverview` 兼容旧版验收脚本，分别转到 `getHarmonyTargets` 和 `getHarmonyOverview`。主窗口 `refreshTargets()` 捕获失败、清空当前可用列表、保留设备偏好、设置 `targetsError` 并返回 false；初始化和设备事件刷新也使用此路径。`workspace/DeviceSwitcher.tsx` 区分读取失败与正常无设备，手动刷新按布尔结果提示成功或错误，并在组件卸载后忽略通知。部分发现失败时可明确确认临时显示的设备；完整发现确认 iPhone 移除后，受影响的 iOS 工具回到概览，期间主动选择的面板优先。
+`hdc.ts` 的 `getHarmonyTargets` 返回 `HdcTarget[]`。它逐设备读取参数，部分失败时按原顺序保留成功结果。版本取可识别的点分数字，缺失或未知时返回空字符串并记警告。名称缺失时使用 `connectKey`，API 字段缺失时返回空字符串。`listTargets` 失败或非空列表中的设备均无法读取参数时，IPC 调用失败。正常无设备时返回空数组。预加载层的旧名 `getTargets` 和 `getOverview` 分别指向 `getHarmonyTargets` 和 `getHarmonyOverview`。
+
+`devices/index.ts` 的 `getDevices()` 汇总三端并返回 `DeviceDiscovery`。每个 `ITarget` 必须标明 `platform`，仅鸿蒙携带 `ohosVersion` 和 `sdkVersion`。主窗口 `refreshTargets()` 保留已返回的设备，把各平台的发现错误写入 `discoveryErrors`。整次调用失败时才清空可用列表、保留偏好、设置 `targetsError` 并返回 `false`。已被更新请求取代的结果会被丢弃。
+
+`workspace/DeviceSwitcher.tsx` 按有效的刷新结果提示成功或错误，组件卸载后忽略通知。部分平台发现失败时可确认临时显示的设备。完整发现确认 iPhone 移除后，受影响的 iOS 工具回到概览，期间主动选择的面板优先。
 
 并发设备刷新按发起顺序分配序号，只有最新请求可以发布列表、选择、错误状态及持久化写入。已被后续请求取代的调用返回 `undefined`，工具栏不显示这次调用的通知；有效调用继续返回成功/失败布尔值。此保护不取消已发送 IPC，也不限制 HDC 等待时间。
 
@@ -185,13 +196,13 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 - `src/renderer/main/store/index.ts` 是主窗口 MobX store，持有 targets、harmonyTarget、overviewTarget、mirrorTarget、panel，以及 settings/application/process/layout 子 store。
 - `src/main/lib/store.ts` 使用 `JsonFileStore` 将工作区、设置与投屏状态保存到用户数据目录的 `data/main.json`、`settings.json` 和 `screencast.json`。共享 `getUserDataPath()` 决定目录路径。
 - `src/renderer/lib/util.ts` 的 `setMainStore()` 将 MobX observable 转为普通 JS 值后传过 IPC。
-- `src/renderer/main/App.tsx` 使用 `components/workspace/Workspace.tsx` 提供分组侧栏、设备选择和公共页头；`workspace/Panel.tsx` 首次访问后保留子组件，隐藏时通过 visibility、inert 和 aria-hidden 隔离布局显示、焦点与辅助技术访问。隐藏不等于卸载；轮询仍需根据活动 panel 管理。应用级 settings 面板位于设备 key 边界外，设备变化不重建表单；设备初始化等待期间也可访问。
+- `src/renderer/main/App.tsx` 使用 `components/workspace/Workspace.tsx` 提供分组侧栏和公共页头。`workspace/Panel.tsx` 首次访问后保留子组件，隐藏时通过 visibility、inert 和 aria-hidden 隔离布局显示、焦点与辅助技术访问。隐藏不等于卸载；轮询仍需根据活动 panel 管理。应用级 settings 面板位于设备 key 边界外，设备变化不重建表单；设备初始化等待期间也可访问。
 - store 保留八个既有设备 panel ID，并增加 settings；初始化和选择时将未知 ID 归一为 devices。`overview/Overview.tsx` 保留刷新代次隔离，已有详情刷新时仍显示，失败后清空并提供重试；字段复制按钮在未知值时禁用。概览与布局的文本复制共用顺序控制，过期设备或离开的面板不再执行迟到的剪贴板回退。
 - 主面板容器按设备 key 重建。每个鸿蒙投屏文档经 `getScreencastTarget` 得到所属设备和文档代际，读取置顶与画质设置后建立捕获会话。捕获端通过 `reportScreencastState` 发送启动、首帧和失败状态，工作区按当前文档代际显示状态。工作区重试重新加载失效的投屏页面；页面卸载、导航和渲染进程退出使旧页面失效。不同设备使用各自的投屏文档。
 - 应用内弹窗、确认框和详情侧栏的实现入口与组件选用见[通用 UI 样式规范](ui-style.md)。
 - `overview/PortMappingModal.tsx` 只在弹窗可见且有目标时读取映射；关闭/目标变更使旧读取失效，同一会话仅接受最后发起的当前方向结果。读取失败清空列表和选择并提示，恢复依赖手动刷新或重开；写入成功后的读取绑定原可见期，不取消已发送 IPC。
 - `process/Process.tsx` 仅活动页轮询，按设备/请求序号隔离结果；停止确认绑定原设备/进程，刷新保留有效选择。`shell/Shell.tsx` 使用语义标签和命令弹窗，最后一个标签关闭后可新建；`Term.tsx` 用代次清理迟到的 create/reset 会话、释放输入订阅和尺寸观察，隐藏仅暂停显示而保留会话。
-- `deviceLogs/DeviceLogs.tsx` 通过 `workspace.ts` 的 `deviceLogsPage` 保留旧偏好与自动化选择器使用的 `hilog` 值。打开和重启绑定代次，迟到会话关闭；暂停/恢复在 effect 中执行，隐藏页不接收记录。`@scrcpy-plus/ui-log-viewer` 对保留记录和新日志按级别、进程名称或 PID、标签及完整正文组合筛选。面板通过 `hasMatches()` 判断空结果，Android 单行预览在搜索时显示首个命中行。`logHistory.ts` 仅在传给查看器时把 Android 的 PID 或鸿蒙的进程名称与对应筛选条件转为 `package` 列，并负责单条格式化。`@scrcpy-plus/ui-log-viewer` 是唯一保留缓存（达到 11,000 条时移除最早 1,000 条），`snapshot` 按所选范围复制当前命中或所有完整消息。清除清空保留记录，重启重新连接并清空桌面缓冲，不清除设备日志。主文档重载、崩溃或 HDC 路由失效将撤销旧 Shell/HiLog 与正在打开的连接。右键复制取实际触发行的字面消息，避免淘汰后旧行索引错位。
+- `deviceLogs/DeviceLogs.tsx` 通过 `workspace.ts` 的 `deviceLogsPage` 保留旧偏好与自动化选择器使用的 `hilog` 值。打开和重启绑定代次，迟到会话关闭；暂停/恢复在 effect 中执行，隐藏页不接收记录。`@scrcpy-plus/ui-log-viewer` 对保留记录和新日志按级别、进程名称或 PID、标签及完整正文组合筛选。面板通过 `hasMatches()` 判断空结果，Android 单行预览在搜索时显示首个命中行。`logHistory.ts` 将进程标签和筛选条件映射到查看器的 `processLabel`。Android 使用 PID 的字符串形式，鸿蒙优先使用 `processName`，缺失时显示 `pid-<进程号>`。原始数值 `pid` 独立保留。`@scrcpy-plus/ui-log-viewer` 是唯一保留缓存（达到 11,000 条时移除最早 1,000 条），`snapshot` 按所选范围复制当前命中或所有完整消息。清除清空保留记录，重启重新连接并清空桌面缓冲，不清除设备日志。主文档重载、崩溃或 HDC 路由失效将撤销旧 Shell/HiLog 与正在打开的连接。右键复制取实际触发行的字面消息，避免淘汰后旧行索引错位。
 - `layout/Layout.tsx` 根据页面可用宽度（1000px阈值）在三栏与树/预览双栏之间切换；紧凑属性抽屉只有一个 Detail 实例，紧凑 resize 不覆盖三项已保存 weights。刷新串行完成截图解码与 XML 解析，按设备会话丢弃迟到结果；UiSplitPane 子元素先过滤空节点。xmldom0.9 已提供只读 children，不再写入该属性；节点变换只遍历元素。
 - 布局预览在图片解码并设定 canvas 尺寸后挂载 image viewer，卸载清除 pointer/image 回调；树支持键盘选择，属性切换保留选中。WebView 保持活动页/目标双重检查、PID变更清选择，区分错误/无目标/无匹配，动作使用当前查询结果。
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。
@@ -338,7 +349,7 @@ Android 投屏拖入 APK 时，`nativeMirror.ts` 以发送窗口、主文档和�
 
 Android 进程采样从 `process/AndroidPerformance.tsx` 发起 `sampleAndroidProcess`（`android:sampleProcess`）。`androidApps.ts` 的进程快照携带 ADB 连接代次、当前用户和 UID，`androidTools.ts` 只在原工作区连接上调用 `androidPerformance.ts` 的限时只读查询。不传目标会取消对应请求。投屏分栏按需响应 `androidDrawRequest`，以 `androidDraws` 返回实际绘制计数和最近绘制的帧序号，`nativeMirror.ts` 校验文档、请求和视频代次。`performanceHistory.ts` 将进程计数器与投屏计数器各自换算为速率，暂停或样本缺失后重新取基准。
 
-主窗口按 `overviewTarget` 路由安卓七项工具。Preload 按设备 key 或流 ID 的 `android:` 前缀选用对应 IPC，`devices/androidTools.ts` 校验主窗口文档，注册应用/进程、截图/布局、终端/日志及 WebView 处理器。`devices/android.ts` 按 USB 设备共享连接，工作区、投屏和各操作独立持有并释放。应用元数据由内置 scrcpy JAR 中的 `WorkspaceApps` 分批读取；更新 Java 源码后运行 `npm run build:backends -- --android`。若设备限制该入口，应用面板回退为 shell 元数据与默认图标。布局导出保留 UI Automator XML；前台应用的可调试 WebView 通过窗口专用的本地回环 WebSocket 中继接入 DevTools。
+主窗口通过 `toolDevice` 选中就绪的 Android 设备。文件页使用 `deviceFiles.ts`，其余共用工具按操作类型路由。Preload 按设备 key 或流 ID 的 `android:` 前缀选用对应 IPC，`devices/androidTools.ts` 校验主窗口文档，注册应用/进程、截图/布局、终端/日志及 WebView 处理器。`devices/android.ts` 按 USB 设备共享连接，工作区、投屏和各操作独立持有并释放。应用元数据由内置 scrcpy JAR 中的 `WorkspaceApps` 分批读取；更新 Java 源码后运行 `npm run build:backends -- --android`。若设备限制该入口，应用面板回退为 shell 元数据与默认图标。布局导出保留 UI Automator XML；前台应用的可调试 WebView 通过窗口专用的本地回环 WebSocket 中继接入 DevTools。
 
 设备终端的 `createShell` 返回 `ShellSessionId`，不与日志的 `DeviceLogStreamId` 混用。两端在渲染器绑定接收方并调用 `activateShell` 后才开始转发提示和 EOF。`writeShell` 只写入输入。Android 在激活前通过 `android:resizeShell` 同步 xterm 的行列数，窗口变化时继续更新 shell-v2 PTY。旧协议 PTY 继续支持读写。主窗口重载、崩溃或退出时，`androidStreams.ts` 取消仍在认证或打开的 Shell 和 Logcat，清理迟到的子进程，并释放各会话持有的 ADB 连接份额。
 

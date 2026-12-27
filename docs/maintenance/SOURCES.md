@@ -1,5 +1,28 @@
 # 维护来源记录
 
+## 桌面接口与本地包
+
+2026-12-27 核对至主干 [`1139f148`](https://github.com/MonsterXia/scrcpy-plus/commit/1139f1482f52b8df916b238cd2c49928ae60e149)。第一列链接到对应的回归测试。审查记录标明各 PR 最后一次送审的提交，CI 链接指向该提交的合入前检查。
+
+| 回归测试 | 行为与边界 | 合并、审查与验证 |
+| --- | --- | --- |
+| [设置保存](../../test/settings-persistence.test.cjs) | `JsonFileStore` 在文件替换成功后发布快照。写入失败保留原值，重启后仍可读取未知的旧字段。 | [#474](https://github.com/MonsterXia/scrcpy-plus/pull/474) · [独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/474#issuecomment-8117466284) · [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52090922628) |
+| [设备日志与终端](../../test/debug-workspaces.test.cjs) | `openDeviceLogs` 保留 PID 与可选进程名。终端收到 `activateShell` 后开始输出，Android 先同步尺寸。 | [#475](https://github.com/MonsterXia/scrcpy-plus/pull/475) · [独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/475#issuecomment-8117544250) · [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52091259925) |
+| [进程类型](../../test/fixtures/shared-ipc.ts) | `DeviceProcess` 与 `DesktopProcess` 分开建模。统一 `ProcessManager` 文件名和 `PanelLoading` 拼写。 | [#476](https://github.com/MonsterXia/scrcpy-plus/pull/476) · [独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/476#issuecomment-8117410859) · [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52090769203) |
+| [应用操作](../../test/bundles.test.cjs) | `applicationListChanged` 表达清单变化。`usePackageDrop` 处理安装包拖入。派发前连接已失效时停止剩余文件。 | [#477](https://github.com/MonsterXia/scrcpy-plus/pull/477) · [独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/477#issuecomment-8117666039) · [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52092039857) |
+| [文件恢复](../../test/device-files-ipc.test.cjs) | 恢复列表暂时读不到时，保留原记录和新增记录。传输 ID 重复时，确认一条记录不会删除另一条。 | [#478](https://github.com/MonsterXia/scrcpy-plus/pull/478) · [独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/478#issuecomment-8117781600) · [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52093027053) |
+| [设备选择](../../test/target-refresh-order.test.cjs) | 跨平台发现和 HDC 原始列表有独立类型。区分概览、工具、鸿蒙偏好和投屏勾选，兼容旧偏好。 | [#479](https://github.com/MonsterXia/scrcpy-plus/pull/479) · [独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/479#issuecomment-8117912283) · [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52093815825) |
+| [投屏窗口安装](../../test/plus-native-window.test.cjs) | 每批 APK 绑定原窗口的文档、投屏会话、ADB 连接和系统用户。任一目标失效都停止继续派发。 | [#480](https://github.com/MonsterXia/scrcpy-plus/pull/480) · [独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/480#issuecomment-8118043227) · [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52094528701) |
+| [本地包命名](../../test/vendor.test.cjs) | HDC 客户端、工具库、16 个界面组件和共享控件使用项目包名。保留原始许可、来源哈希和旧版验收标识。 | [#481](https://github.com/MonsterXia/scrcpy-plus/pull/481) · [独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/481#issuecomment-8118276276) · [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52095599250) · [Windows 构建检查](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52095599239) |
+| [表格行与焦点](../../test/ui-grid-candidate.test.cjs) | 表格管理行标签、显示格式和键盘焦点。内存按字节数排序，采样刷新不会把视口滚回旧焦点行。 | [#482](https://github.com/MonsterXia/scrcpy-plus/pull/482) · [独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/482#issuecomment-8118529315) · [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52096623340) |
+| [样式和开发构建](../../test/desktop-vite.test.cjs) | 记录 Vite 合并的 [15 个组件样式入口](../../test/ui-styles-migration.test.cjs)。开发预构建只扫描清单中的组件，忽略迁移遗留的编译目录。 | [#483](https://github.com/MonsterXia/scrcpy-plus/pull/483) · [独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/483#issuecomment-8118656062) · [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52097996126) · [Windows 构建检查](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52097996116) |
+| [维护与反馈地址](../../test/vendor.test.cjs) | 19 个私有包都指向本仓库中的具体目录。项目反馈入口与原始上游资料分开，保留作者和许可。 | [#484](https://github.com/MonsterXia/scrcpy-plus/pull/484) · [独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/484#issuecomment-8118921410) · [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52099306736) |
+| [鸿蒙验收脚本](../../test/harmony-target-probe.test.cjs) | 分开核对 HDC 原始列表和桌面发现结果。重连须确认原设备和新连接代次。静止投屏脚本识别旧版接口和中英文按钮，双列表缺少连接代次时停止验收。 | [#485](https://github.com/MonsterXia/scrcpy-plus/pull/485) · [独立审查](https://github.com/MonsterXia/scrcpy-plus/pull/485#issuecomment-8119123934) · [CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52100599758) |
+
+在 Windows x64 上，Electron 45 的 5 个表格视图均验证了中英文和深浅主题。`npm run check:plus-ui` 生成 40 张截图。`npm run check:desktop-notices` 检查了 Windows x64 和 macOS arm64 两份隔离的 ASAR 归档，分别核对 18 份上游来源与许可。这里的归档检查未覆盖 macOS 运行、安装或签名。
+
+使用隔离配置、真实 Electron 和本机模拟 HDC，分别注入枚举错误与参数读取错误，恢复后重新核对选择。提供型号和缺少型号的两组模拟重连都观察到连接代次从 1 经断开变为 2。四次脚本与应用均正常退出，临时配置已清理。静止投屏脚本的旧版接口和中英文重试按钮只做了模拟验证。真机前提和命令见[开发与验证指南](../../.agents/skills/scrcpy-plus-project/references/development.md)。
+
 ## 桌面功能工单
 
 2026-12-27 核对了 [#395](https://github.com/MonsterXia/scrcpy-plus/issues/395) 至 [#430](https://github.com/MonsterXia/scrcpy-plus/issues/430) 共 36 张工单。下表的 34 张已关闭，链接指向对应的 31 个合并请求，其中一个补充了界面回归。各 PR 记录了最终提交、独立审查以及该提交通过的 CI。验收方式和未测平台以各 PR 为准。

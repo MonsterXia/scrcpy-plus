@@ -4,13 +4,15 @@
 
 [仓库结构](../docs/repository-guide.md) · [构建指南](../docs/build-guide.md) · [迁移验证记录](../docs/maintenance/dependency-sources.md)
 
-依赖源码迁移以 [v1.0.3](https://github.com/MonsterXia/scrcpy-harmony/releases/tag/v1.0.3) 为迁移前恢复节点，当时源码版本为 1.0.4-dev.0。迁移已包含在当前正式版 [v1.0.4](https://github.com/MonsterXia/scrcpy-harmony/releases/tag/v1.0.4) 中，发行验证及未补测范围见 [1.0.4 发行记录](../docs/releases/1.0.4.md)。
+依赖源码迁移以 [v1.0.3](https://github.com/MonsterXia/scrcpy-harmony/releases/tag/v1.0.3) 为迁移前恢复节点，当时源码版本为 1.0.4-dev.0。迁移已包含在 [v1.0.4](https://github.com/MonsterXia/scrcpy-harmony/releases/tag/v1.0.4) 中，发行验证及未补测范围见 [1.0.4 发行记录](../docs/releases/1.0.4.md)。
 
 ## 修改与编译
 
 应用使用项目作用域下的私有包。HDC 协议客户端从 `@scrcpy-plus/hdc-client` 导入，通用工具按需从 `@scrcpy-plus/utilities/trim` 等子路径导入。16 个 UI 组件使用 `@scrcpy-plus/ui-*`，三个组件共享 `@scrcpy-plus/ui-controls`。样式文件和选择器都使用 `ui-` 前缀。日志查看器 `@scrcpy-plus/ui-log-viewer` 以 `processLabel` 表示可搜索的进程列，Logcat 显示 PID，HiLog 优先显示进程名。
 
 [名称映射](../script/lib/local-packages.mjs)把导入清单中的上游名转换为本地包名与目录。构建、源码核验和发行声明共用这份映射。上游包名、原始哈希与许可证仍按导入时的信息记录。
+
+19 个私有包的 `repository.directory` 指向本仓库中的对应目录，`bugs` 指向项目问题跟踪页。核对 18 个引入包的原始元数据时，请查阅各自的 `upstream-package.json`。
 
 | 内容 | 可维护源码 | 生成结果 |
 | --- | --- | --- |
@@ -22,7 +24,7 @@
 
 直接编辑这些源码并提交到本仓库即可，不要改 `node_modules` 或被忽略的生成文件。
 
-16 个 UI 包的独立实现均已合入。逐批 PR、生产调用、旧字体核对、保留的 Licia 依赖及剩余安装包验收见[组件清单](../docs/maintenance/luna-migration.md)。
+16 个 UI 包的独立实现均已合入。逐批 PR、生产调用、旧字体核对、工具库调用及剩余安装包验收见[组件清单](../docs/maintenance/luna-migration.md)。
 
 `@scrcpy-plus/ui-image-viewer` 的图片过渡仅覆盖尺寸、位置和旋转属性，避免 `transition: all` 延迟继承的 `visibility`、在工作台切页后残留。复现脚本与边界见[截图切页验证](../docs/maintenance/screenshot-navigation.md)。
 
@@ -34,7 +36,9 @@ npm run build
 npm run pack -- --no-publish
 ```
 
-`npm ci` 的 postinstall 编译本地包；使用 `--ignore-scripts` 安装后，手动运行 `build:vendor`。三个 `build:*`、`test` 和 `dev` 入口会先准备源码产物。`npm run dev` 监听 HDC 客户端、工具库和 UI 组件 的原始源码与样式；成功重编译后刷新 renderer 的依赖缓存。等编译和 Vite 重启就绪再加载窗口；renderer 的 HMR 当前关闭，需要手动刷新，主进程/preload 改动需重启 Electron。不要同时在同一检出运行会重写生成目录的 build/test/dev，使用独立检出并行验证。
+`npm ci` 通过 `postinstall` 编译本地包。使用 `--ignore-scripts` 安装后，请手动运行 `npm run build:vendor`。`build:main`、`build:preload`、`build:renderer`、`test` 和 `dev` 在启动前都会编译本地包。
+
+`npm run dev` 监听 HDC 客户端、工具库和 UI 组件的源码与样式。重新编译成功后，等待 Vite 刷新依赖缓存，再加载窗口。渲染进程未开启热更新，需要手动刷新。主进程或预加载代码改动后需重启 Electron。并行运行构建、测试和开发服务时，请使用独立检出目录，避免相互覆盖生成文件。
 
 工具库的 456 个模块全部使用 `src/<模块>.ts`，编译时生成单模块入口和环境索引。`npm run test:utilities -- cloneDeep` 可重建并运行单模块测试，`--fallback cloneDeep` 在隔离目录测试兼容实现。`npm test` 运行应用回归及两种模式的全部可用 Node 测试。完整流程和 4 项外部夹具排除见 [工具库维护说明](packages/utilities/MAINTENANCE.md)。
 
@@ -86,7 +90,7 @@ Tango 的来源版本见 [SOURCE.json](tango/SOURCE.json)。修改 `tango/*/src/
 
 ## 外部依赖边界
 
-这消除了上述 npm 包与两个 Git 子模块的下载需求；Electron、React、Vite、TypeScript、Sass/PostCSS 等通用工具链、execa/micromark 等普通依赖仍按锁文件安装。HDC 原生可执行文件、uitestkit 资源和 Electron/打包工具仍需准备或下载，不宣称全链路离线或逐字节可复现。界面图标使用本仓 Node 生成器，主题生成仍调用 lsla。
+本地包与两个旧 Git 子模块的源码已随仓库提供。Electron、React、Vite、TypeScript、Sass、PostCSS、execa 和 micromark 等依赖仍按锁文件安装。HDC 可执行文件、uitestkit 资源和桌面打包工具也需另行准备。界面图标和主题均由仓内 Node 脚本生成。`npm run gen:theme` 调用[主题生成器](../script/generate-theme.mjs)，将 `src/common/theme.json` 转换为 `src/common/theme.ts` 和 `src/renderer/theme.scss`。
 
 恢复旧版本请用独立目录检出 v1.0.3 并初始化其子模块；或者直接安装该 Release 的已校验安装包。不要强制重置有未保存修改的迁移目录。
 
