@@ -14,6 +14,7 @@ export interface IosLayoutElement {
   rect?: IosElementRect
   enabled?: boolean
   visible?: boolean
+  availabilityUnknown?: true
   focused?: boolean
   depth: number
 }

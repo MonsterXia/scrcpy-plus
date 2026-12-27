@@ -1041,6 +1041,11 @@ test('recording keeps explicit pixels, sensitive or ambiguous controls as coordi
     return f.call('phone_tap', { device, image: false, ...(coords || { id: elements[0].id }) })
   }
   const button = '<node class="Button" text="Go" bounds="[0,0][100,100]"/>'
+  const privateChild =
+    '<node class="Button" bounds="[0,0][100,100]"><node class="EditText" text="PRIVATE" bounds="[1,1][90,90]"/></node>'
+  // The numbered parent cannot authorize a tap through its editable child.
+  assert.equal(error(await tap(privateChild)).outcome, 'not-started')
+  assert.equal(writes(f).length, 0)
   fail = true
   assert.equal(error(await tap(button)).outcome, 'unknown')
   fail = false
@@ -1052,9 +1057,8 @@ test('recording keeps explicit pixels, sensitive or ambiguous controls as coordi
     ['<node class="PRIVATE" clickable="true" text="Go" bounds="[0,0][100,100]"/>'],
     ['<node class="Button" text="Device android:a" bounds="[0,0][100,100]"/>'],
     ['<node class="Button" resource-id="PRIVATE" bounds="[0,0][100,100]"/>'],
-    [
-      '<node class="Button" bounds="[0,0][100,100]"><node class="EditText" text="PRIVATE" bounds="[1,1][90,90]"/></node>',
-    ],
+    [privateChild, { x: 25, y: 25 }],
+    [privateChild.replace('[90,90]', '[40,40]')],
     [button + '<node class="Button" text="Go" bounds="[100,0][200,100]"/>'],
     [button + button],
     [
@@ -1112,9 +1116,9 @@ test('a co-located link elsewhere only makes the unqualified label ambiguous', (
     <node class="Cell" text="Details" bounds="[0,100][100,200]"/>
     <node class="Link" text="Confirm" bounds="[0,100][100,200]"/>
   </hierarchy>`))
-  const screen = { layout: state, elements: elementsFor(state, state, 1) }
+  const screen = { width: state.width, height: state.height, layout: state, elements: elementsFor(state, state, 1) }
   const target = { label: 'Confirm', role: 'Button' }
-  assert.deepEqual(recordableTarget(state, 0), target)
+  assert.deepEqual(recordableTarget(state, screen, 0), target)
   assert.deepEqual(pointerParams({ action: 'tap', ...target }, screen), { id: 1 })
   assert.throws(() => pointerParams({ action: 'tap', label: 'Confirm' }, screen), { code: 'AMBIGUOUS_TARGET' })
 })
@@ -1140,14 +1144,14 @@ test('portable labels exclude XCTest text inputs and accessibility identifier fa
       ),
     )
     assert.equal(state.controls.length, 1)
-    assert.equal(recordableTarget(state, 0), undefined)
+    assert.equal(recordableTarget(state, state, 0), undefined)
   }
 })
 
 test('safe child labels preserve the control role and recorded delay, without changing legacy snapshots', () => {
   const { Recording } = load('src/common/automation/recording.ts')
   const state = phoneLayout('android', layout(xml('Wi-Fi')))
-  const target = recordableTarget(state, 0)
+  const target = recordableTarget(state, state, 0)
   assert.deepEqual(target, { label: 'Wi-Fi', role: 'LinearLayout' })
   const recorder = new Recording()
   recorder.add('type', { start: 1000 })
@@ -1278,6 +1282,72 @@ const androidButton = (id, text, y) =>
   `enabled="true" clickable="true" visible-to-user="true" text="${text}" bounds="[40,${y - 40}][440,${
     y + 40
   }]"/>`
+
+test('desktop, CLI and MCP reject a projected tap outside its control before dispatch', async (t) => {
+  const wide = hierarchy(androidButton('confirm', 'Confirm', 300))
+  let page = wide.replace('[40,260][440,340]', '[41,260][42,340]')
+  const f = await fixture(t, {
+    ...automation,
+    custom(r, c, done) {
+      if (r.operation === 'layout.dump') return done(layout(page))
+    },
+  })
+  const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
+  const { MirrorRecording } = load('src/main/automation/mirrorRecording.ts')
+  const { phoneClient } = load('src/mcp/phoneClient.ts')
+  const desktop = new DesktopWorkflow({
+    store: new Map(),
+    recorder: new MirrorRecording(),
+    ready: async () => true,
+    call: phoneClient(f.profilePath),
+  })
+  const devices = [android.key]
+  const label = { action: 'tap', label: 'Confirm', role: 'Button' }
+  const script = { version: 1, steps: [label] }
+  const cli = workflowCli(f)
+  const desktopRun = async () => (await desktop.handle({ command: 'run', devices, script })).report
+  const cliRun = async () => (await cli(['run', '--file', '-', '--device', android.key], JSON.stringify(script))).body.data
+  const mcpRun = async () => data(await f.call('phone_replay', { devices, recording: script }))
+  const run = async () => [await desktopRun(), await cliRun(), await mcpRun()]
+  // At half size the single frame pixel (20, 150) maps to (40, 300), outside [41, 42).
+  const narrow = await run()
+  const resource = data(await f.call('phone_test', { devices, steps: [confirmTap] }))
+  const taps = () => only(f, 'input.tap').map(({ params }) => [params.x, params.y])
+  assert.deepEqual(taps(), [])
+  for (const report of [...narrow, resource]) {
+    assert.equal(report.passed, false)
+    assert.equal(report.results[0].steps[0].code, 'UNAVAILABLE')
+  }
+  page = wide
+  for (const report of await run()) assert.equal(report.passed, true)
+  assert.deepEqual(taps(), [[120, 150], [120, 150], [120, 150]])
+})
+
+test('numbered taps reject unreachable or newly covered pixels without writing or recording', async (t) => {
+  const button = androidButton('confirm', 'Confirm', 300)
+  let page = button.replace('[40,260][440,340]', '[40,301][440,302]')
+  const f = await fixture(t, {
+    ...automation,
+    custom(r, c, done) {
+      if (r.operation === 'layout.dump') return done(layout(hierarchy(page)))
+    },
+  })
+  const device = android.key
+  const observe = async () => data(await f.call('phone_observe', { device, image: false })).elements[0].id
+  const tap = id => f.call('phone_tap', { device, id, image: false })
+  data(await f.call('phone_record', { device, command: 'start' }))
+  assert.equal(error(await tap(await observe())).outcome, 'not-started')
+  page = button
+  const id = await observe()
+  page += '<Button text="PRIVATE" enabled="false" bounds="[220,290][260,310]"/>'
+  assert.equal(error(await tap(id)).outcome, 'not-started')
+  assert.equal(writes(f).length, 0)
+  page = button.replace('[40,260][440,340]', '[40,300][41,301]')
+  data(await tap(await observe()))
+  const stopped = data(await f.call('phone_record', { command: 'stop', preferLabels: true }))
+  assert.deepEqual(stopped.recording.steps, [{ action: 'tap', label: 'Confirm', role: 'Button' }])
+  assert.deepEqual(only(f, 'input.tap').map(({ params }) => [params.x, params.y]), [[20, 150]])
+})
 
 test('MCP and CLI follow an Android resource ID across languages and layout changes alongside older taps', async (t) => {
   const help = androidButton('help', 'Help', 100)
