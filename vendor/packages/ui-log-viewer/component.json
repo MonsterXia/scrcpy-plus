@@ -1,7 +1,7 @@
 {
-  "name": "logcat",
+  "name": "log-viewer",
   "version": "0.6.3",
-  "description": "Android logcat viewer",
+  "description": "Device log viewer for Logcat and HiLog",
   "widget": {
     "react": true,
     "dependencies": [

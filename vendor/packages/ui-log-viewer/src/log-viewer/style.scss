@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 @use 'sass:color';
 
-.ui-logcat {
+.ui-log-viewer {
   --log-bg: #fff;
   --log-text: rgba(0, 0, 0, 0.88);
   --log-debug: #197451;
@@ -48,7 +48,7 @@
   width: 100px;
 }
 .tag,
-.package {
+.process-label {
   width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;

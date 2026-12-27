@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
-import Viewer from '@scrcpy-plus/ui-logcat/react'
-import type Logcat from '@scrcpy-plus/ui-logcat'
-import type { IEntry } from '@scrcpy-plus/ui-logcat'
+import Viewer from '@scrcpy-plus/ui-log-viewer/react'
+import type LogViewer from '@scrcpy-plus/ui-log-viewer'
+import type { IEntry } from '@scrcpy-plus/ui-log-viewer'
 import type { DeviceLogEntry } from 'common/types'
 import dateFormat from '@scrcpy-plus/utilities/dateFormat'
 import download from '@scrcpy-plus/utilities/download'
@@ -20,7 +20,7 @@ export default observer(function DeviceLogs() {
   const device = store.toolDevice?.key
   const android = store.toolDevice?.platform === 'android'
   const active = store.panel === deviceLogsPage
-  const viewer = useRef<Logcat>(null)
+  const viewer = useRef<LogViewer>(null)
   const [filter, setFilter] = useState<LogFilter>({})
   const identityField = android ? 'pid' : 'processName'
   const identityLabel = t(android ? 'androidLogPid' : 'processName')
@@ -86,8 +86,8 @@ export default observer(function DeviceLogs() {
     const current = stream.capture()
     const log = viewer.current
     if (!log) return
-    const row = (event.target as HTMLElement | null)?.closest?.('.ui-logcat-entry')
-    const displayed = row?.querySelector('.ui-logcat-message')?.textContent
+    const row = (event.target as HTMLElement | null)?.closest?.('.ui-log-viewer-entry')
+    const displayed = row?.querySelector('.ui-log-viewer-message')?.textContent
     const literal = android ? entry?.message ?? displayed : displayed ?? entry?.message
     contextMenu(event, [
       { label: t('copy'), click: () => {

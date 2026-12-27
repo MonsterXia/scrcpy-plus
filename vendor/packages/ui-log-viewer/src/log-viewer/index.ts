@@ -4,7 +4,7 @@ import VirtualList from '@scrcpy-plus/ui-virtual-list'
 
 export interface IFilter {
   priority?: number
-  package?: string
+  processLabel?: string
   tag?: string
   message?: string
 }
@@ -14,7 +14,7 @@ export interface IEntry {
   pid: number
   tid: number
   priority: number
-  package: string
+  processLabel: string
   tag: string
   message: string
 }
@@ -76,16 +76,16 @@ function timestamp(date: Date, compact: boolean) {
         time
 }
 
-export default class Logcat extends Component<IOptions> {
+export default class LogViewer extends Component<IOptions> {
   private entries: Row[] = []
   private displayEntries: Row[] = []
   private rowData = new WeakMap<HTMLElement, Row>()
   private list: VirtualList
   private viewport: HTMLElement
-  private filters = { priority: 0, tag: '', package: '', message: '' }
+  private filters = { priority: 0, tag: '', processLabel: '', message: '' }
 
   constructor(container: HTMLElement, options: IOptions = {}) {
-    super(container, 'ui-logcat', {
+    super(container, 'ui-log-viewer', {
       theme: 'light',
       maxNum: 10000,
       entries: [],
@@ -138,7 +138,7 @@ export default class Logcat extends Component<IOptions> {
     const f = this.options.filter
     this.filters = {
       priority: f?.priority || 0,
-      package: (f?.package || '').trim().toLowerCase(),
+      processLabel: (f?.processLabel || '').trim().toLowerCase(),
       tag: (f?.tag || '').trim().toLowerCase(),
       message: (f?.message || '').trim().toLowerCase(),
     }
@@ -147,7 +147,7 @@ export default class Logcat extends Component<IOptions> {
   private matches(entry: Row) {
     return (
       entry.priority >= this.filters.priority &&
-      (entry.package || '').toLowerCase().includes(this.filters.package) &&
+      (entry.processLabel || '').toLowerCase().includes(this.filters.processLabel) &&
       (entry.tag || '').toLowerCase().includes(this.filters.tag) &&
       (!this.filters.message ||
         entry.message.toLowerCase().includes(this.filters.message))
@@ -213,7 +213,7 @@ export default class Logcat extends Component<IOptions> {
     if (!compact) {
       field('pid', row.pid + '-' + row.tid)
       field('tag ' + tagColor(row.tag || ''), row.tag || '')
-      field('package', row.package || '')
+      field('process-label', row.processLabel || '')
     }
     field('priority', level || '?')
     field('message', this.displayMessage(row.message))
@@ -307,7 +307,7 @@ export default class Logcat extends Component<IOptions> {
 if (
   typeof exports !== 'undefined' &&
   typeof module !== 'undefined' &&
-  exports.default === Logcat
+  exports.default === LogViewer
 ) {
-  module.exports = Object.assign(Logcat, { default: Logcat })
+  module.exports = Object.assign(LogViewer, { default: LogViewer })
 }

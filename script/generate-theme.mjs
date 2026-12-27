@@ -2,7 +2,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 
 const source = new URL('../src/common/theme.json', import.meta.url)
-const { metrics, appearance, logcat, fontFamilyCode } = JSON.parse(await readFile(source, 'utf8'))
+const { metrics, appearance, logTagColors, fontFamilyCode } = JSON.parse(await readFile(source, 'utf8'))
 const header = '// SPDX-License-Identifier: MIT\n// Generated from src/common/theme.json by npm run gen:theme.\n'
 const declarations = Object.entries(metrics).map(([name, value]) => `$${name}: ${value};`)
 
@@ -11,7 +11,7 @@ for (const mode of ['light', 'dark']) {
   for (const [name, palette] of Object.entries(appearance)) {
     declarations.push(`$${name}${suffix}: ${palette[mode]};`)
   }
-  for (const [family, ramp] of Object.entries(logcat)) {
+  for (const [family, ramp] of Object.entries(logTagColors)) {
     // The log renderer names the five visible shades 6 through 10.
     if (ramp[mode].length !== 5) throw new Error(`Expected five ${mode} shades for ${family}`)
     ramp[mode].forEach((color, index) => {

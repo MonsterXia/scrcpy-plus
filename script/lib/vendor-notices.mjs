@@ -52,7 +52,7 @@ export async function vendorNotices(root, inventory, groups) {
     'Scrcpy Plus application icon list, React adapter and stylesheet (vendor/packages/ui-icon-list/src/icon-list/)\n' +
     'Scrcpy Plus drag selection, widget events and stylesheet (vendor/packages/ui-drag-selector/src/drag-selector/)\n' +
     'Scrcpy Plus native context menu IPC handler (src/share/main/lib/contextMenu.ts)\n' +
-    'Scrcpy Plus logcat and virtual list implementations, React logcat adapter, styles and per-package Component adapters (vendor/packages/ui-logcat/src/, vendor/packages/ui-virtual-list/src/)\n' +
+    'Scrcpy Plus device log viewer and virtual list implementations, React log viewer adapter, styles and per-package Component adapters (vendor/packages/ui-log-viewer/src/, vendor/packages/ui-virtual-list/src/)\n' +
     'Scrcpy Plus mirror toolbar button (src/share/renderer/components/ToolbarIcon.tsx)\n' +
     'Scrcpy Plus auxiliary tool window frame (src/share/renderer/tool-window/ToolWindow.tsx and ToolWindow.module.scss)\n' +
     'Scrcpy Plus desktop installer configuration and dispatch (script/pack.mjs)\n' +
@@ -79,22 +79,22 @@ export async function vendorNotices(root, inventory, groups) {
     'Scrcpy Plus HarmonyOS process list (src/main/lib/hdc/processList.ts)\n' +
     'Scrcpy Plus data grid, React binding and styles (vendor/packages/ui-data-grid/src/data-grid/)\n' +
     'Scrcpy Plus menu and Electron renderer presenter (vendor/packages/ui-menu/src/menu/ and src/share/renderer/lib/contextMenu.ts)\n' +
-    'Scrcpy Plus hdcClient target discovery (vendor/packages/hdc-client/src/hdc/targetList.ts, Tracker.ts and ListTargetsCommand in command/targets.ts)\n' +
-    'Scrcpy Plus hdcClient host channel (vendor/packages/hdc-client/src/hdc/ChannelHandShake.ts, Connection.ts and Command.ts)\n' +
-    'Scrcpy Plus hdcClient client entry points and server lifecycle (src/{Hdc,index,types}, hdc/{Client,serverPid} and tracker startup in vendor/packages/hdc-client)\n' +
-    'Scrcpy Plus hdcClient target readiness and shell (transport, shell and getParameters in hdc/Target, command/ShellCommand and command/GetParametersCommand)\n' +
-    'Scrcpy Plus hdcClient port mappings (hdc/portMapping, util, command/{forward,reverse} and six Target port methods)\n' +
-    'Scrcpy Plus hdcClient native command client (hdc/ExecCommand, command/{file,install} and Target file and package methods)\n' +
-    'Scrcpy Plus hdcClient streaming log reader (hdc/Hilog, command/HilogCommand and Target.openHilog)\n' +
-    'Scrcpy Plus hdcClient UITest command replies and daemon PID inventory (hdc/deviceCommand, hdc/daemonInventory and UiDriver integration)\n' +
-    'Scrcpy Plus hdcClient UiDriver factory, constructor and control port allocation (Target.createUiDriver, hdc/UiDriver and hdc/controlPort)\n' +
-    'Scrcpy Plus hdcClient UITest daemon startup preparation and staged, verified agent replacement (hdc/daemonPreparation, hdc/agentInstall and UiDriver integration)\n' +
-    'Scrcpy Plus hdcClient explicit UITest daemon stop (hdc/daemonStop and UiDriver.stop)\n' +
-    'Scrcpy Plus hdcClient UITest agent compatibility inspection (hdc/agentCompatibility and UiDriver.shouldUpdateSdk)\n' +
-    'Scrcpy Plus hdcClient UiDriver control connection bootstrap, close and reconnect (hdc/UiDriver)\n' +
-    'Scrcpy Plus hdcClient UiDriver layout, display, gesture, text and command envelopes (hdc/UiDriver)\n' +
-    'Scrcpy Plus hdcClient JPEG capture commands and listener lifecycle (hdc/ScreenCapture and capture method wiring in hdc/UiDriver)\n' +
-    'Scrcpy Plus hdcClient UITest host RPC transport and frame codec (hdc/UiTestConnection and hdc/uiTestFrames)\n' +
+    'Scrcpy Plus HDC target discovery (vendor/packages/hdc-client/src/hdc/targetList.ts, Tracker.ts and ListTargetsCommand in command/targets.ts)\n' +
+    'Scrcpy Plus HDC host channel (vendor/packages/hdc-client/src/hdc/ChannelHandShake.ts, Connection.ts and Command.ts)\n' +
+    'Scrcpy Plus HDC client entry points and server lifecycle (src/{Hdc,index,types}, hdc/{Client,serverPid} and tracker startup in vendor/packages/hdc-client)\n' +
+    'Scrcpy Plus HDC target readiness and shell (transport, shell and getParameters in hdc/Target, command/ShellCommand and command/GetParametersCommand)\n' +
+    'Scrcpy Plus HDC port mappings (hdc/portMapping, util, command/{forward,reverse} and six Target port methods)\n' +
+    'Scrcpy Plus HDC native command client (hdc/ExecCommand, command/{file,install} and Target file and package methods)\n' +
+    'Scrcpy Plus HDC streaming log reader (hdc/Hilog, command/HilogCommand and Target.openHilog)\n' +
+    'Scrcpy Plus HDC UITest command replies and daemon PID inventory (hdc/deviceCommand, hdc/daemonInventory and UiDriver integration)\n' +
+    'Scrcpy Plus HDC UiDriver factory, constructor and control port allocation (Target.createUiDriver, hdc/UiDriver and hdc/controlPort)\n' +
+    'Scrcpy Plus HDC UITest daemon startup preparation and staged, verified agent replacement (hdc/daemonPreparation, hdc/agentInstall and UiDriver integration)\n' +
+    'Scrcpy Plus HDC explicit UITest daemon stop (hdc/daemonStop and UiDriver.stop)\n' +
+    'Scrcpy Plus HDC UITest agent compatibility inspection (hdc/agentCompatibility and UiDriver.shouldUpdateSdk)\n' +
+    'Scrcpy Plus HDC UiDriver control connection bootstrap, close and reconnect (hdc/UiDriver)\n' +
+    'Scrcpy Plus HDC UiDriver layout, display, gesture, text and command envelopes (hdc/UiDriver)\n' +
+    'Scrcpy Plus HDC JPEG capture commands and listener lifecycle (hdc/ScreenCapture and capture method wiring in hdc/UiDriver)\n' +
+    'Scrcpy Plus HDC UITest host RPC transport and frame codec (hdc/UiTestConnection and hdc/uiTestFrames)\n' +
     'Scrcpy Plus HarmonyOS interactive HiLog sessions (src/main/lib/hdc/hilogSessions.ts)\n' +
     'Scrcpy Plus HarmonyOS interactive shell sessions and framed terminal output (src/main/lib/hdc/shell.ts)\n' +
     'Scrcpy Plus desktop application menu (src/main/lib/menu.ts)\n' +

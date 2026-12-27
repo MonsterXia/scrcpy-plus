@@ -67,7 +67,7 @@ function realWidget(name) {
   return module.exports
 }
 const RealGrid = realWidget('data-grid')
-const RealLogcat = realWidget('logcat')
+const RealLogViewer = realWidget('log-viewer')
 const RealToolbar = realWidget('toolbar')
 const RealTab = realWidget('tab')
 const RealPalette = realWidget('command-palette')
@@ -129,7 +129,7 @@ async function fixture(
       'share/renderer/lib/contextMenu': () => {},
       'share/renderer/lib/util': { notify() {} },
       '@scrcpy-plus/ui-data-grid/react': RealGrid,
-      '@scrcpy-plus/ui-logcat/react': RealLogcat,
+      '@scrcpy-plus/ui-log-viewer/react': RealLogViewer,
       '@scrcpy-plus/ui-toolbar/react': RealToolbar,
       '@scrcpy-plus/ui-tab/react': RealTab,
       '@scrcpy-plus/ui-command-palette/react': RealPalette,
@@ -750,7 +750,7 @@ test('terminal create and input errors are visible and reset retries the actual 
   assert.ok(f.host.querySelector('[role="alert"]'))
 })
 
-async function logFixture(t, overrides = {}, onLogcat, mocks = {}) {
+async function logFixture(t, overrides = {}, onLogViewer, mocks = {}) {
   const listeners = new Map(),
     closed = [],
     control = [],
@@ -776,13 +776,13 @@ async function logFixture(t, overrides = {}, onLogcat, mocks = {}) {
     mocks: {
       '@scrcpy-plus/utilities/download': (...args) => downloads.push(args),
       ...mocks,
-      ...(onLogcat
+      ...(onLogViewer
         ? {
-            '@scrcpy-plus/ui-logcat/react': (props) =>
-              React.createElement(RealLogcat.default || RealLogcat, {
+            '@scrcpy-plus/ui-log-viewer/react': (props) =>
+              React.createElement(RealLogViewer.default || RealLogViewer, {
                 ...props,
                 onCreate: (widget) => {
-                  onLogcat(widget)
+                  onLogViewer(widget)
                   props.onCreate?.(widget)
                 },
               }),
@@ -997,7 +997,7 @@ test('device logs: export retains the same bounded entries as real Ui, paused ev
   // owning widget so its actual delegated context-menu handler can receive it.
   const row = widget.entries[0].container
   widget.container.appendChild(row)
-  const visibleMessage = row.querySelector('.ui-logcat-message').textContent
+  const visibleMessage = row.querySelector('.ui-log-viewer-message').textContent
   await act(async () =>
     row.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true })),
   )
@@ -1063,7 +1063,8 @@ test('Android shell binds before draining the first output, forwards binary inpu
 })
 
 test('the log viewer alone supplies a searchable PID label for unresolved HiLog process names', async t => {
-  const f = await logFixture(t)
+  let viewer
+  const f = await logFixture(t, {}, value => { viewer = value })
   await act(async () => f.opens[0].resolve('stream'))
   const entry = { date: new Date(), pid: 42, tid: 43, level: 4, type: 0, domain: '00001', tag: 'Ui', message: 'line' }
   await act(async () => f.listeners.get('deviceLogEntry')('stream', entry))
@@ -1072,6 +1073,9 @@ test('the log viewer alone supplies a searchable PID label for unresolved HiLog 
   await setLogFilter(f.host, 'processName', 'pid-42')
   assert.equal(button(f.host, 'deviceLogSaveFiltered').disabled, false)
   assert.equal(entry.processName, undefined)
+  const [displayed] = viewer.snapshot('filtered')
+  assert.equal(displayed.processLabel, 'pid-42')
+  assert.equal('package' in displayed, false)
 })
 
 test('Android logcat searches folded lines alongside PID, exports the original and handles EOF', async (t) => {
@@ -1089,7 +1093,11 @@ test('Android logcat searches folded lines alongside PID, exports the original a
   await act(async () => f.listeners.get('deviceLogEntry')(id, {
     date: new Date(), pid: 42, tid: 43, level: 7, tag: 'CrashTag', message,
   }))
-  const preview = () => widget.displayEntries[0].container.querySelector('.ui-logcat-message').textContent
+  const [displayed] = widget.snapshot('all')
+  assert.equal(displayed.pid, 42)
+  assert.equal(displayed.processLabel, '42')
+  assert.equal('package' in displayed, false)
+  const preview = () => widget.displayEntries[0].container.querySelector('.ui-log-viewer-message').textContent
   assert.equal(preview(), '  first')
   await setLogFilter(f.host, 'deviceLogSearchMessage', ' SECOND ')
   assert.equal(preview(), 'second  ')

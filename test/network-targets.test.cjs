@@ -40,7 +40,7 @@ function loadSource(file, imports, globals = {}) {
 }
 
 // Minimal host-side HDC framing, not a device or a daemon implementation.
-// The actual installed hdcClient performs handshake, parsing and target commands.
+// The actual installed HDC client performs handshake, parsing and target commands.
 async function fixture(t) {
   const state = { keys: [KEY], badHello: false, parameters: new Map(), requests: [] }
   const sockets = new Set()
@@ -207,7 +207,7 @@ test('network fixture cleanup closes a peer whose accept callback arrives late',
   assert.equal(f.server.listening, false)
 })
 
-test('network keys survive real hdcClient, getHarmonyTargets, selection and toolbar options', { timeout: 5000 }, async (t) => {
+test('network keys survive real HDC client, getHarmonyTargets, selection and toolbar options', { timeout: 5000 }, async (t) => {
   const { state, store, toolbar } = await fixture(t)
   state.keys = [KEY, OTHER]
   await store.refreshTargets()

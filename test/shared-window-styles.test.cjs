@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const postcss = require('postcss')
 const sass = require('sass')
-const { appearance, logcat, metrics } = require('../src/common/theme.json')
+const { appearance, logTagColors, metrics } = require('../src/common/theme.json')
 
 const rules = new Map()
 for (const name of ['main', 'widgets']) {
@@ -33,8 +33,8 @@ for (const mode of ['light', 'dark']) {
   })
 
   test(mode + ' log tags expose every shade from the shared palette', () => {
-    const prefix = (mode === 'dark' ? dark + ' ' : '') + '.ui-logcat-color-'
-    for (const [hue, shades] of Object.entries(logcat)) {
+    const prefix = (mode === 'dark' ? dark + ' ' : '') + '.ui-log-viewer-color-'
+    for (const [hue, shades] of Object.entries(logTagColors)) {
       shades[mode].forEach((color, i) => {
         const selector = prefix + hue + '-' + (i + 6)
         assert.equal(rules.get(selector)?.color, color, selector)

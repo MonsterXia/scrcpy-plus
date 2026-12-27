@@ -275,7 +275,7 @@ try {
   }
   report.idleElapsedMs = Math.round(performance.now() - idleStart)
   assert.ok(report.idleElapsedMs >= idleSeconds * 1000)
-  // hdcClient's real tracker polls list targets once per second during UI idle.
+  // The HDC client's tracker polls list targets once per second during UI idle.
   report.idleTrackerPolls = counts['list targets'] - idleCounts['list targets']
   report.idleOperationCountsUnchanged = Object.keys(counts).filter(key => key !== 'list targets')
     .every(key => counts[key] === idleCounts[key])

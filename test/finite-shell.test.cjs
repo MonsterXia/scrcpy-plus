@@ -117,7 +117,7 @@ async function fixture(t, { greet = true, greeting = hello(), onCommand, connect
   const scopedNet = { Socket: ScopedSocket, isIP: net.isIP, connect: (options) => new ScopedSocket().connect(options) }
   let run
   if (process.env.HDC_FINITE_BASELINE === '1') {
-    // Reproduce the contract failure on the actual old base/hdcClient path. Its
+    // Reproduce the contract failure on the actual old base/HDC client path. Its
     // process boundary is forbidden, even when teardown causes a late retry.
     const dir = path.dirname(require.resolve('@scrcpy-plus/hdc-client'))
     const Connection = load(path.join(dir, 'hdc/Connection.js'), {
@@ -148,7 +148,7 @@ async function fixture(t, { greet = true, greeting = hello(), onCommand, connect
 }
 
 for (const size of [16, 44]) {
-  test(`accepts ${size}-byte hello and replies exactly as locked hdcClient`, async (t) => {
+  test(`accepts ${size}-byte hello and replies exactly as locked HDC client`, async (t) => {
     const greeting = hello(size)
     const f = await fixture(t, { greeting, fragmentReads: true })
     assert.equal(await f.run(), 'value\n')

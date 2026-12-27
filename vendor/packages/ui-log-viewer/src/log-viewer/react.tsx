@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
-import Logcat, { type IEntry, type IOptions } from './index.js'
+import LogViewer, { type IEntry, type IOptions } from './index.js'
 
 interface Props extends IOptions {
   style?: CSSProperties
   className?: string
   onContextMenu?: (event: PointerEvent, entry: IEntry) => void
-  onCreate?: (widget: Logcat) => void
+  onCreate?: (widget: LogViewer) => void
 }
 
-export default function UiLogcat(props: Props) {
+export default function UiLogViewer(props: Props) {
   const host = useRef<HTMLDivElement>(null)
-  const widget = useRef<Logcat | null>(null)
+  const widget = useRef<LogViewer | null>(null)
   const latest = useRef(props)
   useLayoutEffect(() => {
     const { style, className, onCreate, onContextMenu, ...options } =
       latest.current
-    const log = new Logcat(host.current!, options)
+    const log = new LogViewer(host.current!, options)
     widget.current = log
     log.on('contextmenu', (event, entry) =>
       latest.current.onContextMenu?.(event, entry),

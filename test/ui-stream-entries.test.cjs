@@ -12,7 +12,7 @@ test('stream packages expose callable CommonJS, native ES modules, types and sco
   try {
     for (const prefix of [
       'ui-virtual-list',
-      'ui-logcat',
+      'ui-log-viewer',
       'ui-performance-monitor',
     ]) {
       const name = '@scrcpy-plus/' + prefix

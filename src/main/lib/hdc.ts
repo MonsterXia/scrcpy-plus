@@ -270,7 +270,7 @@ async function readTargets(includeUnavailable: boolean, signal?: AbortSignal): P
   return { targets, isCurrent, ownsTarget }
 }
 
-// Probe the existing endpoint directly. A normal hdcClient list can start HDC.
+// Probe the existing endpoint directly. A normal HDC client list can start HDC.
 export async function diagnoseHdc(targets: HarmonyTarget[]): Promise<DiagnosticStep[]> {
   const route = endpoint
   if (!await hasServerGreeting(route.port) || endpoint !== route) {

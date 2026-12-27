@@ -41,7 +41,7 @@ async function bounded(promise, ms = 1200) {
   finally { clearTimeout(timer) }
 }
 
-// Production handlers, base, parameters, finiteShell and installed hdcClient all run.
+// Production handlers, base, parameters, finiteShell and installed HDC client all run.
 // Only TCP endpoints, Electron registration, tracker and other module init are
 // isolated. Every socket is remapped to this fixture's random loopback listener.
 async function fixture(t, { wallClock = false, envPort, expectedPort = 8710 } = {}) {

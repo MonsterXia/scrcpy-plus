@@ -216,7 +216,7 @@ export async function shell(
   // Public compatibility overload. Desktop batches execute in one device shell.
   const script = batched ? cmd.join('\necho "' + batchDelimiter + '"\n') : cmd
 
-  // The desktop contract includes hdcClient's daemon startup and transport errors.
+  // The desktop contract includes the HDC client's daemon startup and transport errors.
   // Scoped callers supply their own finite command transport through the context.
   const startedOn = currentService()
   const { lifetime } = targetState(startedOn, connectKey)

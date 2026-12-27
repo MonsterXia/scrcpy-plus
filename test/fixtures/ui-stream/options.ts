@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-import type Logcat from '@scrcpy-plus/ui-logcat'
+import type LogViewer from '@scrcpy-plus/ui-log-viewer'
 import type VirtualList from '@scrcpy-plus/ui-virtual-list'
 import PerformanceMonitor from '@scrcpy-plus/ui-performance-monitor'
 
 export function readOptions(
   chart: PerformanceMonitor,
-  logs: Logcat,
+  logs: LogViewer,
   list: VirtualList,
 ) {
   const title: string = chart.getOption('title')

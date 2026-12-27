@@ -1,6 +1,6 @@
 const { screencastMain } = require('./screencast-main.cjs')
 
-// Keep the production sender-bound IPC coordinator and real hdcClient methods.
+// Keep the production sender-bound IPC coordinator and real HDC client methods.
 exports.captureHandlers = function (send) {
   const h = screencastMain(send)
   h.show()

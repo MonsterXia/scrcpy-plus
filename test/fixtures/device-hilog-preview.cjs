@@ -8,9 +8,9 @@ async function exercise(labels) {
   const find = s => host()?.querySelector(s)
   const button = text => Array.from(host().querySelectorAll('button')).find(b => b.textContent === text)
   for (let i = 0; i < 120 && !host()?.textContent.includes('Simulated log entry'); i++) await pause(40)
-  const widget = find('.ui-logcat')
-  const message = find('.ui-logcat-message')?.textContent
-  const tag = find('.ui-logcat-tag')?.textContent
+  const widget = find('.ui-log-viewer')
+  const message = find('.ui-log-viewer-message')?.textContent
+  const tag = find('.ui-log-viewer-tag')?.textContent
   const filter = find('input[type=search]')
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
   filter.focus()

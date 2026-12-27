@@ -5,8 +5,8 @@ import { runInAction } from 'mobx'
 import DeviceLogs from '../../../src/renderer/main/components/deviceLogs/DeviceLogs'
 import { i18n, t } from '../../../src/common/util'
 import store from './store'
-import Logcat from '@scrcpy-plus/ui-logcat'
-import '@scrcpy-plus/ui-logcat/css'
+import LogViewer from '@scrcpy-plus/ui-log-viewer'
+import '@scrcpy-plus/ui-log-viewer/css'
 import '@scrcpy-plus/ui-virtual-list/css'
 
 export async function checkLog({ host, locale, theme, assert, until }) {
@@ -41,15 +41,15 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   const root = createRoot(host)
   root.render(createElement(DeviceLogs))
   await until(() => resumed.includes('fixture'), 'open Android session')
-  const logs = host.querySelector('.ui-logcat')
-  assert(logs.classList.contains('ui-logcat-theme-' + theme), 'log theme')
+  const logs = host.querySelector('.ui-log-viewer')
+  assert(logs.classList.contains('ui-log-viewer-theme-' + theme), 'log theme')
   assert(
     host.querySelector('h1').innerText === (locale === 'zh-CN' ? '日志' : 'Logcat'),
     'Android heading uses the selected language',
   )
   const viewport = logs.querySelector('.ui-virtual-list')
   const rows = () => [
-    ...logs.querySelectorAll('.ui-virtual-list-items > .ui-logcat-entry'),
+    ...logs.querySelectorAll('.ui-virtual-list-items > .ui-log-viewer-entry'),
   ]
   const button = (key) =>
     [...host.querySelectorAll('button')].find((b) => b.textContent === t(key))
@@ -101,7 +101,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     () =>
       rows().length &&
       rows().every(
-        (row) => row.querySelector('.ui-logcat-priority').textContent === 'F',
+        (row) => row.querySelector('.ui-log-viewer-priority').textContent === 'F',
       ),
     'fatal level',
   )
@@ -154,10 +154,10 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   await download('deviceLogSaveFiltered', Array.from({ length: 5000 }, (_, i) => line(1001 + 2 * i)))
   select(view, 'compact')
   await until(
-    () => rows().length && !rows()[0].querySelector('.ui-logcat-tag'),
+    () => rows().length && !rows()[0].querySelector('.ui-log-viewer-tag'),
     'compact format',
   )
-  const msg = rows()[0].querySelector('.ui-logcat-message')
+  const msg = rows()[0].querySelector('.ui-log-viewer-message')
   const menu = () => {
     msg.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
     window.lastMenu.find((item) => item.label === t('copy')).click()
@@ -181,7 +181,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     'scroll to filtered end',
   )
   select(view, 'standard')
-  await until(() => rows()[0]?.querySelector('.ui-logcat-tag'), 'standard format')
+  await until(() => rows()[0]?.querySelector('.ui-log-viewer-tag'), 'standard format')
   const ordinaryHeight = rows().at(-1).getBoundingClientRect().height
   const trace = [
     '  Stack trace',
@@ -199,7 +199,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     traceHeight === ordinaryHeight,
     `stack trace must not push neighboring records out of the unwrapped viewport (${traceHeight}px vs ${ordinaryHeight}px)`,
   )
-  const traceMessage = () => traceRow()?.querySelector('.ui-logcat-message')
+  const traceMessage = () => traceRow()?.querySelector('.ui-log-viewer-message')
   assert(traceMessage().textContent === '  Stack trace', 'preview retains the first line and its indentation')
   assert(viewport.scrollWidth <= widthBeforeTrace, 'hidden frames do not widen the horizontal scroll range')
   setSearch(2, 'FRAME-37')
@@ -234,11 +234,11 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   const literal = '<example> ' + '日志 message '.repeat(80)
   emit(1, { type: 0, domain: '00001', tag: 'Ui', level: 4, message: literal })
   await until(
-    () => logs.querySelector('.ui-logcat-tag')?.textContent === 'A00001/Ui',
+    () => logs.querySelector('.ui-log-viewer-tag')?.textContent === 'A00001/Ui',
     'Hilog domain/tag',
   )
   assert(
-    logs.querySelector('.ui-logcat-message').textContent === literal.trim(),
+    logs.querySelector('.ui-log-viewer-message').textContent === literal.trim(),
     'literal multiline-safe message',
   )
   assert(
@@ -265,14 +265,14 @@ export async function checkLog({ host, locale, theme, assert, until }) {
       closed.includes('harmony'),
     'release sessions and listeners',
   )
-  const widget = new Logcat(host, { maxNum: 100 })
+  const widget = new LogViewer(host, { maxNum: 100 })
   assert(
-    widget.c('.ui-logcat-entry') === '.ui-logcat-entry',
+    widget.c('.ui-log-viewer-entry') === '.ui-log-viewer-entry',
     'prefix is idempotent',
   )
   assert(
     widget.c('<b class="tag">name</b>') ===
-      '<b class="ui-logcat-tag">name</b>',
+      '<b class="ui-log-viewer-tag">name</b>',
     'prefix HTML classes',
   )
   const entry = {
@@ -280,7 +280,7 @@ export async function checkLog({ host, locale, theme, assert, until }) {
     pid: 1,
     tid: 1,
     priority: 7,
-    package: 'example',
+    processLabel: 'example',
     tag: 'tag',
     message: '',
   }
@@ -293,14 +293,14 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   )
   list.scrollTop = 0
   await until(
-    () => host.querySelector('.ui-logcat-message')?.textContent === 'cap-5',
+    () => host.querySelector('.ui-log-viewer-message')?.textContent === 'cap-5',
     'small max trims immediately',
   )
   let menuArgs
   widget.on('contextmenu', (...args) => {
     menuArgs = args
   })
-  const first = host.querySelector('.ui-logcat-entry')
+  const first = host.querySelector('.ui-log-viewer-entry')
   first.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
   assert(
     structuredClone(menuArgs[1]).message === 'cap-5',
@@ -316,20 +316,20 @@ export async function checkLog({ host, locale, theme, assert, until }) {
   assert(menuArgs.length === 1, 'blank menu has no row')
   widget.setOption('maxNum', 5)
   await until(
-    () => host.querySelectorAll('.ui-logcat-entry').length === 5,
+    () => host.querySelectorAll('.ui-log-viewer-entry').length === 5,
     'lowered limit trims immediately',
   )
   widget.setOption('entries', [{ ...entry, priority: 1, message: '  raw  \n' }])
   await until(
-    () => host.querySelector('.ui-logcat-message')?.textContent === 'raw',
+    () => host.querySelector('.ui-log-viewer-message')?.textContent === 'raw',
     'trim display whitespace',
   )
   assert(
-    host.querySelector('.ui-logcat-priority').textContent === '?',
+    host.querySelector('.ui-log-viewer-priority').textContent === '?',
     'unknown priority',
   )
   host
-    .querySelector('.ui-logcat-entry')
+    .querySelector('.ui-log-viewer-entry')
     .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
   assert(menuArgs[1].message === '  raw  \n', 'menu receives original data')
   widget.destroy()
