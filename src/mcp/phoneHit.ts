@@ -38,9 +38,15 @@ export function layoutPoint({ x, y }: Point, layout: Size, frame: Size): Point {
 
 // AndroidMirror rounds normalized input to a video pixel. PositionMapper
 // applies the video-to-display matrix and truncates to integer touch points.
-export function androidTouch(value: number, video: number, display: number) {
-  const pixel = Math.min(video - 1, Math.round(value * video))
-  return video === display ? pixel : Math.trunc(display * (1 / video) * pixel)
+export function androidTouch(position: Point, video: Size, display: Size): Point {
+  // PositionMapper skips the entire matrix only when both dimensions
+  // match. Even an unchanged axis can lose a pixel after truncation.
+  const transform = video.width !== display.width || video.height !== display.height
+  function axis(value: number, from: number, to: number) {
+    const pixel = Math.min(from - 1, Math.round(value * from))
+    return transform ? Math.trunc(to * (1 / from) * pixel) : pixel
+  }
+  return { x: axis(position.x, video.width, display.width), y: axis(position.y, video.height, display.height) }
 }
 
 function touchPoint(position: Point, layout: PhoneLayout, frame: TapFrame): Point {
@@ -48,7 +54,7 @@ function touchPoint(position: Point, layout: PhoneLayout, frame: TapFrame): Poin
   const { width, height } = layout
   switch (layout.platform) {
     case 'android':
-      return { x: androidTouch(x, frame.width, width), y: androidTouch(y, frame.height, height) }
+      return androidTouch({ x, y }, frame, layout)
     case 'harmony':
       return { x: Math.min(width - 1, Math.round(x * width)), y: Math.min(height - 1, Math.round(y * height)) }
     case 'ios': {

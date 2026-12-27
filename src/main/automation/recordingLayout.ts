@@ -60,7 +60,7 @@ function project(device: string, source: RecordingSource, result: unknown): Reco
       )
         return
       const point = platform === 'android'
-        ? { x: androidTouch(x, width, screenWidth), y: androidTouch(y, height, screenHeight) }
+        ? androidTouch({ x, y }, { width, height }, { width: screenWidth, height: screenHeight })
         : { x: Math.min(screenWidth - 1, x * screenWidth), y: Math.min(screenHeight - 1, y * screenHeight) }
       const hits = regions.filter(({ bounds }) => contains(bounds, point))
       if (hits.length === 1) return hits[0].target

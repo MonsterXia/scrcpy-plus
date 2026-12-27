@@ -165,7 +165,7 @@ function iosLayout(source: string, { controlTap }: Lookup) {
   let reliable = true
   for (const item of data.elements) {
     if (!isRecord(item) || typeof item.type !== 'string') unavailable()
-    if (['visible', 'enabled'].some(key => key in item && typeof item[key] !== 'boolean')) {
+    if (item.availabilityUnknown || ['visible', 'enabled'].some(key => key in item && typeof item[key] !== 'boolean')) {
       if (controlTap) unavailable()
       reliable = false
     }

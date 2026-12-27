@@ -54,6 +54,32 @@ test('device rounding can move an otherwise valid inverse projection outside the
   check(xml('android', '[30,260][31,340]'), { width: 144, height: 240 }, 'unreachable')
 })
 
+test('Android transforms both axes when only one video dimension has been rounded', () => {
+  const layout = { ...xml('android', '[300,600][301,700]'), width: 1288, height: 1602 }
+  // PositionMapper applies the matrix to both axes. The x value becomes
+  // 1288 * (1 / 1288) * 300, just below 300, so the device truncates to 299.
+  check(layout, { width: 1288, height: 1600 }, 'unreachable')
+  check(layout, { width: 1288, height: 1602 }, { position: { x: 300, y: 650 }, point: { x: 300, y: 650 } })
+  const landscape = { ...xml('android', '[600,300][700,301]', '', 1), width: 1602, height: 1288 }
+  check(landscape, { width: 1600, height: 1288 }, 'unreachable')
+})
+
+test('recording verifies the actual Android touch even with a reachable center', async () => {
+  const { RecordingLayouts } = load('src/main/automation/recordingLayout.ts')
+  const display = { width: 1288, height: 1600, rotation: 0, geometryEpoch: 1 }
+  const cache = new RecordingLayouts('android:one', () => ({
+    platform: 'android', ...display, current: () => true,
+    read: async () => ({
+      artifact: { width: 1288, height: 1602, mimeType: 'application/xml' },
+      bytes: Buffer.from('<hierarchy rotation="0"><Button text="Next" bounds="[300,600][400,700]"/></hierarchy>'),
+    }),
+  }))
+  await cache.refresh()
+  const recording = cache.take()
+  assert.equal(recording.target(300 / 1288, 650 / 1600, display), undefined)
+  assert.deepEqual(recording.target(350 / 1288, 650 / 1600, display), { label: 'Next', role: 'Button' })
+})
+
 test('iOS keeps fractional points but rejects a clamped digitizer point outside an oriented edge control', () => {
   const scaled = { width: 960, height: 1600 }
   check(ios({ x: 41.75, y: 260, width: 0.5, height: 80 }), scaled,
@@ -63,6 +89,31 @@ test('iOS keeps fractional points but rejects a clamped digitizer point outside 
   for (const rotation of [90, 180]) check(left, { ...scaled, rotation }, 'unreachable')
   const top = ios({ x: 10, y: 0, width: 80, height: 1 })
   for (const rotation of [180, 270]) check(top, { ...scaled, rotation }, 'unreachable')
+})
+
+test('a malformed WDA flag cannot hide a possible obstruction behind a valid target', () => {
+  const { parseIosLayout } = load('src/main/lib/devices/ios-layout.ts')
+  const { phoneControlLayout } = load('src/mcp/phoneLayout.ts')
+  const frame = { width: 780, height: 1688 }
+  for (const visible of ['unknown', false]) {
+    const elements = parseIosLayout({
+      type: 'Application', children: [
+        { type: 'Button', label: 'Next', rect: { x: 24, y: 644, width: 342, height: 64 } },
+        { type: 'Button', label: 'Other', rect: { x: 140, y: 650, width: 100, height: 40 }, visible },
+      ],
+    })
+    const result = {
+      artifact: { mimeType: 'application/json' },
+      bytes: Buffer.from(JSON.stringify({ screenWidth: 390, screenHeight: 844, elements })),
+    }
+    if (visible === false) {
+      check(phoneLayout('ios', result), frame, { position: { x: 390, y: 1352 }, point: { x: 195, y: 676 } })
+      assert.equal(phoneControlLayout('ios', result).controls.length, 1)
+    } else {
+      check(phoneLayout('ios', result), frame, 'unreachable')
+      assert.throws(() => phoneControlLayout('ios', result), { code: 'UNAVAILABLE' })
+    }
+  }
 })
 
 test('an uncertain or covered center vetoes a selector without invalidating ordinary observations', () => {
