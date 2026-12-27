@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { maxSaved } from '../../common/automation/desktopWorkflow'
 import type {
   FailureImage,
   ReadCheckpoint,
   WorkflowCheckpoint,
   RunStatus,
-  SavedWorkflow,
   WorkflowResponse,
 } from '../../common/automation/desktopWorkflow'
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
@@ -18,6 +16,7 @@ import { WorkflowRetry } from './workflowRetry'
 import { WorkflowExport } from './workflowExport'
 import type { workflowFiles } from './workflowFiles'
 import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
+import { workflowLibrary, type LibraryStore } from './workflowLibrary'
 
 interface Dependencies {
   historyStore?: HistoryStore
@@ -27,15 +26,7 @@ interface Dependencies {
   canRecord(device: string): boolean
   recordingSource?(device: string): RecordingSource | undefined
   recorder: MirrorRecording
-  store: {
-    get(key: string): unknown
-    set(key: string, value: SavedWorkflow[]): void
-  }
-}
-function scriptName(value: unknown) {
-  if (typeof value !== 'string' || !value.trim() || value.length > 64 || /[\r\n\0]/.test(value))
-    invalid('Invalid name')
-  return value.trim()
+  store: LibraryStore
 }
 function fields(value: Record<string, unknown>, ...keys: string[]) {
   if (Object.keys(value).some((key) => key !== 'command' && !keys.includes(key))) invalid()
@@ -55,42 +46,6 @@ export class DesktopWorkflow {
     this.retries.clear()
     this.deps.recorder.finish()
     this.running?.abort.abort()
-  }
-
-  private list(): SavedWorkflow[] {
-    const saved = this.deps.store.get('scripts') ?? []
-    if (!Array.isArray(saved) || saved.length > maxSaved) invalid()
-    return saved.map((entry) => {
-      if (!isRecord(entry)) invalid()
-      return {
-        name: scriptName(entry.name),
-        script: parseWorkflow(entry.script),
-      }
-    })
-  }
-
-  private edit(value: Record<string, unknown>): WorkflowResponse {
-    const name = scriptName(value.name)
-    const saved = this.list()
-    const index = saved.findIndex((item) => item.name === name)
-    if (value.command === 'save') {
-      fields(value, 'name', 'script', 'replace')
-      const item = { name, script: parseWorkflow(value.script) }
-      if (index >= 0) {
-        if (value.replace !== true) throw new AutomationFault('BUSY', 'Name in use')
-        saved[index] = item
-      } else {
-        if (saved.length >= maxSaved) invalid()
-        saved.push(item)
-      }
-    } else {
-      fields(value, 'name')
-      if (index < 0) throw new AutomationFault('NOT_FOUND', 'Script unavailable')
-      saved.splice(index, 1)
-    }
-    // Never save bindings, device keys or any run-time results.
-    this.deps.store.set('scripts', saved)
-    return { saved }
   }
 
   async handle(
@@ -134,11 +89,13 @@ export class DesktopWorkflow {
           recorder.refresh()
           return { recording: recorder.status, running: this.running?.status }
         case 'list':
-          fields(value)
-          return { saved: this.list() }
         case 'save':
         case 'delete':
-          return this.edit(value)
+        case 'edit-script':
+        case 'new-folder':
+        case 'edit-folder':
+        case 'delete-folder':
+          return workflowLibrary(this.deps.store, value)
         case 'record': {
           fields(value, 'device', 'capacity')
           const { capacity = maxSteps } = value
