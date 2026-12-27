@@ -1,37 +1,37 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef } from 'react'
-import DataGrid, { type DataGridNode, type IOptions } from './index.js'
+import DataGrid, { type DataGridNode, type IOptions, type RowData, type RowInput } from './index.js'
 
-type Selection = DataGridNode | DataGridNode[]
-interface GridProps extends IOptions {
-  data: Parameters<DataGrid['setData']>[0]
+type Selection<T extends RowData> = DataGridNode<T> | DataGridNode<T>[]
+interface GridProps<T extends RowData> extends IOptions<T> {
+  data: RowInput<T>[]
   uniqueId?: string
   className?: string
-  onCreate?: (grid: DataGrid) => void
-  onSelect?: (selection: Selection) => void
+  onCreate?: (grid: DataGrid<T>) => void
+  onSelect?: (selection: Selection<T>) => void
   onDeselect?: () => void
-  onClick?: (event: MouseEvent, selection: Selection) => void
-  onDoubleClick?: (event: MouseEvent, selection: Selection) => void
-  onContextMenu?: (event: PointerEvent, selection: Selection) => void
+  onClick?: (event: MouseEvent, selection: Selection<T>) => void
+  onDoubleClick?: (event: MouseEvent, selection: Selection<T>) => void
+  onContextMenu?: (event: PointerEvent, selection: Selection<T>) => void
   onColumnChange?: () => void
 }
 const options = ['columns', 'selectable', 'multiSelections', 'height', 'minHeight', 'maxHeight',
-  'rowHeight', 'filter', 'headerContextMenu', 'theme'] as const
+  'rowHeight', 'rowAccessibility', 'onRowActivate', 'selectOnNavigate', 'filter', 'headerContextMenu', 'theme'] as const
 
-export default function UiDataGrid(props: GridProps) {
+export default function UiDataGrid<T extends RowData>(props: GridProps<T>) {
   const host = useRef<HTMLDivElement>(null)
-  const instance = useRef<DataGrid | null>(null)
+  const instance = useRef<DataGrid<T> | null>(null)
   const latest = useRef(props)
   latest.current = props
   const previous = useRef(props)
 
   useEffect(() => {
     const initial = latest.current
-    const config: IOptions = { columns: initial.columns }
+    const config: IOptions<T> = { columns: initial.columns }
     for (const name of options) {
       if (initial[name] !== undefined) Object.assign(config, { [name]: initial[name] })
     }
-    const grid = new DataGrid(host.current!, config)
+    const grid = new DataGrid<T>(host.current!, config)
     instance.current = grid
     grid.on('select', value => latest.current.onSelect?.(value))
     grid.on('deselect', () => latest.current.onDeselect?.())

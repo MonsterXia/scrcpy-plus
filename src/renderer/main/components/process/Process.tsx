@@ -47,7 +47,6 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
   const [stopping, setStopping] = useState(false)
   const pendingStop = useRef<symbol>(undefined)
   const grid = useRef<DataGrid>(null)
-  const surfaceRef = useRef<HTMLDivElement>(null)
 
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase()
@@ -68,25 +67,6 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
     }
     if (!confirmed && confirmation) setConfirmation(undefined)
   }, [selected, selectedIdentity, confirmed, confirmation])
-
-  useEffect(() => {
-    const host = surfaceRef.current!
-    function labelRows() {
-      host.querySelector('.ui-data-grid')?.setAttribute('tabindex', '-1')
-      for (const el of host.querySelectorAll<HTMLElement & { dataGridNode?: { data: ProcessSnapshotRow } }>('.ui-data-grid-node')) {
-        const row = el.dataGridNode?.data
-        if (row) {
-          el.tabIndex = 0
-          el.dataset.processPid = String(row.pid)
-          el.setAttribute('aria-label', `${row.name}, PID ${row.pid}`)
-        }
-      }
-    }
-    const changes = new window.MutationObserver(labelRows)
-    changes.observe(host, { childList: true, subtree: true })
-    labelRows()
-    return () => changes.disconnect()
-  }, [])
 
   useWindowResize(() => grid.current?.fit())
   useEffect(() => { if (active) grid.current?.fit() }, [active])
@@ -116,29 +96,6 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
   const emptyLabel = !device ? t('targetNotConnected')
     : reading ? t('processLoading')
     : filter || onlyBundle ? t('processNoResults') : t('processEmpty')
-
-  function navigate(event: React.KeyboardEvent<HTMLDivElement>) {
-    const item = (event.target as HTMLElement).closest<HTMLElement>('[data-process-pid]')
-    if (!item) return
-    switch (event.key) {
-      case 'Enter':
-      case ' ':
-        event.preventDefault()
-        item.click()
-        break
-      case 'ArrowDown':
-      case 'ArrowUp': {
-        event.preventDefault()
-        const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[data-process-pid]'))
-        const index = items.indexOf(item) + (event.key === 'ArrowUp' ? -1 : 1)
-        const dest = items[index]
-        dest?.focus()
-        dest?.click()
-        dest?.scrollIntoView?.({ block: 'nearest' })
-        break
-      }
-    }
-  }
 
   return <>
     <section className={Style.panel} inert={!!confirmed} aria-hidden={confirmed ? true : undefined}>
@@ -174,8 +131,11 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
           generation: scope.connectionGeneration, user: scope.androidUserId, uid: selected.uid,
           pid: Number(selected.pid), name: selected.name,
         } : undefined} />}
-      <div ref={surfaceRef} className={Style.table} onKeyDown={navigate} aria-busy={reading}>
-        <Grid selectable uniqueId="identity" columns={tableColumns.get()} data={visible} rowHeight={28}
+      <div className={Style.table} aria-busy={reading}>
+        <Grid selectable selectOnNavigate uniqueId="identity" columns={tableColumns.get()} data={visible} rowHeight={28}
+          rowAccessibility={row => ({
+            label: `${row.name}, PID ${row.pid}`, dataset: { processPid: String(row.pid) },
+          })}
           onCreate={instance => { grid.current = instance; instance.fit() }}
           onDeselect={() => setSelectedIdentity(undefined)}
           onSelect={node => { if (!Array.isArray(node)) setSelectedIdentity(String(node.data.identity)) }} />

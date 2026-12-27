@@ -18,6 +18,157 @@ function makeGrid(t, options = {}) {
   return grid
 }
 
+test('grid declarations infer row types and require text for labels, dataset values and cell formatting', () => {
+  const ts = require('typescript')
+  const input = require('node:path').join(__dirname, 'fixtures/ui-data-grid.tsx')
+  const program = ts.createProgram([input], {
+    strict: true, noEmit: true, skipLibCheck: true, target: ts.ScriptTarget.ES2022,
+    jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
+  })
+  assert.deepEqual(ts.getPreEmitDiagnostics(program).map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n')), [])
+})
+
+test('row accessibility follows keyed updates and removes stale attributes when disabled', t => {
+  const grid = makeGrid(t, {
+    rowAccessibility: row => ({ label: row.name, dataset: { pageId: row.id } }),
+  })
+  grid.setData([{ n: 1, name: 'First', id: 'old' }, { n: 2, name: 'Next' }], 'n')
+  const [first, next] = grid.nodes.map(node => node.container)
+  assert.equal(grid.container.tabIndex, -1)
+  assert.equal(first.tabIndex, 0)
+  assert.equal(first.getAttribute('aria-label'), 'First')
+  assert.equal(first.dataset.pageId, 'old')
+  first.focus()
+  grid.setData([[{ n: 1, name: 'Changed' }, { selectable: false }], { n: 2, name: 'Next' }], 'n')
+  assert.equal(grid.nodes[0].container, first)
+  assert.equal(first.getAttribute('aria-label'), 'Changed')
+  assert.equal(first.hasAttribute('data-page-id'), false)
+  assert.equal(first.hasAttribute('tabindex'), false)
+  assert.equal(document.activeElement, next)
+  grid.setOption('rowAccessibility', row => ({ label: 'Updated ' + row.n, dataset: { index: String(row.n) } }))
+  assert.equal(next.getAttribute('aria-label'), 'Updated 2')
+  assert.equal(next.dataset.index, '2')
+  grid.setOption('rowAccessibility', undefined)
+  assert.equal(next.hasAttribute('aria-label'), false)
+  assert.equal(next.hasAttribute('data-index'), false)
+  assert.equal(next.hasAttribute('tabindex'), false)
+  assert.equal(grid.container.tabIndex, 0)
+})
+
+test('column format displays text, sorts raw numbers and follows the column across layout changes', t => {
+  const memory = { id: 'bytes', title: 'Memory', sortable: true, comparator: (a, b) => a - b,
+    format: value => '<' + Math.round(value / 1024) + 'kB>' }
+  const name = { id: 'name', title: 'Name' }
+  const grid = makeGrid(t, { columns: [memory, name] })
+  grid.setData([{ bytes: 1026, name: 'B' }, { bytes: 1025, name: 'A' }], 'name')
+  const row = grid.nodes[0].container
+  assert.equal(row.firstElementChild.textContent, '<1kB>')
+  assert.equal(row.firstElementChild.children.length, 0)
+  grid.container.querySelector('th').click()
+  assert.equal(grid.container.querySelector('tbody tr').lastElementChild.textContent, 'A')
+  grid.setOption('columns', [name, memory])
+  assert.equal(row.lastElementChild.textContent, '<1kB>')
+  grid.setOption('columns', [name, { ...memory, format: value => value + ' bytes' }])
+  assert.equal(row.lastElementChild.textContent, '1026 bytes')
+  grid.setOption('columns', [name, { ...memory, format: undefined }])
+  assert.equal(row.lastElementChild.textContent, '1026')
+})
+
+test('keyboard traversal skips disabled records beyond the virtual window and uses sorted order', t => {
+  const grid = makeGrid(t, { height: 80, selectOnNavigate: true,
+    rowAccessibility: row => ({ label: row.name, dataset: { key: String(row.n) } }) })
+  const data = Array.from({ length: 100 }, (_, n) => [{ n, name: 'Row ' + n }, { selectable: n % 25 === 0 }])
+  grid.setData(data, 'n')
+  const key = name => document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true }))
+  grid.nodes[0].container.focus()
+  key('ArrowDown')
+  assert.equal(document.activeElement, grid.nodes[25].container)
+  assert.equal(grid.getActiveNode(), grid.nodes[25])
+  assert.equal(document.activeElement.getAttribute('aria-label'), 'Row 25')
+  const header = grid.container.querySelector('th')
+  header.click()
+  header.click()
+  assert.equal(document.activeElement.dataset.key, '25', 'sorting keeps the focused record in view')
+  key('ArrowUp')
+  assert.equal(document.activeElement, grid.nodes[50].container)
+  assert.equal(document.activeElement.dataset.key, '50')
+  assert.equal(grid.getActiveNode(), grid.nodes[50])
+  grid.setData(data.map(([row, settings]) => [
+    row.n === 50 ? { n: 50, name: 'Updated' } : { ...row, n: row.n + 100 }, settings,
+  ]), 'n')
+  assert.equal(document.activeElement.dataset.key, '50', 'the same keyed row survives a refresh into a new sort position')
+  assert.equal(document.activeElement.getAttribute('aria-label'), 'Updated')
+  assert.ok(grid.container.querySelectorAll('tbody tr').length < 20)
+})
+
+test('prepending data leaves the scroll position alone when the focused row is only in overscan', t => {
+  const rows = Array.from({ length: 100 }, (_, n) => ({ n }))
+  for (const [index, scrollTop] of [[0, 80], [3, 0]]) {
+    const grid = makeGrid(t, { height: 80, rowAccessibility: row => ({ label: String(row.n) }) })
+    grid.setData(rows, 'n')
+    const viewport = grid.container.querySelector('.ui-data-grid-data-container')
+    viewport.scrollTop = index * 20
+    const focused = grid.nodes[index].container
+    focused.focus()
+    viewport.scrollTop = scrollTop
+    viewport.dispatchEvent(new window.Event('scroll'))
+    assert.equal(document.activeElement, focused)
+    grid.setData([{ n: -1 }, ...rows], 'n')
+    assert.equal(viewport.scrollTop, scrollTop)
+    assert.equal(document.activeElement, focused)
+  }
+})
+
+test('a CPU sample moving an offscreen process out of overscan transfers focus without selecting another process', t => {
+  const grid = makeGrid(t, { height: 180, rowHeight: 28, selectOnNavigate: true,
+    columns: [{ id: 'cpu', title: 'CPU', sortable: true, comparator: (a, b) => a - b }],
+    rowAccessibility: row => ({ label: String(row.id) }) })
+  const rows = Array.from({ length: 100 }, (_, id) => ({ id, cpu: id }))
+  grid.setData(rows, 'id')
+  grid.container.querySelector('th').click()
+  const first = grid.nodes[0]
+  grid.selectSingle(first)
+  first.container.focus()
+  const viewport = grid.container.querySelector('.ui-data-grid-data-container')
+  viewport.scrollTop = 84
+  viewport.dispatchEvent(new window.Event('scroll'))
+  assert.equal(document.activeElement, first.container)
+  grid.setData([{ id: 0, cpu: 999 }, ...rows.slice(1)], 'id')
+  assert.equal(viewport.scrollTop, 84)
+  assert.equal(first.container.isConnected, false)
+  // After ID 0 moves to the end, IDs 4 through 9 intersect the 160px viewport.
+  assert.ok(grid.nodes.slice(4, 10).some(node => node.container === document.activeElement))
+  assert.equal(grid.getActiveNode(), first)
+})
+
+test('refresh follows a partially visible focused row when its key moves beyond the window', t => {
+  const grid = makeGrid(t, { height: 80, rowAccessibility: row => ({ label: String(row.n) }) })
+  const rows = Array.from({ length: 100 }, (_, n) => ({ n }))
+  grid.setData(rows, 'n')
+  const first = grid.nodes[0].container
+  first.focus()
+  const viewport = grid.container.querySelector('.ui-data-grid-data-container')
+  viewport.scrollTop = 19
+  viewport.dispatchEvent(new window.Event('scroll'))
+  grid.setData([...rows.slice(1), rows[0]], 'n')
+  assert.equal(viewport.scrollTop, rows.length * 20 - 60)
+  assert.equal(document.activeElement, first)
+})
+
+test('scrolling into a window of disabled rows retains keyboard access without making them selectable', t => {
+  const grid = makeGrid(t, { height: 80, rowAccessibility: row => ({ label: row.name }) })
+  grid.setData(Array.from({ length: 100 }, (_, n) => [{ n, name: 'Row ' + n }, { selectable: n === 0 || n === 99 }]))
+  grid.nodes[0].container.focus()
+  const viewport = grid.container.querySelector('.ui-data-grid-data-container')
+  viewport.scrollTop = 900
+  viewport.dispatchEvent(new window.Event('scroll'))
+  assert.ok(document.activeElement === grid.container)
+  assert.equal(grid.container.querySelector('tbody [tabindex="0"]'), null)
+  grid.container.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+  assert.equal(document.activeElement.getAttribute('aria-label'), 'Row 99')
+  assert.equal(grid.getActiveNode(), null)
+})
+
 test('keyed rows keep numeric sorting and range selection across changes in the source data', t => {
   const grid = makeGrid(t, { multiSelections: true })
   const rows = ['2', '10', '3', '4'].map(n => ({ n, name: 'row ' + n }))

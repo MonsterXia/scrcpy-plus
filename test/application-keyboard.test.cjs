@@ -121,6 +121,25 @@ for (const listView of [true, false]) {
   })
 }
 
+test('list arrows only move focus and Space opens the focused application without changing selection', async t => {
+  const f = await fixture(t, true, 3)
+  const [first, second] = f.host.querySelectorAll('[data-application-item]')
+  first.focus()
+  const press = key => act(async () => {
+    document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }))
+  })
+  await press('ArrowDown')
+  assert.equal(document.activeElement, second)
+  assert.equal(second.getAttribute('aria-label'), '<Notes>, ' + second.dataset.applicationItem)
+  assert.equal(f.host.querySelector('[data-action="info"]').disabled, true)
+  await press(' ')
+  const dialog = f.host.querySelector('[role="dialog"]')
+  assert.ok(dialog.textContent.includes(second.dataset.applicationItem))
+  await press('Escape')
+  await act(async () => new Promise(resolve => setTimeout(resolve, 40)))
+  assert.equal(document.activeElement, second)
+})
+
 test('application destructive confirmation has keyboard cancel, literal labels and only one active modal', async t => {
   const f = await fixture(t, true)
   await act(async () => f.item().dispatchEvent(new window.MouseEvent('click', { bubbles: true })))

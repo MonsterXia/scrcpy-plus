@@ -1,7 +1,6 @@
 import { computed } from 'mobx'
 import { observer } from 'mobx-react-lite'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
 import type { IpcGetTopBundle, ITarget } from 'common/types'
 import { t } from 'common/util'
 import type DataGrid from '@scrcpy-plus/ui-data-grid'
@@ -80,47 +79,6 @@ function harmonyInspector(id: string | undefined, endpoint: string | null | unde
 
 function readyKey(target: ITarget | null | undefined) {
   return !target?.state || target.state === 'ready' ? target?.key : undefined
-}
-
-const pageRow = '[data-webview-id]'
-
-function syncPageRows(surface: HTMLDivElement) {
-  surface.querySelector('.ui-data-grid')?.setAttribute('tabindex', '-1')
-  const rows = surface.querySelectorAll<HTMLElement & { dataGridNode?: { data: WebviewRow } }>(
-    '.ui-data-grid-node',
-  )
-  for (const row of rows) {
-    const page = row.dataGridNode?.data
-    if (!page) continue
-    row.setAttribute('aria-label', `${page.titleText}, ${page.url}`)
-    if (page.id !== undefined) {
-      row.dataset.webviewId = page.id
-      row.tabIndex = 0
-    } else {
-      delete row.dataset.webviewId
-      row.removeAttribute('tabindex')
-    }
-  }
-}
-
-function navigatePageRows(event: KeyboardEvent<HTMLDivElement>) {
-  const row = (event.target as HTMLElement).closest<HTMLElement>(pageRow)
-  if (!row || !event.currentTarget.contains(row)) return
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault()
-    row.click()
-    return
-  }
-  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-  event.preventDefault()
-  const rows = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(pageRow))
-  const step = event.key === 'ArrowDown' ? 1 : -1
-  const destination = rows[rows.indexOf(row) + step]
-  if (destination) {
-    destination.focus()
-    destination.click()
-    destination.scrollIntoView?.({ block: 'nearest' })
-  }
 }
 
 export default observer(function Webview() {
@@ -251,14 +209,6 @@ export default observer(function Webview() {
         foreground.pid === bundle.pid && foreground.generation === bundle.generation) setError(true)
     }
   }
-  useEffect(() => {
-    const surface = surfaceRef.current
-    if (!surface) return
-    syncPageRows(surface)
-    const changes = new window.MutationObserver(() => syncPageRows(surface))
-    changes.observe(surface, { childList: true, subtree: true })
-    return () => changes.disconnect()
-  }, [visible, bundle.pid])
   useWindowResize(() => dataGridRef.current?.fit())
   useEffect(() => {
     if (active) dataGridRef.current?.fit()
@@ -341,9 +291,13 @@ export default observer(function Webview() {
           </button>
         </div>
       )}
-      <div className={Style.body} ref={surfaceRef} onKeyDown={navigatePageRows}>
+      <div className={Style.body} ref={surfaceRef}>
         <UiDataGrid
           rowHeight={28}
+          selectOnNavigate
+          rowAccessibility={page => ({
+            label: `${page.titleText}, ${page.url}`, dataset: { webviewId: page.id },
+          })}
           key={JSON.stringify([bundle.pid, bundle.generation])}
           onSelect={(node) => select((Array.isArray(node) ? node[0] : node)?.data.id)}
           onDeselect={() => select()}

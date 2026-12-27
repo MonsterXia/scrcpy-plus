@@ -9,33 +9,35 @@ const root = process.cwd()
 const area = path.join(root, '.superpowers')
 fs.mkdirSync(area, { recursive: true })
 const profile = fs.mkdtempSync(path.join(area, 'process-window-'))
+process.env.SCRCPY_PLUS_PROFILE = profile
 app.setPath('userData', profile)
 const bundle = path.join(profile, 'process-window.cjs')
 const mainOutput = path.join(root, 'dist/main')
-buildSync({
-  stdin: {
-    resolveDir: root,
-    contents: `
-      import 'share/main'
-      export {showWin} from './src/share/main/window/process'
-      export {getSettingsStore} from './src/main/lib/store'
-    `,
-  },
-  outfile: bundle,
-  platform: 'node',
-  format: 'cjs',
-  bundle: true,
-  external: ['electron'],
-  define: {
-    __dirname: JSON.stringify(mainOutput),
-    'import.meta.env.MODE': '"production"',
-    'import.meta.url': JSON.stringify(
-      require('node:url').pathToFileURL(path.join(mainOutput, 'index.js')).href,
-    ),
-  },
-})
 let showWin, getSettingsStore
 try {
+  buildSync({
+    stdin: {
+      resolveDir: root,
+      contents: `
+        import 'share/main'
+        export {showWin} from './src/share/main/window/process'
+        export {getSettingsStore} from './src/main/lib/store'
+      `,
+    },
+    outfile: bundle,
+    platform: 'node',
+    format: 'cjs',
+    bundle: true,
+    external: ['electron'],
+    loader: { '.svg': 'text' },
+    define: {
+      __dirname: JSON.stringify(mainOutput),
+      'import.meta.env.MODE': '"production"',
+      'import.meta.url': JSON.stringify(
+        require('node:url').pathToFileURL(path.join(mainOutput, 'index.js')).href,
+      ),
+    },
+  })
   const entry = require(bundle)
   showWin = entry.showWin
   getSettingsStore = entry.getSettingsStore

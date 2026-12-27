@@ -44,6 +44,10 @@ TypeScript 编译使用 `noCheck` 生成模块与声明。UI 组件保留 CJS/ES
 
 `@scrcpy-plus/ui-data-grid` 的可选 `rowHeight` 同时驱动单元格 CSS、高度/总空间与虚拟滚动偏移，默认仍为 20px。只接受 16–80 的有限数值并取整；无效输入恢复 20px。React 包装支持创建与后续属性更新。主工作区显式采用应用列表 32px、进程/WebView/端口列表 28px，独立进程工具窗口采用 28px；其他使用者保持原默认，不得仅用 CSS 拉高虚拟行。表头继续使用引擎测量值。`columns` 选项更新会按 id 同步 title，供运行时语言切换使用，无需重建网格、数据行或选择。回归见 `test/data-grid-height.test.cjs`，包含真实引擎的非默认高度滚动、动态切换与默认兼容性；`npm run build:vendor` 重建生成入口与样式。
 
+表格和 React 入口都接受 `rowAccessibility(row)`，返回 `{ label, dataset? }`。表格在渲染行时更新 `aria-label` 和 `data-*` 属性。只有可选行能通过 Tab 和方向键获得焦点。方向键按当前排序跨虚拟窗口移动，`selectOnNavigate` 让选择跟随焦点。Enter 和空格默认点击当前行，应用列表用 `onRowActivate(row, element)` 打开详情并记住返回位置。刷新或排序后，`uniqueId` 对应的行仍存在时保留焦点。图标视图独立处理键盘操作。
+
+列的 `format(value)` 返回纯文本，排序比较器继续接收原始数值。独立进程工具用字节数排序、按易读单位显示内存。行为和声明测试见 `test/ui-grid-candidate.test.cjs`，桌面进程表回归见 `test/shared-process-graph.test.cjs`。
+
 进程页在失活、读取失败或目标身份失效时调用 `clearSelection()`，使复用行的高亮和 React 保存的选择同步。恢复后可直接重新选择同一进程。回归见 `test/debug-workspaces.test.cjs`。
 
 ## Tango 与工具库 本地适配

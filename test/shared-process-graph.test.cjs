@@ -18,6 +18,40 @@ async function mount(t, Component) {
   return host
 }
 
+test('desktop process grid formats bytes without observing the DOM and sorts equal labels by raw memory', async t => {
+  let rows = [2049, 2048].map((memory, i) => ({ pid: i + 1, name: 'Worker ' + i, type: 'Tab', cpu: 0, memory }))
+  const cache = new Map()
+  const { default: store, formatMemory } = load('src/share/renderer/process/store.ts', {
+    '../store/BaseStore': class {},
+  }, { main: { getProcessData: async () => rows }, setTimeout() {} }, cache)
+  const Component = load('src/share/renderer/process/App.tsx', {
+    '../tool-window/ToolWindow': ({ children }) => children,
+    './components/Graph': () => null,
+    './components/Toolbar': () => null,
+    '../../common/i18n': { t: key => key },
+    '../../../common/i18n': { t: key => key },
+  }, { ResizeObserver: class { observe() {} disconnect() {} } }, cache).default
+  const host = await mount(t, Component)
+  const records = () => [...host.querySelectorAll('tbody tr')]
+  assert.deepEqual(records().map(row => row.dataset.processPid), ['1', '2'])
+  assert.equal(formatMemory(2048 * 1024), formatMemory(2049 * 1024))
+  assert.ok(records().every(row => row.textContent.includes(formatMemory(2048 * 1024))))
+  const first = records()[0]
+  first.focus()
+  await act(async () => host.querySelector('th[data-id="memory"] button').click())
+  assert.equal(records()[1], first)
+  assert.equal(document.activeElement, first)
+  await act(async () => first.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })))
+  assert.equal(store.process, rows[1])
+  assert.equal(document.activeElement, records()[0])
+  rows = [rows[0], { ...rows[1], name: 'Updated', memory: 512 }]
+  await act(async () => store.refresh())
+  assert.equal(store.process, rows[1])
+  assert.equal(document.activeElement, records()[0])
+  assert.equal(records()[0].getAttribute('aria-label'), 'Updated, PID 2')
+  assert.ok(records()[0].textContent.includes(formatMemory(512 * 1024)))
+})
+
 test('only successful samples appear in charts, with one CPU and two GB decimal places', async t => {
   const requests = []
   const timers = new Set()
