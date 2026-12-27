@@ -13,6 +13,7 @@ import type { IpcIosSetup } from 'common/iosProvisioning'
 import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreenshot } from 'common/iosWdaTools'
 import type { RunIosWorkspace } from 'common/iosWorkspace'
 import type * as Desktop from 'common/types'
+import type { IpcMirrorOpacity } from 'common/mirrorOpacity'
 import type { IpcRestoreGroup } from 'common/mirrorGroup'
 import type { IpcGetStore, IpcSetStore } from 'share/common/types'
 import shared from 'share/preload/main'
@@ -113,6 +114,7 @@ const named = bindNamed({
   getScreencastTarget: invoke<() => Promise<Desktop.ScreencastTarget>>,
   reportScreencastState: invoke<(documentGeneration: number, state: Desktop.ScreencastState) => void>,
   mirrorPin: invoke<Desktop.IpcMirrorPin>,
+  mirrorOpacity: invoke<IpcMirrorOpacity>,
   createCaptureSession: invoke<Desktop.IpcCreateCaptureSession>,
   getDisplaySize: invoke<Desktop.IpcGetDisplaySize>,
   startCaptureScreen: invoke<Desktop.IpcStartCaptureScreen>,

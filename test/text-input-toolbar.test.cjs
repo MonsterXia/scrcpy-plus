@@ -97,6 +97,7 @@ async function fixture(
         './Toolbar.module.scss': {}, 'common/util': { t: key => key },
       }),
       './MirrorToolsPanel': load('src/renderer/screencast/components/MirrorToolsPanel.tsx', {
+        './MirrorOpacityControl': () => null,
         './Toolbar.module.scss': {}, '@scrcpy-plus/ui-toolbar/react': widgets,
       }, {}, true),
       './Toolbar.module.scss': {},

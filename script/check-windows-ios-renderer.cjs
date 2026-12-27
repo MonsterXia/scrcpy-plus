@@ -44,6 +44,7 @@ async function run(root) {
         getLanguage: async () => 'en-US',
         nativeMirrorInfo: async () => session,
         mirrorPin: async () => listeners.get('mirrorPinChanged')({ windowId: 1, pinned: false }),
+        mirrorOpacity: async change => listeners.get('mirrorOpacityChanged')({ windowId: 1, percent: change?.percent ?? 100 }),
         nativeMirrorOpen: async () => { window.sessionOpened = true },
         nativeMirrorFit: async () => {}, nativeMirrorAck: async () => {},
         nativeMirrorInput: async input => {

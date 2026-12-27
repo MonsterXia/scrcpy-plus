@@ -8,6 +8,7 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   const installs = [], notices = []
   const main = {
     mirrorPin: async id => listeners.get('mirrorPinChanged')({ windowId: 8, pinned: id === 8 }),
+    mirrorOpacity: async change => listeners.get('mirrorOpacityChanged')({ windowId: 8, percent: change?.percent ?? 100 }),
     beginMirrorApkBatch: async () => 'batch-1',
     installMirrorApk: async (_batch, file) => { installs.push(file) },
     endMirrorApkBatch: async () => {},
@@ -22,6 +23,7 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   }
   const App = load('src/renderer/native-mirror/App.tsx', {
     'common/androidQuality': load('src/common/androidQuality.ts'),
+    'common/mirrorOpacity': load('src/common/mirrorOpacity.ts'),
     'common/util': { t: (key, args) => key + (args?.path || args?.name || '') },
     'share/renderer/lib/util': { isFileDrop: event => event.dataTransfer.types.includes('Files'), notify: message => notices.push(message) },
     'share/renderer/components/ToolbarIcon': load('src/share/renderer/components/ToolbarIcon.tsx').default,
@@ -98,6 +100,31 @@ function pointer(canvas, type, x, y, pointerId = 1) {
   Object.assign(event, { clientX: x, clientY: y, pointerId, isPrimary: pointerId === 1, button: 0 })
   canvas.dispatchEvent(event)
 }
+test('opacity follows the current host, restores it and explains unsupported platforms', async t => {
+  const f = await fixture(t)
+  const control = () => f.host.querySelector('[data-mirror-opacity]')
+  const requests = []
+  f.main.mirrorOpacity = async change => {
+    requests.push(change)
+    f.listeners.get('mirrorOpacityChanged')({ windowId: 11, percent: change?.percent ?? 55 })
+  }
+  await act(async () => f.listeners.get('mergedMirrorLabel')({}))
+  assert.equal(control().value, '55')
+  const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+  await act(async () => {
+    set.call(control(), '40')
+    control().dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  assert.equal(control().getAttribute('aria-valuetext'), '40%')
+  await act(async () => f.host.querySelector('[data-reset-opacity]').click())
+  assert.deepEqual(Array.from(requests, r => r && [r.windowId, r.percent]), [undefined, [11, 40], [11, 100]])
+  assert.equal(control().value, '100')
+  await act(async () => f.listeners.get('mirrorOpacityChanged')({ windowId: 11, percent: null }))
+  assert.equal(control(), null)
+  assert.match(f.host.textContent, /mirrorOpacityUnsupported/)
+  assert.deepEqual(f.inputs, [])
+})
+
 test('Android mirror toolbar sends device keys only while connected', async t => {
   const f = await fixture(t, 'android', 'usb', {}, { state: 'starting' })
   const toggle = document.querySelector('[aria-controls="android-mirror-tools"]')
