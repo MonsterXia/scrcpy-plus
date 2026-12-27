@@ -22,7 +22,7 @@
 
 直接编辑这些源码并提交到本仓库即可，不要改 `node_modules` 或被忽略的生成文件。
 
-16 个 UI 包的独立实现均已合入。逐批 PR、生产调用、旧字体核对、保留的 Licia 依赖及剩余安装包验收见[组件清单](../docs/maintenance/luna-migration.md)。
+16 个 UI 包的独立实现均已合入。逐批 PR、生产调用、旧字体核对、工具库调用及剩余安装包验收见[组件清单](../docs/maintenance/luna-migration.md)。
 
 `@scrcpy-plus/ui-image-viewer` 的图片过渡仅覆盖尺寸、位置和旋转属性，避免 `transition: all` 延迟继承的 `visibility`、在工作台切页后残留。复现脚本与边界见[截图切页验证](../docs/maintenance/screenshot-navigation.md)。
 

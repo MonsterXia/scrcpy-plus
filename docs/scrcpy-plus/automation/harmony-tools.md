@@ -4,7 +4,7 @@
 
 | 需求 | 操作/拟定命令 | 共享源码入口 | 当前状态/验收 |
 | --- | --- | --- | --- |
-| AUTO-06 | `overview get` | hdc.ts getOverview | 已实现显式有界 context；本机专项通过 |
+| AUTO-06 | `overview get` | `hdc.ts` 的 `getHarmonyOverview` | 已实现显式有界 context；本机专项通过 |
 | AUTO-06 | `apps list` | hdc/bundle.ts getBundles | 已实现；本机专项通过 |
 | AUTO-06 | `apps info` | hdc/bundle.ts getBundleInfos | 已实现；本机专项通过；自动化仅读设备元数据 |
 | AUTO-06 | `apps top` | hdc/bundle.ts getTopBundle | 已实现；本机专项通过 |

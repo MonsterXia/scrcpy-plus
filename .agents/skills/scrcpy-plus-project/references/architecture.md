@@ -40,7 +40,9 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 ## 本地依赖与构建职责
 
-应用仍使用原包名导入，根 `package.json` 通过 `file:vendor/packages/*` 指向 18 个本地包。`src/share` 和 `src/renderer/icon` 为普通跟踪目录；旧子模块初始化仅适用于 v1.0.3 及更早 tag。
+应用从 `@scrcpy-plus/hdc-client`、`@scrcpy-plus/utilities` 的工具子路径和 `@scrcpy-plus/ui-*` 组件导入代码。根 `package.json` 通过 `file:vendor/packages/*` 引用这 18 个包，另从 `file:vendor/ui-controls` 引用共享控件。日志组件使用 `@scrcpy-plus/ui-log-viewer`。`script/lib/local-packages.mjs` 负责将来源清单中的上游名称映射到项目包名和目录。
+
+`src/share` 和 `src/renderer/icon` 是普通跟踪目录。旧子模块初始化仅适用于 v1.0.3 及更早的标签。
 
 - `script/build-vendor.mjs`：统一编译入口、源码监听与成功完成标记。
 - `script/lib/vendor-build.mjs`：编译 HDC 客户端和 UI 组件、生成声明、处理样式与图标选择器前缀，并调用工具库生成器。
@@ -102,7 +104,7 @@ React 组件 / MobX store
   → 鸿蒙设备
 ```
 
-主窗口和投屏根组件通过 `src/renderer/lib/usePackageDrop.ts` 在窗口客户区接收安装包，Android 应用面板打开时由该面板接管主窗口的拖入并沿用清单作用域。面板局部 drop 只清理高亮，避免重复安装。`installDroppedBundles` 提取文件、识别大小写扩展名并处理无设备/不支持/读路径失败，调用共用 `installBundles`。Android 主窗口在应用页以外通过 `beginAndroidInstall` 固定连接和用户。HarmonyOS 在派发前检测到连接失效会返回 `connection-changed` 并终止整批。单包错误和派发后结果不确定的异常按单包报告，逐包通知中的文件路径按文本转义。共享通知容器随 `fullscreenchange` 移入/移出全屏元素，长路径可在窄窗口内换行。`installBundle` IPC → `hdc/bundle.ts` → 本地 HDC 客户端 `InstallCommand` 使用 `hdc install -r` 显式覆盖，不先卸载；大写 `.HAP` 复制为临时小写扩展名以兼容原生 HDC，成功/失败均清理，不改原件。
+主窗口和鸿蒙投屏窗口通过 `src/renderer/lib/usePackageDrop.ts` 接收安装包。Android 原生投屏窗口通过 `native-mirror/App.tsx` 调用 `installDroppedApks`，由主进程核对投屏会话。Android 应用面板打开时由该面板接管主窗口的拖入并沿用清单作用域。面板局部 drop 只清理高亮，避免重复安装。`installDroppedBundles` 提取文件、识别大小写扩展名并处理无设备/不支持/读路径失败，调用共用 `installBundles`。Android 主窗口在应用页以外通过 `beginAndroidInstall` 固定连接和用户。HarmonyOS 在派发前检测到连接失效会返回 `connection-changed` 并终止整批。单包错误和派发后结果不确定的异常按单包报告，逐包通知中的文件路径按文本转义。共享通知容器随 `fullscreenchange` 移入/移出全屏元素，长路径可在窄窗口内换行。`installBundle` IPC → `hdc/bundle.ts` → 本地 HDC 客户端 `InstallCommand` 使用 `hdc install -r` 显式覆盖，不先卸载；大写 `.HAP` 复制为临时小写扩展名以兼容原生 HDC，成功/失败均清理，不改原件。
 
 请求类型集中在 `src/common/types.ts`。主进程设备处理器集中在 `src/main/lib/hdc/`，注册由 `src/main/lib/hdc.ts` 的 `init()` 串起；窗口类处理器在 `src/main/window/`。
 
@@ -150,7 +152,7 @@ React 组件 / MobX store
 
 鸿蒙独立截图由 `hdc.ts/captureDeviceJpeg` 提供给桌面 `screencap` 与自动化 `screen.snapshot`。它在创建暂存前验证请求，固定同一 HDC 主机、端口和可执行文件，再用 `finiteShell` 采集、用 `hostCommand` 取回。`finiteShell` 在尝试写入实际截图命令时登记远端文件的清理责任。通常在事务结束时尝试删除本机暂存，远端仅在登记后按原端点尝试一次，有独立 5 秒预算。Windows 批处理包装器停止时以启动 PID 为根终止进程树，并最多等待 5 秒确认关闭。若停止无法确认，返回 `OUTCOME_UNKNOWN` 并保留本机和远端暂存。桌面预算为 30 秒，自动化使用原请求截止。结果分别交付 Base64 与有界 JPEG 字节。
 
-`hdc/finiteShell.ts` 是有限命令适配器：调用方显式提供服务 IP/端口、总截止和可选 AbortSignal；模块独占 TCP socket，取消后 destroy 并等待本地 close，不管理共享 HDC 服务。`getHarmonyOverview` 按顺序执行五条固定只读命令：`param get` 10 秒、`SP_daemon -deviceinfo` 15 秒、`uname -a` 10 秒、`cat /proc/meminfo` 10 秒、`hidumper -s RenderService -a screen` 15 秒。每条独立计时，没有统一概览截止。一次概览固定同一服务端点，换服后，已发命令继续受自己的截止约束，结束后拒绝，后续读取不再启动。任一读取失败后也不回退旧 shell。设备信息和内存按完整字段名读取，内核没有构建标记时保留完整行。它们与 Hdc.createClient 共用显式端点：host 为 `127.0.0.1`，port 按锁定 factory 的规则从 `OHOS_HDC_SERVER_PORT` 解析一次，空值/非数字回退 8710，非法范围明确拒绝。概览不再自动启动 HDC 服务；初始化 tracker、getHarmonyTargets 的 host listTargets 及其他 HDC 客户端 调用保留原服务启动路径。getHarmonyTargets 在 host 列举完成后，对每设备 param get 并发使用同一有限模块和 10 秒预算；失败独立过滤，保留健康设备及原顺序，全部失败仍拒绝。换服时先切换客户端，再清空旧设备和通知各调用方。自动探测到同端口的新 HDC PID 时同样替换客户端。旧列表、参数或跟踪器刷新不得在新客户端生效后交付，目标移除会从已经发起的鸿蒙设备清单和多端汇总中剔除该设备，保留同客户端上的其余设备。桌面合并发现给 HarmonyOS 分支 6.5 秒，可以取消已打开的枚举及参数读取，并允许下一次刷新。HDC 客户端 的 host 列举也使用有界读取。设备从成功枚举中消失时撤销原连接代际。定向历史证据见 `docs/maintenance/M2-2-target-deadlines.md`。base.shell、终端、HiLog 和投屏的一般准备未迁移；控制服务恢复检查单独使用 finiteShell。hello 仅接受 16 或已观察到的 44 字节，首八字节匹配 OHOS HDC，尾部不回显，回复为原 banner 12 字节及目标 32 字节。未知长度、截断和 16 MiB 输出超限继续拒绝；更多协议变体与预算校准仍需验证。详见 `docs/maintenance/M2-2-overview-deadlines.md`、`docs/maintenance/M2-2-handshake-compat.md` 及内存/屏幕历史报告。
+`hdc/finiteShell.ts` 是有限命令适配器：调用方显式提供服务 IP/端口、总截止和可选 AbortSignal；模块独占 TCP socket，取消后 destroy 并等待本地 close，不管理共享 HDC 服务。`getHarmonyOverview` 按顺序执行五条固定只读命令：`param get` 10 秒、`SP_daemon -deviceinfo` 15 秒、`uname -a` 10 秒、`cat /proc/meminfo` 10 秒、`hidumper -s RenderService -a screen` 15 秒。每条独立计时，没有统一概览截止。一次概览固定同一服务端点，换服后，已发命令继续受自己的截止约束，结束后拒绝，后续读取不再启动。任一读取失败后也不回退旧 shell。设备信息和内存按完整字段名读取，内核没有构建标记时保留完整行。它们与 Hdc.createClient 共用显式端点：host 为 `127.0.0.1`，port 按锁定 factory 的规则从 `OHOS_HDC_SERVER_PORT` 解析一次，空值/非数字回退 8710，非法范围明确拒绝。概览不再自动启动 HDC 服务；初始化 tracker、getHarmonyTargets 的 host listTargets 及其他 HDC 客户端 调用保留原服务启动路径。getHarmonyTargets 在 host 列举完成后，对每设备 param get 并发使用同一有限模块和 10 秒预算；失败独立过滤，保留健康设备及原顺序，全部失败仍拒绝。换服时先切换客户端，再清空旧设备和通知各调用方。自动探测到同端口的新 HDC PID 时同样替换客户端。旧列表、参数或跟踪器刷新不得在新客户端生效后交付，目标移除会从已经发起的鸿蒙设备清单和多端汇总中剔除该设备，保留同客户端上的其余设备。桌面合并发现给 HarmonyOS 分支 6.5 秒，可以取消已打开的枚举及参数读取，并允许下一次刷新。HDC 客户端的 host 列举也使用有界读取。设备从成功枚举中消失时撤销原连接代际。定向历史证据见 `docs/maintenance/M2-2-target-deadlines.md`。base.shell、终端、HiLog 和投屏的一般准备未迁移；控制服务恢复检查单独使用 finiteShell。hello 仅接受 16 或已观察到的 44 字节，首八字节匹配 OHOS HDC，尾部不回显，回复为原 banner 12 字节及目标 32 字节。未知长度、截断和 16 MiB 输出超限继续拒绝；更多协议变体与预算校准仍需验证。详见 `docs/maintenance/M2-2-overview-deadlines.md`、`docs/maintenance/M2-2-handshake-compat.md` 及内存/屏幕历史报告。
 
 `hdc/parameters.ts` 的同步 `parseTargetParameters` 供枚举及概览有限读取共用；旧 `getTargetParameters` reader 导出保留，但这两个处理器不再经其读取。解析前拒绝行首 `[Fail]`、`[E` 加六位数字 `]`、`error:` 等明确命令错误；合法参数值中的同名文本不算错误，缺少可选字段仍交给上层兼容处理。解析层不修改服务生命周期或共享 shell。
 

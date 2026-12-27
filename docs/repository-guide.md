@@ -2,7 +2,7 @@
 
 [中文 README](../README_ZH.md) · [English README](../README.md) · [构建指南](build-guide.md) · [本地依赖维护](../vendor/README.md)
 
-本指南对应 1.0.4 的依赖迁移后布局。公开状态见[发行记录](releases/1.0.4.md)；v1.0.3 是迁移前恢复版本，使用该 tag 时按它自己的文档初始化子模块。运行功能与 IPC 的详细导航见[架构参考](../.agents/skills/scrcpy-plus-project/references/architecture.md)。
+本指南对应当前主干。1.0.4 的依赖迁移见[发行记录](releases/1.0.4.md)。使用迁移前的 v1.0.3 时，请按该版本的文档初始化子模块。运行功能与 IPC 的详细导航见[架构参考](../.agents/skills/scrcpy-plus-project/references/architecture.md)。
 
 ## 目录职责
 
@@ -22,6 +22,7 @@ scrcpy-plus/
 │  └─ share/                内置 Electron 共享源码，普通跟踪目录
 ├─ vendor/
 │  ├─ manifest.json         固定版本、上游提交、许可证与导入哈希
+│  ├─ ui-controls/          Tab、Setting 和 Command Palette 共用的控件
 │  └─ packages/
 │     ├─ hdc-client/src/    HDC 客户端 TypeScript
 │     ├─ utilities/         456 个 TS 工具模块、测试与上游规则参考
@@ -97,4 +98,6 @@ HDC、Licia 和 Luna 保留原作者与 MIT 许可证，桌面候选版的自有
 
 多端投屏的独立侧栏入口位于 `src/renderer/main/components/workspace/Workspace.tsx`，专属三屏图标为同目录 `MultiMirrorIcon.tsx`；保留 `devices` 面板标识与原鸿蒙工具面板，详见 [集成说明](scrcpy-plus/integration.md)。
 
-设备选择状态由 `src/renderer/main/store/index.ts` 分别维护：`target` 只服务鸿蒙工具，`mirrorTarget` 服务多端投屏；投屏页不得调用 `selectTarget`，侧栏只展示鸿蒙设备。
+设备选择器位于概览页。[主窗口状态](../src/renderer/main/store/index.ts)中的 `overviewTarget` 记录概览选择，`toolDevice` 供 Android 和鸿蒙的共用工具使用。USB iPhone 工具直接读取概览选择。`selectHarmonyTarget` 只更新鸿蒙选择 `harmonyTarget`，已有偏好文件沿用 `target` 键。
+
+[多端投屏页](../src/renderer/main/components/devices/Devices.tsx)独立维护勾选列表。`mirrorTarget` 保存单个设备的偏好，不能用它推断当前勾选了哪些设备或哪些窗口正在投屏。各项选择的含义见[术语表](../GLOSSARY.md)。
