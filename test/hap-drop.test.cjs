@@ -11,6 +11,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true
 const { load, React } = require('./helpers/workspace-renderer.cjs')
 const { createRoot } = require('react-dom/client')
 const { act } = React
+const harmonyScope = { platform: 'harmony', connectionGeneration: 3 }
 
 const utilSource = transformSync(fs.readFileSync('src/renderer/lib/util.ts', 'utf8'), {
   loader: 'ts',
@@ -31,7 +32,7 @@ function fixture(overrides = {}) {
     },
     main: {
       installBundle: async (...args) => { installs.push(structuredClone(args)) },
-      beginAndroidInstall: async () => ({ batch: 1, androidUserId: '12', connectionGeneration: 7 }),
+      beginAndroidInstall: async () => ({ platform: 'android', batch: 1, androidUserId: '12', connectionGeneration: 7 }),
       endAndroidInstall: async () => {},
       showOpenDialog: async options => {
         dialogs.push(structuredClone(options))
@@ -53,10 +54,17 @@ test('dropped HAPs use only native paths and accept mixed-case extensions and sp
     { nativePath: '', path: '/tmp/decoy.hap' },
     { nativePath: '/tmp/upgrade.hap' },
   ]
-  assert.equal(await util.installDroppedBundles('device', new Set(files)), true)
+  assert.equal(await util.installDroppedBundles('device', new Set(files), harmonyScope), true)
   assert.deepEqual(resolvedFiles, files)
-  assert.deepEqual(installs, [['device', '/tmp/a b.HAP'], ['device', '/tmp/upgrade.hap']])
+  assert.deepEqual(installs, [['device', '/tmp/a b.HAP', harmonyScope], ['device', '/tmp/upgrade.hap', harmonyScope]])
   assert.deepEqual(dialogs, [])
+})
+
+test('a drop without a valid Harmony connection cannot reach the install bridge', async () => {
+  const { util, installs, notifications } = fixture()
+  assert.equal(await util.installDroppedBundles('device', [{ nativePath: 'sample.hap' }]), false)
+  assert.deepEqual(installs, [])
+  assert.deepEqual(notifications, [['installBundleErr', { icon: 'error' }]])
 })
 
 test('unreadable files do not prevent a later APK from installing', async () => {
@@ -64,7 +72,7 @@ test('unreadable files do not prevent a later APK from installing', async () => 
   const files = [{ unreadable: true }, { nativePath: '/tmp/ignore.hap' }, { nativePath: '/tmp/good.APK' }, { unreadable: true }]
   assert.equal(await util.installDroppedBundles('android:usb', files), true)
   assert.deepEqual(resolvedFiles, files)
-  assert.deepEqual(installs, [['android:usb', '/tmp/good.APK', { androidUserId: '12', connectionGeneration: 7 }]])
+  assert.deepEqual(installs, [['android:usb', '/tmp/good.APK', { platform: 'android', androidUserId: '12', connectionGeneration: 7 }]])
   assert.deepEqual(notifications, [
     ['installDropReadFailed', { icon: 'error' }],
     ['bundleInstalling/tmp/good.APK', { icon: 'info' }],
@@ -92,7 +100,7 @@ test('missing targets, unsupported formats and unreadable drops have distinct fe
 
 test('the chooser keeps the native multi-file options and cancellation result for both platforms', async () => {
   const { util, dialogs, installs, notifications } = fixture()
-  assert.equal(await util.installBundles('device'), false)
+  assert.equal(await util.installBundles('device', undefined, harmonyScope), false)
   assert.equal(await util.installBundles('android:usb'), false)
   assert.equal(await util.installBundles('device', []), false)
   assert.deepEqual(dialogs, [
@@ -115,7 +123,7 @@ test('the chooser sends exact paths in sequence and reports a partially successf
     },
   })
 
-  const result = util.installBundles('device')
+  const result = util.installBundles('device', undefined, harmonyScope)
   await new Promise(setImmediate)
   assert.deepEqual(transfers.map(({ path }) => path), paths.slice(0, 1))
   transfers[0].reject(new Error('installation failed'))
@@ -141,7 +149,7 @@ test('explicit paths skip the chooser and a wholly failed batch returns false', 
   const paths = ['/tmp/first.apk', '/tmp/second.apk']
   assert.equal(await util.installBundles('android:usb', paths), false)
   assert.deepEqual(dialogs, [])
-  assert.deepEqual(structuredClone(attempted), paths.map(path => ['android:usb', path, { androidUserId: '12', connectionGeneration: 7 }]))
+  assert.deepEqual(structuredClone(attempted), paths.map(path => ['android:usb', path, { platform: 'android', androidUserId: '12', connectionGeneration: 7 }]))
   assert.deepEqual(notifications.map(([message]) => message), [
     'bundleInstalling/tmp/first.apk', 'apkInstallFailed/tmp/first.apk',
     'bundleInstalling/tmp/second.apk', 'apkInstallFailed/tmp/second.apk',
@@ -154,7 +162,7 @@ for (const source of ['drop', 'chooser', 'catalog']) {
     const sent = [], attempts = []
     let user = '12', reads = 0
     const { util, notifications } = fixture({
-      beginAndroidInstall: async () => { reads++; return { batch: 1, androidUserId: user, connectionGeneration: 7 } },
+      beginAndroidInstall: async () => { reads++; return { platform: 'android', batch: 1, androidUserId: user, connectionGeneration: 7 } },
       showOpenDialog: async () => {
         if (source === 'chooser') user = '24'
         return { filePaths: paths }
@@ -168,7 +176,7 @@ for (const source of ['drop', 'chooser', 'catalog']) {
     })
     const result = source === 'drop'
       ? await util.installDroppedBundles('android:usb', paths.map(nativePath => ({ nativePath })))
-      : await util.installBundles('android:usb', undefined, source === 'catalog' ? { androidUserId: user } : undefined)
+      : await util.installBundles('android:usb', undefined, source === 'catalog' ? { platform: 'android', connectionGeneration: 7, androidUserId: user } : undefined)
     assert.equal(reads, source === 'catalog' ? 0 : 1)
     assert.equal(result, source !== 'chooser')
     assert.deepEqual(attempts, source === 'chooser' ? ['12'] : ['12', '12'])
@@ -228,7 +236,7 @@ async function androidWorkspace(t, withFiles = false) {
       return pending.promise
     },
     getBundleInfos: async (_, names) => names.map(bundleName => ({ bundleName, label: bundleName })),
-    beginAndroidInstall: async key => { reads.push(key); return { batch: 1, androidUserId: user, connectionGeneration: 7 } },
+    beginAndroidInstall: async key => { reads.push(key); return { platform: 'android', batch: 1, androidUserId: user, connectionGeneration: 7 } },
     endAndroidInstall: async () => {},
     installBundle: async (key, path, scope) => {
       attempts.push([key, path, scope.androidUserId, scope.connectionGeneration])
@@ -266,7 +274,7 @@ async function androidWorkspace(t, withFiles = false) {
     replace: () => { workspaceGeneration++ },
     switchUser: id => { user = id },
     catalog: (index, androidUserId, names = [], connectionGeneration = store.target.connectionGeneration) => act(async () => {
-      lists[index].resolve({ names, scope: { androidUserId, connectionGeneration } })
+      lists[index].resolve({ names, scope: { platform: 'android', androidUserId, connectionGeneration } })
     }),
     go: panel => act(async () => host.querySelector('[data-navigation="' + panel + '"]').click()),
     select: (key, connectionGeneration) => act(async () => runInAction(() => {
@@ -442,8 +450,8 @@ test('notifications follow fullscreen entry and exit, including first notificati
 test('both install notifications render paths as text while the bridge receives the raw path', async () => {
   const { util, installs, notifications } = fixture()
   const path = `/tmp/<img src=x> & "'\` &lt;.HAP`
-  await util.installDroppedBundles('device', [{ nativePath: path }])
-  assert.deepEqual(installs, [['device', path]])
+  await util.installDroppedBundles('device', [{ nativePath: path }], harmonyScope)
+  assert.deepEqual(installs, [['device', path, harmonyScope]])
   const content = document.createElement('div')
   const escapedPath = '/tmp/&lt;img src=x&gt; &amp; &quot;&#x27;&#x60; &amp;lt;.HAP'
   assert.deepEqual(notifications, [
@@ -460,12 +468,12 @@ test('both install notifications render paths as text while the bridge receives 
 test('window drop listener handles toolbar/empty descendants once and releases listeners on cleanup', () => {
   const calls = []; let cleanup
   const box = { exports: {} }
-  vm.runInNewContext(transformSync(fs.readFileSync('src/renderer/lib/useHapDrop.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
+  vm.runInNewContext(transformSync(fs.readFileSync('src/renderer/lib/usePackageDrop.ts', 'utf8'), { loader: 'ts', format: 'cjs' }).code, {
     module: box, exports: box.exports, document,
     require: name => name === 'react' ? { useLayoutEffect: fn => { cleanup = fn() } }
       : name === './util' ? { installDroppedBundles: (...args) => calls.push(args) } : require(name),
   })
-  box.exports.default('first-device')
+  box.exports.default({ key: 'first-device', ...harmonyScope })
   const child = document.createElement('div'); document.body.appendChild(child)
   const fire = (type, handled = false) => {
     const event = new dom.window.Event(type, { bubbles: true, cancelable: true })
@@ -481,7 +489,8 @@ test('window drop listener handles toolbar/empty descendants once and releases l
   assert.equal(calls.length, 1)
   cleanup(); fire('drop')
   assert.equal(calls.length, 1)
-  box.exports.default('second-device'); fire('drop')
+  box.exports.default({ key: 'second-device', ...harmonyScope }); fire('drop')
   assert.equal(calls[1][0], 'second-device')
+  assert.deepEqual(structuredClone(calls[1][2]), harmonyScope)
   cleanup(); child.remove()
 })

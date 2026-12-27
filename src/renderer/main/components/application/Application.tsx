@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { observer } from 'mobx-react-lite'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { IAppDeviceScope, IBundleInfo } from 'common/types'
+import type { AppOperationScope, IBundleInfo } from 'common/types'
 import { t } from 'common/util'
 import contextMenu from 'share/renderer/lib/contextMenu'
 import { notify } from 'share/renderer/lib/util'
-import useHapDrop from '../../../lib/useHapDrop'
+import usePackageDrop from '../../../lib/usePackageDrop'
 import { installBundles } from '../../../lib/util'
 import store from '../../store'
 import { PanelLoading } from '../common/loading'
@@ -33,7 +33,7 @@ interface Request {
   action: BundleAction
   info: IBundleInfo
   device: string
-  scope: IAppDeviceScope
+  scope: AppOperationScope
   current: () => boolean
 }
 
@@ -60,9 +60,11 @@ export default observer(function Application() {
   const catalog = useApplicationCatalog(device, generation, android, active, dismiss)
   const favorites = useAppFavorites(android ? 'android' : 'harmony',
     catalog.scope ? device : undefined, store.targets, catalog.scope?.androidUserId)
-  useHapDrop(device, catalog.scope?.connectionGeneration, {
+  const installScope = catalog.scope ?? (!android && generation !== undefined
+    ? { platform: 'harmony' as const, connectionGeneration: generation } : undefined)
+  usePackageDrop(store.target, {
     enabled: active && android,
-    catalogUserId: catalog.scope?.androidUserId ?? null,
+    catalogScope: catalog.scope ?? null,
   })
   const query = search.trim().toLowerCase()
   const matches = useCallback((info: IBundleInfo) =>
@@ -107,12 +109,12 @@ export default observer(function Application() {
           const app = favorite ? (await main.getBundleInfos(device, [pkg], scope))
             .find(row => row.bundleName === pkg) : info
           if (!request.current() || (favorite && !favorites.stillCurrent())) return
-          if (!app?.mainAbility) {
+          if (!app?.launchEntry) {
             notify(t(app ? 'appFavoriteNoEntry' : 'appFavoriteMissing'), { icon: 'error' })
             catalog.refresh()
             return
           }
-          await main.startBundle(device, pkg, app.mainAbility, scope)
+          await main.startBundle(device, pkg, app.launchEntry, scope)
           break
         }
         case 'stop': await main.stopBundle(device, pkg, scope); break
@@ -159,7 +161,7 @@ export default observer(function Application() {
       { type: 'separator' },
       ...actions.filter(action => action !== 'cleanCache' || info.supportsCleanCache !== false)
         .map(action => ({
-          label: labels[action], enabled: !operation.current && (action !== 'open' || !!info.mainAbility),
+          label: labels[action], enabled: !operation.current && (action !== 'open' || !!info.launchEntry),
           click: () => { if (current()) choose(action, info) },
         })),
     ], current)
@@ -189,9 +191,9 @@ export default observer(function Application() {
     <div className={Style.surface} ref={surface} inert={blocked} aria-hidden={blocked || undefined}>
       <header className={Style.heading}>
         <div><h1>{t('application')}</h1><p>{t('applicationDescription')}</p></div>
-        <button className={Style.primary} type="button" data-action="add" disabled={!device || (android && !catalog.scope?.androidUserId)}
+        <button className={Style.primary} type="button" data-action="add" disabled={!device || !installScope}
           onClick={() => {
-            if (device) void installBundles(device, undefined, catalog.scope ?? { connectionGeneration: generation })
+            if (device && installScope) void installBundles(device, undefined, installScope)
           }}>
           <span className="icon-add" aria-hidden="true" />{t('install')}
         </button>
@@ -222,7 +224,7 @@ export default observer(function Application() {
       <AppFavorites favorites={favorites} busy={catalog.busy || acting}
         lookup={id => {
           const app = byId.get(id)
-          return app && { label: app.label, launchable: !!app.mainAbility }
+          return app && { label: app.label, launchable: !!app.launchEntry }
         }}
         launch={id => { const app = byId.get(id); if (app) choose('open', app, true) }} />
       {catalog.incomplete && <div role="alert" className={Style.error}>

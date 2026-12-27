@@ -709,7 +709,7 @@ class NativeMirrors {
     ipcMain.handle('nativeMirrorInstallApk', (event, filePath: string, user: string) => {
       const { backend, key } = installTarget(event)
       if (typeof user !== 'string' || !/^\d+$/.test(user)) throw Error('Android app user scope is unavailable')
-      return backend.installApk(filePath, user).then(() => windows.sendTo('main', 'bundleInstalled', key), error => {
+      return backend.installApk(filePath, user).then(() => windows.sendTo('main', 'applicationListChanged', key), error => {
         if (error instanceof AndroidUserChanged) return 'user-changed'
         throw error
       })

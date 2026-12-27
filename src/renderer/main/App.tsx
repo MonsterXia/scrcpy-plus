@@ -23,7 +23,7 @@ import Panel from './components/workspace/Panel'
 import DeviceSwitcher from './components/workspace/DeviceSwitcher'
 import { PanelLoading } from './components/common/loading'
 import { ClosedRecordingResults } from '../components/RecordingResult'
-import useHapDrop from '../lib/useHapDrop'
+import usePackageDrop from '../lib/usePackageDrop'
 
 const desktopTools: Record<ToolPage, ComponentType> = {
   application: Application,
@@ -125,7 +125,7 @@ export default observer(function App() {
     setPrimary({ key })
   }), [])
   // The visible Android Applications panel owns window drops for its catalog user.
-  useHapDrop(target?.key, target?.connectionGeneration, {
+  usePackageDrop(target, {
     enabled: !ready || panel !== 'application' || target?.platform !== 'android',
     blockInstall: panel === 'files',
   })

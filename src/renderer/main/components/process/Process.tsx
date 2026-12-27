@@ -6,7 +6,7 @@ import type DataGrid from 'luna-data-grid'
 import Grid from 'luna-data-grid/react'
 import fileSize from 'licia/fileSize'
 import { t } from 'common/util'
-import type { IAppDeviceScope } from 'common/types'
+import type { AppOperationScope } from 'common/types'
 import { useWindowResize } from 'share/renderer/lib/hooks'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
@@ -43,7 +43,7 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
   const { onlyBundle } = store.process
   const [filter, setFilter] = useState('')
   const [selectedIdentity, setSelectedIdentity] = useState<string>()
-  const [confirmation, setConfirmation] = useState<{ identity: string; bundle: string; scope: IAppDeviceScope }>()
+  const [confirmation, setConfirmation] = useState<{ identity: string; bundle: string; scope: AppOperationScope }>()
   const [stopping, setStopping] = useState(false)
   const pendingStop = useRef<symbol>(undefined)
   const grid = useRef<DataGrid>(null)
