@@ -22,6 +22,7 @@ test('current packaged update acceptance matches installer evidence and version 
   const resolved = await installerFromRelease(root, 'win-x64', sourceCommit)
   assert.equal(resolved.version, version)
   assert.equal(resolved.installer, path.join(root, version, installer))
+  assert.deepEqual(resolved.releaseSignature, { authenticodeStatus: 'not-recorded' })
   await assert.rejects(installerFromRelease(root, 'win-x64', 'b'.repeat(40)), /source commit/)
   await fs.writeFile(resolved.installer, 'wrong installer')
   await assert.rejects(installerFromRelease(root, 'win-x64', sourceCommit), /hash/)
@@ -79,7 +80,7 @@ test('installed update probe switches Beta exactly once and verifies persisted v
   await assert.rejects(setInstalledBeta(application, profile, true), /persist/i)
 })
 
-test('installed probe releases bundled HDC after clean exit only on disposable Windows runners', async () => {
+test('installed probe releases bundled HDC after clean exit only on disposable runners', async () => {
   const { closeInstalledDesktop } = await import('../script/check-plus-packaged-update.mjs')
   const executable = path.resolve('Installed Apps', 'Scrcpy Plus.exe')
   const child = { exitCode: null }
@@ -94,7 +95,8 @@ test('installed probe releases bundled HDC after clean exit only on disposable W
     calls.push({ exe, args, timeout: options.timeout })
   }
   for (const [platform, env] of [
-    ['darwin', hosted], ['win32', {}], ['win32', { ...hosted, RUNNER_ENVIRONMENT: 'self-hosted' }],
+    ['darwin', {}], ['darwin', { ...hosted, RUNNER_ENVIRONMENT: 'self-hosted' }],
+    ['win32', {}], ['win32', { ...hosted, RUNNER_ENVIRONMENT: 'self-hosted' }],
     ['win32', { RUNNER_ENVIRONMENT: 'github-hosted' }],
   ]) {
     child.exitCode = null
@@ -103,6 +105,9 @@ test('installed probe releases bundled HDC after clean exit only on disposable W
     assert.equal(calls.length, 0)
   }
   const runner = { platform: 'win32', env: hosted, run }
+  const mac = path.resolve('Installed Apps/Scrcpy Plus.app/Contents')
+  await closeInstalledDesktop(application, path.join(mac, 'MacOS/Scrcpy Plus'), { ...runner, platform: 'darwin' })
+  assert.deepEqual(calls.splice(0), [{ exe: path.join(mac, 'Resources/hdc/hdc'), args: ['kill'], timeout: 15_000 }])
   child.exitCode = null
   await closeInstalledDesktop(application, executable, runner)
   assert.deepEqual(calls, [{
@@ -114,4 +119,103 @@ test('installed probe releases bundled HDC after clean exit only on disposable W
   application.close = async () => { child.exitCode = 1 }
   await assert.rejects(closeInstalledDesktop(application, executable, runner), /exit/)
   assert.equal(calls.length, 1)
+})
+
+test('upgrade reports include only the release signature status, including historical receipts', async () => {
+  const { releaseSignature } = await import('../script/check-plus-packaged-update.mjs')
+  const windows = receipt => releaseSignature(receipt, 'win-x64')
+  assert.deepEqual(windows({ authenticodeStatus: 'NotSigned' }), { authenticodeStatus: 'NotSigned' })
+  assert.deepEqual(releaseSignature({ developerIdSignature: 'passed', teamId: 'fixture' }, 'mac-arm64'),
+    { developerIdSignature: 'passed' })
+  for (const signing of ['required', 'unsigned']) {
+    const entry = { authenticodeStatus: signing === 'required' ? 'Valid' : 'NotSigned', timestamped: signing === 'required' }
+    const receipt = { signing, ...entry, application: entry, uninstaller: entry, signer: 'fixture' }
+    assert.deepEqual(windows(receipt), { signing, ...entry })
+    assert.throws(() => windows({ ...receipt, application: {} }), /signing status/)
+    assert.throws(() => windows({ ...receipt, timestamped: !entry.timestamped }), /timestamp status/)
+  }
+  assert.throws(() => windows({ authenticodeStatus: 'HashMismatch' }), /Authenticode/)
+})
+
+test('upgraded and restarted profiles require both the saved preferences and the live store values', async t => {
+  const { seedProfile, checkProfile } = await import('../script/check-plus-packaged-update.mjs')
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'plus-profile-'))
+  t.after(() => fs.rm(profile, { recursive: true, force: true }))
+  const file = name => path.join(profile, 'data', name + '.json')
+  const save = (name, value) => fs.writeFile(file(name), JSON.stringify(value))
+  await seedProfile(profile)
+  await assert.rejects(seedProfile(profile), { code: 'EEXIST' })
+  const live = {
+    language: 'en-US', theme: 'dark', betaUpdate: true,
+    deviceProfiles: [{ id: 'android/android:fixture', alias: 'Fixture', favorite: true }],
+  }
+  const page = { waitForFunction: async () => {}, evaluate: async () => live }
+  await checkProfile(profile, false)
+  await assert.rejects(checkProfile(profile, true), /betaUpdate/)
+  const settings = { language: live.language, theme: live.theme, betaUpdate: true }
+  await save('settings', settings)
+  assert.equal((await checkProfile(profile, true, page)).syntheticDeviceProfiles, 1)
+  await assert.rejects(checkProfile(profile, true, { ...page, evaluate: async () => ({ ...live, theme: 'light' }) }),
+    /reload/)
+  for (const [name, values] of [
+    ['settings', [{ ...settings, language: 'system' }, { ...settings, theme: 'light' }]],
+    ['main', [{ deviceProfiles: [] }]],
+    ['screencast', [{ scale: 1, alwaysOnTop: true }, { scale: 0.5, alwaysOnTop: false }]],
+  ]) {
+    const original = await fs.readFile(file(name))
+    for (const wrong of values) {
+      await save(name, wrong)
+      await assert.rejects(checkProfile(profile, true, page), /Changed/)
+    }
+    await fs.writeFile(file(name), original)
+  }
+})
+
+test('installation cleanup rejects incomplete exits and requires the NSIS uninstaller to actually remove files', async t => {
+  const { cleanInstallation } = await import('../script/check-plus-packaged-update.mjs')
+  const temp = await fs.realpath(os.tmpdir())
+  const root = await fs.mkdtemp(path.join(temp, 'plus-update-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  const location = path.join(root, 'Installed Apps')
+  await fs.mkdir(location)
+  const uninstaller = path.join(location, 'Uninstall Scrcpy Plus.exe')
+  const executable = path.join(location, 'Scrcpy Plus.exe')
+  for (const file of [executable, uninstaller]) await fs.writeFile(file, 'fixture')
+  const env = { RUNNER_TEMP: temp, GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' }
+  const report = { installation: 'installed', cleanup: {}, restart: { closed: false } }
+  const calls = []
+  const options = { platform: 'win32', env, run: (...args) => calls.push(args) }
+  await assert.rejects(cleanInstallation(root, report, { ...options, env: {} }), /GitHub-hosted/)
+  await assert.rejects(cleanInstallation(root, report, options), /Unconfirmed desktop/)
+  report.restart.closed = true
+  await assert.rejects(cleanInstallation(root, { ...report, installation: 'in-progress' }, options), /did not finish/)
+  assert.equal(calls.length, 0)
+  await assert.rejects(cleanInstallation(root, report, options), /Removal left/)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][2].env.PLUS_UNINSTALLER, uninstaller)
+  assert.match(calls[0][1].at(-1), /\/S \/currentuser.*-Wait/)
+  assert.equal(report.cleanup.uninstall, 'failed')
+  await fs.access(executable)
+  await cleanInstallation(root, report, { ...options, run() {
+    require('node:fs').unlinkSync(executable)
+    require('node:fs').unlinkSync(uninstaller)
+  } })
+  assert.deepEqual(report.cleanup, { uninstall: 'NSIS currentuser', scratchRemoved: true })
+  await assert.rejects(fs.lstat(root), { code: 'ENOENT' })
+})
+
+test('DMG cleanup removes only the temporary bundle and rejects other roots', async t => {
+  const { cleanInstallation } = await import('../script/check-plus-packaged-update.mjs')
+  const temp = await fs.realpath(os.tmpdir())
+  const root = await fs.mkdtemp(path.join(temp, 'plus-update-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  const location = path.join(root, 'Installed Apps')
+  await fs.mkdir(path.join(location, 'Scrcpy Plus.app'), { recursive: true })
+  const report = { installation: 'installed', cleanup: {}, candidate: { closed: true } }
+  const env = { RUNNER_TEMP: temp, GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' }
+  const options = { platform: 'darwin', env, run: () => assert.fail('Unexpected command') }
+  await assert.rejects(cleanInstallation(location, report, options), /Unexpected temporary root/)
+  await cleanInstallation(root, report, options)
+  assert.deepEqual(report.cleanup, { uninstall: 'DMG copy removed', scratchRemoved: true })
+  await assert.rejects(fs.lstat(root), { code: 'ENOENT' })
 })
