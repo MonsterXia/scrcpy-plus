@@ -4,6 +4,7 @@ import { dirname } from 'node:path'
 import { DOMImplementation, XMLSerializer } from '@xmldom/xmldom'
 import { invalid } from '../common/automation/protocol'
 import type { WorkflowReport } from '../common/automation/workflow'
+import { isAssertion } from '../common/automation/workflowVerdict'
 
 // Reject common destination mistakes before sending any input to a device.
 // The final publish independently enforces no replacement in case of a race.
@@ -42,9 +43,12 @@ export function workflowJUnit(report: WorkflowReport) {
     test.setAttribute('name', `Device ${i + 1}`)
     test.setAttribute('time', seconds(result.elapsedMs))
     suite.appendChild(test)
-    if (result.noApplicableSteps && !result.cleanupFailed) {
+    // A successful action alone does not verify a platform whose checks were all skipped.
+    const unchecked = result.passed && result.platformSkips?.some(isAssertion) && !result.steps.some(isAssertion)
+    const omit = !result.cleanupFailed && (result.noApplicableSteps || unchecked)
+    if (omit) {
       const excluded = doc.createElement('skipped')
-      excluded.setAttribute('message', 'NO_APPLICABLE_STEPS')
+      excluded.setAttribute('message', result.noApplicableSteps ? 'NO_APPLICABLE_STEPS' : 'NO_APPLICABLE_ASSERTIONS')
       test.appendChild(excluded)
       skipped++
     }
@@ -55,8 +59,7 @@ export function workflowJUnit(report: WorkflowReport) {
       ).join('\n')))
       test.appendChild(info)
     }
-    if (result.noApplicableSteps && !result.cleanupFailed) continue
-    if (result.passed && !result.cleanupFailed) continue
+    if (omit || (result.passed && !result.cleanupFailed)) continue
 
     // Only include the runner's structured fields. Free text, device keys,
     // arguments and diagnostic attachments may contain private data.

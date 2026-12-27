@@ -192,7 +192,7 @@ device-check:
       junit: reports/$CI_JOB_ID.xml
 ```
 
-每台设备对应一个测试用例，按 `--device` 顺序命名为 `Device 1`、`Device 2` 等。耗时单位为秒。XML 通过 `system-out` 列出平台跳过的编号、动作和所需平台，无适用步骤的设备记为 `skipped`。失败时记录首个失败步骤的序号、动作、错误码和已知执行状态，省略设备键、变量、截图及自由文本。断言未满足计为 `failure`，执行异常、取消（`CANCELLED`）和单独的清理失败（`CLEANUP_FAILED`）计为 `error`。步骤和清理同时失败时，保留步骤分类并在消息中追加清理失败，同一设备只计一次。
+每台设备对应一个测试用例，按 `--device` 顺序命名为 `Device 1`、`Device 2` 等。耗时单位为秒。XML 通过 `system-out` 列出平台跳过的编号、动作和所需平台，无适用步骤的设备记为 `skipped`（`NO_APPLICABLE_STEPS`）。若动作执行成功但所有断言都因平台跳过，JSON 仍表示执行成功，JUnit 记为 `skipped`（`NO_APPLICABLE_ASSERTIONS`）。失败时记录首个失败步骤的序号、动作、错误码和已知执行状态，省略设备键、变量、截图及自由文本。断言未满足计为 `failure`，执行异常、取消（`CANCELLED`）和单独的清理失败（`CLEANUP_FAILED`）计为 `error`。步骤和清理同时失败时，保留步骤分类并在消息中追加清理失败，同一设备只计一次。
 
 ## 如何判断成功
 

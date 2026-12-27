@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { PhonePlatform } from '../common/automation/phone'
+import { bindWorkflowTarget } from '../common/automation/workflowRetry'
 import { createPhoneIdentity, type PhoneRole } from './clientIdentity'
 import { AutomationFault, checkContext, invalid, isRecord } from '../common/automation/protocol'
 import type { AutomationContext } from '../common/automation/protocol'
@@ -14,6 +15,10 @@ export interface PhoneLease {
   platform: PhonePlatform
   session: string
   lease: string
+}
+export interface WorkflowTarget {
+  platform: PhonePlatform
+  binding?: ReturnType<typeof bindWorkflowTarget>
 }
 export function childContext(c: AutomationContext, duration: number) {
   return { ...c, deadline: Math.min(c.deadline, Date.now() + duration) }
@@ -32,7 +37,7 @@ export class PhoneSession {
     this.identity = createPhoneIdentity(role)
   }
 
-  async list(c: AutomationContext) {
+  private async discover(c: AutomationContext) {
     const result = await this.call('devices.list', {}, c)
     if (!isRecord(result) || !Array.isArray(result.devices)) malformed()
     const devices = result.devices.flatMap((item) => {
@@ -53,10 +58,25 @@ export class PhoneSession {
           .filter((e) => isRecord(e) && this.platforms.includes(e.platform as PhonePlatform))
           .map((e) => e.platform)
       : []
-    return { devices, ...(errors.length ? { discoveryFailed: errors } : {}) }
+    return { inventory: result.devices, list: { devices, ...(errors.length ? { discoveryFailed: errors } : {}) } }
   }
 
-  async ensure(device: string | undefined, c: AutomationContext, pinned = false) {
+  async list(c: AutomationContext) {
+    return (await this.discover(c)).list
+  }
+
+  async workflowTarget(device: string, c: AutomationContext): Promise<WorkflowTarget> {
+    const { inventory, list } = await this.discover(c)
+    checkContext(c)
+    const matches = list.devices.filter(item => item.device === device)
+    if (matches.length !== 1) throw new AutomationFault('NOT_FOUND', 'Workflow target unavailable')
+    const target = matches[0]
+    if (target.state === 'unauthorized') throw new AutomationFault('UNAUTHORIZED', 'Authorize the selected phone')
+    if (target.state !== 'ready') throw new AutomationFault('UNAVAILABLE', 'Workflow target not ready')
+    return { platform: target.platform, binding: bindWorkflowTarget(inventory, device) }
+  }
+
+  async ensure(device: string | undefined, c: AutomationContext, pinned = false, expected?: WorkflowTarget) {
     if (this.pendingRelease) await this.pendingRelease
     const selected = device ?? this.selected
     if (this.current && selected === this.current.device) {
@@ -74,7 +94,14 @@ export class PhoneSession {
         'UNAVAILABLE',
         'The original mirror session ended. Check the phone before restarting.',
       )
-    const { devices, discoveryFailed } = await this.list(c)
+    const { inventory, list: { devices, discoveryFailed } } = await this.discover(c)
+    if (expected) {
+      const matches = devices.filter(item => item.device === selected)
+      if (matches.length !== 1 || matches[0].platform !== expected.platform)
+        throw new AutomationFault('UNAVAILABLE', 'Workflow target platform changed')
+      if (matches[0].state === 'unauthorized') throw new AutomationFault('UNAUTHORIZED', 'Authorize the selected phone')
+      expected.binding?.check(inventory)
+    }
     if (!devices.length)
       throw new AutomationFault(
         'UNAVAILABLE',

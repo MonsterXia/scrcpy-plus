@@ -58,7 +58,10 @@ export class WorkflowRetry {
           throw error
         })
         if (operation === 'devices.list') {
-          initial = bindWorkflowTarget(devices(result), device)
+          // Platform discovery can precede the lease lookup. A second listing must
+          // never replace the identity that authorized this run or grant a retry.
+          if (initial) initial.check(devices(result))
+          else initial = bindWorkflowTarget(devices(result), device)
           if (retryOf !== undefined && (initial?.status !== 'stable' || initial.connection !== allowed.get(device)))
             changed()
         } else if (operation === 'sessions.wait' && initial) {

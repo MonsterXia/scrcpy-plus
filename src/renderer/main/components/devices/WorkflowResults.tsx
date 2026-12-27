@@ -88,7 +88,8 @@ export const WorkflowResults = observer(function WorkflowResults({
     <section className={Style.results} data-flow="report">
       <div className={Style.bar}>
         <h2>{t('flowResults')}</h2>
-        <span className={!report.passed ? Style.danger : checks ? Style.success : undefined} role="status">
+        <span className={rows.some(({ row }) => !row.passed && !row.noApplicableSteps)
+          ? Style.danger : rows.every(({ verdict }) => verdict === 'verified') ? Style.success : undefined} role="status">
           {t(checks ? 'flowSummary' : 'flowExecutionSummary', {
             passed: rows.filter(({ verdict }) => verdict === (checks ? 'verified' : 'executed')).length,
             total: report.total,

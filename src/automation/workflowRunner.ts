@@ -4,7 +4,7 @@ import { appliesTo, type DeviceReport, type StepReport, type WorkflowReport, typ
 import type { FailureImage, ReadCheckpoint, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
 import { phonePlatforms, type PhonePlatform } from '../common/automation/phone'
 import { PhoneController, type PhonePresentation } from './phone'
-import type { PhoneRequest } from './phoneSession'
+import type { PhoneRequest, WorkflowTarget } from './phoneSession'
 import { StepFailure } from './phoneSteps'
 
 interface RunContext {
@@ -121,6 +121,7 @@ async function executeBatch(
       skipped: steps.length,
     }
     let phone: PhoneController | undefined
+    let target: WorkflowTarget | undefined
     let last = steps.length - 1
     try {
       options.progress?.(index, 0)
@@ -133,13 +134,15 @@ async function executeBatch(
           ok: false,
         }
         try {
-          checkContext({ clientId: '', deadline, signal })
-          phone ??= controller(device)
-          // Discover from the allowed inventory, never from the key or an earlier run.
-          // A fully excluded device takes no lease and never waits for a step delay.
-          if (scoped && !result.platform) {
-            result.platform = await phone.workflowPlatform(device, deadline, signal)
-            while (last >= 0 && !appliesTo(steps[last], result.platform)) last--
+          if (!phone) {
+            checkContext({ clientId: '', deadline, signal })
+            phone = controller(device)
+            // Keep the initial attachment through acquisition. An excluded device takes no lease.
+            if (scoped) {
+              target = await phone.workflowTarget(device, deadline, signal)
+              result.platform = target.platform
+              while (last >= 0 && !appliesTo(steps[last], result.platform)) last--
+            }
           }
           if (step.platform && step.platform !== result.platform) {
             result.platformSkips ??= []
@@ -148,9 +151,10 @@ async function executeBatch(
             options.progress?.(index, entry.index)
             continue
           }
+          checkContext({ clientId: '', deadline, signal })
           const image = run.image && i === last
           const screen: Record<string, unknown> | undefined = await phone.step(step, {
-            platform: result.platform,
+            target,
             device,
             variables,
             image,

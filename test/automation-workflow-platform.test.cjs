@@ -5,6 +5,7 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
 const load = require('./helpers/load-automation.cjs')
+const fixture = require('./helpers/workflow-fixture.cjs')
 const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
 const { PhoneAutomation } = load('src/mcp/workflowTools.ts')
 const { parseWorkflow, stepSchema } = load('src/common/automation/workflow.ts')
@@ -172,6 +173,30 @@ test('no applicable steps are distinct from a pass or a failed assertion, and ne
   const row = (await f.mcp('phone_test', { devices: [ios], steps: partly })).results[0]
   assert.equal(workflowVerdict(row, partly), 'executed')
   assert.equal(skippedAssertions(row, partly), true)
+  const unchecked = await f.cli([ios], { version: 1, steps: partly }, 0)
+  assert.equal(unchecked.report.results[0].passed, true)
+  assert.match(unchecked.xml, /skipped="1"/)
+  assert.match(unchecked.xml, /<skipped message="NO_APPLICABLE_ASSERTIONS"/)
+  const { workflowJUnit } = load('src/cli/junit.ts')
+  const failedCleanup = workflowJUnit({ ...unchecked.report, results: [{ ...row, cleanupFailed: true, passed: false }] })
+  assert.match(failedCleanup, /errors="1"/)
+  assert.match(failedCleanup, /CLEANUP_FAILED/)
+  assert.doesNotMatch(failedCleanup, /<skipped/)
+})
+
+test('an unauthorized target is a permission error even when the first step targets another platform', async t => {
+  const f = setup(t)
+  f.inventory[0].state = 'unauthorized'
+  const only = { version: 1, steps: [steps[3]] }
+  const { report, xml } = await f.cli([android], only, 1)
+  const desk = await f.desktop({ devices: [android], script: only })
+  for (const result of [report, desk.report, await f.mcp('phone_replay', { devices: [android], recording: only })]) {
+    assert.equal(result.results[0].steps[0].code, 'UNAUTHORIZED')
+    assert.ok(!result.results[0].noApplicableSteps)
+  }
+  assert.match(xml, /<error type="UNAUTHORIZED"/)
+  assert.doesNotMatch(xml, /<skipped/)
+  assert.ok(f.calls.every(([op]) => op === 'devices.list'))
 })
 
 test('history and HTML distinguish platform exclusions, unchecked execution and failed checks', async t => {
@@ -226,5 +251,32 @@ test('stale, ambiguous and changing target platforms cannot authorize a step', a
   })
   assert.equal(result.results[0].steps[0].code, 'UNAVAILABLE')
   assert.ok(!f.calls.some(([op]) => op === 'apps.top'))
-  assert.deepEqual(f.calls.filter(([op]) => op === 'sessions.release'), [['sessions.release', android]])
+  assert.ok(!f.calls.some(([op]) => op === 'sessions.start'))
+})
+
+test('a same-key replacement between platform discovery and lease acquisition cannot receive input', async () => {
+  let reads = 0
+  const f = fixture([android], op => {
+    if (op === 'devices.list' && ++reads === 2) f.devices[0].androidAttachment++
+    if (op === 'input.key') return { observationToken: 'ack' }
+  }, () => assert.fail('unexpected checkpoint'))
+  const run = await f.run([{ action: 'home', platform: 'android' }, check], { checkpoint: 1 })
+  assert.equal(run.report.results[0].steps[0].code, 'NOT_FOUND')
+  assert.equal(run.checkpoint.frames[0].shot.status, 'failed')
+  assert.deepEqual(run.runInfo.eligible, [])
+  assert.ok(f.calls.every(([op]) => op === 'devices.list'))
+})
+
+test('a cancellation keeps known platform exclusions separate from the next cancelled step', async () => {
+  const f = fixture([android], async () => {}, async () => {
+    await f.cancel()
+    return { metadata: {}, png: Uint8Array.of(8) }
+  })
+  const run = await f.run([{ ...steps[1], platform: 'android' }, steps[3], { action: 'home' }], { checkpoint: 1 })
+  const row = run.report.results[0]
+  assert.deepEqual(row.steps.map(step => step.index), [1, 3])
+  assert.equal(row.steps[1].code, 'CANCELLED')
+  assert.deepEqual(row.platformSkips.map(step => step.index), [2])
+  assert.deepEqual(run.runInfo.eligible, [])
+  assert.ok(!f.calls.some(([op]) => op.startsWith('input.')))
 })
