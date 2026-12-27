@@ -2,7 +2,7 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const vm = require('node:vm')
 const {
-  mainWindowReady, selectScreencastTarget, openDevicePicker, verifyHealthyRefresh, readSelection,
+  mainWindowReady, selectScreencastTarget, retryVideo, retryVideoLabels, openDevicePicker, verifyHealthyRefresh, readSelection,
   waitForSelection, isReady, isDisconnected, isReconnected, assertConnected, assertFault, createTargetEvidence,
 } = require('../script/lib/harmony-target-probe.cjs')
 
@@ -85,13 +85,64 @@ test('screencast selects the named method even on an installed build with both m
   assert.deepEqual(saved, [['target', ready], ['target', ready]])
 })
 
+test('installed 1.0.5 can match getTargets against a ready combined connection', async () => {
+  const saved = []
+  const main = {
+    getTargets: async () => [raw], getDevices: async () => ({ targets: [ready], errors: [] }),
+    showScreencast() {}, setMainStore: (...args) => saved.push(args),
+  }
+  assert.equal(await render(selectScreencastTarget, main, true), true)
+  assert.deepEqual(saved, [['target', ready]])
+})
+
+test('mixed prerelease bridges without connection generations cannot authorize by key alone', async () => {
+  for (const [rawGeneration, mergedGeneration] of [[undefined, undefined], [4, undefined], [undefined, 4]]) {
+    const main = {
+      getTargets: async () => [{ ...raw, connectionGeneration: rawGeneration }],
+      getDevices: async () => ({ targets: [{ ...ready, connectionGeneration: mergedGeneration }], errors: [] }),
+      showScreencast() {}, setMainStore: () => assert.fail('unverified selection'),
+    }
+    await assert.rejects(render(selectScreencastTarget, main, true), /connectionGeneration.*getTargets.*getDevices/)
+  }
+})
+
+test('video retry uses the unique enabled toolbar action in both languages, including check-only mode', () => {
+  const { JSDOM } = require('jsdom')
+  for (const label of [require('../src/common/langs/en-US.json').screencastRetryVideo,
+    require('../src/common/langs/zh-CN.json').screencastRetryVideo]) {
+    const { window } = new JSDOM(`
+      <button>${label}</button>
+      <button aria-controls="screencast-tools" aria-expanded="true"></button>
+      <div id="screencast-tools" aria-hidden="false">
+        <button disabled>${label}</button><button disabled>${label}</button>
+      </div>`)
+    const { document } = window
+    const buttons = [...document.querySelectorAll('#screencast-tools button')]
+    const clicks = []
+    document.addEventListener('click', event => clicks.push(event.target))
+    const retry = click => vm.runInNewContext('(' + retryVideo + ')(labels, click)', {
+      document, labels: retryVideoLabels, click,
+    })
+    assert.equal(retry(true), false)
+    buttons[1].disabled = false
+    assert.equal(retry(false), true)
+    assert.deepEqual(clicks, [])
+    assert.equal(retry(true), true)
+    buttons[0].disabled = false
+    assert.throws(() => retry(true), /Ambiguous/)
+    assert.deepEqual(clicks, [buttons[1]])
+    window.close()
+  }
+})
+
 test('only installed builds missing the named method can use the old HDC method', async () => {
   const saved = []
-  const main = { showScreencast() {}, getTargets: async () => [raw], setMainStore: (...args) => saved.push(args) }
+  const legacy = { key: raw.key, name: raw.name }
+  const main = { showScreencast() {}, getTargets: async () => [legacy], setMainStore: (...args) => saved.push(args) }
   await render(selectScreencastTarget, main, true)
   await assert.rejects(render(selectScreencastTarget, main, false), /getHarmonyTargets/)
   await assert.rejects(render(selectScreencastTarget, { ...main, getHarmonyTargets: null }, true), /getHarmonyTargets/)
-  assert.deepEqual(saved, [['target', raw]])
+  assert.deepEqual(saved, [['target', legacy]])
 })
 
 test('a failing or invalid current enumeration cannot trigger fallback or change the selection', async () => {

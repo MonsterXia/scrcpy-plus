@@ -8,7 +8,7 @@ const { spawn, execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { createHash } = require('node:crypto')
 const { setTimeout: delay } = require('node:timers/promises')
-const { mainWindowReady, selectScreencastTarget } = require('./lib/harmony-target-probe.cjs')
+const { mainWindowReady, selectScreencastTarget, retryVideo, retryVideoLabels } = require('./lib/harmony-target-probe.cjs')
 const root = path.resolve(__dirname, '..')
 const orphanCrash = process.argv.includes('--orphan-crash')
 const orphanRecover = process.argv.includes('--orphan-recover')
@@ -136,6 +136,9 @@ async function waitFor(check, timeout = 60000) {
     await delay(100)
   }
 }
+function waitForVideoRetry(click) {
+  return waitFor(() => renderer(retryVideo, true, retryVideoLabels, click))
+}
 async function verifyActiveCrossHostProtection() {
   const { buildSync } = require('esbuild')
   const Module = require('node:module')
@@ -230,27 +233,17 @@ async function run() {
         throw new Error('Video already active before requested test phase; sample retained, scenario needs repeat')
       }
       if (round === 0 && !controlledMotion) {
-        await renderer(() => document.querySelector('[aria-controls="screencast-tools"]').click(), true)
-        await waitFor(() => renderer(() => [...document.querySelectorAll('button')].some(b => b.textContent === '切换到视频' && !b.disabled), true))
-        await renderer(() => [...document.querySelectorAll('button')].find(b => b.textContent === '切换到视频').click(), true)
+        await waitForVideoRetry(true)
         console.log('MANUAL_RETRY_STARTED_KEEP_PHONE_STATIC')
         await delay(15000)
-        await renderer(() => {
-          const toggle = document.querySelector('[aria-controls="screencast-tools"]')
-          if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click()
-        }, true)
-        await waitFor(() => renderer(() => [...document.querySelectorAll('button')].some(b => b.textContent === '切换到视频' && !b.disabled), true))
+        await waitForVideoRetry(false)
         report.manualRetryRetainedJpeg = await renderer(() => {
           const canvas = document.querySelector('canvas')
           return !!canvas?.width && window.captureTiming.codecs.JPEG > 0 && !window.captureTiming.codecs['H.264']
         }, true)
         assert.ok(report.manualRetryRetainedJpeg)
       } else {
-        if (manualMotion) {
-          await renderer(() => document.querySelector('[aria-controls="screencast-tools"]').click(), true)
-          await waitFor(() => renderer(() => [...document.querySelectorAll('button')].some(b => b.textContent === '切换到视频' && !b.disabled), true))
-          await renderer(() => [...document.querySelectorAll('button')].find(b => b.textContent === '切换到视频').click(), true)
-        }
+        if (manualMotion) await waitForVideoRetry(true)
         console.log('READY_FOR_MOTION: swipe phone continuously for several seconds')
         if (controlledMotion) await renderer(() => {
           window.captureTiming.controlledMotion = 'running'

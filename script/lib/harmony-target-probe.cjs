@@ -1,6 +1,29 @@
 const assert = require('node:assert/strict')
 const { setTimeout: delay } = require('node:timers/promises')
 
+const retryVideoLabels = [
+  require('../../src/common/langs/en-US.json').screencastRetryVideo,
+  require('../../src/common/langs/zh-CN.json').screencastRetryVideo,
+]
+
+// Serialized into the screencast window. Check and click the same enabled
+// button in one evaluation, since retry availability can change between polls.
+function retryVideo(labels, click) {
+  const toggle = document.querySelector('button[aria-controls="screencast-tools"]')
+  if (!toggle) return false
+  if (toggle.getAttribute('aria-expanded') !== 'true') {
+    if (!toggle.disabled) toggle.click()
+    return false
+  }
+  const buttons = [...document.querySelectorAll('#screencast-tools button:enabled')].filter(button =>
+    !button.closest('[inert], [hidden], [aria-hidden="true"], [aria-disabled="true"]') &&
+    labels.includes(button.textContent.trim()))
+  if (buttons.length > 1) throw new Error('Ambiguous video retry buttons in the screencast toolbar')
+  if (!buttons.length) return false
+  if (click) buttons[0].click()
+  return true
+}
+
 // Serialized into the owned main process. The inspector can listen before
 // Electron has installed its modules. Let bootstrap return to the event loop
 // before loading Electron, then check the actual window, including older builds.
@@ -40,6 +63,10 @@ async function selectScreencastTarget(installed) {
     const { targets: devices, errors } = await main.getDevices()
     const matches = devices.filter(device => device.key === target.key)
     selected = matches[0]
+    if (matches.length === 1 && (target.connectionGeneration == null || selected.connectionGeneration == null)) {
+      const source = legacy ? 'getTargets' : 'getHarmonyTargets'
+      throw new Error('Cannot verify the current Harmony connection without connectionGeneration from both ' + source + ' and getDevices')
+    }
     if (errors.includes('harmony') || matches.length !== 1 ||
       selected.platform !== 'harmony' || selected.state !== 'ready' ||
       !Number.isSafeInteger(target.connectionGeneration) || target.connectionGeneration <= 0 ||
@@ -233,6 +260,7 @@ function createTargetEvidence() {
 }
 
 module.exports = {
-  createTargetEvidence, mainWindowReady, selectScreencastTarget, openDevicePicker, verifyHealthyRefresh, readSelection, waitForSelection,
+  createTargetEvidence, mainWindowReady, selectScreencastTarget, retryVideo, retryVideoLabels,
+  openDevicePicker, verifyHealthyRefresh, readSelection, waitForSelection,
   isReady, isDisconnected, isReconnected, assertConnected, assertFault,
 }
