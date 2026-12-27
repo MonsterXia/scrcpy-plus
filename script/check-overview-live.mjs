@@ -13,7 +13,9 @@ import { _electron as electron } from 'playwright-core'
 import zh from '../src/common/langs/zh-CN.json' with { type: 'json' }
 import { overviewCommands, runDiscoveryProbe } from './lib/harmony-discovery-proxy.mjs'
 import { openDevicePicker } from './lib/harmony-target-probe.cjs'
-import { routeOverviewRequests, readOverviewTarget, validateOverview, assertOverviewUi } from './lib/harmony-overview-probe.mjs'
+import {
+  routeOverviewRequests, readOverviewTarget, validateOverview, assertOverviewUi, overviewRefreshSelector,
+} from './lib/harmony-overview-probe.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 assert.ok(process.argv[2], 'Pass an evidence directory')
@@ -67,7 +69,7 @@ async function verify(application, proxy) {
   for (let i = 0; i < 3; i++) expected = await validateIpc()
   const initial = requests.length
   const { overview: panel } = await openDevicePicker(page)
-  const refresh = panel.locator('[data-action="refresh"]')
+  const refresh = panel.locator(overviewRefreshSelector)
   const alert = panel.getByRole('alert').getByText(zh.workspaceOverviewFailed, { exact: true })
   const toast = page.locator('.ui-notification-item:has(.ui-notification-error)').getByText(zh.commonErr, { exact: true })
   await assertOverviewUi(panel, target, expected)

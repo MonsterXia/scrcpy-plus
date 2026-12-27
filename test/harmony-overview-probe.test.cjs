@@ -62,11 +62,11 @@ test('failed overview keeps discovery data, rejects stale text and copy actions,
   const { assertOverviewUi, expectedOverview } = await probe
   const device = { ...target, model: 'HUAWEI_Phone' }
   const dom = new JSDOM('<section id="panel-overview" aria-hidden="false"><select id="workspace-device"><option>phone</option></select>' +
-    '<section><h2></h2><p></p><button data-action="refresh"></button></section><section aria-busy="false"></section></section>')
+    '<section><h2></h2><p></p><button aria-label="refresh" data-action="refresh"></button></section><section aria-busy="false"></section></section>')
   const panel = dom.window.document.querySelector('#panel-overview')
   const locator = {
-    locator: selector => ({ waitFor: async () => assert.ok(panel.querySelector(selector)) }),
-    evaluate: fn => fn(panel),
+    locator: selector => ({ waitFor: async () => assert.equal(panel.querySelectorAll(selector).length, 1) }),
+    evaluate: (fn, arg) => fn(panel, arg),
   }
   function render(value) {
     const { title, subtitle, fields } = expectedOverview(device, value)
@@ -77,6 +77,7 @@ test('failed overview keeps discovery data, rejects stale text and copy actions,
       (text || zh.unknown) + '</span></button>').join('')
   }
   render()
+  panel.insertAdjacentHTML('afterbegin', '<dialog data-shared-dialog><div><button data-action="refresh"></button></div><p role="alert">Port error</p></dialog>')
   panel.insertAdjacentHTML('beforeend', '<div role="alert"><span>' + zh.workspaceOverviewFailed + '</span></div>')
   assert.deepEqual(await assertOverviewUi(locator, device), { descriptive: true, processor: true, memory: true })
   for (const field of panel.querySelectorAll('[data-overview-field]')) {
@@ -88,7 +89,7 @@ test('failed overview keeps discovery data, rejects stale text and copy actions,
     await assert.rejects(assertOverviewUi(locator, device))
     field.parentElement.disabled = !field.parentElement.disabled
   }
-  panel.querySelector('[role=alert]').remove()
+  panel.querySelector(':scope > [role=alert]').remove()
   await assert.rejects(assertOverviewUi(locator, device))
   render(details)
   await assertOverviewUi(locator, device, details)
@@ -113,4 +114,15 @@ test('only sockets of the original overview handlers take the detail path, inclu
   assert.deepEqual(result, [6001, 6002, 6002])
   await assert.rejects(handlers.get('getDeviceOverview')(null, 'error'), /original error/)
   await assert.rejects(handlers.get('getHarmonyOverview')(null, 'phone', 6003))
+})
+
+test('summary refresh ignores a mounted closed port-mapping dialog with its own refresh button', async () => {
+  const { overviewRefreshSelector } = await probe
+  const { document } = new JSDOM('<section id="panel-overview" aria-hidden="false">' +
+    '<section><button aria-label="refresh" data-action="refresh">Details</button></section>' +
+    '<dialog data-shared-dialog><div><button data-action="refresh">Ports</button></div></dialog></section>').window
+  const panel = document.querySelector('#panel-overview')
+  assert.equal(panel.querySelectorAll('[data-action="refresh"]').length, 2)
+  assert.deepEqual([...panel.querySelectorAll(overviewRefreshSelector)].map(el => el.textContent), ['Details'])
+  document.defaultView.close()
 })
