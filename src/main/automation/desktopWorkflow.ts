@@ -243,6 +243,7 @@ export class DesktopWorkflow {
             })
             const runInfo = {
               ...attempt.finish(report, abort.signal.aborted),
+              ...(run.script.reproduction && { issueId: run.script.reproduction.issueId }),
               ...(failureImages && { missingImages }),
             }
             output.capture(report, run.script.steps, runInfo, failureImages)

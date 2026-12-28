@@ -2,18 +2,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import type { FailureImage, WorkflowRunInfo } from 'common/automation/desktopWorkflow'
-import type { DeviceReport } from 'common/automation/workflow'
+import type { DeviceReport, Workflow } from 'common/automation/workflow'
+import type { Reproduction } from 'common/automation/reproduction'
 import { failureSummary, imageNote, type FailureSummary } from 'common/automation/workflowIssue'
 import { t } from 'common/util'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ScreenshotEditor from '../../../components/ScreenshotEditor'
 import IssueTemplates from '../../../components/IssueTemplates'
+import { WorkflowReproduction } from './WorkflowReproduction'
 import Style from '../../../components/ProblemReport.module.scss'
 
 interface Props {
   runId: number
   index: number
   row: DeviceReport
+  script: Workflow
+  platform: Reproduction['platform']
   verdict: FailureSummary['verdict']
   missingImages?: WorkflowRunInfo['missingImages']
   images?: FailureImage[]
@@ -31,7 +35,7 @@ export const WorkflowIssue = observer(function WorkflowIssue(props: Props) {
 })
 
 const Draft = observer(function Draft({
-  runId, index, row, verdict, images, missingImages, close, restore,
+  runId, index, row, script, platform, verdict, images, missingImages, close, restore,
 }: Props & { close: () => void; restore: () => void }) {
   const [description, describe] = useState('')
   const [screenshot, attach] = useState<string>()
@@ -40,11 +44,13 @@ const Draft = observer(function Draft({
   const [broken, setBroken] = useState(false)
   const [editing, setEditing] = useState(false)
   const [preview, setPreview] = useState<string>()
+  const [issueId, setIssueId] = useState<string>()
+  const [exporting, setExporting] = useState(false)
   const [status, setStatus] = useState<'busy' | 'failed' | 'saved'>()
-  const busy = status === 'busy'
+  const busy = status === 'busy' || exporting
   const omitted = broken ? 'broken' : missingImages && !images ? 'released' : undefined
   const summary: FailureSummary = {
-    steps: row.steps, skipped: row.skipped, cleanupFailed: row.cleanupFailed, verdict, missing: missingImages?.[index],
+    issueId, steps: row.steps, skipped: row.skipped, cleanupFailed: row.cleanupFailed, verdict, missing: missingImages?.[index],
   }
   const failure = row.steps.find(step => !step.ok)
   const image = failure?.code === 'ASSERTION_FAILED' &&
@@ -68,6 +74,7 @@ const Draft = observer(function Draft({
     try {
       const result = await main.phoneWorkflow({ command, runId, row: index, description, screenshot, omitted })
       if (result.issueText) {
+        setIssueId(result.issueId)
         setPreview(result.issueText)
         setStatus(undefined)
       } else if (result.exportStatus === 'cancelled') setStatus(undefined)
@@ -114,6 +121,8 @@ const Draft = observer(function Draft({
           failure: failureSummary(runId, summary),
           editedImage: !!screenshot,
         } : undefined} />
+        {preview && issueId && <WorkflowReproduction script={script} row={row} platform={platform}
+          issueId={issueId} onBusy={setExporting} />}
         {status === 'failed' && <p role="alert">{t('reportFailed')}</p>}
         {status === 'saved' && <p role="status">{t('reportSaved')}</p>}
       </fieldset>

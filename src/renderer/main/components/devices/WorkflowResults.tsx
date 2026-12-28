@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import type { FailureImage, WorkflowRunInfo } from 'common/automation/desktopWorkflow'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import type { DeviceReport, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
+import type { DeviceReport, Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
+import type { PhonePlatform } from 'common/automation/phone'
 import { isAssertion, skippedAssertions, workflowVerdict } from 'common/automation/workflowVerdict'
 import { copyText } from 'share/renderer/lib/clipboard'
 import { exampleText } from 'common/automation/workflowExample'
@@ -61,12 +62,16 @@ const FailureDetails = observer(function FailureDetails({
 export const WorkflowResults = observer(function WorkflowResults({
   report,
   steps,
+  project,
+  platforms,
   images,
   runInfo,
   name,
 }: {
   report: WorkflowReport
   steps: WorkflowStep[]
+  project?: Workflow['project']
+  platforms?: Map<string, PhonePlatform>
   images?: FailureImage[]
   runInfo?: WorkflowRunInfo
   name: (device: string) => string
@@ -84,7 +89,18 @@ export const WorkflowResults = observer(function WorkflowResults({
       } as const),
   )
   const copy = async () => {
-    const data = { ...report, runId: runInfo?.id, retryOf: runInfo?.retryOf }
+    const data = { ...report, runId: runInfo?.id, retryOf: runInfo?.retryOf, issueId: runInfo?.issueId }
+    if (runInfo?.issueId) {
+      data.results = report.results.map((row, i) => ({
+        ...row, device: t('flowAnonymousDevice', { number: i + 1 }),
+        steps: row.steps.map(({ index, action, ok, elapsedMs, code, outcome }) =>
+          ({ index, action, ok, elapsedMs, code, outcome })),
+      }))
+      data.preflight = report.preflight?.map(({ device, reason }) => ({
+        device: t('flowAnonymousDevice', { number: report.results.findIndex(row => row.device === device) + 1 }),
+        reason,
+      }))
+    }
     setCopied(await copyText(JSON.stringify(data, null, 2)))
   }
   return (
@@ -115,6 +131,7 @@ export const WorkflowResults = observer(function WorkflowResults({
             : t('flowRunId', { id: runInfo.id })}
         </p>
       )}
+      {runInfo?.issueId && <p>{t('reproIssue', { id: runInfo.issueId })}</p>}
       {copied !== undefined && <p role="status">{t(copied ? 'flowReportCopied' : 'flowCopyFailed')}</p>}
       {!!report.preflight?.length && <ProjectIssues issues={report.preflight} name={name} stopped />}
       {rows.map(({ row, verdict, advice }, index) => (
@@ -155,6 +172,7 @@ export const WorkflowResults = observer(function WorkflowResults({
           {row.cleanupFailed && <p role="alert">{t('flowCleanup')}</p>}
           {runInfo && !row.passed && (
             <WorkflowIssue key={runInfo.id} runId={runInfo.id} index={index} row={row}
+              script={{ version: 1, steps, project }} platform={platforms?.get(row.device) ?? 'unknown'}
               verdict={verdict} images={images} missingImages={runInfo.missingImages} />
           )}
         </details>

@@ -26,6 +26,7 @@ import { WorkflowDrafts } from './WorkflowDrafts'
 import { WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowJson } from './WorkflowJson'
 import { WorkflowResults } from './WorkflowResults'
+import { ReproductionNotice } from './WorkflowReproduction'
 import { RetryFailures } from './RetryFailures'
 import { WorkflowHistoryDialog } from './WorkflowHistory'
 import Style from './AutomationPanel.module.scss'
@@ -90,6 +91,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [report, setReport] = useState<WorkflowReport>()
   const [runInfo, setRunInfo] = useState<WorkflowRunInfo>()
   const [runNames, setRunNames] = useState(new Map<string, string>())
+  const [platforms, setPlatforms] = useState(new Map<string, ITarget['platform']>())
   const [captureFailures, setCaptureFailures] = useState(false)
   const [images, setImages] = useState<FailureImage[]>()
   const [checkpoint, setCheckpoint] = useState(0)
@@ -148,6 +150,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     setUndo(script)
     setScript(next)
     setValues({})
+    if (next.reproduction) setSelected([])
   }
   const change = (steps: WorkflowStep[]) => replace({ ...script, steps })
   function valid(result: WorkflowResponse) {
@@ -218,6 +221,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     const participants = targets.filter(t => selected.includes(t.key)).map(({ key, platform }) =>
       ({ key, platform, name: name(key) }))
     setRunNames(new Map(selected.map((device) => [device, name(device)])))
+    setPlatforms(new Map(participants.map(target => [target.key, target.platform])))
     setPanel(undefined)
     setRunning({
       steps: steps.length,
@@ -282,7 +286,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   useEffect(() => {
     // Import the device list's selection only on an explicit entry. Visiting
     // Settings and coming back must not silently switch the replay targets.
-    setSelected(initial.filter((key) => keys.includes(key)).slice(0, maxDevices))
+    if (!script.reproduction) setSelected(initial.filter((key) => keys.includes(key)).slice(0, maxDevices))
   }, [initial])
   useEffect(() => {
     setBusy(busy)
@@ -421,6 +425,10 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         )}
       </section>
       {!!notice && <p role="status">{notice}</p>}
+      {!editing && script.reproduction && (
+        <ReproductionNotice origin={script.reproduction} count={steps.length}
+          targets={ready.filter(target => devices.includes(target.key)).map(target => target.platform)} />
+      )}
       {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
       {!!error && <p role="alert">{typeof error === 'string' ? errorMessages[error]() : t('flowSkipped', { count: error.skipped })}</p>}
       <fieldset disabled={busy} className={Style.editor}>
@@ -615,7 +623,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           close={() => { setShowBaselines(false); setCaptured(undefined) }} />}
         {report && !editing && (
           <>
-            <WorkflowResults report={report} steps={steps} images={images} name={runName} runInfo={runInfo} />
+            <WorkflowResults report={report} steps={steps} project={script.project} platforms={platforms}
+              images={images} name={runName} runInfo={runInfo} />
             {active && runInfo && !report.passed && (
               <RetryFailures
                 report={report}
