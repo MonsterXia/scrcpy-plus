@@ -54,6 +54,10 @@ class _DeveloperDevice:
         self._opening = asyncio.Lock()
         self._closed = False
 
+    @property
+    def device_id(self):
+        return self._session.device_id
+
     async def start_lockdown_service(self, name):
         if name == LEGACY_INSTRUMENTS and int(self.product_version.split('.')[0]) >= 14:
             raise DeviceServiceError('device-error')
@@ -80,11 +84,12 @@ class _DeveloperDevice:
 
 
 @asynccontextmanager
-async def developer_device(udid):
+async def developer_device(udid, *, expected_device_id=None):
     """Reuse an exact USB selection and its verified pairing for this operation."""
     async with AsyncExitStack() as resources:
         with _connection_errors():
-            session = await resources.enter_async_context(paired_device(udid))
+            pin = {} if expected_device_id is None else {'expected_device_id': expected_device_id}
+            session = await resources.enter_async_context(paired_device(udid, **pin))
             reply = lockdown_reply(await session.lockdown.request({
                 'Label': 'scrcpy-plus', 'Request': 'GetValue', 'Key': 'ProductVersion'}))
         version = reply.get('Value')

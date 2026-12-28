@@ -37,6 +37,29 @@ test('iOS tools bind to the ready USB phone and main frame, validate operations 
   assert.equal(rows[0].name, 'Demo')
 })
 
+test('iPhone samples bind the user process lifetime, drop extra fields and cancel on unplug', async () => {
+  const seen = []
+  let started
+  const reading = new Promise(resolve => { started = resolve })
+  const f = fixture(async (_exe, _udid, req, signal) => {
+    seen.push(req)
+    if (req.op !== 'performance') return
+    started()
+    await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }))
+  })
+  const target = { op: 'performance', pid: 77, bundleId: 'me.demo', started: '9:1700000000000000' }
+  for (const fields of [{ pid: 1 }, { pid: 1.1 }, { pid: 2 ** 31 }, { started: '' }, { started: '9:1\n' },
+    { started: '4294967296:1' }, { started: '9:0' }, { bundleId: 'a/' }]) {
+    await assert.rejects(f.read({ ...target, ...fields }), /protocol/)
+  }
+  await f.read({ op: 'processes', sampling: true })
+  const sample = f.read({ ...target, expectedDeviceId: 88, path: '/ignored' })
+  await reading
+  await f.workspace.reconcile([])
+  await assert.rejects(sample, /disconnected/)
+  assert.deepEqual(JSON.parse(JSON.stringify(seen)), [{ op: 'processes', sampling: true }, target])
+})
+
 test('install uses only a native chooser path and drops cancelled selections before spawning', async () => {
   let reply, count = 0
   const f = fixture(async (_exe, _udid, req, _signal, _row, root) => {

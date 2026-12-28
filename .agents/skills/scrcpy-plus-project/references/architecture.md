@@ -452,6 +452,8 @@ USB iPhone 概览由 `devices/ios-usbmux.getIosOverview` 处理，仅通过 lock
 
 USB iPhone 侧栏通过 `components/ios/` 按设备及当前面板挂载。应用、进程、文件、日志和网页读取从 `ios:workspace` 经 `devices/ios-workspace.ts` 校验发起窗口、设备及参数，再启动随包的 `ios-device --workspace --cancel-on-eof`。日志事件按请求 ID 分批，离开页面、设备断开或渲染进程退出会取消读取。截图与布局通过 `ios:wdaSnapshot` 复用活动投屏的 WDA 会话，或临时取得并释放专用会话。同一 WDA 会话中的操作按发送次序执行，XCTest 布局采集期间的轮询从轮到该请求时开始计时。IPA 上传按配置与设备保存暂存文件标记，重新发现同一设备后可重试删除，原生文件锁隔离正在进行的上传。网页检查在 `native/ios-device/web_inspection.py` 中按目标读取 DOM。
 
+[USB iPhone 常驻内存采样](../../../../docs/maintenance/ios-performance.md) 从 `IosPerformance.tsx` 复用 `ios:workspace` 的 `performance` 请求及取消通道。助手在 `workspace.py` 核对 USB 连接和用户应用，`instruments.py` 按进程身份读取 Sysmontap。共享的 `PerformanceTrends.tsx` 可以指定 `series` 和 `describe`，iOS 仅显示 RSS。
+
 USB iOS 曾经连接成功后，即使 USB 发现始终在线，后端 disconnected/error 也标记 reconnectPending；设备轮询串行重建并保留 videoRequested。首次 WDA 准备失败不自动重复创建会话。已绑定的专用 WDA 在旧会话清理失败或连接准备返回状态未知时，由 nativeMirror 调用 ios-provisioning 的 recoverRunner。设备 helper 通过 USB 再次探测状态，仅在持续无响应时按设备绑定精确重启 Runner；普通巡检不触发替换。恢复仍需确认旧资源清理，再在同一窗口重建投屏。USB 投屏重建后，若请求了视频且后端已清理失败的 capture 并恢复截图，设备轮询可间隔至少五秒串行重试 ReplayKit，最多三次。nativeMirrorVideo IPC 的 decode-error 原因保留用户的视频选择；手动关闭视频则取消重试。
 
 iPhone 设置将设备端投屏会话占用显示为 occupied。已绑定的专用 Runner 可通过 iosSetup 的 release 操作请求结束占用并投屏。主进程保存检查到的 Runner 和会话标识，确认框传回一次性令牌。释放前复核设备绑定、进程和会话，释放后重新检查并沿用准备和投屏流程。若已建立的投屏会话清理失败但状态查询仍可用，窗口核对原会话后显示服务无响应。用户确认修复时，设备助手在启动前复核绑定、Runner UUID 和会话 ID，仅重启匹配的服务并等待新进程就绪。后台巡检只报告占用。
