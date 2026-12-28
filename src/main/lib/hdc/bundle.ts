@@ -246,7 +246,7 @@ async function changeAutomationPackage(
 }
 
 // Refresh the application and process lists only after confirmed changes.
-function notifyApplicationListChanged(connectKey: string) {
+export function notifyApplicationListChanged(connectKey: string) {
   try {
     sendAll('applicationListChanged', connectKey)
   } catch (error) {
@@ -269,9 +269,7 @@ function appRoute(key: string, scope: HarmonyAppScope) {
   return bindHdcRoute(key, scope.connectionGeneration)
 }
 
-export async function installDesktopPackage(
-  key: string, file: string, scope: HarmonyAppScope, beforeDispatch?: () => void,
-): Promise<InstallResult> {
+async function installDesktopPackage(key: string, file: string, scope: HarmonyAppScope): Promise<InstallResult> {
   let route: AppRoute
   let dispatched = false
   try {
@@ -281,7 +279,6 @@ export async function installDesktopPackage(
     await target.install(file, () => {
       // Mixed-case HAPs may have been copied asynchronously since the last check.
       route.assertCurrent()
-      beforeDispatch?.()
       dispatched = true
     })
   } catch (error) {
@@ -318,8 +315,7 @@ export function init(c: DeviceClient) {
     const owner = appRoute(key, scope)
     return { names: await getBundles(key, system, undefined, owner.shell), scope }
   })
-  handleEvent('installBundle', (key: string, file: string, scope: HarmonyAppScope) =>
-    installDesktopPackage(key, file, scope))
+  handleEvent('installBundle', installDesktopPackage)
   handleEvent('uninstallBundle', uninstallDesktopPackage)
   handleEvent('getBundleInfos', async (key: string, names: string[], scope: HarmonyAppScope) =>
     getBundleInfos(key, names, undefined, appRoute(key, scope)))

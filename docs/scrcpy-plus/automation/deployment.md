@@ -8,7 +8,7 @@
 
 - 由主窗口的原生文件对话框提供本机路径。安装包、路径、用户和设备清单不写入工作流或脚本库。单个 ZIP32 文件最大 512 MiB，中央目录最大 16 MiB，元数据成员限 4 MiB，支持存储或 Deflate。预览和逐台安装都使用独立临时副本，只有与预览时 SHA-256 摘要相同的副本可派发。
 - APK 读取二进制 `AndroidManifest.xml` 的应用标识和版本。版本名引用资源时显示版本号。按预览的 USB 连接及系统用户执行 `pm install --user … -r`。通过同一 ADB 连接回读包名、用户安装状态、版本名及可用的版本号。版本或用户不符、超时和派发后掉线都不能计作成功。
-- HAP 支持单个 Stage 包，从根目录唯一的 `module.json` 读取 `app.bundleName`、`versionName` 和 `versionCode`。派发前复核预览时的 HDC 连接代次。同名设备重连后需要重新预览。安装后通过原连接执行 `bm dump -n`，核对应用标识、版本名和可用的版本号。设备明确拒绝签名时单独提示，派发后掉线或回读不符时列为结果未知。多模块组合包和旧式 `config.json` 不在支持范围内。
+- HAP 支持单个 Stage 包，从根目录唯一的 `module.json` 读取 `app.bundleName`、`versionName` 和 `versionCode`。派发前复核预览时的 HDC 连接代次。同名设备重连后需要重新预览。HDC 安装命令限时 150 秒，超时后停止本次客户端进程，当前项列为结果未知，清理后继续处理其余设备。安装后通过原连接执行 `bm dump -n`，核对应用标识、版本名和可用的版本号。设备明确拒绝签名时单独提示，派发后掉线或回读不符时列为结果未知。多模块组合包和旧式 `config.json` 不在支持范围内。
 - [主进程部署服务](../../../src/main/lib/deployment/deployment.ts)按预览 ID 处理一次确认。[桌面 IPC](../../../src/main/automation/mcpDesktop.ts)只接受主窗口主框架的请求。切换应用、重新选包或关闭预览后，旧的确认不再有效。
 
 ## 模拟验证
@@ -21,6 +21,6 @@ Windows x64、Node 22.22.2、Electron 45。运行 `node --test --test-concurrenc
 
 ### Android 与鸿蒙混选
 
-在上述 Windows 环境下，沿用同一条定向命令，将末尾的 `plus-devices` 换为 [deployment-hap](../../../test/deployment-hap.test.cjs) 和 [bundles](../../../test/bundles.test.cjs)。135 项通过，1 项设备 shell 的美元符号转义测试按 Windows 条件跳过。自建 HAP 仅含 `module.json`。模拟 HDC 连接、安装与回读，覆盖三台成功、单台签名拒绝、普通拒绝、重连、回读不符、重复元数据、包名不符及派发前后取消。
+在上述 Windows 环境下，沿用同一条定向命令，将末尾的 `plus-devices` 换为 [deployment-hap](../../../test/deployment-hap.test.cjs) 和 [bundles](../../../test/bundles.test.cjs)。137 项通过，1 项设备 shell 的美元符号转义测试按 Windows 条件跳过。自建 HAP 仅含 `module.json`。模拟 HDC 连接、安装与回读，覆盖三台成功、单台签名拒绝、普通拒绝、重连、回读不符、重复元数据、包名不符及派发前后取消。另用 `node --test --test-name-pattern="deadline terminates|native HDC" test/automation-host-command.test.cjs` 验证限时终止、进程关闭与清理，4 项通过。模拟客户端挂起时当前项结果未知，后续 APK 和 HAP 均成功。
 
 隔离 Electron 在同样的两种语言、主题与窗口大小下勾选一台模拟 Android 和两台模拟鸿蒙。选择错误 APK 时无法确认，分别选择正确 APK 和 HAP 后，逐行核对标识、版本、文件和设备。三轮分别验证全部成功、一台鸿蒙拒绝签名而其余两台成功、首台派发后取消剩余两台。核对键盘焦点和 Esc 返回入口，每种语言 12 对截图与无障碍记录，实例正常退出、临时目录清理成功、意外 HDC 请求为零。未连接真机，未执行实际安装或签名。

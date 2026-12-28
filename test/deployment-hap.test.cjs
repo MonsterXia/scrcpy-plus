@@ -4,6 +4,8 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
+const { EventEmitter } = require('node:events')
+const { PassThrough } = require('node:stream')
 const load = require('./helpers/load-automation.cjs')
 const { createZip, createApk } = require('./fixtures/deployment-apk.cjs')
 const { ProjectDeployment } = load('src/main/lib/deployment/deployment.ts')
@@ -27,18 +29,22 @@ async function setup(t) {
     transport: 'usb', connectionId: 'pixel', androidAttachment: 21,
   }, phone('second', 102)]
   const writes = []
-  const devices = { first: { generation: 101 }, second: { generation: 102 } }
+  const devices = { first: { generation: 101, port: 8711 }, second: { generation: 102, port: 8712 } }
   class HdcConnectionChanged extends Error {}
   const base = {
     HdcConnectionChanged,
     bindHdcRoute(key, generation) {
       const device = devices[key]
+      device.routes = (device.routes || 0) + 1
+      if (device.routes === 2) device.before?.()
       function assertCurrent() {
         if (!generation || generation !== device.generation) throw new HdcConnectionChanged()
       }
       assertCurrent()
       return {
         assertCurrent,
+        endpoint: { host: '127.0.0.1', port: device.port, bin: 'fixture' },
+        signal: new AbortController().signal,
         async shell(command) {
           assert.equal(command, 'bm dump -n ' + app.bundleName)
           return JSON.stringify({ applicationInfo: device.report ?? app })
@@ -50,20 +56,35 @@ async function setup(t) {
     './base': base, './onlineBundleInfo': {}, 'share/main/lib/util': { handleEvent() {} },
     'share/common/log': () => ({}), 'share/main/lib/window': { sendAll() {} },
   })
-  bundle.init({
-    getTarget(key) {
+  const host = load('src/main/lib/hdc/hostCommand.ts', {
+    'node:child_process': { spawn(bin, args) {
+      const key = args[3]
       const device = devices[key]
-      return { async install(source, beforeDispatch) {
-        assert.deepEqual(await fs.readFile(source), hap(app))
-        await device.before?.()
-        beforeDispatch()
-        writes.push([key, path.extname(source)])
-        await device.after?.()
-      } }
-    },
+      assert.equal(bin, 'fixture')
+      assert.deepEqual(args.slice(0, 6), ['-s', '127.0.0.1:' + device.port, '-t', key, 'install', '-r'])
+      assert.deepEqual(require('node:fs').readFileSync(args[6]), hap(app))
+      writes.push([key, path.extname(args[6])])
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new PassThrough(), stderr: new PassThrough(), pid: 123,
+        exitCode: null, signalCode: null,
+        kill(signal) { device.killed = signal; queueMicrotask(() => child.emit('close', null)) },
+      })
+      if (!device.hang) queueMicrotask(() => {
+        device.after?.()
+        child.stdout.end(device.output || 'install bundle successfully')
+        child.emit('close', 0)
+      })
+      return child
+    } },
   })
   const { harmonyDeployment } = load('src/main/lib/deployment/harmony.ts', {
     '../hdc/base': base, '../hdc/bundle': bundle,
+    '../hdc/hostCommand': { runHostCommand(endpoint, key, args, context) {
+      const device = devices[key]
+      device.timeout = context.deadline - Date.now()
+      if (device.hang) context.deadline = Date.now() + 30
+      return host.runHostCommand(endpoint, key, args, context)
+    } },
   })
   const deployment = new ProjectDeployment({
     current: key => targets.find(t => t.key === key), choose: async platform => files[platform],
@@ -100,7 +121,7 @@ test('project HAPs and APKs use their own mappings, package contents and connect
 
 test('a signature rejection and an HDC reconnect do not block the APK', async t => {
   const { choose, run, writes, devices } = await setup(t)
-  devices.first.after = () => { throw Error('install failed: signature verification failed') }
+  devices.first.output = 'install failed: signature verification failed'
   devices.second.before = () => { devices.second.generation++ }
   assert.deepEqual(await run((await choose()).id), ['signature', 'success', 'disconnected'])
   assert.deepEqual(writes, [['first', '.hap'], ['android:pixel', '.apk']])
@@ -136,7 +157,7 @@ test('cancel after a HAP dispatch preserves the result and skips pending APK and
 
 test('a rejected install and a different installed version stay local to each HDC row', async t => {
   const { choose, run, devices } = await setup(t)
-  devices.first.after = () => { throw Error('Install bundle failed: permission denied') }
+  devices.first.output = 'Install bundle failed: permission denied'
   devices.second.report = { ...app, versionCode: 23 }
   assert.deepEqual(await run((await choose()).id), ['rejected', 'success', 'unknown'])
 })
@@ -147,4 +168,20 @@ test('cancelling while resolving the HDC target prevents the install command', a
   devices.first.before = () => deployment.handle({ command: 'cancel', id })
   assert.deepEqual(await run(id), ['cancelled', 'cancelled', 'cancelled'])
   assert.deepEqual(writes, [])
+})
+
+test('a stalled HDC client is stopped before the remaining APK and HAP proceed', async t => {
+  const { choose, run, devices, writes } = await setup(t)
+  devices.first.hang = true
+  assert.deepEqual(await run((await choose()).id), ['unknown', 'success', 'success'])
+  assert.ok(devices.first.timeout > 0 && devices.first.timeout <= 150000)
+  assert.equal(devices.first.killed, 'SIGTERM')
+  assert.deepEqual(writes, [['first', '.hap'], ['android:pixel', '.apk'], ['second', '.hap']])
+})
+
+test('a wrong or missing HDC acknowledgement cannot verify a pre-existing app', async t => {
+  const { choose, run, devices } = await setup(t)
+  devices.first.output = 'uninstall bundle successfully'
+  devices.second.output = 'AppMod finish'
+  assert.deepEqual(await run((await choose()).id), ['unknown', 'success', 'unknown'])
 })
