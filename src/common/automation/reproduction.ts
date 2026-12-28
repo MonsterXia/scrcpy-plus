@@ -58,19 +58,25 @@ export function parseReproduction(value: unknown, limit: number): Reproduction {
 export function reproductionScript(source: Workflow, selection: Reproduction): Workflow {
   const names = new Map<string, string>()
   const apps = new Set<string>()
+  const controls = new Set<string>()
   const steps = selection.indices.map(index => {
     const step = source.steps[index - 1]
     if ('app' in step) apps.add(step.app)
+    if ('control' in step) controls.add(step.control)
     if (step.action !== 'type') return step
     const variable = names.get(step.variable) ?? 'input' + (names.size + 1)
     names.set(step.variable, variable)
     return { ...step, variable }
   })
   const mappings = Object.entries(source.project?.apps ?? {}).filter(([key]) => apps.has(key))
+  const selectors = Object.entries(source.project?.controls ?? {}).filter(([key]) => controls.has(key))
   return {
     version: 1,
     reproduction: selection,
-    ...(mappings.length && { project: { apps: Object.fromEntries(mappings) } }),
+    ...((mappings.length || selectors.length) && { project: {
+      apps: Object.fromEntries(mappings),
+      ...(selectors.length && { controls: Object.fromEntries(selectors) }),
+    } }),
     steps,
   }
 }

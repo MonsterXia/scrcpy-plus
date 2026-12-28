@@ -4,7 +4,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { reportDocument } from '../lib/reportDocument'
 import { failureSummary, imageNote } from '../../common/automation/workflowIssue'
 import { getLocale, t } from '../../common/util'
-import { invalid } from '../../common/automation/protocol'
+import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
+import type { ReportLogs } from '../../common/problemReport'
+import type { WorkflowLogTarget } from '../../common/automation/workflowRetry'
 import type {
   FailureImage,
   ReportPreview,
@@ -109,18 +111,37 @@ small{color:#475d71;font-weight:400;text-align:right}.failed{background:#fff1ed;
 ${devices}</main></body></html>`
 }
 
+export interface WorkflowLogSource {
+  read(target: WorkflowLogTarget): Promise<ReportLogs | 'unavailable' | 'tooLarge'>
+  current(token: string): boolean
+}
+export interface LogScope {
+  target: WorkflowLogTarget
+  start: number
+  end: number
+}
+interface RunLogs {
+  source: WorkflowLogSource
+  scopes: Map<number, LogScope>
+}
+export type SaveReport = (html: string, checkLogs?: () => void) => Promise<boolean>
+
 export class WorkflowExport {
   private data?: ReturnType<typeof redact>
   private preview?: ReportPreview
   private originals?: Map<number, string>
   private reviewed?: string
+  private logs?: RunLogs
+  private selection?: { row: number; token: string }
   private saving = false
   clear() {
     this.data = this.preview = undefined
     this.originals = this.reviewed = undefined
+    this.logs = this.selection = undefined
   }
-  capture(report: WorkflowReport, steps: WorkflowStep[], info: WorkflowRunInfo, images?: FailureImage[]) {
+  capture(report: WorkflowReport, steps: WorkflowStep[], info: WorkflowRunInfo, images?: FailureImage[], logs?: RunLogs) {
     this.clear()
+    this.logs = logs
     this.data = redact(report, steps, info)
     if (!images) return
     const originals = new Map<number, string>()
@@ -133,8 +154,24 @@ export class WorkflowExport {
     })
   }
 
-  async issue(value: Record<string, unknown>, save?: (html: string) => Promise<boolean>): Promise<WorkflowResponse> {
-    const { row, runId, description, screenshot, omitted } = value
+  async readLogs({ row, runId }: Record<string, unknown>): Promise<WorkflowResponse> {
+    if (this.saving || !this.data || runId !== this.data.id ||
+        typeof row !== 'number' || !Number.isInteger(row) || !this.data.devices[row]?.steps.some(step => !step.ok)) invalid()
+    this.selection = undefined
+    const logs = this.logs
+    const scope = logs?.scopes.get(row)
+    if (!logs || !scope) return { issueLogs: 'unavailable' }
+    const { target, start, end } = scope
+    const snapshot = await logs.source.read(target)
+    if (typeof snapshot === 'string') return { issueLogs: snapshot }
+    if (this.logs !== logs || !logs.source.current(snapshot.token)) return { issueLogs: 'unavailable' }
+    // Keep no raw log records or filters. Only the edited preview can be saved.
+    this.selection = { row, token: snapshot.token }
+    return { issueLogs: { ...snapshot, start, end } }
+  }
+
+  async issue(value: Record<string, unknown>, save?: SaveReport): Promise<WorkflowResponse> {
+    const { row, runId, description, screenshot, omitted, logs } = value
     if (!this.data || this.saving || runId !== this.data.id ||
         typeof row !== 'number' || !Number.isInteger(row) ||
         typeof description !== 'string' || description.length > 16000 ||
@@ -144,8 +181,20 @@ export class WorkflowExport {
         result.verdict === 'notApplicable') invalid()
     const available = !!this.originals?.has(row) && !omitted
     if (screenshot !== undefined && (!available || typeof screenshot !== 'string')) invalid()
+    let checkLogs: (() => void) | undefined
+    if (logs !== undefined) {
+      if (!isRecord(logs) || typeof logs.token !== 'string' || typeof logs.text !== 'string' ||
+          !logs.text.trim() || logs.text.length > 2097152 || Object.keys(logs).length !== 2) invalid()
+      const token = logs.token
+      checkLogs = () => {
+        if (this.selection?.row !== row || this.selection.token !== token || !this.logs?.source.current(token))
+          throw new AutomationFault('NOT_FOUND', 'Log connection expired')
+      }
+      checkLogs()
+    }
     const text = [
       failureSummary(runId, result), '', t('flowIssueDescription'), description, '',
+      ...(logs ? [t('reportLogSection'), logs.text, ''] : []),
       imageNote(result, !!this.originals, available, !!screenshot, omitted),
     ].join('\n')
     let html: string
@@ -161,13 +210,13 @@ export class WorkflowExport {
     }
     // Bind the save to exactly what was previewed, without keeping a second
     // copy of user text or image bytes after the dialog is closed.
-    const digest = createHash('sha256').update(String(row)).update(html).digest('hex')
+    const digest = createHash('sha256').update(JSON.stringify([row, logs?.token])).update(html).digest('hex')
     if (value.command === 'preview-issue') {
       this.reviewed = digest
       return { issueText: text, issueId: result.issueId }
     }
     if (!save || this.reviewed !== digest) invalid()
-    return this.write(html, save)
+    return this.write(html, save, checkLogs)
   }
   async handle(
     command: 'preview-report' | 'save-report',
@@ -182,10 +231,10 @@ export class WorkflowExport {
     if (!this.preview || !save) invalid()
     return this.write(reportHtml(this.preview), save)
   }
-  private async write(html: string, save: (html: string) => Promise<boolean>): Promise<WorkflowResponse> {
+  private async write(html: string, save: SaveReport, checkLogs?: () => void): Promise<WorkflowResponse> {
     this.saving = true
     try {
-      const saved = await save(html)
+      const saved = await save(html, checkLogs)
       return { exportStatus: saved ? 'saved' : 'cancelled' }
     } catch {
       return { exportStatus: 'failed' }

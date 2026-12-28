@@ -8,6 +8,7 @@ import { failureSummary, imageNote, type FailureSummary } from 'common/automatio
 import { t } from 'common/util'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ScreenshotEditor from '../../../components/ScreenshotEditor'
+import ReportLogs, { type LogSelection } from '../../../components/ReportLogs'
 import IssueTemplates from '../../../components/IssueTemplates'
 import { WorkflowReproduction } from './WorkflowReproduction'
 import Style from '../../../components/ProblemReport.module.scss'
@@ -38,6 +39,7 @@ const Draft = observer(function Draft({
   runId, index, row, script, platform, verdict, images, missingImages, close, restore,
 }: Props & { close: () => void; restore: () => void }) {
   const [description, describe] = useState('')
+  const [logs, selectLogs] = useState<LogSelection>()
   const [screenshot, attach] = useState<string>()
   const [loaded, setLoaded] = useState(false)
   const [source, setSource] = useState<string>()
@@ -72,7 +74,10 @@ const Draft = observer(function Draft({
   async function request(command: 'preview-issue' | 'save-issue') {
     setStatus('busy')
     try {
-      const result = await main.phoneWorkflow({ command, runId, row: index, description, screenshot, omitted })
+      const result = await main.phoneWorkflow({
+        command, runId, row: index, description, screenshot, omitted,
+        logs: logs?.token ? { token: logs.token, text: logs.text } : undefined,
+      })
       if (result.issueText) {
         setIssueId(result.issueId)
         setPreview(result.issueText)
@@ -95,7 +100,7 @@ const Draft = observer(function Draft({
             setPreview(undefined)
             setStatus(undefined)
           }}>{t('sheetEdit')}</button>
-        </> : <button type="button" disabled={busy || (!!image && !source && !broken)}
+        </> : <button type="button" disabled={busy || logs?.missing === 'reportReading' || (!!image && !source && !broken)}
           data-tone="primary" data-action="flow-issue-preview"
           onClick={() => void request('preview-issue')}>{t('reportPreview')}</button>}
         <button type="button" disabled={busy} onClick={close}>{t('close')}</button>
@@ -114,16 +119,21 @@ const Draft = observer(function Draft({
             else setEditing(true)
           }}>{t(screenshot ? 'reportRemoveImage' : 'flowIssueAttach')}</button>}
         </>}
+        {failure && <div data-flow="issue-logs" hidden={!!preview}>
+          <ReportLogs device={t('flowAnonymousDevice', { number: index + 1 })}
+            failure={{ runId, row: index }} onChange={selectLogs} />
+        </div>}
         {screenshot && <img src={screenshot} alt={t('markApplied')} onLoad={() => setLoaded(true)}
           onError={() => { setLoaded(false); setStatus('failed') }} />}
         <IssueTemplates source={preview ? {
           steps: description,
           failure: failureSummary(runId, summary),
+          hasLogs: !!logs?.token,
           editedImage: !!screenshot,
         } : undefined} />
         {preview && issueId && <WorkflowReproduction script={script} row={row} platform={platform}
           issueId={issueId} onBusy={setExporting} />}
-        {status === 'failed' && <p role="alert">{t('reportFailed')}</p>}
+        {status === 'failed' && <p role="alert">{t(logs?.token ? 'flowLogsFailed' : 'reportFailed')}</p>}
         {status === 'saved' && <p role="status">{t('reportSaved')}</p>}
       </fieldset>
     </Dialog>

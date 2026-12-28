@@ -5,17 +5,35 @@ import { t } from 'common/util'
 import { phonePlatforms } from 'common/automation/phone'
 import { maxSteps, type Workflow } from 'common/automation/workflow'
 import { parseProject, type ProjectIssue } from 'common/automation/workflowProject'
+import { ControlEditor } from './WorkflowControls'
 import Style from './AutomationPanel.module.scss'
 
-export const ProjectEditor = observer(function ProjectEditor({
-  script,
-  change,
-  close,
-}: {
+export interface ProjectEditorProps {
   script: Workflow
   change: (script: Workflow) => void
   close: () => void
-}) {
+  initialControl?: string
+}
+
+export const ProjectEditor = observer(function ProjectEditor(props: ProjectEditorProps) {
+  const [controls, setControls] = useState(!!props.initialControl)
+  return (
+    <>
+      <div className={Style.bar}>
+        <button type="button" data-action="flow-project-apps" aria-pressed={!controls} onClick={() => setControls(false)}>
+          {t('flowProjectApps')}
+        </button>
+        <button type="button" data-action="flow-project-controls" aria-pressed={controls} onClick={() => setControls(true)}>
+          {t('flowProjectControls')}
+        </button>
+      </div>
+      <div hidden={controls}><AppEditor {...props} /></div>
+      <div hidden={!controls}><ControlEditor {...props} /></div>
+    </>
+  )
+})
+
+const AppEditor = observer(function AppEditor({ script, change, close }: ProjectEditorProps) {
   const apps = script.project?.apps ?? {}
   const keys = Object.keys(apps)
   const [existing, setExisting] = useState(keys[0] ?? '')

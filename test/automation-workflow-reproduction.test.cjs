@@ -41,6 +41,17 @@ test('selected original numbers keep assertions, shared input slots and only ref
   assert.equal(tools.phone_replay.parameters.recording.properties.reproduction.additionalProperties, false)
 })
 
+test('a selected control keeps its cross-platform selectors without unrelated project data', () => {
+  const accept = { ios: { label: 'Accept' }, android: { resourceId: 'org.sample:id/accept' } }
+  const script = {
+    version: 1, project: { apps: source.project.apps, controls: { accept, other: { ios: { label: 'private' } } } },
+    steps: [{ action: 'tap', control: 'accept' }, { action: 'tap', control: 'other' }],
+  }
+  const file = reproductionScript(script, { ...origin, total: 2, indices: [1] })
+  assert.deepEqual(parseWorkflow(file).project, { apps: {}, controls: { accept } })
+  assert.doesNotMatch(JSON.stringify(file), /private|other/)
+})
+
 test('untrusted issue references cannot carry extra data, invalid IDs or out-of-order selections', async () => {
   const { handle, calls } = fixture(['android:sample'], assert.fail)
   for (const change of [

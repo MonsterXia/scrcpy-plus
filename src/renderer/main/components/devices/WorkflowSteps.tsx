@@ -24,6 +24,7 @@ function point(x: number, y: number) {
   return Math.round(x * 1000) / 10 + '%, ' + Math.round(y * 1000) / 10 + '%'
 }
 function summary(step: WorkflowStep) {
+  if ('control' in step) return t('flowProjectControl', { control: step.control })
   if ('resourceId' in step) return step.resourceId
   if ('text' in step) return step.text
   if ('name' in step) return step.name
@@ -168,10 +169,12 @@ export const WorkflowSteps = observer(function WorkflowSteps({
   steps,
   change,
   suggestions,
+  editControl,
 }: {
   steps: WorkflowStep[]
   change: (steps: WorkflowStep[]) => void
   suggestions: WeakMap<WorkflowStep, { label: string; role: string }>
+  editControl: (control: string) => void
 }) {
   const labels = actionNames()
   const [editing, setEditing] = useState<number>()
@@ -223,7 +226,11 @@ export const WorkflowSteps = observer(function WorkflowSteps({
                 ))}
               </select>
               <div className={Style.order}>
-                {step.action === 'tap' && (
+                {'control' in step ? (
+                  <button type="button" data-action="flow-edit-control" onClick={() => editControl(step.control)}>
+                    {t('flowEditControl')}
+                  </button>
+                ) : step.action === 'tap' && (
                   <button type="button" data-action="flow-edit-tap" onClick={() => setEditing(index)}>
                     {t('edit')}
                   </button>
