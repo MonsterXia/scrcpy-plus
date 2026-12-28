@@ -38,3 +38,9 @@
 - `node --test test/android-performance.test.cjs` 用固定计数和时间戳检查单位、非等距时间、断线、零值、过期峰值、PID 复用和重启采样。
 - `node --test test/performance-summary.test.cjs` 检查分布、正负差值、零分母、可比条件、缺测和历史校验。完成下述构建和 Doctor 后，使用 `node script/check-android-trends.cjs --compare` 保存两个样例版本、检查删除确认与取消，并用原临时配置重启验证只保留选定摘要。
 - 依次运行 `npm run build:main`、`npm run build:preload`、`npm run build:renderer` 和 `npm run verify:desktop -- doctor`。然后用 `node script/check-android-trends.cjs` 验收中英文界面。测试中设备、进程与投屏计数来自模拟数据，无法据此判断 USB 采样开销或真机帧率。
+
+### 应用帧耗时验证记录
+
+Windows x64、Node 22.22.2 下，帧统计、进程采样、工具路由、性能摘要、调试工作区与双语定向测试共通过 77 项。包括多窗口先后导出时，后一个窗口的完成时间不会遮蔽前一个窗口新增的 90 毫秒慢帧。首次类型检查读到旧版日志组件声明，运行 `npm run build:vendor` 后再执行 `npm run check:types` 通过。词条、lint、三个桌面构建及 Doctor 通过。
+
+在 Electron 45 上使用空配置和模拟设备 IPC，英文与简体中文分别检查浅色 1100×800 和深色 960×800。四轮均从选择进程开始，确认默认不采集应用帧，再勾选并开始采样。界面样例中，投屏 60 FPS 时 10 毫秒帧正常，5500 至 5626 毫秒的帧标为慢帧。投屏降到 0 FPS 时，7500 至 7532 毫秒的帧未超阈值。核对无新帧、权限不足、暂停、恢复和停止，再用滑块的 Home 与两次右方向键回看 126 毫秒帧及对应的 60 FPS。共 52 对截图和无障碍快照，四个实例正常退出并清理。未接入手机或运行设备模拟器，未验证安装版。
