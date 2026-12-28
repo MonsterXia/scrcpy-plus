@@ -71,9 +71,12 @@ export class WorkflowRetry {
       const devices = (inventory: unknown) => isRecord(inventory) ? inventory.devices : undefined
       const expected = selected.get(device)
       let initial = bindings.get(device)
-      const changed = (): never => {
+      const revoke = () => {
         identities.delete(device)
         logTargets.delete(device)
+      }
+      const changed = (): never => {
+        revoke()
         throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
       }
       const check = (inventory: unknown) => {
@@ -83,14 +86,16 @@ export class WorkflowRetry {
           initial?.check(targets)
           if (expected && variableTarget(targets, device) !== expected) changed()
         } catch (error) {
-          identities.delete(device)
-          logTargets.delete(device)
+          revoke()
           throw error
         }
         return initial
       }
-      const confirm = (inventory: unknown) => {
-        const target = check(inventory)
+      const confirm = async (context: AutomationContext) => {
+        // Discovery itself can fail. Revoke both permissions before the
+        // request, then grant them only after confirming the attachment.
+        revoke()
+        const target = check(await call('devices.list', {}, context))
         if (target?.logTarget) logTargets.set(device, target.logTarget)
         if (target?.status === 'stable') identities.set(device, target.connection)
       }
@@ -98,15 +103,13 @@ export class WorkflowRetry {
         // The phone can reconnect after acquisition, including while a step
         // waits for a frame. Recheck the preview before sending each value.
         const writing = operation.startsWith('input.') || operation === 'apps.start'
-        if (writing && (retryOf !== undefined || group || (expected && (!initial || operation === 'input.text')))) {
-          identities.delete(device)
-          logTargets.delete(device)
-          confirm(await call('devices.list', {}, context))
-        }
+        if (writing && (retryOf !== undefined || group || (expected && (!initial || operation === 'input.text'))))
+          await confirm(context)
         const result = await call(operation, params, context).catch(error => {
           // The queue, adapter discovery or the transport can still reject
           // the original attachment after a successful devices.list.
-          if (isRecord(error) && error.code === 'NOT_FOUND') {
+          if (operation === 'devices.list') revoke()
+          else if (isRecord(error) && error.code === 'NOT_FOUND') {
             if (writing) identities.delete(device)
             logTargets.delete(device)
           }
@@ -131,11 +134,11 @@ export class WorkflowRetry {
           operation === 'apps.top' || operation === 'apps.list' || operation === 'apps.info')) {
           // A reused session and a by-key lookup can outlive the selected
           // attachment. Discard the observation before it can pass a check.
-          confirm(await call('devices.list', {}, context))
+          await confirm(context)
         } else if (operation === 'sessions.wait' && (initial || expected)) {
           // Session start performs its own discovery. Bind the first run
           // and retries to the same target on both sides of acquisition.
-          confirm(await call('devices.list', {}, context))
+          await confirm(context)
         }
         return result
       }

@@ -58,6 +58,7 @@ function setup(hooks = {}) {
   let history = { entries: [], limit: 20 }
   const flow = fixture(keys, async (op, key, params, context) => {
     if (op === 'devices.list') hooks.discover?.()
+    if (op === 'layout.dump') hooks.layout?.()
     if (op === 'sessions.wait') hooks.wait?.(key)
     if (op === 'layout.dump') return {
       artifact: { mimeType: 'application/xml', width: 80, height: 80 },
@@ -243,6 +244,27 @@ test('failed last-minute discovery blocks both input and access to the prior log
   assert.deepEqual(f.writes, [])
   const query = { command: 'issue-logs', runId: result.runInfo.id, row: 0 }
   assert.equal((await f.handle(query)).issueLogs, 'unavailable')
+})
+
+test('a failed group discovery after reading the layout revokes access to the previous log source', async () => {
+  let lost = false
+  let reads = 0
+  const f = setup({
+    layout: () => { lost = true },
+    discover: () => { if (lost) throw Error('Discovery unavailable') },
+    logs: { read: () => { reads++ } },
+  })
+  const result = await f.run([steps[0]], {
+    devices: [alpha], variableRows: [a], variableTargets: f.fingerprints([alpha]),
+    groupConnections: [groupConnection(f.devices, alpha)],
+  })
+  assert.ok(lost)
+  assert.equal(result.report.passed, false)
+  assert.deepEqual(f.writes, [])
+  const response = await f.handle({ command: 'issue-logs', runId: result.runInfo.id, row: 0 })
+  assert.equal(reads, 0)
+  assert.equal(response.issueLogs, 'unavailable')
+  assert.deepEqual(result.runInfo.eligible, [])
 })
 
 test('one-off network targets permit explicit input but require an unchanged preview and cannot authorize a retry', async () => {
