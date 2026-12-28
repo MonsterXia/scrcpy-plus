@@ -85,6 +85,6 @@ app.on('ready', () => {
     runtime.usbPorts.reconcileIos(targets)
   })
 
-  initAndroidTools(webContents)
+  initAndroidTools(webContents, devices.getCurrentDevice)
   initMenu()
 })

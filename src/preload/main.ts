@@ -2,7 +2,7 @@
 import { webUtils } from 'electron'
 import type { IpcSetReportRecording, IpcReplyReportLogs, IpcReportLogs, IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
-import type { IpcAndroidDraws, IpcProcessSample } from 'common/androidPerformance'
+import type { IpcAndroidDraws, IpcAndroidLab, IpcProcessSample } from 'common/androidPerformance'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
 import type { IpcAndroidAudio, IpcAndroidAudioAck, IpcAndroidPlaybackPreferences } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
@@ -156,6 +156,7 @@ export default {
   saveIosWdaScreenshot: invoke<IpcSaveIosWdaScreenshot>('ios:saveWdaScreenshot'),
   cancelIosWdaSnapshot: invoke<IpcCancelIosWdaSnapshot>('ios:cancelWdaSnapshot'),
   sampleAndroidProcess: invoke<IpcProcessSample>('android:sampleProcess'),
+  androidLab: invoke<IpcAndroidLab>('android:lab'),
   measureAndroidLaunch: invoke<MeasureAndroidLaunch>('android:measureApplication'),
   cancelAndroidLaunch: invoke<(id: string) => Promise<void>>('android:cancelLaunch'),
   selectAndroidTools: invoke<(key: string | null) => Promise<number | undefined>>('android:selectTools'),
