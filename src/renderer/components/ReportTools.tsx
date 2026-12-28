@@ -8,7 +8,6 @@ import { startRewind } from '../lib/rewindCapture'
 import type { RewindClip } from '../lib/rewindBuffer'
 import ProblemReport from './ProblemReport'
 import ReportRecording from './ReportRecording'
-import Style from './ProblemReport.module.scss'
 
 interface Props {
   source: boolean | object | undefined
@@ -25,7 +24,6 @@ interface Recording {
 }
 
 export default observer(function ReportTools({ source, capture, collapse, restoreFocus }: Props) {
-  const [host, setHost] = useState(() => document.fullscreenElement ?? document.body)
   const [report, setReport] = useState(false)
   const [expired, setExpired] = useState(false)
   const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'failed'>('idle')
@@ -51,13 +49,10 @@ export default observer(function ReportTools({ source, capture, collapse, restor
       if (current.token === token) discard('remote')
       else if (!current.token) current.retired = token
     })
-    const update = () => setHost(document.fullscreenElement ?? document.body)
     const clear = () => discard('retired')
-    document.addEventListener('fullscreenchange', update)
     window.addEventListener('pagehide', clear)
     return () => {
       off()
-      document.removeEventListener('fullscreenchange', update)
       window.removeEventListener('pagehide', clear)
       clear()
     }
@@ -103,10 +98,9 @@ export default observer(function ReportTools({ source, capture, collapse, restor
   }
 
   return <>
-    <ReportRecording />
+    <ReportRecording rewinding={recording} />
     <ToolbarIcon icon={recording ? 'square' : 'reset'} title={t(recording ? 'rewindStop' : 'rewindStart')}
       disabled={!source || state === 'starting'} pressed={recording} onClick={toggle} />
-    {recording && createPortal(<span className={Style.rewinding} role="status">{t('rewindRecording')}</span>, host)}
     {state === 'failed' && !report && <span role="alert">{t('rewindUnavailable')}</span>}
     <ToolbarIcon icon="debug" title={t('reportTitle')} disabled={state === 'starting'} onClick={openReport} />
     {report && createPortal(<ProblemReport capture={capture} restoreFocus={restoreFocus}

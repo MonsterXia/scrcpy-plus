@@ -1,21 +1,30 @@
 // SPDX-License-Identifier: MIT
-.recording, .rewinding {
+.indicators {
   position: fixed;
   bottom: 6px;
-  inset-inline-start: 6px;
+  inset-inline: 6px;
   z-index: 100001;
-  padding: 3px 7px;
-  border-radius: 6px;
-  color: white;
-  background: #a62632;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  overflow-wrap: anywhere;
   font: 12px/1.3 system-ui;
   pointer-events: none;
-  // Keep both indicators above the merged recording control, including
-  // when its label wraps to two lines in a narrow column.
-  :global(body:has(#merged-video-stop:not([hidden]))) & { bottom: 56px; }
+  > span {
+    padding: 3px 7px;
+    border-radius: 6px;
+    color: white;
+    background: #a62632;
+  }
+  // A merged column can be only 99px wide. Stack the badges as needed
+  // and leave room for the stop control's wrapped label underneath.
+  :global(body:has(#merged-video-stop:not([hidden]))) & {
+    bottom: 40px;
+    @media (max-width: 180px) { bottom: 76px; }
+  }
 }
 .rewinding {
-  inset-inline: auto 6px;
+  margin-inline-start: auto;
 }
 .clip {
   margin-block: 12px;

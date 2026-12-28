@@ -52,10 +52,19 @@ export async function verifyRewind(app, profile, target, labels, channel) {
   await dialog.waitFor({ state: 'detached' })
 
   await toggle.press('Enter')
+  const actions = page.getByText(labels.reportRecording, { exact: true })
+  async function startActions() {
+    await command(labels.reportStart).press('Space')
+    await actions.waitFor()
+  }
+  if (channel === 0) await startActions()
   await command(labels.rewindStart).press('Space')
   await status.waitFor()
+  if (channel === 1) await startActions()
   await page.keyboard.press('Escape')
   assert.ok(await status.isVisible())
+  const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  await page.setViewportSize({ width: 99, height: 500 })
   await app.evaluate(({ webContents }, id) => webContents.fromId(id).send('mergedVideoActive', true), id)
   const stop = page.locator('#merged-video-stop')
   await stop.waitFor()
@@ -66,16 +75,25 @@ export async function verifyRewind(app, profile, target, labels, channel) {
       else delete document.fullscreenElement
       document.dispatchEvent(new Event('fullscreenchange'))
     }, fullscreen)
-    const badge = page.locator(fullscreen ? 'canvas' : 'body')
-    const host = fullscreen ? badge.locator('..') : badge
+    const host = fullscreen ? page.locator('canvas').locator('..') : page.locator('body')
     await host.getByText(labels.rewindRecording, { exact: true }).waitFor()
-    assert.ok(await status.evaluate(el =>
-      el.getBoundingClientRect().bottom <= document.querySelector('#merged-video-stop').getBoundingClientRect().top))
+    await host.getByText(labels.reportRecording, { exact: true }).waitFor()
+    const [a, b, c] = await Promise.all([actions, status, stop].map(item => item.boundingBox()))
+    assert.ok([a, b, c].every(rect => rect && rect.width && rect.height && rect.x >= 0 &&
+      rect.x + rect.width <= 99 && rect.y >= 0 && rect.y + rect.height <= 500))
+    assert.ok(a.y + a.height <= b.y && b.y + b.height <= c.y, JSON.stringify({ a, b, c }))
+    if (!fullscreen && process.env.MIRROR_TEST_EVIDENCE) {
+      await page.screenshot({ path: path.join(process.env.MIRROR_TEST_EVIDENCE, 'badges-' + language + '.png') })
+    }
   }
+  await page.setViewportSize(viewport)
   await app.evaluate(({ webContents }, id) => webContents.fromId(id).send('mergedVideoActive', false), id)
   await stop.waitFor({ state: 'hidden' })
   await delay(1100)
   await toggle.press('Enter')
+  await command(labels.reportStop).press('Space')
+  await actions.waitFor({ state: 'detached' })
+  assert.ok(await status.isVisible())
   await command(labels.reportTitle).press('Enter')
   await status.waitFor({ state: 'detached' })
   await video.waitFor()
