@@ -86,7 +86,11 @@ export class WorkflowRetry {
           if (initial) check(result)
           else {
             const targets = devices(result)
-            if (expected && variableTarget(targets, device) !== expected) changed()
+            // The session and project preflight report unavailable and unauthorized
+            // devices. Reject a different or ambiguous ready target before leasing.
+            if (expected && Array.isArray(targets) &&
+                targets.some(d => isRecord(d) && d.key === device && d.state === 'ready') &&
+                variableTarget(targets, device) !== expected) changed()
             initial = bindWorkflowTarget(targets, device)
           }
           if (retryOf !== undefined && (initial?.status !== 'stable' || initial.connection !== allowed.get(device)))

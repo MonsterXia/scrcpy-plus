@@ -167,6 +167,28 @@ test('same-key replacements cannot receive the previous input, even after acquir
   }
 })
 
+test('initial discovery preserves authorization errors and per-device project preflight issues', async () => {
+  const f = setup()
+  const options = { devices: [alpha], variables: {}, variableRows: [a], variableTargets: f.fingerprints([alpha]) }
+  f.devices[0].state = 'unauthorized'
+  const scoped = await f.run([{ action: 'type', variable: 'account', platform: 'ios' }], options)
+  assert.equal(scoped.report.results[0].steps[0].code, 'UNAUTHORIZED')
+  const mapped = {
+    version: 1, project: { apps: { check: { android: 'org.example' } } },
+    steps: [{ action: 'type', variable: 'account' }, { action: 'assert_app', app: 'check' }],
+  }
+  for (const state of ['unauthorized', 'offline']) {
+    f.devices[0].state = state
+    const result = await f.handle({ command: 'run', script: mapped, ...options })
+    assert.deepEqual(result.report.preflight, [{ device: alpha, reason: 'unsupported' }])
+  }
+  f.devices[0].state = 'ready'
+  f.devices.push({ ...f.devices[0] })
+  const duplicate = await f.run([steps[0]], options)
+  assert.equal(duplicate.report.results[0].steps[0].code, 'NOT_FOUND')
+  assert.ok(f.calls.every(([op]) => op === 'devices.list'))
+})
+
 test('platform filtering and authorization checks still apply to assigned input rows', async () => {
   const scoped = [
     { action: 'type', variable: 'city', platform: 'ios' },
