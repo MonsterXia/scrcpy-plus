@@ -22,12 +22,21 @@ interface NodeInfo {
   duplicate?: boolean
   duplicateLabel?: boolean
 }
+interface AndroidResource {
+  target?: NodeInfo | 'ambiguous' | 'unavailable'
+}
+// A comparison reads all selected IDs from the same hierarchy. Keep its
+// results local to the caller, separate from a tap's single fingerprint.
+export interface ComparisonLookup {
+  appId: string
+  resources: Map<string, AndroidResource>
+  observe(role: string, label: string, sensitive: boolean): void
+}
 export interface PhoneLayout {
   platform: PhonePlatform
-  android?: {
+  android?: AndroidResource & {
     fingerprint: string
     id: string
-    target?: NodeInfo | 'ambiguous' | 'unavailable'
   }
   width: number
   height: number
@@ -71,22 +80,25 @@ const xmlRect = /^\[\s*(-?\d+),\s*(-?\d+)\s*\]\[\s*(-?\d+),\s*(-?\d+)\s*\]$/
 interface Lookup {
   resourceId?: string
   controlTap?: boolean
+  comparison?: ComparisonLookup
 }
 
 function xmlLayout(
   source: string,
   artifact: Record<string, unknown>,
   platform: PhonePlatform,
-  { resourceId, controlTap }: Lookup,
+  { resourceId, controlTap, comparison }: Lookup,
 ) {
   if (/<!DOCTYPE|<!ENTITY/i.test(source)) unavailable()
   const doc = new DOMParser({ onError: () => unavailable() }).parseFromString(source, 'application/xml')
   const root = doc.documentElement
   if (!root) unavailable()
+  if (comparison && (!Number.isInteger(artifact.width) || !Number.isInteger(artifact.height))) unavailable()
   let width = Number(artifact.width),
     height = Number(artifact.height)
   let rotation: number | undefined
   if (platform === 'android') {
+    if (comparison && root.tagName !== 'hierarchy') unavailable()
     const value = root.getAttribute('rotation')
     if (value !== null && !/^[0-3]$/.test(value)) unavailable()
     if (value !== null) {
@@ -105,6 +117,10 @@ function xmlLayout(
       : undefined
   for (const el of elements) {
     const get = (key: string) => el.getAttribute(key) ?? ''
+    if (comparison && el.hasAttribute('truncated') && !/^(?:false|0)$/i.test(get('truncated'))) unavailable()
+    if (comparison && ['password', 'isPassword', 'editable', 'isEditable'].some(
+      key => el.hasAttribute(key) && !/^(?:true|false|0|1)$/i.test(get(key)),
+    )) unavailable()
     if (
       ['visible', 'visible-to-user', 'enabled', 'clickable'].some(
         (name) => el.hasAttribute(name) && !/^(true|false)$/.test(get(name)),
@@ -123,15 +139,18 @@ function xmlLayout(
     const clickable = get('clickable')
     const password = [get('password'), get('isPassword')].some(v => /^(true|1)$/i.test(v))
     const editable = [get('editable'), get('isEditable')].some(v => /^(true|1)$/i.test(v))
+    const owner = get('package') || get('bundleName')
+    const otherApp = comparison && owner && owner !== comparison.appId
+    const rawLabel = password && !comparison
+      ? ''
+      : get('text') || get('description') || get('content-desc') || get('accessibilityText')
     const node: NodeInfo = {
       parent,
       hidden,
       role,
-      sensitive: parent?.sensitive || inputRole.test(role) || password || editable,
-      key: (get('package') || get('bundleName')) + '/' + type,
-      label: password
-        ? ''
-        : clean(get('text') || get('description') || get('content-desc') || get('accessibilityText'), 121),
+      sensitive: parent?.sensitive || inputRole.test(role) || password || editable || !!otherApp,
+      key: owner + '/' + type,
+      label: password ? '' : clean(rawLabel, 121),
       bounds: coords ? (coords.slice(1).map(Number) as Bounds) : undefined,
       enabled: parent?.enabled !== false && get('enabled') !== 'false',
       actionable:
@@ -139,12 +158,14 @@ function xmlLayout(
       checked: get('checkable') === 'true' ? get('checked') === 'true' : undefined,
       focused: get('focused') === 'true' || undefined,
     }
+    comparison?.observe(role, node.sensitive ? rawLabel : node.label, !!node.sensitive)
     parents.set(el, node)
     // Count even hidden, disabled and co-located duplicates before building
     // the numbered list. A resource ID must belong to the foreground package.
     const id = get('resource-id')
-    if (android && id === android.id) {
-      if (android.target) android.target = 'ambiguous'
+    const resource = android && id === android.id ? android : comparison?.resources.get(id)
+    if (resource) {
+      if (resource.target) resource.target = 'ambiguous'
       else if (
         el.tagName === 'node' &&
         get('package') === id.split(':')[0] &&
@@ -153,17 +174,19 @@ function xmlLayout(
         node.enabled &&
         !hidden
       ) {
-        android.target = node
-      } else android.target = 'unavailable'
+        resource.target = node
+      } else resource.target = 'unavailable'
     }
     nodes.push(node)
   }
   return { width, height, rotation, nodes, android, reliable }
 }
 
-function iosLayout(source: string, { controlTap }: Lookup) {
+function iosLayout(source: string, { controlTap, comparison }: Lookup) {
   const data = JSON.parse(source)
   if (!isRecord(data) || !Array.isArray(data.elements) || data.elements.length > 10000) unavailable()
+  if (comparison && (data.truncated || !Number.isInteger(data.screenWidth) || !Number.isInteger(data.screenHeight)))
+    unavailable()
   const nodes: NodeInfo[] = []
   const ancestors: NodeInfo[] = []
   let reliable = true
@@ -175,6 +198,8 @@ function iosLayout(source: string, { controlTap }: Lookup) {
     }
     const depth = Number(item.depth ?? 0)
     if (!Number.isInteger(depth) || depth < 0 || depth > 128) unavailable()
+    if (comparison && (item.truncated || item.incomplete || depth > ancestors.length || !item.type.trim() ||
+        ['label', 'name'].some(key => key in item && typeof item[key] !== 'string'))) unavailable()
     ancestors.length = depth
     const parent = ancestors[depth - 1]
     const role = controlRole(item.type.trim().replace(/^XCUIElementType/, ''), controlTap)
@@ -190,18 +215,23 @@ function iosLayout(source: string, { controlTap }: Lookup) {
       )
         bounds = [x, y, x + width, y + height]
     }
+    const label = role === 'SecureTextField' && !comparison ? '' : clean(item.label, 121) || clean(item.name, 121)
     const node: NodeInfo = {
       parent,
       role,
       bounds,
       key: clean(item.name),
-      label: role === 'SecureTextField' ? role : clean(item.label, 121) || clean(item.name, 121),
+      label: role === 'SecureTextField' ? role : label,
       sensitive: parent?.sensitive || inputRole.test(role) || role === 'TextView',
       synthetic: role === 'SecureTextField' || !clean(item.label),
       hidden: parent?.hidden || item.visible === false,
       enabled: parent?.enabled !== false && item.enabled !== false,
       actionable: actions.test(role) || role === 'TextView',
       focused: item.focused === true || undefined,
+    }
+    if (comparison) {
+      const rawLabel = typeof item.label === 'string' && item.label.trim() ? item.label : item.name
+      comparison.observe(role, node.sensitive && typeof rawLabel === 'string' ? rawLabel : label, !!node.sensitive)
     }
     nodes.push(node)
     ancestors.push(node)
@@ -220,8 +250,10 @@ export function phoneLayout(platform: PhonePlatform, result: unknown, resourceId
   return parseLayout(platform, result, { resourceId })
 }
 
-export function phoneControlLayout(platform: PhonePlatform, result: unknown, resourceId?: string): PhoneLayout {
-  return parseLayout(platform, result, { controlTap: true, resourceId })
+export function phoneControlLayout(platform: PhonePlatform, result: unknown, lookup?: string | ComparisonLookup): PhoneLayout {
+  return parseLayout(platform, result, typeof lookup === 'string'
+    ? { controlTap: true, resourceId: lookup }
+    : { controlTap: true, comparison: lookup })
 }
 
 function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): PhoneLayout {
@@ -234,7 +266,11 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
     result.artifact.mimeType !== (platform === 'ios' ? 'application/json' : 'application/xml')
   )
     unavailable()
-  const source = Buffer.from(result.bytes).toString('utf8')
+  if (lookup.comparison && result.artifact.byteLength !== undefined &&
+      result.artifact.byteLength !== result.bytes.byteLength) unavailable()
+  const source = lookup.comparison
+    ? new TextDecoder('utf-8', { fatal: true }).decode(result.bytes)
+    : Buffer.from(result.bytes).toString('utf8')
   const { width, height, rotation, nodes, android, reliable } =
     platform === 'ios' ? iosLayout(source, lookup) : xmlLayout(source, result.artifact, platform, lookup)
   if (![width, height].every((v) => Number.isFinite(v) && v > 0 && v <= 16384)) unavailable()
