@@ -25,15 +25,15 @@ Hidden system packages:
   Package [${pkg}] (ffff):
     versionName=1.0`
 
-function fixture(responses, metadataReader, checkLeaseSignal = () => {}) {
+function fixture(responses, metadataReader, checkLeaseSignal = () => {}, target = key, verifyAttachment) {
   const module = { exports: {} }
   const calls = []
   const deps = {
     './androidAppMetadata': { readPackageMetadata: metadataReader || (async () => { throw new Error('not available') }) },
     './android': { withAndroidAdb: async (value, fn, signal) => {
-      assert.equal(value, key)
+      assert.equal(value, target)
       checkLeaseSignal(signal)
-      return fn({}, { generation: 1, assertCurrent() {} })
+      return fn({}, { generation: 1, assertCurrent() {}, verifyAttachment })
     } },
     './androidShell': { readAndroidShell: async (_adb, script, _limit, _timeout, signal) => {
       signal?.throwIfAborted()
@@ -147,6 +147,35 @@ test('rejects invalid package and component arguments before opening ADB', async
   assert.throws(() => apps.androidStartBundle(key, pkg, pkg + "/.Quo'te"))
   await assert.rejects(apps.androidUninstallBundle(key, pkg + '\n'))
   assert.deepEqual(calls, [])
+})
+
+test('shortcut resolves its launcher without a metadata upload and rechecks attachment and user', async () => {
+  const target = { key, androidAttachment: 42 }
+  const signal = new AbortController().signal
+  const launch = `am start --user 12 -n '${activity}'`
+  let user = '12', entry = activity, rejected = false, dispatched = 0, uploads = 0
+  const { apps, calls } = fixture({
+    [resolver]: () => entry,
+    [launch]: 'Starting: Intent { cmp=... }',
+    'am get-current-user': () => user,
+  }, () => { uploads++ }, actual => assert.equal(actual, signal), target, async () => {
+    if (rejected) throw Error('attachment changed')
+    if (entry === 'switch\n' + activity) user = '13'
+  })
+  const run = () => apps.androidStartFavorite(target, pkg, '12', () => { dispatched++ }, signal)
+  await run()
+  entry = 'other.package/.Launcher'
+  await assert.rejects(run(), /Missing Android activity/)
+  entry = activity
+  rejected = true
+  await assert.rejects(run(), /attachment changed/)
+  rejected = false
+  entry = 'switch\n' + activity
+  await assert.rejects(run(), /user changed/)
+  await assert.rejects(run(), /user changed/)
+  assert.equal(dispatched, 1)
+  assert.equal(uploads, 0)
+  assert.equal(calls.filter(command => command === launch).length, 1)
 })
 
 test('only associates processes whose name and UID match the active user package', async () => {

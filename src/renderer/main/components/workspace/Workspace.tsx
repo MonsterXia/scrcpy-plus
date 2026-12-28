@@ -11,6 +11,7 @@ import StartMirrorIcon from './StartMirrorIcon'
 import MultiMirrorIcon from './MultiMirrorIcon'
 import ScrollCapture from '../screenshot/ScrollCapture'
 import WorkspaceSearch from './WorkspaceSearch'
+import WorkspaceShortcuts from './WorkspaceShortcuts'
 import { pageLabel } from './pageLabel'
 import { ApplicationJump, connectionKey, type AppDestination } from '../application/appSearch'
 import useMainFeedback from './useMainFeedback'
@@ -158,6 +159,7 @@ export default observer(function Workspace({
           </div>
           <WorkspaceSearch onJump={setJump} />
           <div className={Style.actions}>
+            <WorkspaceShortcuts />
             <ScrollCapture active={panel === 'screenshot'} className={Style.secondaryButton}
               device={ready && !store.iosToolsInterrupted ? mirrorDevice : null} />
             {isToolPage(panel) && <StartMirroring ready={ready} device={mirrorDevice} />}

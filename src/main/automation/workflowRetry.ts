@@ -38,10 +38,19 @@ export class WorkflowRetry {
         identities.delete(device)
         throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
       }
-      const confirm = (inventory: unknown) => {
+      const check = (inventory: unknown) => {
         if (!initial) return changed()
-        initial.check(devices(inventory))
-        if (initial.status === 'stable') identities.set(device, initial.connection)
+        try {
+          initial.check(devices(inventory))
+        } catch (error) {
+          identities.delete(device)
+          throw error
+        }
+        return initial
+      }
+      const confirm = (inventory: unknown) => {
+        const target = check(inventory)
+        if (target.status === 'stable') identities.set(device, target.connection)
       }
       return async (operation, params, context) => {
         // A later step may follow a long wait. Check again immediately
@@ -58,7 +67,10 @@ export class WorkflowRetry {
           throw error
         })
         if (operation === 'devices.list') {
-          initial = bindWorkflowTarget(devices(result), device)
+          // Platform discovery can precede the lease lookup. A second listing must
+          // never replace the identity that authorized this run or grant a retry.
+          if (initial) check(result)
+          else initial = bindWorkflowTarget(devices(result), device)
           if (retryOf !== undefined && (initial?.status !== 'stable' || initial.connection !== allowed.get(device)))
             changed()
         } else if (operation === 'sessions.wait' && initial) {

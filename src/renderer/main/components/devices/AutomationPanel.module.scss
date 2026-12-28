@@ -291,10 +291,13 @@
     font-weight: 550;
   }
   .value {
-    flex: 1;
+    flex: 1 1 96px;
     min-width: 0;
     overflow-wrap: anywhere;
     user-select: text;
+  }
+  select {
+    flex: none;
   }
   .order {
     display: flex;

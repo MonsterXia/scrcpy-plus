@@ -12,7 +12,7 @@ import type {
   WorkflowRunInfo,
 } from '../../common/automation/desktopWorkflow'
 import type { WorkflowReport, WorkflowStep } from '../../common/automation/workflow'
-import { isAssertion, skippedAssertions, workflowVerdict } from '../../common/automation/workflowVerdict'
+import { isAssertion, reportSteps, skippedAssertions, workflowVerdict } from '../../common/automation/workflowVerdict'
 import { actionNames, reason, verdictLabel } from '../../common/automation/workflowLabels'
 
 // Take only structured outcome fields. Never retain identifiers, names,
@@ -32,14 +32,10 @@ function redact(report: WorkflowReport, script: WorkflowStep[], info: WorkflowRu
           skipped: row.skipped,
           unchecked: skippedAssertions(row, script),
           cleanupFailed: row.cleanupFailed,
-          steps: row.steps.map(({ index, action, ok, elapsedMs, code, outcome }) => ({
-            index,
-            action,
-            ok,
-            elapsedMs,
-            code,
-            outcome,
-          })),
+          steps: row.steps.map(({ index, action, ok, elapsedMs, code, outcome }) =>
+            ({ index, action, ok, elapsedMs, code, outcome })),
+          platformSkips: row.platformSkips?.map(({ index, action, platform, reason }) =>
+            ({ index, action, platform, reason })),
         } as const),
     ),
   }
@@ -53,7 +49,7 @@ function preview(data: ReturnType<typeof redact>): ReportPreview {
     language: getLocale(),
     title: t('flowHtmlTitle'),
     summary: t(data.checks ? 'flowSummary' : 'flowExecutionSummary', {
-      passed: devices.filter((d) => d.verdict === 'executed' || d.verdict === 'verified').length,
+      passed: devices.filter((d) => d.verdict === (data.checks ? 'verified' : 'executed')).length,
       total: devices.length,
       ms: data.elapsedMs,
     }),
@@ -62,11 +58,10 @@ function preview(data: ReturnType<typeof redact>): ReportPreview {
       name: t('flowAnonymousDevice', { number: i + 1 }),
       verdict: verdictLabel(row.verdict),
       time: time(row.elapsedMs),
-      steps: row.steps.map((step) => ({
+      steps: reportSteps(row).map((step) => ({
         action: step.index + ' · ' + labels[step.action],
         result: reason(step),
-        time: time(step.elapsedMs),
-        ok: step.ok,
+        ...('reason' in step ? { time: '' } : { time: time(step.elapsedMs), ok: step.ok }),
       })),
       notes: [
         t('flowRemaining', { count: row.skipped }),
@@ -83,7 +78,7 @@ export function reportHtml(data: ReportPreview) {
       const steps = row.steps
         .map(
           (step) =>
-            `<li${step.ok ? '' : ' class="failed"'}><span>${escape(step.action)}</span><span>${escape(
+            `<li${step.ok === false ? ' class="failed"' : ''}><span>${escape(step.action)}</span><span>${escape(
               step.result,
             )}</span><small>${escape(step.time)}</small></li>`,
         )
@@ -140,7 +135,8 @@ export class WorkflowExport {
         typeof description !== 'string' || description.length > 16000 ||
         (omitted !== undefined && omitted !== 'broken' && omitted !== 'released')) invalid()
     const result = this.data.devices[row]
-    if (!result || result.verdict === 'verified' || result.verdict === 'executed') invalid()
+    if (!result || result.verdict === 'verified' || result.verdict === 'executed' ||
+        result.verdict === 'notApplicable') invalid()
     const available = !!this.originals?.has(row) && !omitted
     if (screenshot !== undefined && (!available || typeof screenshot !== 'string')) invalid()
     const text = [

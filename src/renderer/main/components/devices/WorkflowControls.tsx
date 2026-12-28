@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
-import { phonePlatforms } from 'common/automation/phone'
+import { appliesTo, phonePlatforms } from 'common/automation/phone'
 import { maxSteps, type Workflow } from 'common/automation/workflow'
 import { mappedControl, parseProject, type ControlSelector } from 'common/automation/workflowProject'
 import type { ProjectEditorProps } from './WorkflowProject'
@@ -125,25 +125,24 @@ export const ControlPreview = observer(function ControlPreview({ script, targets
   targets: ITarget[]
   name: (device: string) => string
 }) {
-  const taps = script.steps.flatMap((step, index) =>
-    'control' in step ? [{ control: step.control, number: index + 1 }] : [],
-  )
-  if (!taps.length || !targets.length) return null
+  const rows = targets.flatMap(({ key, platform }) => script.steps.flatMap((step, index) => {
+    if (!('control' in step) || !appliesTo(step, platform)) return []
+    const { control } = step
+    return [{ key, number: index + 1, control, selector: mappedControl(script.project, control, platform) }]
+  }))
+  if (!rows.length) return null
   return (
     <section data-flow="control-preview">
       <h3>{t('flowControlPreview')}</h3>
       <p>{t('flowControlPreviewHint')}</p>
       <div className={Style.controlRows}>
-        {targets.flatMap(({ key, platform }) => taps.map(({ control, number }) => {
-          const selector = mappedControl(script.project, control, platform)
-          return (
-            <div key={key + '/' + number} data-control-device={key} data-control-step={number} data-missing={!selector}>
-              <span>{name(key)}</span>
-              <strong>{t('flowControlStep', { number, control })}</strong>
-              {selector ? <span>{description(selector)}</span> : <span className={Style.danger}>{t('flowControlMissing')}</span>}
-            </div>
-          )
-        }))}
+        {rows.map(({ key, number, control, selector }) => (
+          <div key={key + '/' + number} data-control-device={key} data-control-step={number} data-missing={!selector}>
+            <span>{name(key)}</span>
+            <strong>{t('flowControlStep', { number, control })}</strong>
+            {selector ? <span>{description(selector)}</span> : <span className={Style.danger}>{t('flowControlMissing')}</span>}
+          </div>
+        ))}
       </div>
     </section>
   )

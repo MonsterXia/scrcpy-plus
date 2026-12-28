@@ -24,6 +24,7 @@ import { init as initScreencastPreparation } from './lib/screencastPreparation'
 import { init as initUpdater } from './lib/updater'
 import { registerProblemReports } from './window/problemReport'
 import { initMirrorPin } from './window/mirrorPin'
+import { registerWorkspaceShortcuts } from './window/workspaceShortcuts'
 import { initMirrorOpacity } from './window/mirrorOpacity'
 import { showWin } from './window/main'
 
@@ -54,6 +55,7 @@ app.on('ready', () => {
   if (!webContents) throw new Error('Main window unavailable after startup')
   const disposeVideo = initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller, runtime.recordingSource, runtime.taps, runtime.register)
   initHarmonyToolDocument(webContents)
+  registerWorkspaceShortcuts()
   registerProblemReports()
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
   const disposeDeviceFiles = initDeviceFiles(webContents, devices.getCurrentDevice, refreshAndroidWorkspace)

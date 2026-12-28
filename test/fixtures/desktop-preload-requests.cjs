@@ -16,7 +16,12 @@ const args = {
   dismissDeviceFileRecovery: ['request'],
   cancelDeviceFiles: ['request'],
   mcpSetup: [], testMcp: [], phoneWorkflow: [{ command: 'status' }],
+  projectDeployment: [{ command: 'status', id: 'fixture' }],
   getDevices: [], getDeviceOverview: [key], getHarmonyTargets: [], getHarmonyOverview: [key],
+  runWorkspaceShortcut: [
+    { chord: 'Ctrl+Shift+A', kind: 'mirror', deviceId: 'harmony/fixture', deviceLabel: 'Phone' },
+    { key, platform: 'harmony', name: 'Phone', state: 'ready', connectionGeneration: 1 },
+  ],
   getTargets: [], getOverview: [key],
   diagnoseDevices: ['android'], openIosMirror: ['ios:01234567', 9, 'screenshots'],
   getHarmonyWebviewBundle: [key], inspectHarmonyWebview: [key, 123, 'page', 1],

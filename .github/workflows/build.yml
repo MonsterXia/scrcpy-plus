@@ -2,6 +2,11 @@ name: Release Build
 
 on:
   workflow_dispatch:
+    inputs:
+      sign_windows:
+        description: Require timestamped Windows signatures from the protected windows-release environment
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,57 +26,81 @@ jobs:
       env:
         RELEASE_REF: ${{ github.ref }}
       run: test "$RELEASE_REF" = refs/heads/master
+    # Never implicitly provision an unconfigured signing environment.
+    - name: Require configured Windows signing
+      if: inputs.sign_windows
+      env:
+        READY: ${{ vars.WINDOWS_SIGNING_READY }}
+      run: test "$READY" = true
 
   ios-wda:
     needs: release-source
     uses: ./.github/workflows/ios-wda-artifact.yml
 
   windows-release:
+    if: ${{ !inputs.sign_windows }}
     needs: [release-source, ios-wda]
     runs-on: windows-latest
     timeout-minutes: 35
     env:
       EXPECTED_ARCH: x64
+      WINDOWS_SIGNING: unsigned
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+    - &checkout-windows
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         persist-credentials: false
-    - uses: ./.github/actions/build-desktop-release
+    - &build-windows
+      uses: ./.github/actions/build-desktop-release
       with:
         shell: pwsh
-    - name: Package installer
+    - name: Package unsigned installer
       run: npm run pack -- --no-publish
-    - name: Install and smoke test Windows release artifact
+    - &check-windows
+      name: Install and smoke test Windows release artifact
       timeout-minutes: 10
       run: ./script/check-windows-install.ps1
-    - name: Verify the delivered iOS signer sources offline
+    - &verify-windows-kit
+      name: Verify the delivered iOS signer sources offline
       shell: bash
       run: python script/ios-sign/kit.py verify release/*/ios-sign-relink-x86_64-pc-windows-msvc.tar.gz
-    - name: Record Windows signature and hash
-      shell: pwsh
-      run: |
-        $pkg = Get-Content package.json -Raw | ConvertFrom-Json
-        $release = Join-Path release $pkg.version
-        $installer = Join-Path $release "$($pkg.productName)-$($pkg.version)-win-x64.exe"
-        $signature = Get-AuthenticodeSignature -LiteralPath $installer
-        @{
-          sourceCommit = $env:GITHUB_SHA
-          runUrl = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
-          installer = Split-Path $installer -Leaf
-          sha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
-          nsis7zSha256 = (Get-Content -Raw -LiteralPath "$installer.nsis7z.sha256").Trim()
-          authenticodeStatus = [string]$signature.Status
-          signer = $signature.SignerCertificate.Subject
-          installationAndStartup = 'passed'
-        } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $release 'verification-win-x64.json')
-    - name: Verify all release attachments are present
+    - &windows-attachments
+      name: Verify all release attachments are present
       id: attachments
       run: node script/check-release-attachments.mjs win-x64
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+    - &upload-windows
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: windows-release-x64
         if-no-files-found: error
         path: ${{ steps.attachments.outputs.paths }}
+
+  windows-signed-release:
+    if: inputs.sign_windows
+    needs: [release-source, ios-wda]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    environment: windows-release
+    env:
+      EXPECTED_ARCH: x64
+      WINDOWS_SIGNING: required
+      WINDOWS_PUBLISHER: ${{ vars.WINDOWS_PUBLISHER }}
+    steps:
+    - *checkout-windows
+    - *build-windows
+    - name: Sign Windows application and installer
+      env:
+        WINDOWS_SIGNING_ENDPOINT: ${{ vars.WINDOWS_SIGNING_ENDPOINT }}
+        WINDOWS_SIGNING_ACCOUNT: ${{ vars.WINDOWS_SIGNING_ACCOUNT }}
+        WINDOWS_SIGNING_PROFILE: ${{ vars.WINDOWS_SIGNING_PROFILE }}
+        AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+        AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      run: npm run pack -- --no-publish --windows-release
+    - *check-windows
+    - *verify-windows-kit
+    - *windows-attachments
+    - *upload-windows
 
   macos-release:
     needs: [release-source, ios-wda]
