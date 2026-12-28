@@ -113,6 +113,9 @@ async function main() {
       await action('stop').click()
       await released(2)
       await check(0)
+      const line = await chart.locator('[data-metric="memory"] path').first().getAttribute('d')
+      assert.equal(line.match(/M/g)?.length, 2)
+      assert.ok(!(await chart.innerText()).includes(labels.processSampleGap))
       assert.ok((await chart.locator('[data-peak="memory"]').innerText()).includes('37.5'))
       await capture('stopped')
 

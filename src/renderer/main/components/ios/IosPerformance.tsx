@@ -67,6 +67,11 @@ export default observer(function IosPerformance({ deviceKey, target }: {
       if (pending) void main.cancelIosWorkspace(pending).catch(() => {})
     }
   }, [deviceKey, target, mode])
+  function describe(point: Point) {
+    const previous = points[points.indexOf(point) + 1]
+    // A resume breaks the curve even if the user paused for less than five seconds.
+    return previous && point.time - previous.time > 5000 ? t('processSampleGap') : ''
+  }
   return <section data-ios-performance="" aria-label={t('processSampleTitle')}>
     <h2 ref={heading} tabIndex={-1}>{target.bundleId} · {t('iosToolsPid', { pid: target.pid })}</h2>
     <div className={Style.actions}>
@@ -81,8 +86,7 @@ export default observer(function IosPerformance({ deviceKey, target }: {
       </>}
     </div>
     {error && <p role="alert">{samplingError(error)}</p>}
-    {points.length > 0 && <Trends points={points} clock={clock} series={['memory']}
-      describe={point => point.state === 'gap' ? t('processSampleGap') : ''} />}
+    {points.length > 0 && <Trends points={points} clock={clock} series={['memory']} describe={describe} />}
     <p>{t('iosSampleSource')}</p>
   </section>
 })
