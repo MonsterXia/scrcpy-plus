@@ -1,36 +1,42 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from 'react'
+import { reaction, when } from 'mobx'
 import store from '../../store'
 import type { DeviceLogEntry, DeviceLogStreamId } from 'common/types'
 import { deviceLogsPage } from '../../workspace'
+import { offerWorkflowLog, receivingDuringRun } from './workflowLogs'
 
 type StreamHandle = DeviceLogStreamId | ''
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error'
 interface Sink {
   clear: () => void
-  append: (entry: DeviceLogEntry) => void
+  append: (entry: DeviceLogEntry, segment: number) => void
 }
 
-export function useLogStream(device: string | undefined, paused: boolean, active: boolean, sink: Sink) {
+export function useLogStream(device: string | undefined, paused: boolean, sink: Sink) {
+  const generation = store.toolDevice?.connectionGeneration
+  const attachment = store.toolDevice?.androidAttachment
   const [attempt, retry] = useState(0)
   const [id, setId] = useState<StreamHandle>('')
   const [phase, setPhase] = useState<Phase>('idle')
   const live = useRef({ paused, sink })
   live.current = { paused, sink }
   // Captured by native menu callbacks so a restart cannot clear the next stream.
-  const lifetime = useRef<{ handle: StreamHandle }>(undefined)
+  const lifetime = useRef<{ handle: StreamHandle; segment: number }>(undefined)
 
   useEffect(() => {
-    const version: { handle: StreamHandle } = { handle: '' }
+    const version = { handle: '' as StreamHandle, segment: 0 }
     lifetime.current = version
-    const current = () => lifetime.current === version && store.toolDevice?.key === device
+    const current = () => lifetime.current === version && store.toolDevice?.key === device &&
+      store.toolDevice?.connectionGeneration === generation && store.toolDevice?.androidAttachment === attachment
     live.current.sink.clear()
     setId('')
     setPhase(device ? 'loading' : 'idle')
     const offData = main.on('deviceLogEntry', (source, entry: DeviceLogEntry) => {
-      if (version.handle && current() && source === version.handle && store.panel === deviceLogsPage && !live.current.paused)
-        live.current.sink.append(entry)
+      if (version.handle && current() && source === version.handle && !live.current.paused &&
+          (store.panel === deviceLogsPage || receivingDuringRun(version.handle)))
+        live.current.sink.append(entry, version.segment)
     })
     const offEnd = main.on('deviceLogsEnded', source => {
       if (version.handle && current() && source === version.handle) {
@@ -53,32 +59,41 @@ export function useLogStream(device: string | undefined, paused: boolean, active
         if (current()) setPhase('error')
       }
     }
-    if (device) void open(device)
+    // A reconnect while the viewer is hidden must not open a replacement
+    // reader in the background. Wait until the user visits the log page.
+    const stopWaiting = device ? when(() => store.panel === deviceLogsPage, () => { void open(device) }) : undefined
     return () => {
       lifetime.current = undefined
+      stopWaiting?.()
       offData()
       offEnd()
       if (version.handle) void closeStream(version.handle)
     }
-  }, [device, attempt])
+  }, [device, generation, attachment, attempt])
+
+  useEffect(() => {
+    if (!device || !id || phase !== 'ready' || paused || lifetime.current?.handle !== id) return
+    return offerWorkflowLog({ device, id, generation, attachment })
+  }, [device, generation, attachment, id, phase, paused])
 
   useEffect(() => {
     const version = lifetime.current
     if (!id || version?.handle !== id) return
-    let pending = true
-    const owner = version
-    async function setReceiving(streamId: DeviceLogStreamId) {
-      try {
-        if (paused || !active) await main.pauseDeviceLogs(streamId)
-        else await main.resumeDeviceLogs(streamId)
-      } catch {
-        if (pending && owner === lifetime.current && owner.handle === streamId && store.toolDevice?.key === device)
-          setPhase('error')
-      }
-    }
-    void setReceiving(id)
-    return () => { pending = false }
-  }, [id, active, paused, device])
+    // Dispatch resume before the workflow IPC, even for a very short step.
+    const dispose = reaction(
+      () => !paused && (store.panel === deviceLogsPage || receivingDuringRun(id)),
+      receive => {
+        const segment = ++version.segment
+        const request = receive ? main.resumeDeviceLogs(id) : main.pauseDeviceLogs(id)
+        void request.catch(() => {
+          if (version === lifetime.current && version.handle === id && version.segment === segment)
+            setPhase('error')
+        })
+      },
+      { fireImmediately: true },
+    )
+    return dispose
+  }, [id, paused])
 
   function capture() {
     const version = lifetime.current

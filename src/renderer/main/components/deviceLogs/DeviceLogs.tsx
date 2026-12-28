@@ -29,8 +29,6 @@ export default observer(function DeviceLogs() {
   const [view, setView] = useState<'compact' | 'standard'>('standard')
   const [wrap, setWrap] = useState(false)
   const [paused, setPaused] = useState(false)
-  const segment = useRef(0)
-  useLayoutEffect(() => { segment.current++ }, [active, paused])
   const [populated, setPopulated] = useState(false)
   const [matched, setMatched] = useState(false)
   const [exceptions, setExceptions] = useState<ReturnType<typeof readExceptions>>()
@@ -67,9 +65,9 @@ export default observer(function DeviceLogs() {
     setPopulated(false)
     setMatched(false)
   }
-  function append(entry: DeviceLogEntry) {
+  function append(entry: DeviceLogEntry, segment: number) {
     if (!viewer.current) return
-    viewer.current.append({ ...viewerEntry(entry, android), segment: segment.current })
+    viewer.current.append({ ...viewerEntry(entry, android), segment })
     // Parse only while open and batch a burst of stream events into one scan.
     if (exceptions && !refresh.current) {
       refresh.current = setTimeout(() => {
@@ -86,7 +84,7 @@ export default observer(function DeviceLogs() {
     if (jump.current !== undefined) viewer.current?.reveal(jump.current)
     jump.current = undefined
   }, [displayFilter])
-  const stream = useLogStream(device, paused, active, { clear, append })
+  const stream = useLogStream(device, paused, { clear, append })
   useLayoutEffect(() => main.on('requestReportLogs', (request: string, key: string) => {
     const reply = (data: Parameters<typeof main.replyReportLogs>[1]) => {
       void main.replyReportLogs(request, data).catch(() => {})

@@ -69,7 +69,7 @@ function setup(hooks = {}) {
       return { observationToken: 'typed' }
     }
     if (op === 'apps.top') return { name: key === hooks.fail ? 'org.other' : 'org.example' }
-  }, undefined, { getForUpdate: () => history, set: (_, value) => { history = value } })
+  }, undefined, { getForUpdate: () => history, set: (_, value) => { history = value } }, undefined, hooks.logs)
   return {
     ...flow, writes, history: () => history,
     fingerprints: devices => devices.map(key => variableTarget(flow.devices, key)),
@@ -194,7 +194,10 @@ test('platform filtering and authorization checks still apply to assigned input 
     { action: 'type', variable: 'city', platform: 'ios' },
     { action: 'type', variable: 'account', platform: 'android' },
   ]
-  const f = setup({ capture: key => { if (key === beta) f.devices[1].state = 'unauthorized' } })
+  const f = setup({
+    capture: key => { if (key === beta) f.devices[1].state = 'unauthorized' },
+    logs: { read: () => assert.fail('Revoked target must not supply logs') },
+  })
   const result = await f.run(scoped, { variables, variableRows: [b, a], variableTargets: f.fingerprints(keys) })
   assert.deepEqual(f.writes, [[alpha, 'test-alpha']])
   for (const row of result.report.results) {
@@ -203,6 +206,8 @@ test('platform filtering and authorization checks still apply to assigned input 
   }
   assert.equal(result.report.results[1].steps[0].code, 'UNAUTHORIZED')
   assert.deepEqual(result.runInfo.eligible, [])
+  const request = { command: 'issue-logs', runId: result.runInfo.id, row: 1 }
+  assert.equal((await f.handle(request)).issueLogs, 'unavailable')
   assert.doesNotMatch(JSON.stringify([result, f.history()]), privateData)
 })
 

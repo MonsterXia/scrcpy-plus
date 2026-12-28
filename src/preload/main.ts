@@ -4,7 +4,7 @@ import type { IpcSetReportRecording, IpcReplyReportLogs, IpcReportLogs, IpcRepor
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidDraws, IpcProcessSample } from 'common/androidPerformance'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
-import type { IpcAndroidAudio, IpcAndroidAudioAck } from 'common/androidAudio'
+import type { IpcAndroidAudio, IpcAndroidAudioAck, IpcAndroidPlaybackPreferences } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
 import type { IpcMergedVideo } from 'common/mergedVideo'
@@ -17,6 +17,7 @@ import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreensho
 import type { RunIosWorkspace } from 'common/iosWorkspace'
 import type * as Desktop from 'common/types'
 import type { IpcMirrorOpacity } from 'common/mirrorOpacity'
+import type { CancelScreenshotRecognition, RecognizeScreenshot } from 'common/screenshotOcr'
 import type { IpcRestoreGroup } from 'common/mirrorGroup'
 import type { IpcGetStore, IpcSetStore } from 'share/common/types'
 import shared from 'share/preload/main'
@@ -104,6 +105,7 @@ const named = bindNamed({
   androidDraws: invoke<IpcAndroidDraws>,
   androidAudio: invoke<IpcAndroidAudio>,
   androidAudioAck: invoke<IpcAndroidAudioAck>,
+  androidPlaybackPreferences: invoke<IpcAndroidPlaybackPreferences>,
   androidRecording: invoke<IpcAndroidRecording>,
   androidQuality: invoke<Desktop.IpcAndroidQuality>,
   nativeMirrorOpen: invoke<Desktop.IpcNativeMirrorOpen>,
@@ -149,6 +151,8 @@ export default {
   runIosWorkspace: invoke<RunIosWorkspace>('ios:workspace'),
   cancelIosWorkspace: invoke<(id: string) => Promise<void>>('ios:cancelWorkspace'),
   iosWdaSnapshot: invoke<IpcIosWdaSnapshot>('ios:wdaSnapshot'),
+  recognizeScreenshot: invoke<RecognizeScreenshot>('screenshot:recognize'),
+  cancelScreenshotRecognition: invoke<CancelScreenshotRecognition>('screenshot:cancelRecognition'),
   saveIosWdaScreenshot: invoke<IpcSaveIosWdaScreenshot>('ios:saveWdaScreenshot'),
   cancelIosWdaSnapshot: invoke<IpcCancelIosWdaSnapshot>('ios:cancelWdaSnapshot'),
   sampleAndroidProcess: invoke<IpcProcessSample>('android:sampleProcess'),
