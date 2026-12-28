@@ -59,21 +59,25 @@ const Column = observer(function Column({ choice, state, attachment, toggle }: {
     let active = true
     let timer: ReturnType<typeof setTimeout> | undefined
     let history = new PerformanceHistory()
-    let identity: string | undefined
+    let previous: LabReading | undefined
     const read = async () => {
       const time = Date.now()
       const result: LabReading = await main.androidLab({ command: 'read', key, attachment, id })
         .catch(() => ({ sample: { state: 'unavailable' as const } }))
       if (!active) return
       const { sample, target, bundle } = result
-      if (sample.state === 'ok' && target) {
-        const next = JSON.stringify([target.generation, target.user, target.uid, target.pid, target.name, bundle, sample.start])
-        if (identity !== next) history = new PerformanceHistory()
-        identity = next
-      } else if (sample.state === 'changed' || sample.state === 'gone') {
+      // Discovery can identify a different app even when /proc is denied.
+      // Never put the previous app's peaks under the new label.
+      const old = previous?.target
+      if (sample.state === 'changed' || sample.state === 'gone' ||
+          (bundle && previous && bundle !== previous.bundle) ||
+          (target && old && (target.generation !== old.generation || target.user !== old.user ||
+            target.uid !== old.uid || target.pid !== old.pid || target.name !== old.name)) ||
+          (sample.state === 'ok' && previous?.sample.state === 'ok' && sample.start !== previous.sample.start)) {
         history = new PerformanceHistory()
-        identity = undefined
+        previous = undefined
       }
+      if (sample.state === 'ok') previous = result
       history.append(time, sample)
       setLast(result)
       setPoints(history.points)

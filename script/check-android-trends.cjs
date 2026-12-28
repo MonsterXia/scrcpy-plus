@@ -48,7 +48,7 @@ function labReads() {
       if (handle.stopped || handle.key !== key || handle.attachment !== attachment) return unexpected('stale read')
       const n = ++handle.count
       const bundle = 'org.example.' + key.split(':')[1]
-      if (globalThis.labDenied === key) return { bundle, sample: { state: 'unavailable' } }
+      if (globalThis.labDenied === key) return { bundle: globalThis.labReplacement ?? bundle, sample: { state: 'unavailable' } }
       return {
         bundle, target: { name: bundle, pid: 71, uid: '10100', user: '0', generation: attachment + 100 },
         sample: sample(2 * n, 50 * n * attachment, 128 / (2 ** (attachment - 1)), 20 * n * attachment),
@@ -268,8 +268,14 @@ async function lab({ app, page, report, capture, t }) {
   await column(one, 'error').waitFor()
   assert.ok((await column(one).innerText()).includes('org.example.one'))
   assert.deepEqual(await column(one).locator('[data-reading]').allTextContents(), ['—', '—', '—'])
+  assert.ok((await column(one).locator('[data-peak="memory"]').textContent()).includes('32.0'))
   await continuing()
   await capture('permission', dialog)
+  await app.evaluate(() => { globalThis.labReplacement = 'org.example.replacement' })
+  await column(one, 'error').getByText('org.example.replacement', { exact: false }).waitFor()
+  for (const peak of await column(one).locator('[data-peak]').allTextContents()) assert.ok(peak.includes('—'))
+  await continuing()
+  await capture('replacement', dialog)
   await column(one).locator('[data-action="lab-stop"]').click()
   await column(one, 'stopped').waitFor()
   await continuing()
