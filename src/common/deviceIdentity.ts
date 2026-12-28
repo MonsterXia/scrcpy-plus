@@ -24,3 +24,7 @@ export function deviceIdentityStatus(device: ITarget, targets: ITarget[]) {
 export function deviceId(device: ITarget, targets: ITarget[]) {
   if (deviceIdentityStatus(device, targets) === 'stable') return device.platform + '/' + device.key
 }
+
+export function appFavoritesKey(platform: ITarget['platform'], key: string, user?: string) {
+  return 'appFavorites/' + JSON.stringify([platform, key, user ?? null])
+}

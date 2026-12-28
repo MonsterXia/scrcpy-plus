@@ -113,6 +113,20 @@ test('a project alias confirms the same attachment after lease acquisition and r
   }
 })
 
+test('platform skips do not become failures or shift the step linked to a log buffer', async () => {
+  const { run, handle, reads } = simulation()
+  const { report, runInfo } = await run([
+    { action: 'pause', ms: 1, platform: 'harmony' },
+    { ...steps[0], platform: 'android' },
+  ])
+  assert.equal(report.results[2].noApplicableSteps, true)
+  assert.equal(report.results[1].steps[0].index, 2)
+  const request = { command: 'issue-logs', runId: runInfo.id }
+  assert.equal((await handle({ ...request, row: 2 })).error, 'INVALID_ARGUMENT')
+  assert.equal((await handle({ ...request, row: 1 })).issueLogs.source, 'Logcat')
+  assert.deepEqual(reads.map(r => r.device), [devices[1]])
+})
+
 test('the draft applies a UTC window to complete records, preserves edits and supports an empty selection', async t => {
   const { React, setup, load: render } = require('./helpers/workspace-renderer.cjs')
   const createRoot = setup()

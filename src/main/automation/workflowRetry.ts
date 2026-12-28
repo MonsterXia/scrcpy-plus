@@ -37,15 +37,24 @@ export class WorkflowRetry {
       let initial: ReturnType<typeof bindWorkflowTarget>
       const changed = (): never => {
         identities.delete(device)
+        logTargets.delete(device)
         throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
       }
-      const confirm = (inventory: unknown) => {
-        logTargets.delete(device)
-        identities.delete(device)
+      const check = (inventory: unknown) => {
         if (!initial) return changed()
-        initial.check(devices(inventory))
-        if (initial.logTarget) logTargets.set(device, initial.logTarget)
-        if (initial.status === 'stable') identities.set(device, initial.connection)
+        try {
+          initial.check(devices(inventory))
+        } catch (error) {
+          identities.delete(device)
+          logTargets.delete(device)
+          throw error
+        }
+        return initial
+      }
+      const confirm = (inventory: unknown) => {
+        const target = check(inventory)
+        if (target.logTarget) logTargets.set(device, target.logTarget)
+        if (target.status === 'stable') identities.set(device, target.connection)
       }
       return async (operation, params, context) => {
         // A later step may follow a long wait. Check again immediately
@@ -65,13 +74,10 @@ export class WorkflowRetry {
           throw error
         })
         if (operation === 'devices.list') {
-          // Project preflight checks discovery again after sessions.wait.
-          // Recheck an acquired lease instead of rebinding it to a new target.
-          if (logTargets.has(device)) {
-            confirm(result)
-            return result
-          }
-          initial = bindWorkflowTarget(devices(result), device)
+          // Platform discovery can precede the lease lookup. A second listing must
+          // never replace the identity that authorized this run or grant a retry.
+          if (initial) check(result)
+          else initial = bindWorkflowTarget(devices(result), device)
           if (retryOf !== undefined && (initial?.status !== 'stable' || initial.connection !== allowed.get(device)))
             changed()
         } else if (operation === 'sessions.wait' && initial) {

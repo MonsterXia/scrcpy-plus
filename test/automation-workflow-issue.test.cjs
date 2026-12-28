@@ -84,6 +84,22 @@ test('a single reviewed failure exports only its structured result, description 
   assert.match((await handle({ ...current, screenshot: undefined })).issueText, /were off/)
 })
 
+test('a platform exclusion cannot open an issue or hide a later failed step', async () => {
+  const { run, handle } = setup()
+  const excluded = { action: 'assert_text', text: 'private', platform: 'ios' }
+  const request = { command: 'preview-issue', row: 1, description: '' }
+  const skipped = await run([excluded])
+  assert.equal(skipped.report.results[1].noApplicableSteps, true)
+  assert.equal((await handle({ ...request, runId: skipped.runInfo.id })).error, 'INVALID_ARGUMENT')
+  const failed = await run([excluded, steps[1]], { captureFailures: true })
+  assert.equal(failed.failureImages[0].index, 2)
+  const { issueText } = await handle({ ...request, runId: failed.runInfo.id })
+  assert.match(issueText, /Failed step 2/)
+  assert.match(issueText, /ASSERTION_FAILED/)
+  assert.match(issueText, /Screenshot not selected/)
+  assert.doesNotMatch(issueText, /Failed step 1|private|android:/)
+})
+
 test('missing or mismatched images never substitute another step or device, including cleanup failures', async () => {
   const output = new WorkflowExport()
   const result = { device: 'one', passed: false, skipped: 1,

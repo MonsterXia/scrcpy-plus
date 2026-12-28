@@ -138,7 +138,8 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
               onChange={e => { setFrame(e.target.value); setBroken(false); setNote('') }}>
               <option value="">{t('baselineChoose')}</option>
               {checkpoint.frames.map(({ device, shot }, i) => <option key={device} value={i}>
-                {i + 1} · {names.get(device)}{shot.status !== 'captured' && ' · ' + t('baselineUnavailable')}
+                {i + 1} · {names.get(device)}{shot.status !== 'captured' &&
+                  ' · ' + t(shot.status === 'platform' ? 'checkpointPlatform' : 'baselineUnavailable')}
               </option>)}
             </select>
           </label>
@@ -146,10 +147,11 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
             <Preview key={frame} side="current" png={current.png} name={names.get(row.device) ?? t('baselineChoose')}
               failed={() => setBroken(true)} />
             <small>{details({ ...current.metadata, platform: row.platform })}</small>
-          </> : row && !match && <p>{t('baselineUnavailable')}</p>}
+          </> : row?.shot.status === 'platform' ? <p role="status">{t('checkpointPlatform')}</p>
+            : row && !match && <p>{t('baselineUnavailable')}</p>}
         </section>}
       </div>
-      {match && <p role="status" data-baseline-match={match}>{reasons[match]()}</p>}
+      {match && row?.shot.status !== 'platform' && <p role="status" data-baseline-match={match}>{reasons[match]()}</p>}
       {full && <p>{t('baselineLimit', { count: baselineLimit })}</p>}
       <div className={Style.actions}>
         {current && <>

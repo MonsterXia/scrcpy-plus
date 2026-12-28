@@ -45,6 +45,18 @@ async function fixture(t) {
   return { dir, file, selection, calls, desktop, handle: desktop() }
 }
 
+test('export and re-open preserve assigned platforms and omitted scopes without changing step numbers', async t => {
+  const { handle, desktop } = await fixture(t)
+  const scoped = { version: 1, steps: [
+    { action: 'tap', label: 'Continue', delayMs: 25, platform: 'android' },
+    { action: 'pause', ms: 25 },
+    { action: 'assert_app', name: 'test.app', platform: 'ios' },
+    { action: 'assert_text', text: 'Ready', platform: 'harmony' },
+  ] }
+  assert.deepEqual(await handle({ command: 'export-file', script: scoped }), { exportStatus: 'saved' })
+  assert.deepEqual(await desktop()(read), { imported: scoped })
+})
+
 test('a project keeps its platform mappings across desktop export and fresh-profile import', async t => {
   const { file, handle, desktop } = await fixture(t)
   const script = require('../docs/scrcpy-plus/automation/sp-check-project.json')
