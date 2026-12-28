@@ -7,6 +7,7 @@ import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ScreenshotEditor from './ScreenshotEditor'
 import ReportSteps, { describeStep } from './ReportSteps'
 import ReportLogs, { type LogSelection } from './ReportLogs'
+import IssueTemplates from './IssueTemplates'
 import Style from './ProblemReport.module.scss'
 
 interface Props {
@@ -59,9 +60,11 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
     reportLogsEmpty: t('reportLogsEmpty'), reportLogsLarge: t('reportLogsLarge'),
     reportLogsUnavailable: t('reportLogsUnavailable'), reportReading: t('reportReading'),
   }
+  const environment = fields.filter(([key]) => !removed.includes(key))
+    .map(([, label, value]) => label + ' · ' + (value || missing))
   const text = [
     t('reportTitle'),
-    ...fields.filter(([key]) => !removed.includes(key)).map(([, label, value]) => label + ' · ' + (value || missing)),
+    ...environment,
     '', t('reportSteps'), description, '',
     steps.length ? [t('reportActions'), t('reportStepScope'), ...steps.map(describeStep)].join('\n')
       : t(details?.history ? 'reportNoActions' : 'reportNotRecording'), '',
@@ -124,6 +127,10 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
       <h3>{t('reportPreview')}</h3>
       <pre>{text}</pre>
       {image && <img src={image} alt={t('screenshot')} />}
+      <IssueTemplates disabled={!details || logs?.missing === 'reportReading'} source={{
+        steps: [description, ...steps.map(describeStep)].filter(Boolean).join('\n'),
+        environment, hasLogs: !!logs?.token, editedImage: !!image && annotated,
+      }} />
       {status === 'expired' && <p role="alert">{t('reportExpired')}</p>}
       {status === 'failed' && <p role="alert">{t('reportFailed')}</p>}
       {status === 'saved' && <p role="status">{t('reportSaved')}</p>}
