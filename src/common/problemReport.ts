@@ -36,10 +36,19 @@ export interface ReportPreview {
 export type IpcReportDetails = () => Promise<ReportDetails>
 export type IpcSaveProblemReport = (preview: ReportPreview) => Promise<boolean | 'expired'>
 
+export interface ReportTrace {
+  time: number
+  end: number
+  processName: string
+  kind: 'crash' | 'stack'
+  lines: string[]
+}
+
 // Snapshots contain complete messages, never references to a live log stream.
 export interface ReportLogSnapshot {
   conditions: string
   rows: { time: number; text: string }[]
+  traces?: ReportTrace[]
 }
 export type ReportLogReply = ReportLogSnapshot & { stream: string }
 export type ReportLogs = ReportLogSnapshot & { token: string; source: 'HiLog' | 'Logcat' }

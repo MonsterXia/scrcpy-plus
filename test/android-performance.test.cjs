@@ -9,7 +9,7 @@ const stat = '123 (worker ) thread) S 1 0 0 0 0 0 0 0 0 0 45 5 0 0 0 0 0 0 12345
 const output = ['10', '100', '33.25 12.30', stat, 'Name: app.sample\nUid:\t1010020 1010020\nVmRSS:\t24576 kB\n',
   target.name, stat, '10']
 
-function sample(parts, selection = target) {
+function sample(parts, selection = target, network = false) {
   const adb = {}, controller = new AbortController()
   const { readProcessSample } = load('src/main/lib/devices/androidPerformance.ts', {
     './androidShell': { readAndroidShell: async (device, command, limit, timeout, signal) => {
@@ -20,11 +20,56 @@ function sample(parts, selection = target) {
       assert.ok(!command.includes(selection.name))
       assert.equal(command.split('/proc/123/stat;').length, 3)
       assert.doesNotMatch(command, /am start|force-stop|scrcpy-server/)
+      assert.equal(command.includes('dumpsys -t 1 netstats'), network)
+      if (typeof parts === 'function') return parts(command)
       return parts.join('\n#\n')
     } },
   })
-  return readProcessSample(adb, selection, controller.signal)
+  return readProcessSample(adb, selection, controller.signal, network)
 }
+
+test('network counters are opt-in, require the selected owner, and cannot invalidate other metrics', async () => {
+  const read = text => sample(output.toSpliced(6, 0, text), target, true)
+  const valid = await read('1010020 0 12345')
+  assert.deepEqual(valid.network, { state: 'ok', uid: target.uid, rx: 0, tx: 12345 })
+  const shared = { ...target, name: 'other.app' }
+  const other = await sample(output.with(5, shared.name).toSpliced(6, 0, '1010020 0 12345'), shared, true)
+  assert.deepEqual(other.network, valid.network)
+  assert.equal((await read('denied')).network.state, 'denied')
+  for (const text of ['', '10020 456 1', '1010020 -1 10', '1010020 1 9007199254740992',
+    '1010020 10 20\n1010020 10 20', '1010020 10 20 extra']) {
+    const result = await read(text)
+    assert.equal(result.network.state, 'unavailable')
+    assert.equal(result.rss, 24576)
+  }
+  const changed = output.toSpliced(6, 0, '1010020 0 12345').with(7, stat.replace('123456789', '345'))
+  assert.deepEqual(await sample(changed, target, true), { state: 'changed' })
+  await assert.rejects(sample([], { ...target, uid: '1010020; id' }, true), /Invalid/)
+})
+
+test('device filter accepts only a complete, unambiguous UID byte row from the expected map', async t => {
+  const { execFileSync } = require('node:child_process')
+  const awk = process.platform === 'win32'
+    ? require('node:path').join(process.env.ProgramFiles || 'C:/Program Files', 'Git/usr/bin/awk.exe') : 'awk'
+  if (process.platform === 'win32' && !require('node:fs').existsSync(awk)) return t.skip('Requires Git for Windows awk')
+  let filter
+  await sample(command => {
+    assert.doesNotMatch(command, /\/net\/dev|--poll|tcpdump/)
+    assert.match(command, /grep -q .*1010020.*\/proc\/123\/status/)
+    filter = command.match(/awk -v uid=1010020 '([^']+)'/)[1]
+    return ''
+  }, target, true)
+  const run = input => execFileSync(awk, ['-v', 'uid=' + target.uid, filter], { input, encoding: 'utf8' }).trim()
+  const row = '    1010020 12345678901 100 0 0\n'
+  const header = '  mAppUidStatsMap:\n    uid rxBytes rxPackets txBytes txPackets\n'
+  const end = '  mIfaceStatsMap:\n' + row + 'SCRCPY_NET_END\n'
+  const other = '    10100200 87 1 10 2\n    10020 2 1 3 1\n'
+  assert.equal(run(row + header + other + row + end), '1010020 12345678901 0')
+  assert.equal(run('Permission Denial: netstats\n'), 'denied')
+  for (const input of [header + row, header + other + end, header + row + row + end,
+    header.replace('rxBytes', 'rxPackets') + row + end, header + '    1010020 16 10\n' + end,
+    header.replace('mAppUidStatsMap', 'mStatsMapA') + row + end]) assert.equal(run(input), '')
+})
 
 test('process counters require matching stat identities, UID, cmdline and current user', async () => {
   assert.deepEqual(await sample(output), {
@@ -49,6 +94,45 @@ function counters(n) {
   return { state: 'ok', start: '100', uptime: 10 + 2*n, ticks: 200 + n*250, hz: 100, rss: 24576,
     draws: { stream: 'mirror/1', at: 2000*n, count: 1 + n*48 } }
 }
+
+test('UID network uses device seconds, distinguishes zero, and breaks both curves on reset or missing data', () => {
+  const history = new PerformanceHistory()
+  let time = 0
+  const add = (uptime, rx, tx, uid = target.uid) => {
+    const network = typeof rx === 'string' ? { state: rx } : { state: 'ok', uid, rx, tx }
+    history.append(time += 2000, { ...counters(0), uptime, network })
+    return history.points[0]
+  }
+  assert.equal(add(1, 100, 10).network, 'baseline')
+  const point = add(2.5, 400, 160)
+  assert.deepEqual([point.rx, point.tx, point.rxRate, point.txRate], [300, 150, 200, 100])
+  assert.equal(add(4, 400, 160).rxRate, 0)
+  assert.equal(add(6, 500, 100).network, 'reset')
+  assert.equal(add(8, 520, 100).rxRate, 10)
+  assert.equal(add(10, 0, 101).network, 'reset')
+  for (const state of ['denied', 'unavailable']) {
+    assert.equal(add(12, state).network, state)
+    assert.equal(add(14, 1000, 500).network, 'baseline')
+  }
+  assert.equal(add(14, 1200, 700).network, 'interval')
+  assert.equal(add(13, 1300, 800).network, 'interval')
+  assert.equal(add(19, 1400, 900).network, 'interval')
+  assert.equal(add(undefined, 1500, 950).network, 'interval')
+  assert.equal(add(23, 1600, 1000).network, 'baseline')
+  assert.equal(add(25, 1900, 1200, '1010056').network, 'baseline')
+  history.append(time += 1000, { state: 'paused' })
+  assert.equal(add(28, 2000, 1400).network, 'baseline')
+  time += 6000
+  assert.equal(add(30, 2100, 1450).network, 'interval')
+  for (const p of history.points.filter(p => p.network !== 'ok'))
+    assert.deepEqual([p.rx, p.tx, p.rxRate, p.txRate], Array(4).fill(undefined))
+  const points = [...history.points].reverse()
+  for (const [metric, peak] of [['rxRate', 200], ['txRate', 100]]) {
+    const graph = trend(points, timeAxis(points), metric)
+    assert.equal(graph.peak, peak)
+    assert.equal(graph.path.split('M').length, 3)
+  }
+})
 
 test('the time axis uses single-core CPU, resident MiB and real mirror draws independently', () => {
   const history = new PerformanceHistory()

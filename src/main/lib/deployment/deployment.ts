@@ -23,7 +23,7 @@ export interface InstallRequest {
 export interface DeploymentAdapter {
   extension: '.apk' | '.hap' | '.ipa'
   read(file: string): Promise<PackageMetadata>
-  inspect(target: ITarget): Promise<{ user?: string }>
+  inspect(target: ITarget, metadata: PackageMetadata): Promise<{ user?: string; status?: 'trust' | 'unavailable' }>
   install(request: InstallRequest): Promise<InstallResult>
 }
 interface Dependencies {
@@ -110,9 +110,10 @@ export class ProjectDeployment {
       else {
         try {
           this.check(target)
-          row.user = (await adapter.inspect(target)).user
+          const inspection = await adapter.inspect(target, metadata)
           this.check(target)
-          row.status = 'ready'
+          row.user = inspection.user
+          row.status = inspection.status ?? 'ready'
         } catch {
           row.status = 'disconnected'
         }

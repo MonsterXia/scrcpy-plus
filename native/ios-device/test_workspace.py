@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
@@ -80,6 +81,176 @@ class ProtocolTests(unittest.TestCase):
         row = workspace.app_row(BUNDLE, {'ApplicationType': 'System', 'UIFileSharingEnabled': True})
         self.assertFalse(row['user'])
         self.assertFalse(row['fileSharing'])
+
+
+class ProjectDeploymentTests(unittest.IsolatedAsyncioTestCase):
+    """In-memory usbmux, lockdown, Installation Proxy and AFC peers only."""
+
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.dict(os.environ, {'SCRCPY_PLUS_IOS_STAGING_ROOT': str(root)}))
+        self.directory = workspace.staging_directory(SERIAL)
+        self.ipa = root / 'fixture.ipa'
+        with zipfile.ZipFile(self.ipa, 'w') as package:
+            package.writestr('Payload/Fixture.app/Info.plist', plistlib.dumps({'CFBundleIdentifier': BUNDLE}))
+        self.scans = [[(17, SERIAL)]] * 3
+        self.enterContext(patch('usb_services.mux_socket'))
+        self.enterContext(patch('usb_services.mux_exchange', side_effect=self.mux))
+        self.port = self.enterContext(patch('usb_services.device_port'))
+        self.enterContext(patch('usb_services.LockdownSession.enable_tls'))
+        self.service = self.enterContext(patch('usb_services.PlistService', return_value=AsyncMock())).return_value
+        self.service.request.side_effect = self.reply
+        self.service.receive.return_value = {'Status': 'Complete'}
+        self.afc = self.enterContext(patch('usb_services.AfcFiles', return_value=AsyncMock())).return_value
+        self.afc.synchronized = True
+        self.dispatch = Mock()
+        self.reported_bundle = BUNDLE
+
+    def mux(self, _, request):
+        if request['MessageType'] == 'ReadPairRecord':
+            self.assertEqual(request['PairRecordID'], SERIAL)
+            return {'PairRecordData': plistlib.dumps({'HostID': 'fixture', 'SystemBUID': 'fixture'})}
+        self.assertEqual(request['MessageType'], 'ListDevices')
+        return {'DeviceList': [
+            {'DeviceID': 3, 'Properties': {'ConnectionType': 'Network', 'SerialNumber': SERIAL}},
+            *({'DeviceID': device_id, 'Properties': {'ConnectionType': 'USB', 'SerialNumber': serial}}
+              for device_id, serial in self.scans.pop(0)),
+        ]}
+
+    def reply(self, request):
+        if request.get('Request') == 'StartSession':
+            return {'SessionID': 'fixture', 'EnableSessionSSL': True}
+        if request.get('Request') == 'StartService':
+            self.assertIn(request['Service'], ('com.apple.mobile.installation_proxy', 'com.apple.afc'))
+            return {'Port': 1234}
+        self.assertEqual(request['Command'], 'Lookup')
+        if 'BundleIDs' in request['ClientOptions']:
+            self.assertEqual(request['ClientOptions']['BundleIDs'], [BUNDLE])
+        return {'LookupResult': {
+            BUNDLE: {'ApplicationType': 'User', 'CFBundleIdentifier': self.reported_bundle},
+            'com.example.Other': {'CFBundleIdentifier': 'com.example.Other'},
+        }}
+
+    async def run_request(self, op='install', *, pinned=True):
+        request = {'udid': SERIAL, 'op': op}
+        if pinned:
+            request['expectedDeviceId'] = 17
+            if op == 'apps':
+                request['bundleId'] = BUNDLE
+        if op == 'install':
+            request['path'] = str(self.ipa)
+        workspace.validate_request(request)
+        rows = []
+        await workspace.operate(request, rows.append, on_install_dispatch=self.dispatch)
+        return rows
+
+    def test_expected_device_id_is_a_positive_usb_id_for_apps_and_install_only(self):
+        for value in (None, False, True, '17', 17.0, 0, -1, 2**32):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'protocol'):
+                workspace.validate_request({'op': 'apps', 'udid': SERIAL, 'expectedDeviceId': value, 'bundleId': BUNDLE})
+        with self.assertRaisesRegex(ValueError, 'protocol'):
+            workspace.validate_request({'op': 'apps', 'udid': SERIAL, 'expectedDeviceId': 17})
+        with self.assertRaisesRegex(ValueError, 'protocol'):
+            workspace.validate_request({'op': 'uninstall', 'bundleId': BUNDLE, 'udid': SERIAL, 'expectedDeviceId': 17})
+
+    async def test_apps_require_one_matching_usb_attachment(self):
+        for inventory in ([], [(18, SERIAL)], [(17, SERIAL), (18, SERIAL)],
+                          [(17, SERIAL), (17, '98765432')], [(17, SERIAL)] * 2):
+            self.scans = [inventory]
+            with self.subTest(inventory=inventory), self.assertRaisesRegex(DeviceServiceError, 'disconnected'):
+                await self.run_request('apps')
+        self.port.assert_not_called()
+        self.scans = [[(17, SERIAL)]]
+        self.assertEqual([r['bundleId'] for r in await self.run_request('apps')], [BUNDLE])
+        self.assertEqual(self.service.request.await_args.args[0]['ClientOptions']['BundleIDs'], [BUNDLE])
+        self.assertEqual([call.args[0] for call in self.port.call_args_list], [17, 17])
+
+    async def test_verification_rejects_a_conflicting_bundle_identifier(self):
+        self.reported_bundle = 'com.example.Other'
+        self.assertEqual(await self.run_request('apps'), [])
+        self.assertEqual((await self.run_request('apps', pinned=False))[0]['bundleId'], BUNDLE)
+
+    async def test_install_reconnect_before_proxy_or_afc_never_uploads(self):
+        for earlier in (0, 1):
+            self.scans = [[(17, SERIAL)]] * earlier + [[(18, SERIAL)]]
+            with self.subTest(earlier=earlier), self.assertRaisesRegex(DeviceServiceError, 'disconnected'):
+                await self.run_request()
+        self.afc.open_upload.assert_not_awaited()
+        self.dispatch.assert_not_called()
+        self.service.send.assert_not_awaited()
+
+    async def test_missing_trust_stops_before_upload(self):
+        self.service.request.side_effect = None
+        self.service.request.return_value = {'Error': 'InvalidPairRecord'}
+        with self.assertRaisesRegex(DeviceServiceError, 'trust-computer'):
+            await self.run_request()
+        self.afc.open_upload.assert_not_awaited()
+        self.dispatch.assert_not_called()
+
+    async def test_change_after_upload_cleans_up_without_dispatch(self):
+        self.scans[-1] = [(18, SERIAL)]
+        with self.assertRaisesRegex(DeviceServiceError, 'disconnected'):
+            await self.run_request()
+        self.dispatch.assert_not_called()
+        self.service.send.assert_not_awaited()
+        self.afc.remove.assert_awaited_once_with(self.afc.open_upload.await_args.args[0])
+        self.assertFalse(list(self.directory.glob('*.pending-install')))
+
+    async def test_signature_rejection_is_redacted_and_definitive_only_for_project_installs(self):
+        for pinned, reply, code in (
+            (True, {'Error': 'InvalidCodeSignature'}, 'signature-invalid'),
+            (True, {'Error': 'ApplicationVerificationFailed',
+                    'ErrorDescription': 'A valid provisioning profile for this executable was not found: private'},
+             'signature-invalid'),
+            (False, {'Error': 'InvalidCodeSignature'}, 'install-failed'),
+            (True, {'Error': 'ApplicationVerificationFailed', 'ErrorDescription': 'private'}, 'install-failed'),
+        ):
+            self.scans = [[(17, SERIAL)]] * 3
+            self.service.receive.return_value = reply
+            with self.subTest(reply=reply, pinned=pinned), self.assertRaises(DeviceServiceError) as caught:
+                await self.run_request(pinned=pinned)
+            self.assertEqual(workspace.error_code(caught.exception, 'install'), code)
+            self.afc.remove.assert_awaited_with(self.afc.open_upload.await_args.args[0])
+            self.assertFalse(list(self.directory.glob('*.pending-install')))
+            self.assertFalse(list(self.directory.glob('*.ipa')))
+        self.assertEqual(self.dispatch.call_count, 4)
+        self.assertEqual(self.service.send.await_count, 4)
+
+    async def test_install_pins_both_services_and_rechecks_before_dispatch(self):
+        await self.run_request()
+        self.assertEqual(self.scans, [])
+        self.assertEqual([call.args[0] for call in self.port.call_args_list], [17] * 4)
+        self.dispatch.assert_called_once_with()
+        self.service.send.assert_awaited_once()
+        self.assertEqual(self.service.send.await_args.args[0]['Command'], 'Install')
+        self.afc.remove.assert_awaited_once_with(self.afc.open_upload.await_args.args[0])
+
+    async def test_marker_rename_failure_cannot_replace_a_confirmed_device_response(self):
+        rename = Path.rename
+
+        def fail_after_dispatch(path, target):
+            if path.suffix == '.pending-install':
+                raise PermissionError('fixture marker is locked')
+            return rename(path, target)
+
+        with patch.object(Path, 'rename', fail_after_dispatch):
+            await self.run_request()
+            self.afc.remove.assert_awaited_once_with(self.afc.open_upload.await_args.args[0])
+            self.service.receive.return_value = {'Error': 'InvalidCodeSignature'}
+            self.scans = [[(17, SERIAL)]] * 3
+            with self.assertRaisesRegex(DeviceServiceError, 'signature-invalid'):
+                await self.run_request()
+            self.afc.remove.assert_awaited_with(self.afc.open_upload.await_args.args[0])
+        self.assertFalse(list(self.directory.glob('*.pending-install')))
+        self.assertEqual(self.dispatch.call_count, 2)
+
+    async def test_lost_proxy_reply_remains_unknown(self):
+        self.service.receive.side_effect = ConnectionResetError()
+        with self.assertRaisesRegex(DeviceServiceError, 'install-outcome-unknown'):
+            await self.run_request()
+        self.dispatch.assert_called_once_with()
+        self.afc.remove.assert_not_awaited()
+        self.assertEqual(len(list(self.directory.glob('*.pending-install'))), 1)
 
 
 class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):

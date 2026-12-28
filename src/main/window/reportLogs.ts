@@ -32,6 +32,7 @@ export function logsCurrent(sender: WebContents, token?: string) {
 async function requestReportLogs(
   sender: WebContents, frame: IpcMainInvokeEvent['senderFrame'], key: string,
   source: ReportLogs['source'], matchesStream: (id: string) => boolean,
+  includeTraces = false,
 ): Promise<Snapshot> {
   const workspace = getWin('main')?.webContents
   if (!workspace || workspace.isDestroyed() || !frame) return 'unavailable'
@@ -44,7 +45,7 @@ async function requestReportLogs(
     if (event.sender === workspace && event.senderFrame === workspaceFrame) response.resolve(reply)
   })
   try {
-    workspaceFrame.send('requestReportLogs', request, key)
+    workspaceFrame.send('requestReportLogs', request, key, includeTraces)
     const reply = await response.promise
     if (typeof reply === 'string') return reply
     const { stream, conditions, rows } = reply
@@ -54,7 +55,7 @@ async function requestReportLogs(
     if (latest.get(sender) !== request || !valid()) return 'unavailable'
     const token = randomUUID()
     owners.set(sender, { token, valid })
-    return { token, source, conditions, rows }
+    return { token, source, conditions, rows, ...(includeTraces && reply.traces && { traces: reply.traces }) }
   } finally {
     clearTimeout(timer)
     pending.delete(request)
@@ -73,9 +74,9 @@ export function workflowLogSource(sender: WebContents) {
       if (!Number.isSafeInteger(generation) || (platform !== 'android' && platform !== 'harmony')) return 'unavailable'
       return platform === 'android'
         ? requestReportLogs(sender, sender.mainFrame, device, 'Logcat',
-          id => matchesWorkflowLogcat(id, device, generation))
+          id => matchesWorkflowLogcat(id, device, generation), true)
         : requestReportLogs(sender, sender.mainFrame, device, 'HiLog',
-          id => matchesHilog(id, device, generation))
+          id => matchesHilog(id, device, generation), true)
     },
     current: (token: string) => typeof token === 'string' &&
       getWin('main')?.webContents === sender && logsCurrent(sender, token),

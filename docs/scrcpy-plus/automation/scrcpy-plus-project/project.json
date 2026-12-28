@@ -1,0 +1,27 @@
+{
+  "scripts": [
+    {
+      "file": "scripts/flow-5ca61168c4c7650347cc.json",
+      "name": "Portable check",
+      "project": {
+        "apps": {
+          "demo": {
+            "android": "com.example.app",
+            "ios": "org.example.Demo"
+          }
+        },
+        "controls": {
+          "next": {
+            "android": {
+              "label": "Continue"
+            },
+            "ios": {
+              "label": "Continue"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "version": 1
+}

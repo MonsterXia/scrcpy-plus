@@ -22,6 +22,7 @@ import { WorkflowExport, type LogScope, type WorkflowLogSource, type SaveReport 
 import { checkpointIdentity, CheckpointBaselines } from './checkpointBaselines'
 import { WorkflowDrafts } from './workflowDraft'
 import type { workflowFiles } from './workflowFiles'
+import { ProjectTransfer } from './projectTransfer'
 import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
 import { workflowLibrary, type LibraryStore } from './workflowLibrary'
 
@@ -45,6 +46,7 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 
 export class DesktopWorkflow {
   readonly reviews: CheckpointReview
+  private transfer = new ProjectTransfer()
   private baselines?: CheckpointBaselines
   private checkpoint?: WorkflowCheckpoint
   private drafts: WorkflowDrafts
@@ -67,6 +69,7 @@ export class DesktopWorkflow {
 
   reset() {
     this.reviews.reset()
+    this.transfer.clear()
     this.drafts.clear()
     this.checkpoint = undefined
     this.exports = new WorkflowExport()
@@ -95,6 +98,12 @@ export class DesktopWorkflow {
           if (value.command === 'review-share') return this.reviews.share(value)
           if (value.command === 'review-result') return this.reviews.result(value)
           return this.reviews.cancel(value)
+        case 'project-preview-export':
+        case 'project-preview-import':
+        case 'project-save-export':
+        case 'project-save-import':
+        case 'project-discard':
+          return await this.transfer.handle(value, this.deps.store, files)
         case 'preview-repair':
           fields(value, 'runId', 'row', 'script')
           return await this.repairs.preview(value)
@@ -298,7 +307,7 @@ export class DesktopWorkflow {
               ...(failureImages && { missingImages }),
             }
             output.capture(report, run.script.steps, runInfo, failureImages,
-              this.deps.logs && { scopes, source: this.deps.logs })
+              this.deps.logs && { scopes, source: this.deps.logs, project: run.script.project })
             if (!abort.signal.aborted) {
               const rows = this.repairs.capture(run, report, runInfo, missingTargets)
               if (rows) runInfo.repairRows = rows
