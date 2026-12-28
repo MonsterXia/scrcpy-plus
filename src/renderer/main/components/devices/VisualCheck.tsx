@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import type { BaselineImage } from 'common/automation/checkpointBaseline'
+import { mapSide, validVersion, versionLimit, visualHistoryLimit } from 'common/automation/visualHistory'
+import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { t } from 'common/util'
 import { maxVisualPixels, renderDifference, visualVerdict, type PixelCounts } from './visualDiff'
 import Style from './CheckpointBaselines.module.scss'
@@ -11,21 +13,31 @@ interface Pair {
   current: Uint8Array
 }
 
-export const VisualCheck = observer(function VisualCheck({ saved, current }: Pair) {
+export const VisualCheck = observer(function VisualCheck({ saved, current, runId, frame }: Pair & {
+  runId: number; frame: number
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [threshold, setThreshold] = useState('0.1')
   const [mode, setMode] = useState('pair')
-  const [result, setResult] = useState<Pair & { counts?: PixelCounts }>()
+  const [result, setResult] = useState<Pair & { counts?: PixelCounts; cells?: number[] }>()
+  const [form, setForm] = useState(false)
+  const [version, setVersion] = useState('')
+  const [map, setMap] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<'full' | 'failed'>()
+  const [retained, setRetained] = useState(false)
   const { width, height } = saved.info
   const oversized = width * height > maxVisualPixels
   useEffect(() => {
     const target = canvas.current
     // Discard counts along with their canvas, including a quick A → B → A.
     setResult(undefined)
+    setRetained(false)
     if (oversized || !target) return
     const abort = new AbortController()
-    void renderDifference(target, saved.png, current, width, height, abort.signal, saved.info.regions).then(counts => {
-      if (!abort.signal.aborted) setResult({ saved, current, counts })
+    const cells = new Array<number>(Math.min(mapSide, width) * Math.min(mapSide, height)).fill(0)
+    void renderDifference(target, saved.png, current, width, height, abort.signal, saved.info.regions, cells).then(counts => {
+      if (!abort.signal.aborted) setResult({ saved, current, counts, cells })
     }).catch(() => {
       if (!abort.signal.aborted) setResult({ saved, current })
     })
@@ -41,6 +53,23 @@ export const VisualCheck = observer(function VisualCheck({ saved, current }: Pai
   const status = verdict ? verdict.passed ? 'pass' : 'fail' :
     oversized || fresh ? 'unavailable' : 'pending'
   const view = counts ? mode : 'pair'
+  async function keep() {
+    if (!counts || !verdict || !validVersion(version) || busy) return
+    setBusy(true)
+    try {
+      const response = await main.phoneWorkflow({
+        command: 'visual-keep', runId, frame, id: saved.id, revision: saved.revision, version, threshold,
+        ...counts, ...(map && { cells: result?.cells }),
+      })
+      if (!response.retained) {
+        const list = await main.phoneWorkflow({ command: 'visual-list' })
+        setError(list.visuals?.length === visualHistoryLimit ? 'full' : 'failed')
+        return
+      }
+      setRetained(true)
+      setForm(false)
+    } catch { setError('failed') } finally { setBusy(false) }
+  }
   return <section className={Style.visual} data-visual-mode={view} aria-label={t('visualCheck')}>
     <canvas ref={canvas} data-flow="visual-diff" role="img" aria-label={t('visualHighlight')}
       hidden={view !== 'diff'} />
@@ -55,8 +84,13 @@ export const VisualCheck = observer(function VisualCheck({ saved, current }: Pai
       </select>
       <label>{t('visualLimit')}
         <input data-flow="visual-threshold" type="number" min="0" max="100" step="0.01"
-          value={threshold} onChange={e => setThreshold(e.target.value)} aria-invalid={!!counts?.total && !verdict} />
+          value={threshold} onChange={e => { setThreshold(e.target.value); setRetained(false) }}
+          aria-invalid={!!counts?.total && !verdict} />
       </label>
+      <button type="button" data-action="visual-keep" disabled={!verdict}
+        onClick={() => { setForm(true); setError(undefined); setVersion(''); setMap(false); setRetained(false) }}>
+        {t('visualKeep')}
+      </button>
     </div>
     <p role="status" data-visual-verdict={status}>
       {verdict && counts ? t(verdict.passed ? 'visualPass' : 'visualFail', {
@@ -64,5 +98,25 @@ export const VisualCheck = observer(function VisualCheck({ saved, current }: Pai
       }) : oversized ? t('visualLarge') : !fresh ? t('visualPending') :
         counts?.total === 0 ? t('visualAllIgnored') : counts ? t('visualInvalidLimit') : t('visualDecodeError')}
     </p>
+    {retained && <small role="status">{t('visualRetained')}</small>}
+    {form && <Dialog title={t('visualKeep')} onDismiss={busy ? undefined : () => setForm(false)} closeLabel={t('close')}
+      footer={<DialogFooter>
+        <button type="button" data-tone="primary" data-action="visual-retain" disabled={busy || !validVersion(version)}
+          onClick={() => void keep()}>{t('visualKeep')}</button>
+        <button type="button" disabled={busy} onClick={() => setForm(false)}>{t('cancel')}</button>
+      </DialogFooter>}>
+      <div className={Style.retain} data-flow="visual-form">
+        <p>{t('visualLocal', { count: visualHistoryLimit })}</p>
+        <label>{t('visualVersion')}
+          <input data-flow="visual-version" value={version} maxLength={versionLimit} disabled={busy}
+            aria-invalid={!!version && !validVersion(version)} onChange={event => setVersion(event.target.value)} />
+        </label>
+        <p>{t('visualVersionHint')}</p>
+        <label><input type="checkbox" data-flow="keep-map" checked={map} disabled={busy}
+          onChange={event => setMap(event.target.checked)} />{t('visualKeepMap')}</label>
+        <p>{t('visualLegend')}</p>
+        {error && <p role="alert">{t(error === 'full' ? 'visualHistoryFull' : 'visualError')}</p>}
+      </div>
+    </Dialog>}
   </section>
 })

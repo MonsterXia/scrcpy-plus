@@ -4,6 +4,7 @@ import type { ComparisonFrame, FrameMetadata } from './frames'
 import type { Workflow, WorkflowReport } from './workflow'
 import type { PhonePlatform } from './phone'
 import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpointBaseline'
+import type { VisualCommand, VisualRecord } from './visualHistory'
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
 import type { ProjectFileCommand, ProjectPreview } from './projectFiles'
@@ -76,6 +77,7 @@ export type WorkflowCommand =
   | { command: 'save-repair'; runId: number; row: number; script: Workflow; id: string; name: string }
   | { command: 'reject-repair'; runId: number; row: number }
   | BaselineCommand
+  | VisualCommand
   | { command: 'drafts' }
   | { command: 'reject-draft'; id: string }
   | { command: 'save-draft'; id: string; name: string; script: Workflow }
@@ -146,6 +148,9 @@ export interface WorkflowResponse {
   repair?: RepairPreview
   baselines?: BaselineEntry[]
   baseline?: BaselineImage
+  visuals?: (VisualRecord & { replaced: boolean })[]
+  visualPreview?: { html: string; token: string }
+  retained?: boolean
   drafts?: WorkflowDraft[]
   imported?: Workflow
   history?: WorkflowHistory

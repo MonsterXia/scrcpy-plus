@@ -22,6 +22,7 @@ import { CheckpointReview } from './checkpointReview'
 import type { PhonePlatform } from '../../common/automation/phone'
 import { WorkflowExport, type LogScope, type WorkflowLogSource, type SaveReport } from './workflowExport'
 import { checkpointIdentity, CheckpointBaselines } from './checkpointBaselines'
+import { VisualReports } from './visualReports'
 import { WorkflowDrafts } from './workflowDraft'
 import type { workflowFiles } from './workflowFiles'
 import { ProjectTransfer } from './projectTransfer'
@@ -51,7 +52,8 @@ export class DesktopWorkflow {
   readonly reviews: CheckpointReview
   private transfer = new ProjectTransfer()
   private baselines?: CheckpointBaselines
-  private checkpoint?: WorkflowCheckpoint
+  private checkpoint?: WorkflowCheckpoint & { script: string }
+  private visuals?: VisualReports
   private drafts: WorkflowDrafts
   private exports = new WorkflowExport()
   private retries = new WorkflowRetry()
@@ -61,7 +63,10 @@ export class DesktopWorkflow {
   constructor(private deps: Dependencies) {
     this.reviews = new CheckpointReview(deps.reviewPlatforms)
     if (deps.historyStore) this.history = new LocalWorkflowHistory(deps.historyStore)
-    if (deps.baselineDirectory) this.baselines = new CheckpointBaselines(deps.baselineDirectory)
+    if (deps.baselineDirectory) {
+      this.baselines = new CheckpointBaselines(deps.baselineDirectory)
+      this.visuals = new VisualReports(deps.baselineDirectory, this.baselines)
+    }
     this.drafts = new WorkflowDrafts(deps.draftAccess)
     this.repairs = new WorkflowRepair(deps.call, deps.store)
   }
@@ -71,6 +76,7 @@ export class DesktopWorkflow {
   }
 
   reset() {
+    this.visuals?.reset()
     this.reviews.reset()
     this.transfer.clear()
     this.drafts.clear()
@@ -124,6 +130,13 @@ export class DesktopWorkflow {
             this.checkpoint = undefined
           }
           return {}
+        case 'visual-keep':
+        case 'visual-list':
+        case 'visual-delete':
+        case 'preview-visual-report':
+        case 'save-visual-report':
+          if (!this.visuals) invalid()
+          return await this.visuals.handle(value, () => this.checkpoint, saveReport)
         case 'baseline-list':
           fields(value)
           if (!this.baselines) invalid()
@@ -326,7 +339,8 @@ export class DesktopWorkflow {
               const rows = this.repairs.capture(run, report, runInfo, missingTargets)
               if (rows) runInfo.repairRows = rows
             }
-            if ((this.baselines || this.deps.reviewPlatforms) && output === this.exports) this.checkpoint = checkpoint
+            if ((this.baselines || this.deps.reviewPlatforms) && output === this.exports)
+              this.checkpoint = checkpoint && { ...checkpoint, script: scriptVersion(run.script) }
             let historyFailed = false
             try {
               this.history?.record(run.script, report, runInfo, startedAt, started)

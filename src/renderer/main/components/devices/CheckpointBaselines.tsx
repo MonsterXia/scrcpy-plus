@@ -11,6 +11,7 @@ import {
 import Style from './CheckpointBaselines.module.scss'
 import { VisualCheck } from './VisualCheck'
 import { RegionEditor } from './RegionEditor'
+import { VisualHistoryDialog } from './VisualHistoryDialog'
 
 const reasons = {
   missing: () => t('baselineUnavailable'),
@@ -52,6 +53,7 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
   const [error, setError] = useState(false)
   const [broken, setBroken] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [history, setHistory] = useState(false)
   const [confirm, setConfirm] = useState<'replace' | 'delete'>()
   const savedPicker = useRef<HTMLSelectElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -116,7 +118,11 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
   return <Dialog title={t('baselineTitle')} size="wide" onDismiss={writing ? undefined : close} closeLabel={t('close')}
     footer={<DialogFooter><button type="button" ref={closeButton} disabled={writing} onClick={close}>{t('close')}</button></DialogFooter>}>
     <div className={Style.body}>
-      <p>{t('baselinePrivacy')}</p>
+      <div className={Style.intro}>
+        <p>{t('baselinePrivacy')}</p>
+        <button type="button" data-action="visual-history" disabled={pending}
+          onClick={() => setHistory(true)}>{t('visualHistory')}</button>
+      </div>
       {error && <p role="alert">{t('baselineError')}</p>}
       <div className={Style.pair}>
         <section>
@@ -154,8 +160,8 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
             : row && !match && <p>{t('baselineUnavailable')}</p>}
         </section>}
       </div>
-      {match === 'compatible' ? saved && current && <div inert={writing} data-baseline-match={match} title={t('baselineCompatible')}>
-        <VisualCheck saved={saved} current={current.png} />
+      {match === 'compatible' ? saved && current && checkpoint && <div inert={writing} data-baseline-match={match} title={t('baselineCompatible')}>
+        <VisualCheck saved={saved} current={current.png} runId={checkpoint.runId} frame={Number(frame)} />
       </div> : match && row?.shot.status !== 'platform' && <p role="status" data-visual-verdict="unavailable"
         data-baseline-match={match}>{reasons[match]()}</p>}
       {full && <p>{t('baselineLimit', { count: baselineLimit })}</p>}
@@ -176,6 +182,7 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
           onClick={() => setConfirm('delete')}>{t('baselineDelete')}</button>}
       </div>
     </div>
+    {history && <VisualHistoryDialog close={() => setHistory(false)} />}
     {editing && saved && <RegionEditor saved={saved} close={() => setEditing(false)} applied={next => {
       setSaved(next)
       setEntries(entries.map(item => item.id === next.id ? { id: next.id, info: next.info } : item))
