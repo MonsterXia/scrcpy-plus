@@ -182,7 +182,7 @@ Windows x64 执行 `node --test test/automation-workflow-project.test.cjs`。桌
 
 默认隐藏输入内容。点「显示变量值」可临时核对，焦点离开按钮后恢复隐藏。「清空输入」、关闭分配模式、换机、离开自动化或修改脚本都会清空临时输入。提交运行时也会清空，即使取消或失败也需要重新输入。行名和变量值不写入脚本、历史、常规报告或应用日志。设备画面和剪贴板可能包含输入内容，请使用测试数据，分享截图前自行核对。
 
-桌面 `phoneWorkflow` 的 `run` 请求用 `variables` 传默认值、`variableRows` 传每行的设备和覆盖值、`variableTargets` 传预览时的连接信息。[变量校验](../../../src/common/automation/workflowVariables.ts)在启动服务前检查整批输入，按设备键分开传给执行器。[连接检查](../../../src/main/automation/workflowRetry.ts)在获取会话前后以及每次输入变量前核对目标。CLI 和 MCP 继续使用原有单组参数。
+桌面 `phoneWorkflow` 的 `run` 请求用 `variables` 传默认值，`variableRows` 传每行的设备和覆盖值。提供多行时必须用 `variableTargets` 按设备顺序传入预览时的连接信息。[变量校验](../../../src/common/automation/workflowVariables.ts)在启动服务前检查整批输入，按设备键分开传给执行器。[连接检查](../../../src/main/automation/workflowRetry.ts)在获取会话前后以及每次输入变量前核对目标。CLI 和 MCP 继续使用原有单组参数。
 
 [#513](https://github.com/MonsterXia/scrcpy-plus/issues/513) 的[桌面编辑器回归](../../../test/automation-variable-editor.test.cjs)覆盖切换设备、同键重连、分配错误和重跑确认。[执行回归](../../../test/automation-workflow-variables.test.cjs)用模拟设备核对并行输入、失败与取消隔离、历史和报告脱敏。
 

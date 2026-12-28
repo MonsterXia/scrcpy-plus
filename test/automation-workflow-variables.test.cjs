@@ -20,7 +20,10 @@ const script = { version: 1, steps }
 const variables = { city: 'test-default' }
 const a = { device: alpha, name: 'test-甲', values: { account: 'test-alpha' } }
 const b = { device: beta, name: 'test-B', values: { account: 'test-beta', city: 'test-city' } }
-const request = { command: 'run', script, devices: keys, variables, variableRows: [a, b], parallelism: 2 }
+const request = {
+  command: 'run', script, devices: keys, variables, variableRows: [a, b],
+  variableTargets: ['target-a', 'target-b'], parallelism: 2,
+}
 const invalid = { error: 'INVALID_ARGUMENT' }
 const privateData = /test-|variableRows|variableTargets/
 
@@ -42,7 +45,7 @@ test('the editor and IPC reject ambiguous assignments and invalid overrides befo
   await check('value', [a, { ...b, extra: 'test-x' }])
   for (const defaults of [{}, null, { ...variables, extra: 'x' }, { ...variables, account: '' }])
     await check('value', [a, b], defaults)
-  for (const variableTargets of [null, [], ['a'], ['a', 'a'], ['a', null]]) {
+  for (const variableTargets of [undefined, null, [], ['a'], ['a', 'a'], ['a', null]]) {
     assert.deepEqual(await desktop.handle({ ...request, variableTargets }), invalid)
   }
   assert.deepEqual(await desktop.handle({ ...request, devices: [alpha, alpha] }), invalid)
@@ -137,14 +140,15 @@ test('per-device rows preserve the full workflow when checking a project app ali
 test('cancellation clears eligibility and the next single-group run cannot inherit queued or active data', async () => {
   const hooks = { write: async () => f.cancel() }
   const f = setup(hooks)
-  const stopped = await f.run(steps, { variables, variableRows: [a, b], parallelism: 1 })
+  const bindings = { variables, variableRows: [a, b], variableTargets: f.fingerprints(keys) }
+  const stopped = await f.run(steps, { ...bindings, parallelism: 1 })
   assert.equal(stopped.report.passed, false)
   assert.deepEqual(stopped.runInfo.eligible, [])
   assert.deepEqual(f.writes, [[alpha, 'test-alpha']])
   assert.doesNotMatch(JSON.stringify([stopped, f.history()]), privateData)
   f.calls.length = f.writes.length = 0
   assert.deepEqual(await f.run(steps, { variables }), invalid)
-  assert.deepEqual(await f.run(steps, { variables, variableRows: [a, b], retryOf: stopped.runInfo.id }), invalid)
+  assert.deepEqual(await f.run(steps, { ...bindings, retryOf: stopped.runInfo.id }), invalid)
   assert.deepEqual(f.calls, [])
   hooks.write = undefined
   const fresh = await f.run(steps, { variables: { account: 'test-single', city: 'test-both' } })

@@ -79,6 +79,7 @@ export type WorkflowCommand =
       retryOf?: number
       variables: Record<string, string>
       variableRows?: WorkflowVariableRow[]
+      // Required with variableRows, in devices order. Optional for legacy single-group calls.
       variableTargets?: string[]
     }
 

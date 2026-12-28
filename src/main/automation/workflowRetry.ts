@@ -19,7 +19,9 @@ export class WorkflowRetry {
 
   begin(run: WorkflowRun, retryOf: unknown, call: PhoneRequest, variableTargets?: unknown) {
     const selected = new Map<string, string>()
-    if (variableTargets !== undefined) {
+    // Legacy single-group requests predate connection previews. Per-device
+    // bindings must always be tied to the connections that were previewed.
+    if (run.variablesByDevice || variableTargets !== undefined) {
       if (!Array.isArray(variableTargets) || variableTargets.length !== run.devices.length ||
           new Set(variableTargets).size !== run.devices.length) invalid()
       for (const [index, device] of run.devices.entries()) {
