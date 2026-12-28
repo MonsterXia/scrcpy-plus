@@ -45,6 +45,11 @@ export function folderSubtree(folders: readonly WorkflowFolder[], id: string) {
   return result
 }
 export const maxSaved = 30
+export type WorkflowVariableRow = {
+  name: string
+  device: string
+  values: Record<string, string>
+}
 export type WorkflowCommand =
   | ReviewCommand
   | ProjectFileCommand
@@ -89,6 +94,9 @@ export type WorkflowCommand =
       checkpoint?: number
       retryOf?: number
       variables: Record<string, string>
+      variableRows?: WorkflowVariableRow[]
+      // Required with variableRows, in devices order. Optional for legacy single-group calls.
+      variableTargets?: string[]
     }
 
 export interface RecordingStatus {

@@ -8,6 +8,7 @@ const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts', {
   '../../common/automation/protocol': protocol,
 })
 const { missingLocator } = load('src/common/automation/workflowRepair.ts')
+const { variableTarget } = load('src/common/automation/workflowRetry.ts')
 
 const device = 'android:serial123'
 const target = { label: 'Send', role: 'Button' }
@@ -46,7 +47,7 @@ function setup(t, locator = target) {
       await state.intercept?.(op)
       switch (op) {
         case 'devices.list': return { devices: state.devices }
-        case 'sessions.start': return { deviceKey: device, platform: 'android', sessionId: 'session', leaseId: 'lease' }
+        case 'sessions.start': return { deviceKey: params.device, platform: 'android', sessionId: 'session', leaseId: 'lease' }
         case 'sessions.wait':
         case 'sessions.get': return { state: 'running' }
         case 'sessions.release': return {}
@@ -116,6 +117,34 @@ test('review and rejection are read-only, saving keeps the original and only a s
   f.calls.length = 0
   assert.equal((await f.run(f.store.get('scripts')[1].script)).report.passed, true)
   assert.deepEqual(f.calls.filter(item => item.op.startsWith('input.')).map(item => item.op), ['input.tap', 'input.text'])
+})
+
+test('repair candidates exclude shared defaults and values from every device row', async t => {
+  const f = setup(t)
+  const other = 'android:serial456'
+  f.state.devices.push({ ...f.phone, key: other, connectionId: 'serial456', androidAttachment: 2 })
+  const devices = [device, other]
+  const script = { version: 1, steps: [
+    { action: 'type', variable: 'shared' },
+    { action: 'type', variable: 'query' },
+    { action: 'tap', ...target },
+  ] }
+  const { runInfo } = await f.handle('run', {
+    devices, script, variables: { shared: 'common-value' },
+    variableTargets: devices.map(key => variableTarget(f.state.devices, key)),
+    variableRows: [
+      { name: 'a', device, values: { query: 'first-value' } },
+      { name: 'b', device: other, values: { query: 'second-value' } },
+    ],
+  })
+  assert.deepEqual(runInfo.repairRows, [0, 1])
+  f.state.nodes = renamed + button('First-value', 40) + button('Second-value', 70) + button('Common-value', 100)
+  const fields = { runId: runInfo.id, row: 0, script }
+  const { repair } = await f.handle('preview-repair', fields)
+  assert.deepEqual(repair.choices.map(choice => choice.label), ['Submit'])
+  const { saved } = await f.handle('save-repair', { ...fields, id: repair.choices[0].id, name: 'copy' })
+  assert.equal(saved[0].script.steps.at(-1).label, 'Submit')
+  assert.doesNotMatch(JSON.stringify(saved), /-value/i)
 })
 
 test('platform skips preserve the original repair index and scope of the saved copy', async t => {
