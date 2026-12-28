@@ -229,6 +229,24 @@ function attachmentFixture(t, withUsb = false) {
   return { ...f, local, state, scan, start, commands, opens }
 }
 
+test('a Logcat lease opened by key cannot follow a replacement ADB transport with the same serial', async t => {
+  const f = attachmentFixture(t)
+  const first = await f.scan()
+  const stream = await f.acquireAndroidAdb(first.key)
+  assert.ok(stream.matchesAttachment(first.androidAttachment))
+  f.state.local = [{ ...f.local, transportId: 89n }]
+  const next = await f.scan()
+  assert.equal(next.key, first.key)
+  assert.notEqual(next.androidAttachment, first.androidAttachment)
+  assert.ok(!stream.matchesAttachment(first.androidAttachment))
+  assert.ok(!stream.matchesAttachment(next.androidAttachment))
+  await stream.release()
+  const fresh = await f.acquireAndroidAdb(next.key)
+  assert.ok(fresh.matchesAttachment(next.androidAttachment))
+  await fresh.release()
+  assert.ok(!fresh.matchesAttachment(next.androidAttachment))
+})
+
 test('Android attachments survive ordinary lease release but not a same-serial replacement or an observation gap', async t => {
   const f = attachmentFixture(t)
   const original = await f.scan()

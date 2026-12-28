@@ -31,6 +31,7 @@ import { WorkflowHistoryDialog } from './WorkflowHistory'
 import DeploymentDialog from './DeploymentDialog'
 import Style from './AutomationPanel.module.scss'
 import { deviceLabels } from './deviceProfiles'
+import { receiveDuringRun, workflowLogFor, type WorkflowLog } from '../deviceLogs/workflowLogs'
 
 interface Props {
   active: boolean
@@ -76,6 +77,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     initial.filter((key) => keys.includes(key)).slice(0, maxDevices),
   )
   const devices = selected.filter((key) => keys.includes(key))
+  const stream = workflowLogFor(ready)
+  const availableLog = stream && devices.includes(stream.device) ? stream : undefined
+  const [log, setLog] = useState<WorkflowLog>()
+  useEffect(() => {
+    if (!active || log !== availableLog) setLog(undefined)
+  }, [active, availableLog, log])
   const [script, setScript] = useState<Workflow>({ version: 1, steps: [] })
   const { steps } = script
   // Keep suggestions outside the script. Object identity follows reordering
@@ -228,6 +235,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     })
     const variables = Object.fromEntries(names.map((key) => [key, values[key]]))
     setValues({})
+    const stopReceiving = receiveDuringRun(log === availableLog ? log : undefined, selected)
+    setLog(undefined)
     try {
       const result = await main.phoneWorkflow({
         command: 'run',
@@ -250,6 +259,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     } catch {
       setError('uncertain')
     } finally {
+      stopReceiving?.()
       revision.current++
       setRunning(undefined)
     }
@@ -581,6 +591,18 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
                 onChange={(e) => setCaptureFailures(e.currentTarget.checked)}
               />
               {t('flowCaptureFailure')}
+            </label>
+          )}
+          {!running && !!steps.length && availableLog && (
+            <label className={Style.capture}>
+              <input
+                type="checkbox"
+                data-flow="logs"
+                disabled={busy || editing}
+                checked={log === availableLog}
+                onChange={e => setLog(e.currentTarget.checked ? availableLog : undefined)}
+              />
+              {t('flowReceiveLogs', { name: name(availableLog.device) })}
             </label>
           )}
           {running ? (

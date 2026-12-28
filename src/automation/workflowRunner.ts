@@ -16,6 +16,7 @@ interface RunContext {
 interface BatchOptions extends RunContext {
   failureImages?: FailureImage[]
   missingImages?: Record<number, MissingImage>
+  onFailure?: (deviceIndex: number, start: number, end: number) => void
   checkpoint?: { frames: WorkflowCheckpoint['frames']; index: number; read: ReadCheckpoint }
   progress?: (deviceIndex: number, completed: number) => void
 }
@@ -196,6 +197,8 @@ async function executeBatch(
           if ((interactive || image) && isRecord(screen)) attachScreen(result, screen)
           entry.ok = true
         } catch (error) {
+          // Exclude optional diagnostics and session teardown from the step window.
+          options.onFailure?.(index, since, Date.now())
           Object.assign(entry, failedStep(error))
           // A failed assertion is read-only. Keep its original result even if
           // the optional diagnostic screenshot cannot be captured.

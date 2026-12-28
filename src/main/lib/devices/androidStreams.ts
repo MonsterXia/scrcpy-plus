@@ -77,7 +77,7 @@ class AndroidStream {
     readonly kind: 'shell' | 'logcat',
     private process: StreamProcess,
     private release: () => Promise<void>,
-    readonly log?: { key: string; adb: Adb },
+    readonly log?: { key: string; adb: Adb; matchesAttachment: (id: number) => boolean },
   ) {
     this.id = 'android:' + kind + ':' + randomUUID()
     this.reader = process.output.getReader()
@@ -155,7 +155,7 @@ class AndroidStream {
 }
 
 async function openStream(key: string, kind: 'shell' | 'logcat', signal: AbortSignal) {
-  const { adb, release } = await acquireAndroidAdb(key, signal)
+  const { adb, release, matchesAttachment } = await acquireAndroidAdb(key, signal)
   let cancel: (() => void) | undefined
   try {
     signal.throwIfAborted()
@@ -175,7 +175,7 @@ async function openStream(key: string, kind: 'shell' | 'logcat', signal: AbortSi
         throw signal.reason
       }
       signal.removeEventListener('abort', cancel!)
-      const session = new AndroidStream(kind, child, release, kind === 'logcat' ? { key, adb } : undefined)
+      const session = new AndroidStream(kind, child, release, kind === 'logcat' ? { key, adb, matchesAttachment } : undefined)
       sessions.set(session.id, session)
       return session.id
     })])
@@ -201,6 +201,11 @@ export function androidCreateShell(key: string) {
 export function matchesLogcat(id: string, key: string, mirror: AndroidMirror) {
   const log = sessions.get(id)?.log
   return !!log && log.key === key && mirror.ownsLogConnection(log.adb)
+}
+
+export function matchesWorkflowLogcat(id: string, key: string, attachment: number) {
+  const log = sessions.get(id)?.log
+  return !!log && log.key === key && log.matchesAttachment(attachment)
 }
 
 export function androidOpenLogcat(key: string) {

@@ -878,6 +878,119 @@ test('device logs: late open after unmount is closed and failed opens offer retr
   assert.deepEqual(f.closed, ['late'])
 })
 
+test('a workflow can resume only the selected open log stream for one run', async t => {
+  const shared = load('src/renderer/main/components/deviceLogs/workflowLogs.ts')
+  let viewer
+  const logs = await logFixture(t, {}, current => { viewer = current }, { './workflowLogs': shared })
+  const targets = ['A', 'B'].map(key => ({ key, name: 'Device', platform: 'harmony', state: 'ready' }))
+  const requests = []
+  const flow = await fixture(t, 'devices/AutomationPanel', {
+    mocks: { '../deviceLogs/workflowLogs': shared },
+    props: { active: true, initial: ['B'], targets, sessions: [], setBusy() {} },
+    main: {
+      phoneWorkflow(request) {
+        if (request.command !== 'run') return Promise.resolve({})
+        const call = deferred()
+        requests.push({ ...call, control: logs.control.at(-1) })
+        return call.promise
+      },
+    },
+  })
+  const option = () => flow.host.querySelector('[data-flow="logs"]')
+  const click = element => act(async () => element.click())
+  const run = () => click(flow.host.querySelector('[data-action="flow-run"]'))
+  const select = () => click(flow.host.querySelector('[data-flow-device="A"]'))
+  const page = panel => act(async () => runInAction(() => { logs.store.panel = panel }))
+  const emit = (id, message) => act(async () => logs.listeners.get('deviceLogEntry')(id, {
+    date: new Date(1000), pid: 1, tid: 2, level: 6, tag: 'Runtime', message,
+  }))
+  await act(async () => {
+    const action = flow.host.querySelector('[data-flow="action"]')
+    action.value = 'observe'
+    action.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  await click(flow.host.querySelector('[data-action="flow-add"]'))
+  await page('devices')
+  await select()
+  assert.equal(option(), null)
+  await select()
+  await act(async () => logs.opens[0].resolve('first'))
+  assert.equal(option(), null, 'a selected device of the same model does not qualify')
+  await select()
+  assert.equal(option().checked, false)
+  await run()
+  assert.deepEqual(requests[0].control, ['pause', 'first'])
+  await emit('first', 'hidden')
+  await act(async () => requests[0].resolve({}))
+  await click(option())
+  await select()
+  await select()
+  assert.equal(option().checked, false, 'deselection revokes opt-in')
+  await click(option())
+  await run()
+  assert.deepEqual(requests[1].control, ['resume', 'first'])
+  await emit('other', 'wrong source')
+  await emit('first', 'one\n stack')
+  await act(async () => requests[1].reject(Error('workflow interrupted')))
+  assert.deepEqual(logs.control.at(-1), ['pause', 'first'])
+  assert.equal(option().checked, false)
+  await emit('first', 'after completion')
+  assert.deepEqual(viewer.snapshot('all').map(row => row.message), ['one\n stack'])
+  assert.equal(logs.opens.length, 1)
+
+  await click(option())
+  await run()
+  await page('hilog')
+  await click(button(logs.host, 'pause'))
+  await page('devices')
+  await emit('first', 'manually paused')
+  await act(async () => requests[2].resolve({}))
+  assert.equal(option(), null)
+  assert.equal(viewer.snapshot('all').length, 1)
+  await page('hilog')
+  await click(button(logs.host, 'resume'))
+  await page('devices')
+  await click(option())
+  await run()
+  await act(async () => logs.listeners.get('deviceLogsEnded')('first'))
+  await page('hilog')
+  await click(button(logs.host, 'restart'))
+  await page('devices')
+  await act(async () => logs.opens[1].resolve('replacement'))
+  assert.deepEqual(logs.control.at(-1), ['pause', 'replacement'])
+  await emit('first', 'late')
+  await emit('replacement', 'same key after reconnect')
+  await act(async () => requests[3].resolve({}))
+  assert.equal(option().checked, false)
+  assert.equal(viewer.snapshot('all').length, 0)
+})
+
+test('an Android reattachment revokes workflow log access without reopening a hidden reader', async t => {
+  const shared = load('src/renderer/main/components/deviceLogs/workflowLogs.ts')
+  const logs = await logFixture(t, {}, undefined, { './workflowLogs': shared })
+  const phone = { key: 'android:A', platform: 'android', name: 'Phone', androidAttachment: 1 }
+  const change = values => act(async () => runInAction(() => Object.assign(logs.store, values)))
+  await change({ toolDevice: phone })
+  await act(async () => logs.opens[1].resolve('first'))
+  await change({ panel: 'devices' })
+  const original = shared.workflowLogFor([phone])
+  const replacement = { ...phone, androidAttachment: 2 }
+  assert.equal(shared.workflowLogFor([replacement]), undefined)
+  const stop = shared.receiveDuringRun(original, [phone.key])
+  assert.deepEqual(logs.control.at(-1), ['resume', 'first'])
+  await change({ toolDevice: replacement })
+  assert.deepEqual(logs.closed, ['first'])
+  assert.equal(logs.opens.length, 2)
+  assert.equal(shared.receivingDuringRun('first'), false)
+  await change({ panel: 'hilog' })
+  await act(async () => logs.opens[2].resolve('next'))
+  await change({ panel: 'devices' })
+  assert.equal(shared.workflowLogFor([replacement]).id, 'next')
+  assert.equal(shared.receiveDuringRun(original, [phone.key]), undefined)
+  assert.deepEqual(logs.control.at(-1), ['pause', 'next'])
+  stop()
+})
+
 async function setLogFilter(host, label, value) {
   const input = host.querySelector('input[type="search"][aria-label="' + label + '"]')
   assert.ok(input, 'Missing log filter: ' + label)
