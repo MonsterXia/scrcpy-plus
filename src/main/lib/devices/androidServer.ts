@@ -1,7 +1,9 @@
 import net from 'node:net'
 import { Readable } from 'node:stream'
+import { URL } from 'node:url'
 import { AdbServerClient } from '@yume-chan/adb'
 import { MaybeConsumable } from '@yume-chan/stream-extra'
+import { isLocalAdbUsbSerial, sameWirelessIdentity, type WirelessIdentity } from './androidTarget'
 
 // Share an already-running local ADB server; never launch/kill it or reconnect
 // its USB transport. Every socket below belongs exclusively to this client.
@@ -68,7 +70,75 @@ async function readBrand(client: AdbServerClient, transportId: bigint) {
   } finally { await socket.close() }
 }
 
-type LocalDevice = AdbServerClient.Device & { brand?: string }
+type LocalDevice = AdbServerClient.Device & { brand?: string; wireless?: boolean; ambiguous?: boolean }
+
+// These are identifiers already reported by host:devices-l. Never resolve a
+// service name, dial an endpoint or put a serial into a host service request.
+function wirelessEndpoint(serial: string) {
+  const service = /^(adb-[A-Za-z0-9_][A-Za-z0-9_-]{0,58}\._adb-tls-connect\._tcp)(?:\.local)?\.?$/.exec(serial)
+  if (service) return service[1].toLowerCase()
+  const match = /^(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:]{2,39}\]):([1-9]\d{0,4})$/.exec(serial)
+  if (!match || Number(match[2]) > 65535) return
+  const host = match[1]
+  if (net.isIPv4(host)) {
+    const first = Number(host.split('.')[0])
+    if (first > 0 && first !== 127 && first < 224) return serial
+    return
+  }
+  if (!net.isIPv6(host.slice(1, -1))) return
+  const normalized = new URL('http://' + host).hostname
+  if (normalized !== '[::]' && normalized !== '[::1]' && !/^\[(?:ff[0-9a-f]{2}:|::ffff:)/.test(normalized))
+    return normalized + ':' + match[2]
+}
+
+// Tango's normal list omits unsupported states and the usb: marker. Account
+// for conflicts across the full response before filtering selectable rows.
+function parseLocalDevices(list: string): LocalDevice[] {
+  const serials = new Map<string, number>()
+  const transports = new Map<bigint, number>()
+  const devices: LocalDevice[] = []
+  for (const line of list.split(/\r?\n/)) {
+    if (!line) continue
+    const [serial, ...fields] = line.split(/ +/)
+    const endpoint = wirelessEndpoint(serial)
+    const identity = endpoint ?? serial
+    serials.set(identity, (serials.get(identity) || 0) + 1)
+    const ids = fields.filter(field => field.startsWith('transport_id:')).map(field => field.slice('transport_id:'.length))
+    for (const id of ids) {
+      if (!/^\d{1,20}$/.test(id)) continue
+      const value = BigInt(id)
+      transports.set(value, (transports.get(value) || 0) + 1)
+    }
+    if (ids.length !== 1 || !/^[1-9]\d{0,19}$/.test(ids[0]) || BigInt(ids[0]) > 0xffffffffffffffffn) continue
+    if (endpoint ? fields.some(field => field.startsWith('usb:')) : !isLocalAdbUsbSerial(serial)) continue
+    const [device] = AdbServerClient.parseDeviceList(line, ['device', 'unauthorized', 'offline'])
+    if (device) devices.push(endpoint ? { ...device, wireless: true } : device)
+  }
+  for (const device of devices) {
+    const identity = wirelessEndpoint(device.serial) ?? device.serial
+    if (serials.get(identity) !== 1 || transports.get(device.transportId) !== 1) device.ambiguous = true
+  }
+  return devices
+}
+
+class LocalAdbClient extends AdbServerClient {
+  selected?: LocalDevice
+  override async getDevices() {
+    const connection = await this.createConnection('host:devices-l')
+    try {
+      const devices = parseLocalDevices(await connection.readString())
+      // createAdb lists again after selecting the transport. Reject any
+      // change before Tango can publish a client for this selection.
+      const selected = this.selected
+      if (selected && !devices.some(device => !device.ambiguous && device.state === 'device' &&
+          device.serial === selected.serial && device.transportId === selected.transportId &&
+          (!selected.wireless || sameWirelessIdentity(selected, device))))
+        throw new Error('Local ADB transport changed')
+      return devices
+    } finally { await connection.dispose() }
+  }
+}
+
 // The workspace polls every five seconds. Retain successful reads only while
 // the same serial and transport remain present and unambiguous.
 let knownBrands = new Map<string, string>()
@@ -83,17 +153,14 @@ export async function discoverLocalAdb(connector = new LocalAdbConnector(), read
   if (readBrands) knownBrands = current
   let brandTimer: ReturnType<typeof setTimeout> | undefined
   try {
-    const client = new AdbServerClient(connector)
-    const devices: LocalDevice[] = (await client.getDevices(['device', 'unauthorized', 'offline']))
-      .filter(device => /^[a-zA-Z0-9_.-]{1,128}$/.test(device.serial) && !device.serial.includes('._tcp') && !/^emulator-\d+$/.test(device.serial))
+    const client = new LocalAdbClient(connector)
+    const devices = await client.getDevices()
     if (!readBrands) return devices
-    const bySerial = Map.groupBy(devices, device => device.serial)
-    const byTransport = Map.groupBy(devices, device => device.transportId)
     // A slow or unsupported shell must not hide an otherwise usable device.
     brandTimer = setTimeout(() => connector.close(), 500)
     await Promise.all(devices.map(async device => {
       const { serial, transportId, model } = device
-      if (device.state !== 'device' || bySerial.get(serial)?.length !== 1 || byTransport.get(transportId)?.length !== 1) return
+      if (device.wireless || device.ambiguous || device.state !== 'device') return
       const key = JSON.stringify([serial, String(transportId), model])
       const brand = previous.get(key) ?? await readBrand(client, transportId).catch(() => undefined)
       if (brand) {
@@ -108,22 +175,25 @@ export async function discoverLocalAdb(connector = new LocalAdbConnector(), read
   } finally { clearTimeout(brandTimer); clearTimeout(timer); connector.close() }
 }
 
-export async function connectLocalAdb(serial: string, connector = new LocalAdbConnector(), expectedTransportId?: bigint) {
-  if (!/^[a-zA-Z0-9_.-]{1,128}$/.test(serial)) { connector.close(); throw new Error('Invalid local ADB USB serial') }
-  const client = new AdbServerClient(connector)
+export async function connectLocalAdb(serial: string, connector = new LocalAdbConnector(),
+  expectedTransportId?: bigint, wireless?: WirelessIdentity) {
+  if (wireless ? !wirelessEndpoint(serial) || typeof expectedTransportId !== 'bigint' || expectedTransportId <= 0n
+    : !isLocalAdbUsbSerial(serial)) { connector.close(); throw new Error('Invalid local ADB selection') }
+  const client = new LocalAdbClient(connector)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([(async () => {
-      const devices = await client.getDevices(['device', 'unauthorized', 'offline'])
-      const matches = devices.filter(device => device.serial === serial)
-      if (matches.length !== 1 || matches[0].state !== 'device')
-        throw new Error('Selected USB device is unavailable in local ADB')
-      const { transportId } = matches[0]
+      const devices = await client.getDevices()
+      const selected = devices.find(device => device.serial === serial && !!device.wireless === !!wireless)
+      if (!selected || selected.ambiguous || selected.state !== 'device')
+        throw new Error('Selected device is unavailable in local ADB')
+      const { transportId } = selected
       // Never retarget an earlier selection by serial, even when the outer
       // discovery found the same model and a single authorized device.
       if ((expectedTransportId !== undefined && transportId !== expectedTransportId) ||
-          devices.filter(device => device.transportId === transportId).length !== 1)
+          (wireless && !sameWirelessIdentity(wireless, selected)))
         throw new Error('Local ADB transport changed')
+      client.selected = selected
       const adb = await client.createAdb({ transportId })
       if (adb.serial !== serial) { await adb.close(); throw new Error('Local ADB device identity changed') }
       const close = adb.close.bind(adb)

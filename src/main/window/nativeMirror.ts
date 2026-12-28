@@ -98,15 +98,19 @@ class NativeMirrors {
   constructor() { setIosProvisioningBusy(udid => this.snapshots.has(`ios:${udid}`) || [...this.sessions.values()].some(s => s.target.connectionId === udid && !!s.backend && !['error','disconnected','stopping'].includes(s.info.state))) }
   setAutomationHooks(hooks: AutomationWindowHooks) { this.automationHooks = hooks }
   list() { return [...this.sessions.values()].map(session => ({ ...session.info })) }
-  getWindows() { return [...this.sessions.values()].filter(inUse).map(session => session.window) }
-  getSources() { return [...this.sessions.values()].filter(inUse)
+  getWindows() { return [...this.sessions.values()].filter(s => !s.info.wireless && inUse(s)).map(session => session.window) }
+  // Only a workspace focus request carries an attachment. Layouts, merged
+  // windows and automation see the regular sources exclusively.
+  getSources(attachment?: number) { return [...this.sessions.values()].filter(s =>
+    inUse(s) && s.info.wireless?.attachment === attachment &&
+    (!s.info.wireless || ['starting', 'running'].includes(s.info.state)))
     .map(session => ({ window: session.window, platform: session.target.platform, deviceKey: session.info.deviceKey, heading: session.target.mirrorHeading,
       claimGui: () => session.automation?.guiOpened(false) })) }
   // Query only an existing GUI on the very same ADB transport. A missed reply
   // is a gap, whereas two replies with an unchanged count mean a static image.
   async androidDraws(key: string, adb: Adb, signal: AbortSignal): Promise<MirrorDraws | undefined> {
     const session = [...this.sessions.values()].find(s => s.info.deviceKey === key)
-    if (!session?.ready || !inUse(session) || session.info.state !== 'running' || signal.aborted ||
+    if (!session?.ready || session.info.wireless || !inUse(session) || session.info.state !== 'running' || signal.aborted ||
         session.automation?.hasGui?.() === false || session.firstVideoSequence === undefined ||
         !(session.backend instanceof AndroidMirror)) return
     try { if (session.backend.playbackAdb() !== adb) return } catch { return }
@@ -208,8 +212,13 @@ class NativeMirrors {
       throw new Error('Unsupported mirror transport')
     }
     const key = target.key
+    const wireless = target.platform === 'android' && target.transport === 'network'
+    if (wireless && (!gui || target.state !== 'ready' || target.ambiguousIdentity || !target.connectionId ||
+        key !== 'android:wireless:' + target.connectionId || !Number.isSafeInteger(target.androidAttachment) ||
+        !target.androidAttachment || target.androidAttachment < 0)) throw Error('Wireless connection unavailable')
     const existing = [...this.sessions.values()].find(session => session.info.deviceKey === key)
     if (existing) {
+      if (wireless || existing.info.wireless) throw Error('Wireless mirror already open')
       // Only replace a lost window or a failed initial document. An explicit
       // stop must never turn a rejected start into a delayed new mirror.
       if (existing.stopping && (existing.window.isDestroyed() || existing.initialLoadFailed)) {
@@ -231,7 +240,7 @@ class NativeMirrors {
     const id = randomUUID()
     // Chromium can withhold VideoDecoder from file pages with web security disabled.
     const win = windows.create({
-      name: `native-mirror-${encodeURIComponent(key)}`, mirrorTarget: target, webSecurity: true, detachable: true,
+      name: `native-mirror-${wireless ? id : encodeURIComponent(key)}`, mirrorTarget: target, webSecurity: true, detachable: true,
       width: 480, height: 800, minWidth: 320, minHeight: 400,
     })
     const contents = win.mirrorView?.webContents ?? win.webContents
@@ -241,13 +250,14 @@ class NativeMirrors {
         Array.from(this.sessions.values(), session => session.target.mirrorTitle)),
       window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(),
       drawRequests: new Map(),
-      restoreMode: gui && !screenshotsOnly,
+      restoreMode: gui && !screenshotsOnly && !wireless,
       nextIosTarget: target.platform === 'ios' ? target : undefined,
       videoRequested: !screenshotsOnly && target.platform === 'ios' && target.transport === 'usb' }
-    if (!canRememberMirrorPreference(target)) session.info.preferenceStatus = 'temporary'
+    if (wireless) session.info.wireless = { endpoint: target.connectionId!, attachment: target.androidAttachment! }
+    else if (!canRememberMirrorPreference(target)) session.info.preferenceStatus = 'temporary'
     contents.on('blur', () => { session.pasteEpoch = Symbol() })
-    if (target.platform === 'android') {
-      session.info.quality = { requested: 'default' }
+    if (target.platform === 'android') session.info.quality = { requested: 'default' }
+    if (target.platform === 'android' && !wireless) {
       session.audio = new AndroidAudio(state => {
         if (session.ready && !contents.isDestroyed()) contents.send('androidAudioState', state)
       }, (data, sequence) => {
@@ -262,7 +272,7 @@ class NativeMirrors {
     }
     this.sessions.set(id, session)
     let cleanupFrame: Electron.WebFrameMain | undefined
-    session.automation = this.automationHooks?.({
+    if (!wireless) session.automation = this.automationHooks?.({
       target: session.target, mirrorId: id, window: win, contents, gui, close: () => this.stop(id),
       cleanupState: state => {
         session.info.cleanupOnly = true
@@ -571,7 +581,7 @@ class NativeMirrors {
   }
   inputBackend(key: string, geometry: MirrorDisplay | undefined) {
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)
-    if (!session || !session.ready || !inUse(session) || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
+    if (!session || session.info.wireless || !session.ready || !inUse(session) || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
     const backend = session.backend
     return (input: NativeMirrorInput, signal: AbortSignal, onDispatch?: () => void) => {
       validateNativeInput(input)
@@ -629,6 +639,7 @@ class NativeMirrors {
   }
   reportSource(event: Electron.IpcMainInvokeEvent): ReportSource {
     const session = this.owner(event)
+    if (session.info.wireless) throw Error('Report unavailable')
     const { backend, target } = session
     return {
       connected: () => session.automation?.hasGui?.() !== false && !!backend && session.backend === backend && session.ready &&
@@ -645,7 +656,7 @@ class NativeMirrors {
   private registerApkInstallation() {
     const androidOwner = (event: Electron.IpcMainInvokeEvent) => {
       const session = this.owner(event)
-      if (session.target.platform !== 'android') throw Error('Android installation unavailable')
+      if (session.target.platform !== 'android' || session.info.wireless) throw Error('Android installation unavailable')
       return session
     }
     ipcMain.handle('beginMirrorApkBatch', async (event): Promise<MirrorApkBatchId | 'connection-changed'> => {
@@ -798,7 +809,7 @@ class NativeMirrors {
     }
     const changeQuality = (session: Session, preset: AndroidPreset, reset = false) => {
       const quality = session.info.quality
-      if (!quality || typeof preset !== 'string' || !Object.hasOwn(androidPresets, preset))
+      if (session.info.wireless || !quality || typeof preset !== 'string' || !Object.hasOwn(androidPresets, preset))
         throw Error('Unsupported Android quality')
       const backend = session.backend
       const run = async () => {
@@ -821,6 +832,8 @@ class NativeMirrors {
     ipcMain.handle('nativeMirrorOpen', (event, restart?: boolean) => {
       const session = this.owner(event)
       if (restart !== undefined && typeof restart !== 'boolean') throw new Error('Invalid reconnect request')
+      if (session.info.wireless && (restart || session.starting || session.backend || session.info.state !== 'starting'))
+        throw Error('Select the current wireless connection again')
       if (restart && !session.starting) this.state(session, 'disconnected')
       return this.open(session)
     })
@@ -898,7 +911,7 @@ class NativeMirrors {
       if (!(backend instanceof AndroidMirror) && !(backend instanceof IosMirror)) throw new Error('Control unsupported')
       if (session.info.quality && session.info.state !== 'running') throw Error('Android painted frame unavailable')
       const android = !(backend instanceof IosMirror)
-      const confirmed = reportActions.native(event.sender, input, android)
+      const confirmed = session.info.wireless ? undefined : reportActions.native(event.sender, input, android)
       const normalized = android && input.type === 'touch' && input.action === 'cancel' ? { ...input, action: 'up' as const } : input
       const release = normalized.type === 'touch' && normalized.action === 'up'
       const displayed = backend instanceof IosMirror || release || backend.hasPaintedDisplay(input.display)
@@ -924,7 +937,7 @@ class NativeMirrors {
         }
         if (session.info.quality && (session.info.state !== 'running' || !inUse(session) || backend !== session.backend)) return
         let delivered = false
-        await mirrorRecording.observe(session.target.key, async () => {
+        const dispatch = async () => {
           // A rejected move must retire the recorded press in queue order.
           // Its cleanup release still goes to the device.
           if (!displayed) throw new DisplayChangedBeforeInput('Android painted frame unavailable')
@@ -936,7 +949,9 @@ class NativeMirrors {
           }).catch(error => {
             if (error !== pasteCancelled) throw error
           })
-        }, (capture, time, layout) => {
+        }
+        if (session.info.wireless) return dispatch()
+        await mirrorRecording.observe(session.target.key, dispatch, (capture, time, layout) => {
           if (delivered || (!android && !pasteCurrent)) capture.native(input, time, layout, android)
           else capture.drop()
         }, input.type === 'text' ? input.text : undefined)

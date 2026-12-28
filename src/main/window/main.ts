@@ -55,7 +55,8 @@ function registerWorkspace() {
 
   handleEvent('showScreencast', key => startSelected(key || main.get('target')?.key))
   handleEvent('showMergedMirrors', () => showMergedMirrors(sources))
-  handleEvent('focusMirror', focusWorkspaceMirror)
+  handleEvent('focusMirror', (key: string, attachment?: number) => attachment === undefined
+    ? focusWorkspaceMirror(key) : focusMirror(key, () => mirrorSessions.getSources(attachment)))
   handleEvent('applyMirrorLayout', setWorkspaceLayout)
   handleEvent('restoreMirrorGroup', (request: RestoreRequest) => restoreGroup(request, {
     current: getCurrentDevice,

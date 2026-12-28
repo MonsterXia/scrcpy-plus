@@ -19,7 +19,7 @@ async function server(t,devices='phone device model:Phone transport_id:7\nother 
    buffered=Buffer.concat([buffered,chunk])
    while(buffered.length>=4){const size=parseInt(buffered.subarray(0,4).toString(),16);if(buffered.length<size+4)return
     const command=buffered.subarray(4,size+4).toString();buffered=buffered.subarray(size+4);calls.push(command)
-    if(command==='host:devices-l'){if(devices!==null)socket.write('OKAY'+string(devices))}
+    if(command==='host:devices-l'){if(devices!==null)socket.write('OKAY'+string(typeof devices==='function'?devices():devices))}
     else if(command==='host:transport-id:7')socket.write('OKAY')
     else if(command==='shell:getprop ro.product.brand'){
       socket.write('OKAY')
@@ -80,8 +80,9 @@ test('a selected ADB attachment cannot open a different transport on the inner e
 test('local server discovery preserves authorization states and closes read-only sockets', async t => {
  const f=await server(t,'phone device model:Phone transport_id:7\nlocked unauthorized transport_id:8\ngone offline transport_id:9\n192.168.1.2:5555 device transport_id:10\nadb-phone._adb-tls-connect._tcp device transport_id:11\nemulator-5554 device transport_id:12\n')
  const devices=await discoverLocalAdb(f.connector)
- assert.deepEqual(devices.map(d=>[d.serial,d.state]),[['phone','device'],['locked','unauthorized'],['gone','offline']])
- assert.deepEqual(devices.map(d=>d.brand),['Google',undefined,undefined])
+ assert.deepEqual(devices.filter(d=>!d.wireless).map(d=>[d.serial,d.state]),[['phone','device'],['locked','unauthorized'],['gone','offline']])
+ assert.deepEqual(devices.filter(d=>d.wireless).map(d=>d.serial),['192.168.1.2:5555','adb-phone._adb-tls-connect._tcp'])
+ assert.deepEqual(devices.map(d=>d.brand),['Google',undefined,undefined,undefined,undefined])
  assert.deepEqual(f.calls,['host:devices-l','host:transport-id:7','shell:getprop ro.product.brand'])
  assert.equal((await discoverLocalAdb(f.connect()))[0].brand,'Google')
  assert.equal(f.calls.filter(c=>c.startsWith('shell:')).length,1)
@@ -93,6 +94,71 @@ test('local server discovery preserves authorization states and closes read-only
  assert.equal(f.calls.filter(c=>c.startsWith('shell:')).length,2)
  await assertSocketsClosed(f)
  await assert.rejects(f.connector.connect(),/closed/)
+})
+
+test('wireless Android recognizes only explicit endpoints in an existing server without probing any of them', async t => {
+  const valid = ['192.0.2.10:5555', '[2001:db8::10]:65535', 'adb-Serial01-a0_B._adb-tls-connect._tcp.local.']
+  const invalid = [
+    '192.0.2.010:5555', '256.0.2.10:5555', '192.0.2.10:0', '192.0.2.10:01', '192.0.2.10:65536',
+    '127.0.0.1:5555', '0.0.0.0:1', '224.0.0.1:1', 'localhost:5555', 'emulator-5554', 'phone.local:5555',
+    '[::1]:5555', '[::]:5555', '[ff02::1]:5555', '[::ffff:7f00:1]:5555', '[fe80::1%3]:5555', '2001:db8::10:5555',
+    'adb-other._adb-tls-pairing._tcp', 'adb-x._adb-tls-connect._tcp.evil', 'other._adb-tls-connect._tcp',
+    '192.0.2.10:5555:kill', '192.0.2.10:5555\0', 'host:connect:192.0.2.10:5555',
+  ]
+  const rows = [...valid, ...invalid].map((serial, i) => serial + ' device model:Phone transport_id:' + (7 + i))
+  rows.push('192.0.2.14:5555 device usb:2-1 transport_id:81', '192.0.2.15:5555 offline transport_id:0',
+    '192.0.2.16:5555 device transport_id:-1', '192.0.2.17:5555 device transport_id:18446744073709551616',
+    '192.0.2.18:5555 device transport_id:83 transport_id:84', '192.0.2.19:5555 device transport_id:01')
+  const f = await server(t, rows.join('\n') + '\n')
+  const devices = await discoverLocalAdb(f.connector)
+  assert.deepEqual(devices.map(device => device.serial), valid)
+  assert.ok(devices.every(device => device.wireless && !device.ambiguous && !device.brand))
+  for (const serial of invalid) await assert.rejects(connectLocalAdb(serial, f.connect(), 7n, {}), /Invalid/)
+  for (const serial of valid) {
+    await assert.rejects(connectLocalAdb(serial, f.connect(), 7n), /Invalid/)
+    await assert.rejects(connectLocalAdb(serial, f.connect(), undefined, {}), /Invalid/)
+    await assert.rejects(connectLocalAdb(serial, f.connect(), 0n, {}), /Invalid/)
+  }
+  assert.deepEqual(f.calls, ['host:devices-l'])
+  await assertSocketsClosed(f)
+})
+
+test('wireless Android counts hidden conflicts and rechecks authorization during Tango setup', async t => {
+  const serial = '192.0.2.10:5555'
+  const original = serial + ' device transport_id:7\n'
+  const f = await server(t, original)
+  for (const conflict of [
+    'emulator-5554 device transport_id:7', 'other recovery transport_id:7', 'other offline transport_id:7',
+    'adb-other._adb-tls-pairing._tcp device transport_id:7', 'other device transport_id:7 transport_id:8',
+    serial + ' offline transport_id:8', serial + ' device usb:2-1 transport_id:9', serial + ' unauthorized',
+  ]) {
+    f.setDevices(original + conflict + '\n')
+    assert.equal((await discoverLocalAdb(f.connect()))[0].ambiguous, true)
+    await assert.rejects(connectLocalAdb(serial, f.connect(), 7n, {}), /unavailable/)
+  }
+  for (const [serial, alias] of [
+    ['[2001:db8::1]:5555', '[2001:0DB8:0::1]:5555'],
+    ['adb-AB._adb-tls-connect._tcp', 'adb-ab._adb-tls-connect._tcp.local.'],
+  ]) {
+    f.setDevices(serial + ' device transport_id:7\n' + alias + ' offline transport_id:8\n')
+    assert.ok((await discoverLocalAdb(f.connect())).every(row => row.ambiguous))
+    await assert.rejects(connectLocalAdb(serial, f.connect(), 7n, {}), /unavailable/)
+  }
+  f.setDevices(serial + ' device model:Previous transport_id:7\n')
+  await assert.rejects(connectLocalAdb(serial, f.connect(), 7n, { model: 'Phone' }), /changed/)
+  assert.ok(f.calls.every(command => command === 'host:devices-l'))
+  for (const replacement of [
+    serial + ' unauthorized transport_id:7\n', serial + ' device transport_id:8\n',
+    serial + ' device model:Replacement transport_id:7\n',
+    original + 'other offline transport_id:7\n', serial + ' device usb:2-1 transport_id:7\n',
+  ]) {
+    let reads = 0
+    f.setDevices(() => ++reads === 1 ? original : replacement)
+    await assert.rejects(connectLocalAdb(serial, f.connect(), 7n, {}), /changed/)
+    assert.equal(reads, 2)
+  }
+  assert.ok(f.calls.every(command => ['host:devices-l', 'host:transport-id:7', 'host:features'].includes(command)))
+  await assertSocketsClosed(f)
 })
 
 for (const [label, value] of [['silent',null],['oversize','X'.repeat(257)],['invalid','Error: failed'],['generic','Android']]) {
@@ -122,14 +188,17 @@ async function assertSocketsClosed(f) {
  })))
  assert.equal(f.sockets.size,0)
 }
-test('real Tango forward tunnel opens video and control through reused ADB without reverse support', async t => {
+for (const wireless of [false, true]) test((wireless ? 'wireless Android' : 'USB') +
+ ' real Tango forward tunnel opens video and control through reused ADB without reverse support', async t => {
  const {AdbScrcpyOptions3_3_3}=await import('@yume-chan/adb-scrcpy')
- const f=await server(t),adb=await connectLocalAdb('phone',f.connector)
+ const serial=wireless?'adb-phone._adb-tls-connect._tcp':'phone'
+ const f=await server(t,serial+' device model:Phone transport_id:7\nother device transport_id:9\n')
+ const adb=await connectLocalAdb(serial,f.connector,7n,wireless?{model:'Phone'}:undefined)
  const connection=new AdbScrcpyOptions3_3_3({scid:1,video:true,audio:false,control:true,tunnelForward:true}).createConnection(adb)
  await connection.initialize()
  const streams=await connection.getStreams()
  assert.ok(streams.video);assert.ok(streams.control)
  assert.equal(f.calls.filter(command=>command==='localabstract:scrcpy_00000001').length,2)
- assert.ok(f.calls.every(command=>!command.includes('reverse')))
+ assert.ok(f.calls.every(command=>!command.includes('reverse')&&!command.includes(serial)&&!command.includes('transport-id:9')))
  connection.dispose();await adb.close();await assertSocketsClosed(f)
 })

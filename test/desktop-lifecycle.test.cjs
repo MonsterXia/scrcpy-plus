@@ -32,6 +32,7 @@ function load(cleanup = {}, windowAvailable = true) {
     getVersion: () => version,
   }
   const devices = {
+    openWirelessMirror() {},
     initIdentityHistory() {},
     getCurrentDevice: () => undefined,
     getMirrorPreferenceDevice: () => undefined,
@@ -95,7 +96,13 @@ function load(cleanup = {}, windowAvailable = true) {
     './lib/updater': () => ({ init: emit('updater') }),
     'share/main/window/terminal': () => ({ init: emit('terminal') }),
     './lib/hdc': () => ({ init: async () => emit('HDC')() }),
-    './lib/hdc/toolDocument': () => ({ initHarmonyToolDocument(sender) { assert.equal(sender, contents) } }),
+    './lib/hdc/toolDocument': () => ({
+      initHarmonyToolDocument(sender) { assert.equal(sender, contents) },
+      registerHarmonyToolHandler(channel, handler) {
+        assert.equal(channel, 'openWirelessMirror')
+        assert.equal(handler, devices.openWirelessMirror)
+      },
+    }),
     './automation/mcpDesktop': () => ({ initMcpDesktop(sender, id, activity, controller) {
       assert.equal(sender, contents)
       assert.equal(id, instanceId)

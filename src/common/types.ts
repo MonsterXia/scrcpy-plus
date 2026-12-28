@@ -38,11 +38,14 @@ export type IpcResetMirrorPreference = () => Promise<void>
 
 export interface DeviceDiscovery {
   targets: ITarget[]
+  /** Workspace-only mirror choices. Never selected by device tools. */
+  wireless?: ITarget[]
   errors: string[]
 }
 export interface MirrorSession {
   id: string
   deviceKey: string
+  wireless?: { endpoint: string; attachment: number }
   name: string
   brand?: string
   platform: MirrorPlatform
@@ -68,6 +71,7 @@ export type NativeMirrorInput = (
   | { type: 'text'; text: string; androidDirect?: boolean; paste?: true }
 ) & { display?: MirrorDisplay }
 export interface NativeMirrorInfo {
+  wireless?: MirrorSession['wireless']
   quality?: AndroidQuality
   preferenceStatus?: MirrorPreferenceStatus
   id: string
@@ -136,6 +140,7 @@ export interface DiagnosticStep {
   count?: number
 }
 export type IpcDiagnoseDevices = (platform: MirrorPlatform) => Promise<DiagnosticStep[]>
+export type IpcOpenWirelessMirror = (key: string, attachment: number) => Promise<void>
 export type IpcOpenIosMirror = (key: string, generation: number, mode: 'prepare' | 'screenshots') => Promise<void>
 export type IpcGetMirrorSessions = () => Promise<MirrorSession[]>
 export type IpcArrangeMirrors = () => Promise<void>
@@ -143,7 +148,7 @@ export type MirrorPlatform = ITarget['platform']
 export type MirrorLayout = 'independent' | 'side-by-side' | 'merged'
 export interface MirrorLayoutRequest { layout: MirrorLayout; deviceKeys?: string[] }
 export type IpcGetMirrorLayout = () => Promise<MirrorLayout>
-export type IpcFocusMirror = (deviceKey: string) => Promise<void>
+export type IpcFocusMirror = (deviceKey: string, wirelessAttachment?: number) => Promise<void>
 export type IpcApplyMirrorLayout = (request: MirrorLayoutRequest) => Promise<void>
 export type IpcShowMergedMirrors = () => Promise<void>
 export type IpcStopMirrorSession = (id: string) => Promise<void>

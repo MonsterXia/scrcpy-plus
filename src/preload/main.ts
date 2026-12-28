@@ -52,6 +52,7 @@ const named = bindNamed({
   getDevices: invoke<Desktop.IpcGetDevices>,
   runWorkspaceShortcut: invoke<Desktop.IpcRunWorkspaceShortcut>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
+  openWirelessMirror: invoke<Desktop.IpcOpenWirelessMirror>,
   openIosMirror: invoke<Desktop.IpcOpenIosMirror>,
   runDeviceFiles: (channel: string): RunDeviceFiles => {
     const send = invoke<RunDeviceFiles<string>>(channel)

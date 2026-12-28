@@ -285,6 +285,26 @@ for (const platform of ['android', 'ios']) test(platform + ' borderless controls
   assert.deepEqual(f.inputs, [])
 })
 
+test('wireless Android keeps manual controls, blocks file drops and requires a fresh selection', async t => {
+  const f = await fixture(t, 'android', 'network', {}, { state: 'running',
+    wireless: { endpoint: '192.0.2.8:5555', attachment: 9 } })
+  const panel = f.host.querySelector('#android-mirror-tools')
+  assert.deepEqual([...panel.querySelectorAll('button[aria-label]')].map(b => b.getAttribute('aria-label')),
+    ['back', 'home', 'volumeUp', 'volumeDown', 'alwaysOnTop'])
+  assert.equal(panel.querySelector('select, [data-reset-mirror-preference]'), null)
+  await act(async () => panel.querySelector('[aria-label=back]').click())
+  assert.equal(f.inputs[0].keyCode, 4)
+  const event = new window.Event('drop', { bubbles: true, cancelable: true })
+  event.dataTransfer = { files: [{ name: 'example.apk', path: '/example.apk' }], types: ['Files'] }
+  await act(async () => f.host.querySelector('canvas').dispatchEvent(event))
+  assert.equal(event.defaultPrevented, true)
+  assert.deepEqual(f.installs, [])
+  await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'disconnected' }))
+  assert.match(f.host.textContent, /plusWirelessReselect/)
+  assert.doesNotMatch(f.host.textContent, /retry|plusReconnectControl/)
+  assert.deepEqual(f.frameStates, [])
+  assert.equal(f.opens.length, 1)
+})
 test('Android mirror toolbar sends device keys only while connected', async t => {
   const f = await fixture(t, 'android', 'usb', {}, { state: 'starting' })
   const toggle = document.querySelector('[aria-controls="android-mirror-tools"]')

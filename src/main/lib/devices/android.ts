@@ -18,7 +18,8 @@ import { DisplayChangedBeforeInput, H264Stream, type NativeFrame } from './media
 import { readAndroidOverview } from './androidOverview'
 import { closeAndroidChannel, readAndroidShellOutput, waitForAndroidOperation } from './androidShell'
 import { connectLocalAdb, discoverLocalAdb } from './androidServer'
-import { AndroidConnectionChanged, androidAttachmentTarget, type AndroidTarget } from './androidTarget'
+import { AndroidConnectionChanged, androidAttachmentTarget, isLocalAdbUsbSerial, sameWirelessIdentity,
+  type AndroidTarget, type WirelessIdentity } from './androidTarget'
 export { AndroidConnectionChanged, type AndroidTarget } from './androidTarget'
 
 export class FileAdbCredentials implements AdbCredentialStore {
@@ -144,44 +145,60 @@ interface AndroidAttachment {
   id: number
   raw?: USBDevice
   transportId?: bigint
+  wireless?: WirelessIdentity
 }
 let nextAttachment = 0
 let latestDiscovery = 0
 const attachments = new Map<string, AndroidAttachment>()
+const wirelessPrefix = 'android:wireless:'
 
 function revokeAttachment(key: string, observed?: AndroidAttachment) {
-  if (observed && attachments.get(key) === observed) attachments.delete(key)
+  if (!observed || attachments.get(key) !== observed) return
+  attachments.delete(key)
+  // A network endpoint can be reassigned. Invalidate its controller and
+  // owned sockets immediately, even while the renderer still shows a frame.
+  if (key.startsWith(wirelessPrefix))
+    void connections.get(key)?.close().catch(error => console.warn('Wireless Android disconnect cleanup failed', error))
 }
 
-async function androidSources(readBrands: boolean) {
+async function androidSources(mode: 'discovery' | 'verify' | 'wireless') {
   const observed = new Map(attachments)
-  const [usb, local] = await Promise.allSettled([usbDevices(), discoverLocalAdb(undefined, readBrands)])
-  const direct = usb.status === 'fulfilled' ? usb.value : []
-  const shared = local.status === 'fulfilled' ? local.value : []
+  const [usb, local] = await Promise.allSettled([
+    mode === 'wireless' ? [] : usbDevices(), discoverLocalAdb(undefined, mode === 'discovery'),
+  ])
+  const direct = usb.status === 'fulfilled' ? usb.value.filter(device => !usbIdentity(device).startsWith('wireless:')) : []
+  const listed = local.status === 'fulfilled' ? local.value : []
+  const shared = listed.filter(device => !device.wireless)
   const byUsb = Map.groupBy(direct, usbIdentity)
   const byAdb = Map.groupBy(shared, device => device.serial)
-  const byTransport = Map.groupBy(shared, device => device.transportId)
+  const byWireless = Map.groupBy(listed.filter(device => device.wireless), device => device.serial)
+  const byTransport = Map.groupBy(listed, device => device.transportId)
   const incomplete = usb.status === 'rejected' ||
     (local.status === 'rejected' && (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED')
-  const evidence = (serial: string) => {
-    const native = byUsb.get(serial)
-    const server = byAdb.get(serial)
-    if (incomplete || (native && native.length > 1) || (server && server.length > 1)) return
+  const evidence = (key: string): Omit<AndroidAttachment, 'id'> | undefined => {
+    const wireless = key.startsWith(wirelessPrefix)
+    const native = wireless ? undefined : byUsb.get(key.slice(8))
+    const server = wireless ? byWireless.get(key.slice(wirelessPrefix.length)) : byAdb.get(key.slice(8))
+    if ((!wireless && incomplete) || (native && native.length > 1) || (server && server.length > 1)) return
     const raw = native?.[0].raw
     const device = server?.[0]
+    if (device?.ambiguous) return
     if (device?.state !== 'device') return raw ? { raw, transportId: undefined } : undefined
     const { transportId } = device
     if (typeof transportId !== 'bigint' || transportId <= 0n || byTransport.get(transportId)?.length !== 1) return
-    return { raw, transportId }
+    return { raw, transportId,
+      wireless: wireless ? { model: device.model, product: device.product, device: device.device } : undefined }
   }
   // An observation can revoke old selections, but only full discovery may
   // issue a new attachment. No identity is inferred from a later reappearance.
   for (const [key, previous] of observed) {
-    const current = evidence(key.slice(8))
-    if (!current || current.raw !== previous.raw || current.transportId !== previous.transportId)
+    if (mode === 'wireless' && !key.startsWith(wirelessPrefix)) continue
+    const current = evidence(key)
+    if (!current || current.raw !== previous.raw || current.transportId !== previous.transportId ||
+        !sameWirelessIdentity(current.wireless, previous.wireless))
       revokeAttachment(key, previous)
   }
-  return { usb, local, direct, shared, byUsb, byAdb, evidence }
+  return { usb, local, direct, shared, byUsb, byAdb, byWireless, evidence }
 }
 
 type Failure = 'busy' | 'denied' | 'timeout' | 'unknown' | 'noServer'
@@ -201,7 +218,7 @@ function failure(error: unknown, local = false): Failure {
 
 export async function diagnoseAndroid(): Promise<DiagnosticStep[]> {
   // Skip the ordinary brand reads and never take an ADB lease or reconcile sessions.
-  const { usb, local, direct, shared, byUsb, byAdb } = await androidSources(false)
+  const { usb, local, direct, shared, byUsb, byAdb } = await androidSources('verify')
   const steps: DiagnosticStep[] = [
     { stage: 'usb', result: usb.status === 'fulfilled' ? 'listed' : failure(usb.reason), count: direct.length },
     { stage: 'adb', result: local.status === 'fulfilled' ? 'listed' : failure(local.reason, true), count: shared.length },
@@ -211,7 +228,7 @@ export async function diagnoseAndroid(): Promise<DiagnosticStep[]> {
     const server = byAdb.get(id) || []
     const key = 'android:' + id
     const active = connections.get(key)
-    if (native.length > 1 || server.length > 1) {
+    if (native.length > 1 || server.length > 1 || server[0]?.ambiguous) {
       steps.push({ stage: 'identity', key, result: 'ambiguous' })
       continue
     }
@@ -230,10 +247,19 @@ export async function diagnoseAndroid(): Promise<DiagnosticStep[]> {
   return steps
 }
 
+// Re-read just the existing server list on a wireless click. A selection
+// must never trigger USB discovery, brand probes or a new attachment.
+export async function isCurrentWirelessAndroid(key: string, id: number) {
+  const selected = attachments.get(key)
+  if (!selected?.wireless || selected.id !== id) return false
+  await androidSources('wireless')
+  return attachments.get(key) === selected
+}
+
 export async function discoverAndroid() {
   const scan = ++latestDiscovery
-  const { usb, local, byUsb: usbByIdentity, byAdb, evidence } = await androidSources(true)
-  if (scan !== latestDiscovery) return { targets: [], partial: true, canConfirmAbsence: () => false }
+  const { usb, local, byUsb: usbByIdentity, byAdb, byWireless, evidence } = await androidSources('discovery')
+  if (scan !== latestDiscovery) return { targets: [], wireless: [], partial: true, canConfirmAbsence: () => false }
   if (local.status === 'rejected' && (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED') {
     console.warn('Local ADB discovery failed', local.reason)
   }
@@ -246,7 +272,7 @@ export async function discoverAndroid() {
   const unconfirmed = new Set([...(usbFailed ? usbKeys : []), ...(localFailed ? localKeys : [])])
   const targets: ITarget[] = Array.from(byAdb.values(), devices => {
     const device = devices[0]
-    const duplicate = devices.length > 1
+    const duplicate = devices.length > 1 || !!device.ambiguous
     const matches = usbByIdentity.get(device.serial)
     const peer = matches?.length === 1 && !duplicate ? matches[0] : undefined
     return {
@@ -273,15 +299,27 @@ export async function discoverAndroid() {
       ambiguousIdentity: duplicate, transientIdentity: !device.raw.serialNumber,
     })
   }
-  for (const target of targets) {
-    const source = evidence(target.key.slice(8))
+  // Keep network endpoints out of the ordinary USB inventory and all
+  // workflows that consume it. A live socket never overrides lost evidence.
+  const wireless: ITarget[] = Array.from(byWireless.values(), devices => {
+    const device = devices[0]
+    const key = wirelessPrefix + device.serial
+    const ambiguousIdentity = devices.length !== 1 || !!device.ambiguous || (device.state === 'device' && !evidence(key))
+    return {
+      key, connectionId: device.serial, platform: 'android', transport: 'network',
+      transientIdentity: true, ambiguousIdentity, name: device.model || device.serial, model: device.model,
+      state: ambiguousIdentity ? 'unavailable' : device.state === 'device' ? 'ready' : device.state,
+    }
+  })
+  for (const target of [...targets, ...wireless]) {
+    const source = evidence(target.key)
     if (!source || target.state !== 'ready' || target.ambiguousIdentity) continue
     const current = attachments.get(target.key) ?? { ...source, id: ++nextAttachment }
     attachments.set(target.key, current)
     target.androidAttachment = current.id
   }
   return {
-    targets,
+    targets, wireless,
     partial: usbFailed || localFailed,
     canConfirmAbsence(key: string) {
       const source = connections.get(key)?.source
@@ -305,9 +343,16 @@ const overviewReads = new Map<string, Promise<Awaited<ReturnType<typeof readAndr
 let nextConnection = 0
 
 export async function acquireAndroidAdb(target: AndroidTarget, signal?: AbortSignal) {
+  return borrowAndroidAdb(target, signal, false)
+}
+
+// Only AndroidMirror may opt into a wireless lease. Knowing the inventory
+// key or even an exact attachment/generation does not grant that capability.
+async function borrowAndroidAdb(target: AndroidTarget, signal: AbortSignal | undefined, wirelessMirror: boolean) {
   signal?.throwIfAborted()
   const key = typeof target === 'string' ? target : target?.key
   if (typeof key !== 'string' || !key.startsWith('android:') || key.length <= 8) throw Error('Invalid Android device')
+  if (key.startsWith(wirelessPrefix) !== wirelessMirror) throw new AndroidConnectionChanged()
   let connection = connections.get(key)
   let attachment: AndroidAttachment | undefined
   if (typeof target !== 'string') {
@@ -318,6 +363,7 @@ export async function acquireAndroidAdb(target: AndroidTarget, signal?: AbortSig
       throw new AndroidConnectionChanged()
     }
   }
+  if (wirelessMirror && (!attachment?.transportId || !attachment.wireless)) throw new AndroidConnectionChanged()
   while (connection?.closed) {
     const timeout = AbortSignal.timeout(30000)
     const wait = signal ? AbortSignal.any([signal, timeout]) : timeout
@@ -340,17 +386,17 @@ export async function acquireAndroidAdb(target: AndroidTarget, signal?: AbortSig
   }
   try {
     const adb = signal ? await waitForAndroidOperation(signal, () => owner.connect()) : await owner.connect()
-    // Losing discovery evidence revokes an automated selection. It does not
-    // move a user's live mirror to another transport or invalidate its pixels.
+    // A live USB mirror may outlast an interrupted scan. A wireless one
+    // always loses its connection when its discovery evidence is revoked.
     const live = () => !released && owner.connected && connections.get(key) === owner &&
       (!attachment || owner.matchesAttachment(attachment))
     const current = () => live() && (!attachment || attachments.get(key) === attachment)
     const assertCurrent = () => { if (!current()) throw new AndroidConnectionChanged() }
     const verifyAttachment = attachment && (async () => {
       assertCurrent()
-      // Include all sources, so a newly duplicated serial cannot authorize a
-      // write merely because the original ADB transport is still connected.
-      await androidSources(false)
+      // A wireless selection never needs to enumerate native USB. Check all
+      // local rows for transport ID collisions even if the socket is live.
+      await androidSources(wirelessMirror ? 'wireless' : 'verify')
       assertCurrent()
     })
     if (typeof target !== 'string') assertCurrent()
@@ -477,9 +523,11 @@ class AndroidConnection {
       this.check()
       // Use a stable serial identity regardless of who owns the USB transport.
       // Probe the existing server before opening or claiming any native handle.
-      const serial = this.key.slice(8)
-      if ((!this.selected || this.selected.transportId !== undefined) && /^[a-zA-Z0-9_.-]{1,128}$/.test(serial)) {
-        try { this.adb = await connectLocalAdb(serial, undefined, this.selected?.transportId) }
+      const wireless = this.key.startsWith(wirelessPrefix)
+      const serial = this.key.slice(wireless ? wirelessPrefix.length : 8)
+      if (wireless && (!this.selected?.transportId || !this.selected.wireless)) throw new AndroidConnectionChanged()
+      if (wireless || ((!this.selected || this.selected.transportId !== undefined) && isLocalAdbUsbSerial(serial))) {
+        try { this.adb = await connectLocalAdb(serial, undefined, this.selected?.transportId, this.selected?.wireless) }
         catch {
           this.check()
           // A stale local selection must not fall back to a different USB peer.
@@ -490,7 +538,7 @@ class AndroidConnection {
           return this.adb
         }
       }
-      if (this.selected?.transportId !== undefined) throw new AndroidConnectionChanged()
+      if (wireless || this.selected?.transportId !== undefined) throw new AndroidConnectionChanged()
       const devices = await usbDevices()
       this.check()
       const matching = devices.filter(device => usbIdentity(device) === serial)
@@ -626,13 +674,15 @@ type AndroidLease = Awaited<ReturnType<typeof acquireAndroidAdb>>
 export class AndroidMirrorAdb extends Adb {
   private sockets = new Set<AdbSocket>()
   get hasOpenSockets() { return this.sockets.size > 0 }
-  constructor(shared: Adb, private signal: AbortSignal) { super(shared.transport) }
+  constructor(shared: Adb, private signal: AbortSignal, private current?: () => boolean) { super(shared.transport) }
   override async createSocket(service: string) {
     this.signal.throwIfAborted()
+    if (this.current && !this.current()) throw new AndroidConnectionChanged()
     const socket = await super.createSocket(service)
-    if (this.signal.aborted) {
+    if (this.signal.aborted || (this.current && !this.current())) {
       await socket.close()
-      throw this.signal.reason
+      this.signal.throwIfAborted()
+      throw new AndroidConnectionChanged()
     }
     this.sockets.add(socket)
     const remove = () => this.sockets.delete(socket)
@@ -650,8 +700,8 @@ export class AndroidMirrorAdb extends Adb {
 let androidGeometryEpoch = 0
 
 export class AndroidMirror {
-  ownsLogConnection(adb: Adb) { return this.lease?.adb === adb && this.lease.current() }
-  get reportAdb() { return this.mirrorAdb }
+  ownsLogConnection(adb: Adb) { return !this.wireless && this.lease?.adb === adb && this.lease.current() }
+  get reportAdb() { return this.wireless ? undefined : this.mirrorAdb }
 
   private lease?: AndroidLease
   private acquiring?: Promise<AndroidLease>
@@ -673,10 +723,13 @@ export class AndroidMirror {
   private pendingInput = 0
   private touchGeneration = 0
   private releaseQueuedFor: number | undefined
-  constructor(private target: ITarget, private preset: AndroidPreset = 'default') {}
+  private readonly wireless: boolean
+  constructor(private target: ITarget, private preset: AndroidPreset = 'default') {
+    this.wireless = target.transport === 'network'
+  }
   playbackAdb() {
     this.check()
-    if (!this.lease) throw Error('Android session unavailable')
+    if (this.wireless || !this.lease) throw Error('Android session unavailable')
     return this.lease.adb
   }
   get busyForQuality() { return !!this.activeTouch || !!this.installs.size || !!this.pendingInput }
@@ -685,7 +738,10 @@ export class AndroidMirror {
       this.lastPainted === this.geometryEpoch && display.width === this.width && display.height === this.height &&
       !this.closed && this.lease?.live() === true
   }
-  private check() { if (this.closed) throw new Error('Android session closed') }
+  private check() {
+    if (this.closed) throw new Error('Android session closed')
+    if (this.wireless) this.lease?.assertCurrent()
+  }
   private startupStep<T>(work: () => Promise<T>) {
     const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(30000)])
     return waitForAndroidOperation(signal, work)
@@ -693,13 +749,16 @@ export class AndroidMirror {
   async start(frame: (frame: NativeFrame) => void, state: (state: string, failure?: 'timeout') => void) {
     try {
       this.check(); state('authorizing')
-      this.acquiring = acquireAndroidAdb(androidAttachmentTarget(this.target), this.lifetime.signal)
+      if (this.wireless && (this.target.platform !== 'android' || this.target.state !== 'ready' || this.target.ambiguousIdentity ||
+          this.target.key !== wirelessPrefix + this.target.connectionId)) throw new AndroidConnectionChanged()
+      this.acquiring = borrowAndroidAdb(androidAttachmentTarget(this.target), this.lifetime.signal, this.wireless)
       this.lease = await this.acquiring
       this.check(); state('starting')
       const server = await this.startupStep(() => readFile(resolveResources('android/scrcpy-server')))
       this.check()
       this.lease.assertCurrent()
-      const adb = this.mirrorAdb = new AndroidMirrorAdb(this.lease.adb, this.lifetime.signal)
+      const adb = this.mirrorAdb = new AndroidMirrorAdb(this.lease.adb, this.lifetime.signal,
+        this.wireless ? this.lease.current : undefined)
       const scid = randomInt(0x80000000).toString(16)
       const serverPath = this.pendingServerPath = `/data/local/tmp/scrcpy-plus-server-${scid}.jar`
       await this.startupStep(() => AdbScrcpyClient.pushServer(adb, new ReadableStream({
@@ -734,7 +793,7 @@ export class AndroidMirror {
         const stream = new H264Stream()
         try {
           for await (const packet of video.stream) {
-            if (this.closed) break
+            if (this.closed || (this.wireless && !this.lease?.current())) break
             const config = packet.type === 'configuration'
             const h264 = stream.inspect(packet.data)
             if (!h264) throw new Error('Android video packet exceeds the decode limit')
@@ -760,19 +819,19 @@ export class AndroidMirror {
     this.waitingForPaint = undefined
   }
   framePainted(epoch: number) {
-    if (this.closed || !epoch || epoch !== this.geometryEpoch) return
+    if (this.closed || !epoch || epoch !== this.geometryEpoch || (this.wireless && !this.lease?.current())) return
     this.lastPainted = epoch
     const connected = this.waitingForPaint
     this.clearPaintDeadline()
     connected?.()
   }
-  get canInstallApks() { return !this.closed && this.lease?.live() === true }
+  get canInstallApks() { return !this.wireless && !this.closed && this.lease?.live() === true }
   getInstallUser() {
-    if (this.closed || !this.lease) throw new Error('Android session unavailable')
+    if (this.wireless || this.closed || !this.lease) throw new Error('Android session unavailable')
     return apkUser(this.lease.adb, this.lifetime.signal)
   }
   installApk(filePath: string, expectedUser?: string, beforeDispatch?: () => void) {
-    if (this.closed || !this.lease) return Promise.reject(new Error('Android session unavailable'))
+    if (this.wireless || this.closed || !this.lease) return Promise.reject(new Error('Android session unavailable'))
     const install = this.lease.installApk(filePath, () => {
       this.check()
       beforeDispatch?.()
@@ -783,6 +842,7 @@ export class AndroidMirror {
   input(message: NativeMirrorInput, expectedGeometry: MirrorDisplay | undefined,
     signal?: AbortSignal, onDispatch?: () => void) {
     if (this.closed || !this.client?.controller) return Promise.reject(new Error('Android control unavailable'))
+    if (this.wireless && !this.lease?.current()) return Promise.reject(new AndroidConnectionChanged())
     if (this.pendingInput >= 64 && message.type === 'touch' && message.action === 'move') return Promise.resolve()
     const release = message.type === 'touch' && message.action === 'up'
     if (release && this.releaseQueuedFor === this.touchGeneration) return Promise.resolve()
@@ -794,8 +854,8 @@ export class AndroidMirror {
     const task = this.inputTail.catch(() => {}).then(async () => {
       signal?.throwIfAborted()
       this.check()
-      // Automation supplies a cancellation signal. GUI input stays on its
-      // original live video channel even when a discovery probe failed.
+      // check() also revalidates queued manual wireless input, including
+      // releases. USB GUI input can survive an interrupted discovery probe.
       if (signal && !release) this.lease!.assertCurrent()
       // Recheck after the backend queue. The new configuration can arrive
       // long before its first keyframe is drawn, even at the same dimensions.
@@ -815,7 +875,10 @@ export class AndroidMirror {
       } else if (message.type === 'key') {
         onDispatch?.()
         try { await controller.injectKeyCode({ action: 0, keyCode: message.keyCode as AndroidKeyCode, repeat: 0, metaState: 0 }) }
-        finally { await controller.injectKeyCode({ action: 1, keyCode: message.keyCode as AndroidKeyCode, repeat: 0, metaState: 0 }) }
+        finally {
+          if (this.wireless) this.check()
+          await controller.injectKeyCode({ action: 1, keyCode: message.keyCode as AndroidKeyCode, repeat: 0, metaState: 0 })
+        }
       } else {
         if (!this.width || !this.height) throw new Error('Android screen size unavailable')
         const touch = message.type === 'touch'
@@ -850,14 +913,17 @@ export class AndroidMirror {
       try {
         await deadline(Promise.all([this.client?.close(), this.mirrorAdb?.close()]), () => {}, 2000)
       } catch (error) { closeError = error }
-      if (this.pendingServerPath && this.lease) {
-        await readAndroidShellOutput(this.lease.adb, `rm -f ${this.pendingServerPath}`, 4096, 1500)
+      const lease = this.lease || await this.acquiring?.catch(() => undefined)
+      if (this.pendingServerPath && lease) {
+        // A startup failure may be the first indication of a changed server.
+        // Re-list before opening a fresh cleanup shell on a network endpoint.
+        const safe = !this.wireless || await lease.verifyAttachment?.().then(() => lease.current(), () => false)
+        if (safe) await readAndroidShellOutput(lease.adb, `rm -f ${this.pendingServerPath}`, 4096, 1500)
           .then(() => { this.pendingServerPath = undefined },
             error => console.warn('Could not remove Android mirror server', error))
       }
       // Dropped packages clean up their device-side staging files over this lease.
       await Promise.allSettled(this.installs)
-      const lease = this.lease || await this.acquiring?.catch(() => undefined)
       await lease?.release()
       if (closeError && this.mirrorAdb?.hasOpenSockets) throw closeError
     })().catch(error => { this.closing = undefined; throw error })

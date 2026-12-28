@@ -23,6 +23,7 @@ interface IosTools {
 }
 
 interface AndroidTools {
+  wireless?: boolean
   quality: AndroidQuality
   qualityReset: number
   paints: RefObject<PaintCounter>
@@ -38,6 +39,7 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
   resetPreference: () => void
 }) {
   const ios = 'onSetup' in props ? props : undefined
+  const wireless = 'wireless' in props && props.wireless
   const { connected, toggle } = props
   const busy = ios?.busy ?? false
   const mode = ios?.mode
@@ -70,7 +72,7 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
         controls={panelId} onClick={() => setExpanded(!expanded)} />
     </div>, document.body)}
     <MirrorToolsPanel id={panelId} expanded={expanded}
-      onCollapse={() => { setExpanded(false); toggle.current?.focus() }} footer={<>{'onKey' in props ?
+      onCollapse={() => { setExpanded(false); toggle.current?.focus() }} footer={!wireless && <>{'onKey' in props ?
       <><AndroidAudio connected={connected} />
         <Quality key={props.qualityReset} quality={props.quality} paints={props.paints} connected={connected} expanded={expanded} /></> : ios && <>
       <span className={FloatingStyle.status} role="status"
@@ -112,8 +114,8 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
         <ToolbarIcon icon="volume-down" title={t('volumeDown')} disabled={!connected} onClick={() => props.onKey(25)} />
       </>}
       <MirrorPin />
-      <ReportTools source={connected} capture={() => connected ? props.capture() : undefined}
-        collapse={() => setExpanded(false)} restoreFocus={() => toggle.current?.focus()} />
+      {!wireless && <ReportTools source={connected} capture={() => connected ? props.capture() : undefined}
+        collapse={() => setExpanded(false)} restoreFocus={() => toggle.current?.focus()} />}
     </MirrorToolsPanel>
   </div>
 })

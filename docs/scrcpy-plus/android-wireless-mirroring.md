@@ -1,0 +1,41 @@
+# 已连接的无线 Android 投屏
+
+[工单 #426](https://github.com/MonsterXia/scrcpy-plus/issues/426) 仅复用本机 ADB 已经建立的连接。应用不扫描局域网，不解析服务名，不发起无线连接、配对或断开，也不启动、停止或重启 ADB 服务。
+
+## 使用
+
+1. 打开「多端投屏」。同一手机可同时有 USB 行和无线行。同型号设备按来源、端点和端口区分，不能凭名称判断身份。
+2. 核对无线行上的端点和就绪状态。只有唯一且已授权的连接可以「开始投屏」。离线、未授权或冲突时，请先在原有 ADB 环境中确认连接，再刷新。
+3. 从这一行打开独立窗口，使用画面触控、滚动、按键和文本输入。发送文本可能更改手机剪贴板。关闭窗口或在对应会话点「停止」只结束本次投屏，保留用户已有的 ADB 连接。
+4. 连接中断后，旧会话停止接收输入。若仍显示旧窗口，先关闭它。刷新并确认新的无线行后再启动。即使 USB 仍在线，也不会自动切换到 USB。
+
+无线设备不参与多选启动、设备档案、布局合并、对比、实验室、自动化或设备工具。窗口不支持 APK 拖放、录屏、声音转发、问题报告或画质切换。
+
+## 如何绑定连接
+
+- [本机 ADB 客户端](../../src/main/lib/devices/androidServer.ts) 只向 `127.0.0.1:5037` 上已有服务请求 `host:devices-l`。识别带端口的 IPv4、方括号 IPv6 和 `adb-…._adb-tls-connect._tcp` 连接实例。它们只作为服务返回的标识，不作为本应用的网络目的地址。排除回环、模拟器、配对实例、带 USB 标记的网络行和无有效传输 ID 的行。重复端点或传输 ID 会阻止选择，包括被过滤的行与可见行发生的冲突。无线发现不发起品牌查询。
+- [Android 连接](../../src/main/lib/devices/android.ts) 将无线端点与 USB 序列号分开。首次就绪后分配临时代次，主窗口仅接收端点和不透明代次。启动时只读复查本机 ADB 清单，按唯一的 transport ID 建立投屏，复查授权状态和已有的型号、产品及设备描述。失去连续性就撤销旧租约，正在排队的输入也要在写入前再次检查。临时 JAR 清理不能转向替代连接。
+- [设备入口](../../src/main/lib/devices/index.ts) 只把 `wireless` 作为主窗口清单的独立字段返回。普通选择和自动化发现继续使用 `targets`。仅活动主文档可调用 `openWirelessMirror(key, attachment)`。[原生窗口](../../src/main/window/nativeMirror.ts) 用相同代次定位窗口，按会话 ID 单独停止。关闭自有流和套接字不发送 ADB 断开设备指令。
+- 端点无法证明硬件身份。如果在两次观测间端点、传输 ID 和全部描述符都被复用，且 ADB 没有报告中断，清单无法区分两者。因此无线目标不持久化为可信设备。
+
+## 离线验证
+
+Windows，Node 22.22.2，Electron 45。验证期间未接入真实 ADB、手机或局域网。
+
+| 层次 | 输入与观察结果 |
+| --- | --- |
+| [协议](../../test/android-local-server.test.cjs) | 仓库随机回环夹具返回合成的 ADB 清单，验证端点格式、隐藏冲突、授权变化、按传输 ID 建连以及只关闭自有连接。 |
+| [传输](../../test/plus-devices.test.cjs) | 内存模拟同型号 USB 与两个无线端口并存、身份变化、断开、队列中的按键与触控失效、重选和单独停止。其余连接继续可用。 |
+| [主进程](../../test/android-wireless-mirror.test.cjs) | 模拟清单和原生窗口，验证旧代次、重复启动、文档失效和异常枚举，检查禁止工具、自动化与跨会话重连。 |
+| [多端投屏页](../../test/wireless-android-workspace.test.cjs)与[原生控件](../../test/plus-native-renderer.test.cjs) | 模拟端点状态和用户操作，核对双语文案、单独启停、手动按键、禁用过期行、文件拖放和工具范围。 |
+| 隔离 Electron | 临时配置与仓库空回环夹具，模拟清单和会话 IPC。960 × 640 下检查英文浅色和中文深色，覆盖同名多端点、点击时连接变化、按代次聚焦、停止指定端口、断线及重选。概览、实验室和自动化候选仅包含 USB。另运行 `npm run verify:desktop -- mirrors` 复查常规投屏。 |
+
+定向复查可在完成仓库本地依赖构建后运行以下命令。
+
+```sh
+node --test --test-concurrency=1 test/android-local-server.test.cjs test/plus-devices.test.cjs test/android-wireless-mirror.test.cjs test/wireless-android-workspace.test.cjs test/plus-native-renderer.test.cjs
+```
+
+## 待授权无线真机验证
+
+工单保持开放。后续须在获授权且已连接的无线手机上分别记录桌面系统、Android 版本、连接方式、首帧、触控和按键结果。再核验同机 USB 并存时断开无线不会向 USB 派发输入，重新选择后恢复投屏，单独停止后原有 ADB 连接和其他会话保留。证据中遮盖实际设备标识、地址和屏幕隐私信息。
