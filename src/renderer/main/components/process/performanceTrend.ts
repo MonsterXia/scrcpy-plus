@@ -3,6 +3,7 @@ import type { Point } from './performanceHistory'
 
 export const metrics = ['cpu', 'memory', 'fps'] as const
 export type Metric = typeof metrics[number]
+export const networkMetrics = [...metrics, 'rxRate', 'txRate'] as const
 
 // Project the current window in acquisition order. A clock rollback breaks
 // the line without moving later samples to the left of earlier ones.
@@ -15,7 +16,7 @@ export function timeAxis(points: Point[]) {
   return times.map(time => elapsed ? 100 * time / elapsed : 50)
 }
 
-export function trend(points: Point[], axis: number[], metric: Metric) {
+export function trend(points: Point[], axis: number[], metric: typeof networkMetrics[number]) {
   let peak: number | undefined
   for (const point of points) {
     const value = point[metric]

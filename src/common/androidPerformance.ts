@@ -7,7 +7,12 @@ export interface AndroidProcessTarget {
   name: string
   // Present only when the user opts into reading gfxinfo for this package.
   bundle?: string
+  network?: boolean
 }
+
+export type NetworkSnapshot =
+  | { state: 'ok'; uid: string; rx: number; tx: number }
+  | { state: 'denied' | 'unavailable' }
 
 export type FrameSnapshot =
   | { state: 'ok'; uptime: number; rows: { start: string; end: string }[] }
@@ -28,6 +33,7 @@ export type AndroidProcessSample = {
   rss?: number
   draws?: MirrorDraws
   frames?: FrameSnapshot
+  network?: NetworkSnapshot
 } | { state: 'changed' | 'gone' | 'unavailable' }
 
 export type IpcProcessSample = (key: string, request: string, target?: AndroidProcessTarget) => Promise<AndroidProcessSample>
