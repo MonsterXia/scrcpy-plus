@@ -150,6 +150,52 @@ function fixture() {
   }
 }
 
+test('Android USB waiting and recovery retain the original merged view, column and active peer', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const host = fixture()
+  const views = []
+  const native = require('./helpers/native-mirror-window.cjs')({
+    createWindow() {
+      const source = host.source('android')
+      views.push(source.view)
+      return source.window
+    },
+  }, Date, contents => {
+    contents.mainFrame = {}
+    contents.emit('did-navigate')
+    contents.emit('did-finish-load')
+  })
+  const mirrors = native.nativeMirrors
+  const phone = { platform: 'android', name: 'Twins', model: 'Phone', key: 'android:A', connectionId: 'A',
+    state: 'ready', transport: 'usb', androidUsbSource: 'direct', androidAttachment: 1 }
+  for (const target of [phone, { ...phone, key: 'android:B', connectionId: 'B', androidAttachment: 2 }]) {
+    await mirrors.start(target)
+    await native.invoke('nativeMirrorOpen', native.windows.at(-1))
+  }
+  host.showMergedMirrors(() => mirrors.getSources())
+  const group = host.host
+  const columns = views.map(view => ({ ...view.rect }))
+  const id = mirrors.list()[0].id
+  const read = target => mirrors.reconcileAndroid(id, { target, complete: true, confirmed: true })
+  const fresh = { ...phone, androidAttachment: 3 }
+  for (const [index, target] of [undefined, fresh, fresh].entries()) {
+    await read(target)
+    t.mock.timers.tick(250)
+    assert.equal(host.host, group)
+    assert.equal(mirrors.list()[0].state, index === 2 ? 'starting' : 'waiting')
+    assert.equal(views.length, 2)
+    assert.deepEqual(views.map(view => view.rect), columns)
+    for (const view of views) assert.equal(view.parent, group.contentView)
+    assert.equal(native.backends[1].closed, false)
+    await native.invoke('nativeMirrorInput', native.windows[1], { type: 'key', keyCode: 4,
+      display: { width: 720, height: 1280, rotation: 0, geometryEpoch: 1 } })
+  }
+  await native.invoke('nativeMirrorOpen', native.windows[0])
+  assert.equal(native.backends[2].target.androidAttachment, 3)
+  assert.equal(native.backends[1].inputs.length, 3)
+  await mirrors.dispose()
+})
+
 test('borderless keeps the same live view, bounds dragging to a display and restores via keyboard', async () => {
   const f = fixture()
   const s = f.source('harmony'), original = s.window, contents = s.view.webContents

@@ -371,6 +371,267 @@ test('an Android mirror may reopen on the same attachment after close but not af
   assert.deepEqual(f.opens, [73n, 73n, 73n])
 })
 
+for (const source of ['adb', 'direct']) {
+  test('USB mirror retires a missed unplug on the original ' + source + ' attachment', async t => {
+    const f = attachmentFixture(t, source === 'direct')
+    if (source === 'direct') f.state.local = []
+    const first = await f.scan()
+    assert.equal(first.androidUsbSource, source)
+    const held = await f.acquireAndroidAdb(first)
+    const mirror = new f.AndroidMirror(first)
+    t.after(() => Promise.all([mirror.close(), held.release()]))
+    const display = await startPainted(mirror)
+    assert.equal(mirror.usbSource, source)
+    assert.equal(mirror.usbDisconnected, false)
+    f.state.failed = source === 'adb'
+    f.devices.failed = source === 'direct'
+    const gap = await f.android.discoverAndroid()
+    assert.equal(gap.canConfirmAbsence(first.key), false)
+    assert.equal(mirror.usbDisconnected, false)
+    assert.equal(mirror.hasPaintedDisplay(display), true)
+    assert.equal(mirror.canInstallApks, false)
+    assert.throws(() => mirror.getInstallUser(), /unavailable/)
+    f.state.failed = f.devices.failed = false
+    const same = await f.scan()
+    assert.notEqual(same.androidAttachment, first.androidAttachment)
+    assert.equal(mirror.usbDisconnected, false)
+    await mirror.input({ type: 'touch', action: 'down', x: .5, y: .5 }, display)
+    const blocked = Promise.withResolvers()
+    mirror.inputTail = blocked.promise
+    const queued = mirror.input({ type: 'touch', action: 'up' }, undefined)
+    let newCloses = 0
+    if (source === 'direct') f.devices[0].raw = { ...f.devices[0].raw, close: async () => { newCloses++ } }
+    else f.state.local = [{ ...f.local, transportId: 74n }]
+    const fresh = await f.scan()
+    assert.equal(fresh.androidUsbSource, source)
+    assert.notEqual(fresh.androidAttachment, same.androidAttachment)
+    assert.equal(mirror.usbDisconnected, true)
+    assert.equal(mirror.usbSource, source)
+    assert.equal(mirror.hasPaintedDisplay(display), false)
+    assert.equal(mirror.canInstallApks, false)
+    assert.throws(() => mirror.playbackAdb(), /unavailable/)
+    assert.equal(held.live(), false)
+    blocked.resolve()
+    await assert.rejects(queued)
+    assert.equal(f.clients[0].calls.length, 1)
+    await mirror.close()
+    assert.equal(newCloses, 0)
+    const resumed = new f.AndroidMirror(fresh)
+    t.after(() => resumed.close())
+    const next = await startPainted(resumed)
+    assert.notEqual(display.geometryEpoch, next.geometryEpoch)
+    await assert.rejects(resumed.input({ type: 'text', text: 'stale' }, display))
+    assert.equal(resumed.usbSource, source)
+    assert.equal(resumed.usbDisconnected, false)
+    await held.release()
+    await resumed.input({ type: 'text', text: 'fresh' }, next)
+    assert.deepEqual(f.clients[1].calls.map(c => c.content), ['fresh'])
+    await resumed.close()
+    assert.equal(newCloses, source === 'direct' ? 1 : 0)
+    assert.equal(resumed.usbDisconnected, false)
+  })
+}
+
+test('USB mirror refuses another source and a source without a matching attachment', async t => {
+  const f = attachmentFixture(t, true)
+  const first = await f.scan()
+  for (const override of [{ androidUsbSource: 'direct' }, { androidAttachment: undefined }]) {
+    const forged = new f.AndroidMirror({ ...first, ...override })
+    await assert.rejects(forged.start(assert.fail, () => {}), f.AndroidConnectionChanged)
+  }
+  assert.deepEqual(f.opens, [])
+  const mirror = new f.AndroidMirror(first)
+  t.after(() => mirror.close())
+  await startPainted(mirror)
+  f.state.failed = true
+  const partial = await f.android.discoverAndroid()
+  assert.equal(partial.targets[0].androidUsbSource, undefined)
+  assert.equal(partial.canConfirmAbsence(first.key), false)
+  assert.equal(mirror.usbDisconnected, false)
+  f.state.failed = false
+  f.state.local = []
+  const direct = await f.scan()
+  assert.equal(mirror.usbDisconnected, true)
+  assert.equal(direct.androidUsbSource, 'direct')
+  assert.equal(f.devices[0].connects, 0)
+  await assert.rejects(new f.AndroidMirror(first).start(assert.fail, () => {}), f.AndroidConnectionChanged)
+})
+
+test('USB mirror keeps a live direct lease until the change to ADB is confirmed', async t => {
+  const f = attachmentFixture(t, true)
+  f.state.local = []
+  const first = await f.scan()
+  const mirror = new f.AndroidMirror(first)
+  t.after(() => mirror.close())
+  const display = await startPainted(mirror)
+  f.state.local = [f.local]
+  f.devices.failed = true
+  const partial = await f.android.discoverAndroid()
+  assert.equal(partial.targets[0].androidUsbSource, undefined)
+  assert.equal(partial.canConfirmAbsence(first.key), false)
+  assert.equal(mirror.usbDisconnected, false)
+  assert.equal(mirror.hasPaintedDisplay(display), true)
+  f.devices.failed = false
+  const current = await f.scan()
+  assert.equal(current.androidUsbSource, 'adb')
+  assert.equal(mirror.usbDisconnected, true)
+  assert.equal(mirror.matchesUsbIdentity(current), false)
+  assert.equal(mirror.hasPaintedDisplay(display), false)
+  assert.deepEqual(f.opens, [])
+})
+
+test('USB mirror keeps stale local leases from masking authorization loss, conflicts and device replacements', async t => {
+  for (const reason of ['offline', 'unauthorized', 'duplicate', 'replacement', 'same-model', 'missing', 'disconnect']) {
+    const f = attachmentFixture(t)
+    const original = await f.scan()
+    const mirror = new f.AndroidMirror(original)
+    t.after(() => mirror.close())
+    await startPainted(mirror)
+    if (reason === 'offline' || reason === 'unauthorized') f.state.local = [{ ...f.local, state: reason }]
+    if (reason === 'duplicate') f.state.local.push({ ...f.local, transportId: 74n })
+    if (reason === 'replacement') f.state.local = [{ ...f.local, model: 'Other' }]
+    if (reason === 'same-model') f.state.local = [{ ...f.local, serial: 'other' }]
+    if (reason === 'missing') f.state.local = []
+    if (reason === 'disconnect') { f.state.disconnect(); await new Promise(setImmediate) }
+    const next = await f.scan()
+    assert.equal(mirror.usbDisconnected, true, reason)
+    if (reason === 'offline' || reason === 'unauthorized') assert.equal(next.state, reason)
+    if (reason === 'duplicate') assert.equal(next.ambiguousIdentity, true)
+    if (['offline', 'unauthorized', 'duplicate'].includes(reason)) assert.equal(next.androidUsbSource, undefined)
+    if (reason === 'same-model') assert.notEqual(next.key, original.key)
+    assert.notEqual(next?.androidAttachment, original.androidAttachment)
+    await assert.rejects(new f.AndroidMirror(original).start(assert.fail, () => {}), f.AndroidConnectionChanged)
+    assert.equal(f.clients.length, 1)
+  }
+})
+
+test('USB mirror requires fresh consent when a server now reports an unauthorized direct peer', async t => {
+  const f = attachmentFixture(t, true)
+  f.state.local = []
+  const selected = await f.scan()
+  assert.equal(selected.androidUsbSource, 'direct')
+  f.state.local = [{ ...f.local, state: 'unauthorized' }]
+  await assert.rejects(new f.AndroidMirror(selected).start(assert.fail, () => {}), f.AndroidConnectionChanged)
+  assert.equal(f.devices[0].connects, 0)
+  const current = await f.scan()
+  assert.equal(current.state, 'ready', 'direct USB remains manually selectable')
+  assert.equal(current.androidUsbSource, undefined)
+  assert.equal(current.androidAttachment, undefined)
+})
+
+test('USB mirror compares immutable ADB and WebUSB descriptors after closing the old backend', async t => {
+  for (const field of ['model', 'product', 'device', 'vendorId', 'productId']) {
+    const direct = field.endsWith('Id')
+    const f = attachmentFixture(t, direct)
+    const record = { ...f.local, product: 'product-a', device: 'device-a' }
+    f.state.local = direct ? [] : [record]
+    if (direct) Object.assign(f.devices[0].raw, { vendorId: 1, productId: 2, close: async () => {} })
+    const selected = await f.scan()
+    const original = new f.AndroidMirror(selected)
+    assert.equal(original.matchesUsbIdentity(selected), false)
+    await startPainted(original)
+    const old = direct && f.devices.shift()
+    f.state.local = []
+    await f.scan()
+    await original.close()
+    if (direct) {
+      const raw = { ...old.raw }
+      f.devices.push({ ...old, raw })
+      // No access to stale native property getters is safe after unplug.
+      Object.defineProperty(old.raw, field, { get: () => assert.fail('accessed detached USB descriptor') })
+    } else f.state.local = [{ ...record, transportId: 99n }]
+    const fresh = await f.scan()
+    assert.equal(original.matchesUsbIdentity(fresh), true, field)
+    for (const mismatch of [{ androidAttachment: selected.androidAttachment }, { androidUsbSource: undefined },
+      { transport: 'network' }, { state: 'unauthorized' }, { ambiguousIdentity: true }, { transientIdentity: true }])
+      assert.equal(original.matchesUsbIdentity({ ...fresh, ...mismatch }), false)
+    if (direct) f.devices[0].raw[field] = 9
+    else f.state.local[0][field] = 'different'
+    const changed = await f.scan()
+    assert.notEqual(changed.androidAttachment, fresh.androidAttachment)
+    assert.equal(original.matchesUsbIdentity(changed), false, field)
+    assert.equal(original.matchesUsbIdentity(fresh), false)
+  }
+})
+
+test('USB mirror over ADB also verifies concurrent WebUSB descriptors on reconnect', async t => {
+  const f = attachmentFixture(t, true)
+  Object.assign(f.devices[0].raw, { vendorId: 1, productId: 2 })
+  const selected = await f.scan()
+  assert.equal(selected.androidUsbSource, 'adb')
+  const original = new f.AndroidMirror(selected)
+  await startPainted(original)
+  const old = f.devices.shift()
+  f.state.local = []
+  assert.equal(await f.scan(), undefined)
+  await original.close()
+  const raw = { ...old.raw }
+  Object.defineProperty(old.raw, 'vendorId', { get: () => assert.fail('read detached USB vendor') })
+  f.state.local = [{ ...f.local, transportId: 89n }]
+  f.devices.push({ ...old, raw: { ...raw, vendorId: 9 } })
+  const changed = await f.scan()
+  assert.equal(original.matchesUsbIdentity(changed), false, 'same serial and ADB product, different vendor')
+  f.devices[0].raw = raw
+  const same = await f.scan()
+  assert.equal(original.matchesUsbIdentity(same), true)
+  raw.productId = 3
+  const replaced = await f.scan()
+  assert.notEqual(replaced.androidAttachment, same.androidAttachment)
+  assert.equal(original.matchesUsbIdentity(replaced), false, 'reused object with different product')
+  f.devices.length = 0
+  assert.equal(original.matchesUsbIdentity(await f.scan()), false, 'missing WebUSB evidence')
+})
+
+test('USB mirror cannot borrow an old unbound tool handle after direct replacement', async t => {
+  const f = attachmentFixture(t, true)
+  f.state.local = []
+  f.state.openError = true
+  const tool = await f.acquireAndroidAdb('android:a')
+  t.after(() => tool.release())
+  f.devices[0].raw = { ...f.devices[0].raw }
+  const replacement = await f.scan()
+  assert.equal(tool.live(), false)
+  const mirror = new f.AndroidMirror(replacement)
+  t.after(() => mirror.close())
+  await startPainted(mirror)
+  assert.equal(f.devices[0].connects, 2)
+  assert.equal(mirror.usbDisconnected, false)
+})
+
+test('USB mirror rechecks the selected transport before installing or cleaning up an interrupted upload', async t => {
+  for (const observed of [true, false]) {
+    const f = attachmentFixture(t)
+    const target = await f.scan()
+    const file = path.join(directory(t), 'synthetic.apk')
+    fs.writeFileSync(file, 'test input')
+    const mirror = new f.AndroidMirror(target)
+    t.after(() => mirror.close())
+    await startPainted(mirror)
+    const unexpected = []
+    let uploaded = false
+    const adb = mirror.lease.adb
+    adb.sync = async () => ({
+      async write({ file }) {
+        for await (const chunk of file) assert.ok(chunk.length)
+        uploaded = true
+        f.state.local = [{ ...f.local, transportId: 89n }]
+        if (observed) await f.scan()
+      },
+      async dispose() {},
+    })
+    adb.subprocess = { noneProtocol: { async spawn(command) {
+      if (!uploaded) return packageUserOutput(command, '12')
+      unexpected.push(command)
+      throw Error('stale shell')
+    } } }
+    mirror.pendingServerPath = '/data/local/tmp/fixture.jar'
+    await assert.rejects(mirror.installApk(file, '12'))
+    assert.equal(uploaded, true)
+    await mirror.close()
+    assert.deepEqual(unexpected, [])
+  }
+})
+
 test('an interrupted scan blocks automated mirror input but preserves touch cleanup and manual control', async t => {
   const f = attachmentFixture(t)
   const original = await f.scan()
@@ -2340,6 +2601,9 @@ for (const source of ['usb', 'local']) test('partial Android discovery preserves
     './android': f.android, './ios-usbmux': { discoverIos: async () => [] },
     '../../window/nativeMirror': { nativeMirrors: {
       list: () => sessions, stop: async id => { stops.push(id) }, reconcileIos() {},
+      async reconcileAndroid(id, { target, confirmed }) {
+        if (!target && confirmed) stops.push(id)
+      },
     } },
     '../../window/screencast': { listSessions: () => [] },
   })

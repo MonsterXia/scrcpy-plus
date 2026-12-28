@@ -26,12 +26,16 @@ function wirelessAttachment(device: ITarget) {
       ready(device) && !device.ambiguousIdentity && id && id > 0 && Number.isSafeInteger(id)) return id
 }
 const platformName = (platform: ITarget['platform']) => platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'HarmonyOS'
-function sessionStatus({ state, cleanupOnly }: MirrorSession) {
+function androidUsbWait(session: MirrorSession) {
+  return session.platform === 'android' && !session.wireless && session.state === 'waiting' && !session.cleanupOnly
+}
+function sessionStatus(session: MirrorSession) {
+  const { state, cleanupOnly } = session
   if (cleanupOnly && state === 'error') return t('plusSessionStopFailed')
   switch (state) {
     case 'running': return t('plusNativeConnected')
     case 'authorizing': return t('plusAuthorizing')
-    case 'waiting': return t('plusSessionWaiting')
+    case 'waiting': return t(androidUsbWait(session) ? 'plusAndroidUsbWaiting' : 'plusSessionWaiting')
     case 'error': return t('plusSessionError')
     case 'disconnected': return t('plusSessionStopped')
     case 'stopping': return t('plusSessionStopping')
@@ -91,6 +95,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
   available.sort((a, b) => favorite(b.key) - favorite(a.key))
   const selectable = available.filter(ready).map(device => device.key)
   const readyCount = selectable.length + wirelessAvailable.filter(wirelessAttachment).length
+  const usbWaiting = sessions.some(androidUsbWait)
   const selection = selected.filter(key => selectable.includes(key))
   // While the previous window is closing, keep the checkmark for the next
   // explicit attempt, but never submit that device to other batch actions.
@@ -99,6 +104,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
 
   function sessionSource(session: MirrorSession) {
     if (session.wireless) return `Android · ${t('plusWireless')} · ${session.wireless.endpoint}`
+    if (androidUsbWait(session)) return 'Android · USB'
     const hasWireless = wireless.length > 0 || allSessions.length !== sessions.length
     if (hasWireless && session.platform === 'android' && connected.get(session.deviceKey)?.transport === 'usb') return 'Android · USB'
     return platformName(session.platform)
@@ -254,8 +260,10 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
         </div>
       </div>
       <div className={Style.deviceList}>
-        {!available.length && !wirelessAvailable.length && <DeviceGuidance found={allDevices.length} demo={() => setDemo(true)}
-          allRunning={allDevices.every(device => running.has(device.key))} />}
+        {!available.length && !wirelessAvailable.length && (!allDevices.length && usbWaiting
+          ? <p className={Style.empty}>{t('plusAndroidUsbWaiting')}</p>
+          : <DeviceGuidance found={allDevices.length} demo={() => setDemo(true)}
+            allRunning={!usbWaiting && allDevices.every(device => running.has(device.key))} />)}
         {available.map(device => <div key={device.key} className={`${Style.deviceRow} ${selection.includes(device.key) ? Style.selected : ''}`} data-device-row={device.key}>
           <input type="checkbox" checked={selection.includes(device.key)} disabled={!!busy || !ready(device)}
             aria-label={t('plusSelectDevice', { name: labels.get(device.key)!.detail })} onChange={() => toggle(device.key)} />
@@ -313,19 +321,21 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
       {!sessionRows.length && <p className={Style.empty}>{t('plusNoSessions')}</p>}
       {sessionRows.sort((a, b) => favorite(b.deviceKey) - favorite(a.deviceKey)).map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}>
         <DeviceIcon device={session.state === 'running' ? (session.wireless ? wirelessByKey : connected).get(session.deviceKey) : undefined} />
-        <div className={Style.identity}><strong>{labels.get(session.deviceKey)?.detail || session.name}</strong>
+        <div className={Style.identity}><strong>{androidUsbWait(session) ? session.name : labels.get(session.deviceKey)?.detail || session.name}</strong>
           <small>{sessionSource(session)}</small>
           {session.wireless
             ? mirrorStartAction(session) === 'retry' && <small>{t('plusWirelessRestartHint')}</small>
-            : startFailure(session.deviceKey)}
+            : androidUsbWait(session) ? <small>{t('plusAndroidUsbWaitHint')}</small> : startFailure(session.deviceKey)}
         </div>
-        {!session.wireless && profileButton(session.deviceKey)}
+        {!session.wireless && !androidUsbWait(session) && profileButton(session.deviceKey)}
         <span className={`${Style.status} ${session.state === 'running' ? Style.connected : ['error', 'disconnected'].includes(session.state) ? Style.error : ''}`}><i />{sessionStatus(session)}</span>
         <div className={Style.rowActions}>
           {!session.wireless && mirrorStartAction(session) === 'retry' && <button type="button" data-action="retry" disabled={!!busy || !store.targets.some(device => device.key === session.deviceKey && ready(device))} onClick={() => void start([session.deviceKey])}>{t('plusRetry')}</button>}
           <button type="button" data-action="focus" disabled={!!busy || session.state === 'stopping' || session.cleanupOnly ||
             (!!session.wireless && ['disconnected', 'error'].includes(session.state))} onClick={() => void focus(session)}>{t('plusOpenWindow')}</button>
-          <button type="button" data-action="stop" className={Style.quiet} disabled={!!busy || session.state === 'stopping'} onClick={() => void stop(session.id)}>{t('stop')}</button>
+          <button type="button" data-action="stop" className={Style.quiet} disabled={!!busy || session.state === 'stopping'} onClick={() => void stop(session.id)}>
+            {t(androidUsbWait(session) ? 'plusCancelWait' : 'stop')}
+          </button>
         </div>
       </div>)}
     </section>

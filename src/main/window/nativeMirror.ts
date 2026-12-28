@@ -19,6 +19,7 @@ import { canRememberMirrorPreference, readMirrorPreference, writeMirrorPreferenc
 import type { ITarget, MirrorApkBatchId, MirrorApkInstallResult, MirrorDisplay, MirrorSession, NativeMirrorInfo, NativeMirrorInput } from 'common/types'
 import * as windows from 'share/main/lib/window'
 import { androidPresets, type AndroidPreset } from 'common/androidQuality'
+import { deviceId } from 'common/deviceIdentity'
 import { AndroidMirror, AndroidUserChanged } from '../lib/devices/android'
 import { IosMirror } from '../lib/devices/ios'
 import type { InputAction } from '../automation/input'
@@ -37,6 +38,12 @@ interface Session {
   backend?: AndroidMirror | IosMirror
   apkBatches?: Map<MirrorApkBatchId, { backend: AndroidMirror; user: string; current: () => boolean }>
   ready: boolean
+  gui: boolean
+  androidWait?: {
+    expiry: ReturnType<typeof setTimeout>
+    candidate?: number
+    cleaned: boolean
+  }
   automation?: AutomationWindowObserver
   audio?: AndroidAudio
   recording?: AndroidRecording
@@ -97,6 +104,26 @@ class NativeMirrors {
   private automationHooks?: AutomationWindowHooks
   constructor() { setIosProvisioningBusy(udid => this.snapshots.has(`ios:${udid}`) || [...this.sessions.values()].some(s => s.target.connectionId === udid && !!s.backend && !['error','disconnected','stopping'].includes(s.info.state))) }
   setAutomationHooks(hooks: AutomationWindowHooks) { this.automationHooks = hooks }
+  private attachAutomation(session: Session) {
+    if (session.info.wireless || !this.automationHooks) return
+    const { window: win, contents, target, gui, info: { id } } = session
+    let cleanupFrame: Electron.WebFrameMain | undefined
+    const observer: AutomationWindowObserver = this.automationHooks({
+      target, mirrorId: id, window: win, contents, gui,
+      close: () => session.automation === observer ? this.stop(id) : Promise.resolve(),
+      cleanupState: state => {
+        if (session.automation !== observer) return
+        session.info.cleanupOnly = true
+        session.info.state = state
+        if (win.isDestroyed() || contents.isDestroyed()) return
+        if (session.ready) cleanupFrame = contents.mainFrame
+        if (cleanupFrame && cleanupFrame === contents.mainFrame) contents.send('nativeMirrorState', { ...session.info })
+      },
+      inputRevision: target.platform === 'ios' ? () => presentedIosRevision(session) : undefined,
+      hasPaintedDisplay: display => session.backend instanceof AndroidMirror && session.backend.hasPaintedDisplay(display),
+    })
+    session.automation = observer
+  }
   list() { return [...this.sessions.values()].map(session => ({ ...session.info })) }
   getWindows() { return [...this.sessions.values()].filter(s => !s.info.wireless && inUse(s)).map(session => session.window) }
   // Only a workspace focus request carries an attachment. Layouts, merged
@@ -139,6 +166,87 @@ class NativeMirrors {
     })
     session.recovery = recovery
     return recovery
+  }
+  // Keep the GUI container (including a merged WebContentsView), never its
+  // old controller. A slow save or close can only delay this one device.
+  private async waitForAndroid(session: Session, backend: AndroidMirror, candidate?: number) {
+    const id = session.info.id
+    const wait: NonNullable<Session['androidWait']> = {
+      cleaned: false, candidate,
+      expiry: setTimeout(() => {
+        if (session.androidWait === wait) void this.stop(id).catch(() => console.error('USB wait cleanup failed'))
+      }, 60_000),
+    }
+    session.androidWait = wait
+    session.usbMissing = true
+    session.gui = true
+    session.pendingQuality = undefined
+    session.apkBatches = undefined
+    session.firstVideoSequence = session.lastVideoSequence = undefined
+    for (const respond of session.drawRequests.values()) respond()
+    session.gate.reset(true)
+    reportActions.stop(session.contents)
+    session.automation?.closed()
+    session.automation = undefined
+    this.state(session, 'waiting')
+    try {
+      // close() fences the old input queue synchronously.
+      await Promise.all([backend.close(), session.audio?.stop(true),
+        session.recording?.stop('disconnected'), session.starting?.catch(() => {})])
+      wait.cleaned = true
+    } catch {
+      if (session.androidWait === wait) await this.stop(id)
+    }
+  }
+  async reconcileAndroid(id: string, observation: { target?: ITarget; complete: boolean; confirmed: boolean }) {
+    const session = this.sessions.get(id)
+    if (!session || !inUse(session) || session.info.wireless) return
+    const old = session.target
+    if (old.platform !== 'android') return
+    const { target, complete, confirmed } = observation
+    const backend = session.backend instanceof AndroidMirror ? session.backend : undefined
+    const wait = session.androidWait
+    const conflict = target && (target.platform !== 'android' || target.transport !== 'usb' ||
+      target.ambiguousIdentity || target.transientIdentity)
+    if (!wait) {
+      // A failed enumeration revokes automation evidence, not a live stream.
+      if (!confirmed) return
+      const lost = !target || target.state === 'offline' || target.state === 'unauthorized'
+      const newConflict = complete && conflict && !old.ambiguousIdentity && !old.transientIdentity
+      if (!lost && !backend?.usbDisconnected && !newConflict) return
+      if (closingForUpdate || !session.hasConnected || !(session.automation?.hasGui() ?? session.gui) ||
+          old.transport !== 'usb' || !deviceId(old, [old]) || !old.androidAttachment ||
+          !old.androidUsbSource || backend?.usbSource !== old.androidUsbSource) return this.stop(id)
+    }
+    if (conflict || !backend) return this.stop(id)
+    const ready = complete && confirmed && target?.state === 'ready' ? target : undefined
+    if (ready && (ready.platform !== 'android' || ready.key !== old.key || !deviceId(ready, [ready]) ||
+        ready.connectionId !== old.connectionId || ready.androidUsbSource !== old.androidUsbSource ||
+        ready.model !== old.model || ready.brand !== old.brand || ready.name !== old.name ||
+        !backend.matchesUsbIdentity(ready))) return this.stop(id)
+    const candidate = ready?.androidAttachment !== old.androidAttachment ? ready?.androidAttachment : undefined
+    if (!wait) return this.waitForAndroid(session, backend, candidate)
+    // Two independent complete reads must agree on a new USB lifetime.
+    if (!candidate || candidate !== wait.candidate || !wait.cleaned || ready?.platform !== 'android') {
+      wait.candidate = candidate
+      return
+    }
+    clearTimeout(wait.expiry)
+    session.androidWait = undefined
+    session.backend = undefined
+    session.usbMissing = false
+    session.ready = false
+    session.hasConnected = false
+    session.target = { ...ready, mirrorTitle: old.mirrorTitle, mirrorHeading: old.mirrorHeading }
+    session.info.state = 'starting'
+    session.info.quality = { requested: 'default' }
+    delete session.info.connectionIssue
+    try {
+      this.attachAutomation(session)
+      await windows.loadPage(session.window, { page: 'native-mirror' })
+    } catch {
+      if (!session.ready) await this.stop(id)
+    }
   }
   private restoreIosMode(session: Session) {
     const target = session.nextIosTarget
@@ -218,6 +326,7 @@ class NativeMirrors {
         !target.androidAttachment || target.androidAttachment < 0)) throw Error('Wireless connection unavailable')
     const existing = [...this.sessions.values()].find(session => session.info.deviceKey === key)
     if (existing) {
+      if (existing.androidWait) throw Error('Waiting for Android USB')
       if (wireless || existing.info.wireless) throw Error('Wireless mirror already open')
       // Only replace a lost window or a failed initial document. An explicit
       // stop must never turn a rejected start into a delayed new mirror.
@@ -227,6 +336,7 @@ class NativeMirrors {
       }
       if (!inUse(existing)) throw new Error('Mirror cleanup pending')
       if (gui) {
+        existing.gui = true
         if (existing.window.focusMirrorTile) {
           existing.automation?.guiOpened(false)
           await existing.window.focusMirrorTile()
@@ -248,7 +358,7 @@ class NativeMirrors {
       brand: target.brand, platform: target.platform, state: 'starting' },
       target: createMirrorTarget(target,
         Array.from(this.sessions.values(), session => session.target.mirrorTitle)),
-      window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(),
+      window: win, contents, gui, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(),
       drawRequests: new Map(),
       restoreMode: gui && !screenshotsOnly && !wireless,
       nextIosTarget: target.platform === 'ios' ? target : undefined,
@@ -264,26 +374,15 @@ class NativeMirrors {
         if (session.ready && !contents.isDestroyed()) contents.send('androidAudioData', data, sequence)
       }, packet => session.recording?.audio(packet))
       session.recording = new AndroidRecording(status => {
-        if (status.phase === 'finished' && (status.reason === 'closed' || session.stopping ||
+        // Waiting unmounts recording controls while the old take drains.
+        if (status.phase === 'finished' && (status.reason === 'closed' || session.stopping || session.androidWait ||
           !session.ready || session.automation?.hasGui?.() === false))
           windows.sendTo('main', 'androidRecordingFinished', status)
-        if (session.ready && !contents.isDestroyed()) contents.send('androidRecordingState', status)
+        if (session.ready && !session.androidWait && !contents.isDestroyed()) contents.send('androidRecordingState', status)
       })
     }
     this.sessions.set(id, session)
-    let cleanupFrame: Electron.WebFrameMain | undefined
-    if (!wireless) session.automation = this.automationHooks?.({
-      target: session.target, mirrorId: id, window: win, contents, gui, close: () => this.stop(id),
-      cleanupState: state => {
-        session.info.cleanupOnly = true
-        session.info.state = state
-        if (win.isDestroyed() || contents.isDestroyed()) return
-        if (session.ready) cleanupFrame = contents.mainFrame
-        if (cleanupFrame && cleanupFrame === contents.mainFrame) contents.send('nativeMirrorState', { ...session.info })
-      },
-      inputRevision: target.platform === 'ios' ? () => presentedIosRevision(session) : undefined,
-      hasPaintedDisplay: display => session.backend instanceof AndroidMirror && session.backend.hasPaintedDisplay(display),
-    })
+    this.attachAutomation(session)
     win.on('close', event => {
       // After dispose() the final app.quit() must be able to close the
       // window even if best-effort backend cleanup reported a failure.
@@ -508,6 +607,7 @@ class NativeMirrors {
         // A confirmed stalled backend must remain available for cleanup after repair.
         if (error?.code !== 'IOS_WDA_STALLED') { await backend?.close(); cleaned = true }
       } catch (failure) { cleanupError = failure }
+      if (session.androidWait) return
       if (inUse(session)) {
         if (cleaned) session.backend = undefined
         const message = error && typeof error.message === 'string' ? error.message : ''
@@ -553,6 +653,8 @@ class NativeMirrors {
     const saved = session.recording?.stop('closed')
     const audio = session.audio?.stop()
     if (session.stopping) return session.stopping
+    clearTimeout(session.androidWait?.expiry)
+    session.androidWait = undefined
     session.info.cleanupOnly = true
     for (const call of session.setupCalls) call.abort(Error('cancelled'))
     session.firstOpen.resolve()
@@ -648,9 +750,10 @@ class NativeMirrors {
     }
   }
 
-  private owner(event: Electron.IpcMainInvokeEvent) {
+  private owner(event: Electron.IpcMainInvokeEvent, allowWaiting = false) {
     const session = [...this.sessions.values()].find(session => session.contents === event.sender)
-    if (!session || !session.ready || !inUse(session) || event.senderFrame !== event.sender.mainFrame) throw new Error('Mirror document unavailable')
+    if (!session || !session.ready || (!allowWaiting && session.androidWait) || !inUse(session) ||
+        event.senderFrame !== event.sender.mainFrame) throw new Error('Mirror document unavailable')
     return session
   }
   private registerApkInstallation() {
@@ -709,7 +812,7 @@ class NativeMirrors {
     if (this.initialized) return
     this.initialized = true
     ipcMain.handle('nativeMirrorInfo', (event): NativeMirrorInfo => {
-      const session = this.owner(event)
+      const session = this.owner(event, true)
       return { ...session.info, target: session.target }
     })
     ipcMain.handle('iosSetup', async (event, action: IosSetupAction) => {

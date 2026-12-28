@@ -77,6 +77,20 @@ test('a selected ADB attachment cannot open a different transport on the inner e
   }
 })
 
+test('USB selection rejects reused transport and changed descriptors at either ADB enumeration', async t => {
+  const original = 'phone device model:Phone product:Old transport_id:7\n'
+  const other = 'phone device model:Phone product:Other transport_id:7\n'
+  const f = await server(t, other)
+  const expected = { model: 'Phone', product: 'Old' }
+  await assert.rejects(connectLocalAdb('phone', f.connector, 7n, undefined, expected), /changed/)
+  assert.deepEqual(f.calls, ['host:devices-l'])
+  let reads = 0
+  f.setDevices(() => ++reads === 1 ? original : other)
+  await assert.rejects(connectLocalAdb('phone', f.connect(), 7n, undefined, expected), /changed/)
+  assert.equal(reads, 2)
+  assert.ok(!f.calls.some(call => call.startsWith('shell:')))
+})
+
 test('local server discovery preserves authorization states and closes read-only sockets', async t => {
  const f=await server(t,'phone device model:Phone transport_id:7\nlocked unauthorized transport_id:8\ngone offline transport_id:9\n192.168.1.2:5555 device transport_id:10\nadb-phone._adb-tls-connect._tcp device transport_id:11\nemulator-5554 device transport_id:12\n')
  const devices=await discoverLocalAdb(f.connector)

@@ -8,6 +8,8 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
   const handlers = new Map(), windows = [], backends = [], notifications = []
   class AndroidUserChanged extends Error {}
   class Android {
+    get usbSource() { return this.target.androidUsbSource }
+    matchesUsbIdentity() { return true }
     constructor(target, preset) { this.preset = preset; this.target = target; this.closed = false; this.inputs = []; backends.push(this) }
     async start(frame, state) { this.frame = frame; this.state = state; state('connected') }
     get canInstallApks() { return !this.closed }
@@ -34,6 +36,7 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
   const { reportActions } = loadAutomation('src/main/automation/reportActions.ts')
   const screen = { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1440, height: 900 } }) }
   const api = load('src/main/window/nativeMirror.ts', {
+    'common/deviceIdentity': loadAutomation('src/common/deviceIdentity.ts'),
     './screencastBounds': load('src/main/window/screencastBounds.ts', { electron: { screen } }),
     '../automation/reportActions': { reportActions },
     'common/androidQuality': load('src/common/androidQuality.ts', {}),
@@ -50,6 +53,11 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
     'share/main/lib/window': {
       sendTo(...args) { notifications.push(args) },
       create(options) {
+        if (provisioning.createWindow) {
+          const window = provisioning.createWindow(options)
+          windows.push(window)
+          return window
+        }
         const window = new EventEmitter()
         window.options = options
         window.webContents = Object.assign(new EventEmitter(), { mainFrame: {} })

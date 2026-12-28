@@ -83,6 +83,39 @@ test('wireless rows distinguish ports and transport states in both languages and
   assert.ok(row(b, 'session').textContent.includes(b.connectionId))
 })
 
+test('Android USB waiting cancels by session id without stopping a wireless mirror of the same model', async t => {
+  const peer = wireless(5555, 9)
+  const waiting = { ...session(usb), state: 'waiting' }
+  const { calls, language, query, row, click, store } = await render(t, [], [peer], [waiting, session(peer)])
+  const retained = () => row(usb, 'session')
+  const connected = () => row(peer, 'session')
+  for (const locale of ['zh-CN', 'en-US']) {
+    await act(async () => language.i18n.locale(locale))
+    assert.ok(retained().textContent.includes('Android · USB'))
+    assert.ok(retained().textContent.includes(language.t('plusAndroidUsbWaiting')))
+    assert.ok(retained().textContent.includes(language.t('plusAndroidUsbWaitHint')))
+    assert.equal(retained().querySelector('[data-action=stop]').textContent, language.t('plusCancelWait'))
+    assert.ok(!retained().querySelector('[data-action=retry]'))
+    assert.equal(connected().querySelector('[data-action=stop]').textContent, language.t('stop'))
+  }
+  await act(async () => runInAction(() => store.targets.replace([{ ...usb, name: 'Unconfirmed replacement' }])))
+  assert.ok(!row(usb))
+  assert.doesNotMatch(retained().textContent, /Unconfirmed replacement/)
+  assert.ok(query('[data-action=start-selected]').disabled)
+  await click(retained().querySelector('[data-action=stop]'))
+  assert.ok(!retained())
+  assert.ok(row(usb))
+  await click(connected().querySelector('[data-action=focus]'))
+  assert.deepEqual(calls, [['stop', 'session-usb'], ['focus', peer.key, 9]])
+})
+
+test('Android USB waiting keeps the offline demo out of the way until cancellation', async t => {
+  const { query, row, click } = await render(t, [], [], [{ ...session(usb), state: 'waiting' }])
+  assert.ok(!query('[data-action=comparison-demo]'))
+  await click(row(usb, 'session').querySelector('[data-action=stop]'))
+  assert.ok(query('[data-action=comparison-demo]'))
+})
+
 test('an independent wireless session cannot participate in a merged layout or follow a replacement attachment', async t => {
   const a = wireless(5555, 11), replacement = wireless(5555, 12)
   const { calls, language, query, row, click, store } = await render(t, [usb], [a], [session(usb), session(a)])

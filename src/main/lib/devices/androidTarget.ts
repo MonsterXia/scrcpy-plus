@@ -7,10 +7,14 @@ export function isLocalAdbUsbSerial(serial: string) {
   return /^[a-zA-Z0-9_.-]{1,128}$/.test(serial) && !/\._(?:tcp|udp|adb-)|^emulator-\d+$/i.test(serial)
 }
 
-// An ADB server restart can reuse a transport ID and an endpoint. A change
-// to any available device descriptor breaks continuity, even after reconnect.
-export interface WirelessIdentity { model?: string; product?: string; device?: string }
-export function sameWirelessIdentity(a?: WirelessIdentity, b?: WirelessIdentity) {
+// An ADB server restart can reuse a transport ID and a serial or endpoint.
+// A change to any available device descriptor breaks continuity.
+export interface AdbIdentity {
+  model?: string
+  product?: string
+  device?: string
+}
+export function sameAdbIdentity(a?: AdbIdentity, b?: AdbIdentity) {
   return a?.model === b?.model && a?.product === b?.product && a?.device === b?.device
 }
 

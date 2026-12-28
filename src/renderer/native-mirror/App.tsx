@@ -45,6 +45,9 @@ export default observer(function App() {
   const [videoBusy, setVideoBusy] = useState(false)
   const [setupDialog, setSetupDialog] = useState<'recovery' | 'settings'>()
   const inputFlow = useRef<NativeInputFlow | null>(null)
+  // A confirmed USB return loads a fresh document. Nothing in the old one
+  // can resume input or publish another frame after this flag is set.
+  const waitingForUsb = useRef(false)
   const invalidateFrames = useRef<((state: 'starting' | 'disconnected' | 'error') => void) | null>(null)
   const pendingPastes = useRef(0)
   const invokeInput = (input: NativeMirrorInput) => {
@@ -54,7 +57,7 @@ export default observer(function App() {
   }
   const cancelPaste = () => {
     inputFlow.current?.discardPastes()
-    if (pendingPastes.current) void main.nativeMirrorInput({ type: 'cancelPaste' }).catch(() => {})
+    if (pendingPastes.current && !waitingForUsb.current) void main.nativeMirrorInput({ type: 'cancelPaste' }).catch(() => {})
   }
   const createInputFlow = () => new NativeInputFlow(invokeInput, () => setError('plusNativeInputError'))
   const touching = useRef(false)
@@ -80,6 +83,7 @@ export default observer(function App() {
     }
   }, [iosUsb, connectionIssue, status])
   const send = (input: NativeMirrorInput) => {
+    if (waitingForUsb.current) return false
     const coordinate = input.type === 'scroll' || (input.type === 'touch' && ['down','move'].includes(input.action))
     if (coordinate && (!display.current || (android && !display.current.geometryEpoch))) return false
     if (android && input.type === 'touch' && input.action === 'move' && touchEpoch.current !== display.current?.geometryEpoch) return false
@@ -87,13 +91,14 @@ export default observer(function App() {
     if (iosUsb) {
       return inputFlow.current!.send(message)
     }
-    void invokeInput(message).catch(() => setError('plusNativeInputError'))
+    void invokeInput(message).catch(() => { if (!waitingForUsb.current) setError('plusNativeInputError') })
     return true
   }
   useEffect(() => {
     inputFlow.current = createInputFlow()
     let frames: AutomationFrameSource | undefined
     let active = true, id: string | undefined, usbInput = false, androidInput = false
+    let androidUsb = false, pendingWait: string | undefined
     let connectionState: MirrorSession['state'] = 'starting'
     let pendingVideoPaint = false, videoPainted = false
     let decoder: H264Decoder | undefined
@@ -109,7 +114,7 @@ export default observer(function App() {
       display.current = next
       return next
     }
-    const terminal = () => ['error', 'disconnected', 'stopping'].includes(connectionState)
+    const terminal = () => waitingForUsb.current || ['error', 'disconnected', 'stopping'].includes(connectionState)
     const invalidate = (state: 'starting' | 'disconnected' | 'error') => {
       keyboard.current?.cancel()
       connectionState = state
@@ -124,6 +129,13 @@ export default observer(function App() {
       frames?.reset(state)
     }
     invalidateFrames.current = invalidate
+    const waitForUsb = () => {
+      waitingForUsb.current = true
+      frames?.dispose(); frames = undefined
+      inputFlow.current?.dispose()
+      invalidate('disconnected')
+      setStatus('waiting')
+    }
     const fitCanvas = () => {
       const element = canvas.current
       if (!active || !hasFrame || !element) return
@@ -209,7 +221,7 @@ export default observer(function App() {
         void main.androidDraws(token, drawSequence, paints.current.count).catch(() => {})
     })
     const unsubscribeFrame = main.on('nativeMirrorFrame', (packet: NativeMirrorFrame) => {
-      if (!active || packet.sessionId !== id) return
+      if (!active || waitingForUsb.current || packet.sessionId !== id) return
       const epoch = generation
       let paintedPng = false
       frameTail = frameTail.then(async () => {
@@ -255,10 +267,15 @@ export default observer(function App() {
           decoder.push(packet.data, { timestamp: packet.sequence, config: packet.config, keyFrame: packet.keyFrame })
         }
       }).catch(() => { if (active && !terminal() && epoch === generation) pausePresentation() })
-        .finally(() => { void main.nativeMirrorAck(packet.sequence, paintedPng ? 'png' : undefined).catch(() => {}) })
+        .finally(() => {
+          if (!waitingForUsb.current) void main.nativeMirrorAck(packet.sequence, paintedPng ? 'png' : undefined).catch(() => {})
+        })
     })
     const unsubscribeState = main.on('nativeMirrorState', (session: MirrorSession) => {
+      if (!id && session.state === 'waiting') pendingWait = session.id
       if (active && session.id === id) {
+        if (waitingForUsb.current && !session.cleanupOnly) return
+        if (androidUsb && session.state === 'waiting' && !session.cleanupOnly) return waitForUsb()
         if (session.state !== 'running' || session.cleanupOnly) keyboard.current?.cancel()
         if (usbInput && (session.state === 'starting' || (session.state === 'running' && connectionState !== 'running'))) {
           touching.current = false; pointer.current = null
@@ -284,15 +301,21 @@ export default observer(function App() {
       try {
         const value = await main.nativeMirrorInfo()
         if (!active) return
+        id = value.id
+        usbInput = value.target.platform === 'ios' && value.target.transport === 'usb'
+        androidInput = value.target.platform === 'android'
+        androidUsb = androidInput && value.target.transport === 'usb' && !value.wireless
+        setInfo(value)
+        if (androidUsb && (value.state === 'waiting' || pendingWait === id)) return waitForUsb()
         if (!value.wireless) frames = new AutomationFrameSource(main, () => canvas.current)
         if (value.quality) setQuality(value.quality)
         setPreferenceStatus(value.preferenceStatus)
         connectionState = value.state
-        id = value.id; usbInput = value.target.platform === 'ios' && value.target.transport === 'usb'; androidInput = value.target.platform === 'android'; setInfo(value); setStatus(value.state); setConnectionIssue(value.connectionIssue)
+        setStatus(value.state); setConnectionIssue(value.connectionIssue)
         pendingVideoPaint = value.videoMode === 'video-starting'
         setVideoMode(value.videoMode || 'screenshot')
         await main.nativeMirrorOpen()
-      } catch { if (active) setStatus('error') }
+      } catch { if (active && !waitingForUsb.current) setStatus('error') }
     })()
     window.addEventListener('blur', release)
     return () => {
@@ -303,13 +326,14 @@ export default observer(function App() {
     }
   }, [])
   async function reconnect(restart = false) {
+    if (waitingForUsb.current) return
     touching.current = false; pointer.current = null
     inputFlow.current?.dispose()
     invalidateFrames.current?.('starting')
     setError(''); setStatus('starting')
     try {
       await main.nativeMirrorOpen(restart)
-    } catch { setStatus('error') }
+    } catch { if (!waitingForUsb.current) setStatus('error') }
   }
   function point(event: { clientX: number; clientY: number }, clamp = false) {
     const element = canvas.current
@@ -339,16 +363,21 @@ export default observer(function App() {
       .catch(() => notify(t('mirrorPreferenceResetFailed'), { icon: 'error' }))
       .finally(() => setResetting(false))
   }
-  if (cleanupOnly && info) {
+  if (info && (cleanupOnly || (android && !wireless && info.target.transport === 'usb' && status === 'waiting'))) {
     const stopping = status === 'stopping'
-    return <main className={`${Style.page} ${StatusStyle.theme}`}>
+    const stop = () => {
+      setCleanupOnly(true)
+      setStatus('stopping')
+      void main.stopMirrorSession(info.id).catch(() => setStatus('error'))
+    }
+    return <main className={`${Style.page} ${StatusStyle.theme}`}
+      onDragOver={event => event.preventDefault()} onDrop={event => event.preventDefault()}>
       <div className={StatusStyle.statusOverlay}>
-        <StatusCard title={t(stopping ? 'plusSessionStopping' : 'plusSessionStopFailed')}
-          description={stopping ? '' : t('plusStopFailed')} busy={stopping} setup={false}
-          onRetry={stopping ? undefined : () => {
-            setStatus('stopping')
-            void main.stopMirrorSession(info.id).catch(() => setStatus('error'))
-          }} />
+        {cleanupOnly ? <StatusCard title={t(stopping ? 'plusSessionStopping' : 'plusSessionStopFailed')}
+          description={stopping ? '' : t('plusStopFailed')} busy={stopping} setup={false} onRetry={stopping ? undefined : stop} /> :
+          <StatusCard title={t('plusAndroidUsbWaiting')} description={t('plusAndroidUsbWaitHint')} busy setup={false}
+            actions={<button className={StatusStyle.retryButton} type="button" data-action="cancel-usb-wait"
+              onClick={stop}>{t('plusCancelWait')}</button>} />}
       </div>
     </main>
   }
@@ -366,7 +395,7 @@ export default observer(function App() {
     onDrop={event => {
       if (!android || event.defaultPrevented || !event.dataTransfer.files.length) return
       event.preventDefault()
-      if (wireless) return
+      if (wireless || waitingForUsb.current) return
       const apks = Array.from(event.dataTransfer.files).filter(file => file.name.toLowerCase().endsWith('.apk'))
       if (!apks.length) notify(t('apkDropUnsupported'), { icon: 'error' })
       else if (status !== 'running') notify(t('apkDropNotConnected'), { icon: 'error' })
