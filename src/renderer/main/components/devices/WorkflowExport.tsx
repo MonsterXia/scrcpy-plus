@@ -87,7 +87,7 @@ export const WorkflowExport = observer(function WorkflowExport({ runId }: { runI
                   {row.name} · {row.verdict} <small>{row.time}</small>
                 </h3>
                 {row.steps.map((step) => (
-                  <div key={step.action} className={step.ok ? undefined : Style.danger}>
+                  <div key={step.action} className={step.ok === false ? Style.danger : undefined}>
                     <span>{step.action}</span>
                     <span>{step.result}</span>
                     <small>{step.time}</small>

@@ -162,6 +162,28 @@ function fixture(t, { wrong, absent, allowed = platforms, replaceAt } = {}) {
 }
 
 for (const entry of ['desktop', 'CLI', 'phone_replay', 'phone_test']) {
+  test(entry + ' checks only the mappings and capabilities used on each platform', async t => {
+    const f = fixture(t)
+    const script = structuredClone(example)
+    delete script.project.apps.check.harmony
+    delete script.project.apps.check.ios
+    const [launch, verify] = script.steps
+    script.steps = [
+      { ...launch, platform: 'android' },
+      { ...verify, platform: 'android' },
+      { action: 'key', key: 'down', platform: 'harmony' },
+    ]
+    f.inventory[2].enabled.clear()
+    const report = await f.run(entry, script)
+    assert.equal(report.preflight, undefined)
+    assert.equal(report.succeeded, 2)
+    assert.deepEqual(report.results.map(row => row.steps.map(step => step.index)), [[1, 2], [3], []])
+    assert.equal(report.results[2].noApplicableSteps, true)
+    assert.deepEqual(f.requests('apps.start').map(item => item.device), [devices[0]])
+    assert.equal(f.requests('input.key').length, 1)
+    assert.deepEqual(f.requests('sessions.start').map(item => item.device).sort(), devices.slice(0, 2))
+  })
+
   test(entry + ' binds the attachment before starting a session on a reused key', async t => {
     const f = fixture(t, { replaceAt: 2 })
     const report = await f.run(entry, example, [devices[0]])

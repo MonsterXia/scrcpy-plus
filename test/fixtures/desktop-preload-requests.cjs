@@ -7,6 +7,7 @@ const args = {
   automationFrameResult: ['request', { ok: false, code: 'UNAVAILABLE' }],
   iosSetup: [{ action: 'status' }], iosWdaSnapshot: ['ios:fixture', 'layout', 'request'],
   saveIosWdaScreenshot: ['iVBORw0KGgo=', 'request'],
+  recognizeScreenshot: ['iVBORw0KGgo=', 'request'], cancelScreenshotRecognition: ['request'],
   cancelIosWdaSnapshot: ['request'], runIosWorkspace: ['ios:fixture', { op: 'files', path: '/' }, 'request'],
   cancelIosWorkspace: ['request'], selectAndroidTools: [null],
   inspectAndroidWebview: ['android:fixture', 123, 'page'], resizeAndroidShell: ['android:session', 24, 80],
@@ -16,6 +17,7 @@ const args = {
   dismissDeviceFileRecovery: ['request'],
   cancelDeviceFiles: ['request'],
   mcpSetup: [], testMcp: [], phoneWorkflow: [{ command: 'status' }],
+  projectDeployment: [{ command: 'status', id: 'fixture' }],
   getDevices: [], getDeviceOverview: [key], getHarmonyTargets: [], getHarmonyOverview: [key],
   runWorkspaceShortcut: [
     { chord: 'Ctrl+Shift+A', kind: 'mirror', deviceId: 'harmony/fixture', deviceLabel: 'Phone' },
@@ -60,6 +62,7 @@ const aliases = {
   getTargets: 'getHarmonyTargets', getOverview: 'getHarmonyOverview',
   iosWdaSnapshot: 'ios:wdaSnapshot', cancelIosWdaSnapshot: 'ios:cancelWdaSnapshot',
   saveIosWdaScreenshot: 'ios:saveWdaScreenshot',
+  recognizeScreenshot: 'screenshot:recognize', cancelScreenshotRecognition: 'screenshot:cancelRecognition',
   runIosWorkspace: 'ios:workspace', cancelIosWorkspace: 'ios:cancelWorkspace',
   sampleAndroidProcess: 'android:sampleProcess',
   measureAndroidLaunch: 'android:measureApplication', cancelAndroidLaunch: 'android:cancelLaunch',

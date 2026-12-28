@@ -151,6 +151,8 @@ React 组件 / MobX store
 
 鸿蒙操作中的 `connectKey` 对应 HDC 设备键。需要校验连接的操作还会传入 `connectionGeneration`。`hdc/base.ts` 提供 shell、端口与按设备分组的运行时缓存。
 
+工作区的[截图选区识别](../../../../docs/scrcpy-plus/screenshot-ocr.md)由 `Screenshot` 和 `IosWdaTools` 共享 `screenshot/ScreenshotOcr.tsx`。渲染器按原图像素裁剪，`screenshot:recognize` 仅接受工作区主文档发来的选区 PNG 和请求 ID。主进程 `lib/screenshotOcr.ts` 限制大小并重编码，`lib/ocrEngine.ts` 通过标准输入调用本地 Tesseract 或系统 Vision。`screenshot:cancelRecognition` 按 ID 终止任务，重试等待旧进程退出。文本只回到编辑框，用户确认后才复制。
+
 工作区的[长截图](../../../../docs/scrcpy-plus/scroll-capture.md)由 `Workspace` 顶栏挂载 `screenshot/ScrollCapture.tsx`，设备面板重新挂载时仍可报告连接中断。连续采集使用 `screencap(key, connection)` 绑定 Android 的 `androidAttachment` 或鸿蒙的 `connectionGeneration`，iPhone 用 `ios:wdaSnapshot` 第四个参数核对 USB DeviceID。`stitch.ts` 仅从同尺寸的原图估算相邻内容重叠，歧义留给手工校正。预览画布交给 `ios:saveWdaScreenshot` 的 `scroll` 变体另存 PNG。
 
 三端截图工具和问题报告共用 `renderer/components/ScreenshotEditor.tsx`，`annotations.ts` 将指针或键盘选区换算到原始像素。合成副本在新画布上绘制。工作区复用 `ios:saveWdaScreenshot` 的主文档检查、保存对话框与原子写入，`annotated` 选项使用独立文件名。投屏中的编辑器只将 PNG 交回报告草稿。
@@ -311,6 +313,8 @@ Android 和鸿蒙只在前台投屏时请求保持亮屏。`devices/android.ts` 
 
 ## Agent 自动化服务与 CLI
 
+桌面「安装项目应用」从 `AutomationPanel.tsx` 冻结所选目标，`DeploymentDialog.tsx` 通过 preload 的 `projectDeployment` 调用 `mcpDesktop.ts` 注册的主窗口 IPC。`src/main/lib/deployment/` 使用 `parseProject`、`mappedApp`、原生选包、受限 ZIP 元数据和一次性预览 ID。Android 上传及安装前复核连接与当前用户。安装路径和逐台结果只在本次会话使用。详见[项目部署](../../../../docs/scrcpy-plus/automation/deployment.md)。
+
 `src/main/automation/profile.ts` 在主入口最先配置产品名和显式 profile，必须早于 store 和单实例锁。`src/main/index.ts` 在 ready 阶段建立 `runtime.ts`/`service.ts`，向 `lifecycle.ts` 注册 `server.ts` 的启动回调，然后绑定工作区设备事件，`lifecycle.ts` 负责启动中退出和正常关闭。GUI IPC 仍保持既有校验，自动化只通过已注册 schema 调用；已开放状态、发现、会话 lease、截图和输入。`controller.ts`/`sessions.ts` 共享 GUI 与自动化 owner；窗口通过注入的 hooks 保留 sender 检查，GUI 关窗若有 lease 则隐藏；实际销毁才释放。`frameBridge.ts` 仅向已注册当前 mainFrame 请求画布截图，renderer `AutomationFrameSource.ts` 记录真实呈现序号/时间，`frames.ts` 保留已导出引用与动作后屏障。Android/Harmony 输入进入同设备门禁，Harmony trusted API 绑定真实捕获 lease；不伪造 IPC event。`wire.ts` 的有界二进制响应由 CLI 原子落盘。`src/common/automation/` 为机器契约及能力，`src/automation/{discovery,client,phoneClient}.ts` 负责服务发现、鉴权请求和手机操作请求。`src/cli/` 与 `src/mcp/` 通过这些模块访问服务，不加载设备库。`script/build-cli.mjs` 生成独立客户端包，`script/build.mjs` 纳入该步骤。当前范围与定位见 [维护记录](../../../../docs/maintenance/agent-automation.md)。
 
 设备工作区命令按发现记录中的平台和 transport 分派。`automation/adapters/androidTools.ts` 复用 Android GUI 后端，USB iOS 的 `automation/adapters/iosTools.ts` 通过 `devices/ios-workspace-operations.ts` 复用桌面的设备助手、应用写入锁和 IPA 暂存登记。自动化运行时在成功发现设备断连时取消该设备的工作区请求，退出时等待助手结束并清理本机暂存的安装包。概览使用 lockdown。WDA 截屏和布局复用 nativeMirrors 的会话协调。`screen.snapshot` 导出设备原图，`screen.capture` 生成会话 frameId。`mirrors.*` 复用主窗口的布局与聚焦函数。
@@ -343,6 +347,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 `common/automation/workflow.ts` 负责版本 1 脚本和每一步的白名单、变量与权限校验。`mcp/workflowTools.ts` 维护每个 stdio 连接的多机观察、录制和并发占用。`phone_draft` 和 `phone_record` 的 `submit` 只通过已鉴权的内部 `workflow.draft` 投递。录制 ID 限当前连接一次提交，`source: 'recording'` 只作界面提示。主进程 `workflowDraft.ts` 按连接暂存并复核权限，主窗口 `WorkflowDrafts.tsx` 经 `phoneWorkflow` 的 `drafts`、`reject-draft` 和 `save-draft` 复核、拒绝或另存。桌面 `desktopWorkflow.ts` 保留重跑身份复核、进度和检查点读取，`cli/workflow.ts` 负责文件输入、JUnit 和退出码。三者调用 `src/automation/workflowRunner.ts` 的 `runWorkflow`，每台设备有独立脚本控制器。执行器在取消和超时后停止排队步骤，按请求顺序返回结果，统一限制每次运行的画面总量为 32 MiB，并在诊断结束后释放本次租约。`phone_parallel` 通过 `runParallelStep` 借用交互控制器，脚本结束不会释放既有交互租约。
 
+步骤的可选 `platform` 来自 `common/automation/phone.ts` 的枚举。先校验整份脚本的权限和变量，再按已授权设备清单确定平台，执行前与实际租约复核。跳过记录 `platformSkips` 和执行记录 `steps` 均保留原编号。`workflowVerdict.ts` 合并展示顺序，桌面和 HTML 按适用断言判定结果。检查点的 `platform` 状态没有图像。无适用步骤时 `noApplicableSteps` 对应未执行设备，不能发起失败重跑。
+
 `src/automation/clientIdentity.ts` 统一生成 `phone.<uuid>` 交互身份和 `phone.workflow.<uuid>` 脚本身份，同步点击也用后者。服务鉴权和 v1 请求校验通过后按 `clientId` 识别角色，供请求上下文和租约复用。角色不作为请求字段或授权凭证。`sessions.ts` 拒绝竞争的脚本和其他输入，用户手动接管后停止余下的自动输入。iPhone 自动启动视频、断线恢复和解码失败回退通过 `AutomationWindowObserver.automaticVideo` 进入同一设备队列。只有用户输入或手动切换视频才走 `input` 触发接管。
 
 `Devices.tsx` 打开 `AutomationPanel.tsx`，经 preload 同名 `phoneWorkflow` IPC 调用 `desktopWorkflow.ts`。脚本库使用单独的 `data/phone-workflows.json`，参数与运行时绑定不经通用日志。`nativeMirrorInput` 和鸿蒙的 `touchDown`、`touchUp`、`screencastInput`、投屏系统键成功后交给 `mirrorRecording.ts`，鸿蒙触摸额外携带已绘制的物理尺寸或取消标识。只收集已选 GUI 来源的动作，文本转变量，后端自动化输入不进入录制。Android 与 HarmonyOS 录制开始和状态轮询时，`recordingLayout.ts` 从 `runtime.ts` 绑定的同一投屏连接预读层级，只缓存短时命中区域和安全候选。iOS 的 WebDriverAgent 会串行处理层级读取与触控，录制时不预读。输入开始即消费快照，按下和松开都命中同一控件后，`phoneWorkflow` 的 `finish` 才在脚本外返回 `captured.suggestions`。编辑器按步骤对象关联推荐，只有用户确认的文字和类型能进入脚本。手动填写的 Android `resourceId` 由共享 `workflow.ts` 校验，`phoneLayout.ts` 按原始节点核对唯一目标，`phone.ts` 在派发前复核前台包与完整层级。见[脚本契约](../../../../docs/scrcpy-plus/automation/workflows.md)。
@@ -362,6 +368,8 @@ Android 投屏拖入 APK 时，`nativeMirror.ts` 以发送窗口、主文档和�
 多端投屏的设备行、运行中的会话行和概览卡片共用 `devices/DeviceIcon.tsx`，按当前就绪设备识别品牌。规则在 `devices/deviceBrands.ts`，iOS 按平台匹配 Apple，其余根据品牌、型号和名称判断。Android 在本机 ADB 已授权且序列号与 transport ID 均唯一时只读查询 `ro.product.brand`，与唯一匹配的 USB 厂商信息合并。鸿蒙从已有 `param get` 读取品牌或制造商。概览优先使用当前连接的详情。品牌图形静态导入自 `simple-icons`，未收录的品牌显示预设文字，无法识别时保留手机图标。增减图形时同步检查 `script/audit-echo-assets.mjs` 与[逐图说明](../../../../docs/maintenance/echo-asset-provenance.md#设备列表的第三方图案)。
 
 Android 进程采样从 `process/AndroidPerformance.tsx` 发起 `sampleAndroidProcess`（`android:sampleProcess`）。`androidApps.ts` 的进程快照携带 ADB 连接代次、当前用户和 UID，`androidTools.ts` 只在原工作区连接上调用 `androidPerformance.ts` 的限时只读查询。不传目标会取消对应请求。投屏分栏按需响应 `androidDrawRequest`，以 `androidDraws` 返回实际绘制计数和最近绘制的帧序号，`nativeMirror.ts` 校验文档、请求和视频代次。`performanceHistory.ts` 将进程计数器与投屏计数器各自换算为速率，暂停或样本缺失后重新取基准。
+
+显式勾选[应用帧耗时](../../../../docs/scrcpy-plus/performance.md#查看应用帧耗时)后，采样目标另带 `bundle`。`androidFrameProbe.ts` 校验包、独占 UID 和进程起始计数，`androidFrameStats.ts` 只读解析对应 PID 的 gfxinfo 表。`process/frameWindow.ts` 按设备时间分离相邻采样的新帧，`FrameDetails.tsx` 按当前选点显示慢帧起止和投屏绘制读数。默认采样和本地版本摘要不采集或保存帧明细。
 
 主窗口通过 `toolDevice` 选中就绪的 Android 设备。文件页使用 `deviceFiles.ts`，其余共用工具按操作类型路由。Preload 按设备 key 或流 ID 的 `android:` 前缀选用对应 IPC，`devices/androidTools.ts` 校验主窗口文档，注册应用/进程、截图/布局、终端/日志及 WebView 处理器。`devices/android.ts` 按 USB 设备共享连接，工作区、投屏和各操作独立持有并释放。应用元数据由内置 scrcpy JAR 中的 `WorkspaceApps` 分批读取；更新 Java 源码后运行 `npm run build:backends -- --android`。若设备限制该入口，应用面板回退为 shell 元数据与默认图标。布局导出保留 UI Automator XML；前台应用的可调试 WebView 通过窗口专用的本地回环 WebSocket 中继接入 DevTools。
 

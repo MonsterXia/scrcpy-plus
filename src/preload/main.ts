@@ -9,6 +9,7 @@ import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
 import type { IpcMergedVideo } from 'common/mergedVideo'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
+import type { IpcProjectDeployment } from 'common/automation/deployment'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
 import type { CompareMirror, FrameResponse, FrameState } from 'common/automation/frames'
 import type { IpcIosSetup } from 'common/iosProvisioning'
@@ -16,6 +17,7 @@ import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreensho
 import type { RunIosWorkspace } from 'common/iosWorkspace'
 import type * as Desktop from 'common/types'
 import type { IpcMirrorOpacity } from 'common/mirrorOpacity'
+import type { CancelScreenshotRecognition, RecognizeScreenshot } from 'common/screenshotOcr'
 import type { IpcRestoreGroup } from 'common/mirrorGroup'
 import type { IpcGetStore, IpcSetStore } from 'share/common/types'
 import shared from 'share/preload/main'
@@ -38,6 +40,7 @@ const named = bindNamed({
   mcpSetup: invoke<IpcMcpSetup>,
   testMcp: invoke<IpcMcpTest>,
   phoneWorkflow: invoke<IpcPhoneWorkflow>,
+  projectDeployment: invoke<IpcProjectDeployment>,
   setSettingsStore: invoke<IpcSetStore>,
   getScreencastStore: invoke<IpcGetStore>,
   setScreencastStore: invoke<IpcSetStore>,
@@ -147,6 +150,8 @@ export default {
   runIosWorkspace: invoke<RunIosWorkspace>('ios:workspace'),
   cancelIosWorkspace: invoke<(id: string) => Promise<void>>('ios:cancelWorkspace'),
   iosWdaSnapshot: invoke<IpcIosWdaSnapshot>('ios:wdaSnapshot'),
+  recognizeScreenshot: invoke<RecognizeScreenshot>('screenshot:recognize'),
+  cancelScreenshotRecognition: invoke<CancelScreenshotRecognition>('screenshot:cancelRecognition'),
   saveIosWdaScreenshot: invoke<IpcSaveIosWdaScreenshot>('ios:saveWdaScreenshot'),
   cancelIosWdaSnapshot: invoke<IpcCancelIosWdaSnapshot>('ios:cancelWdaSnapshot'),
   sampleAndroidProcess: invoke<IpcProcessSample>('android:sampleProcess'),

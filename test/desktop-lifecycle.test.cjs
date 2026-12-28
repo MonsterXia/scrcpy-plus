@@ -163,6 +163,14 @@ function load(cleanup = {}, windowAvailable = true) {
         return cleanup['dispose Android tools']?.()
       },
     }),
+    './lib/screenshotOcr': () => ({ initScreenshotOcr(sender) {
+      assert.equal(sender, contents)
+      events.push('screenshot OCR')
+      return () => {
+        events.push('dispose OCR')
+        return cleanup['dispose OCR']?.()
+      }
+    } }),
     './lib/menu': () => ({ init: emit('menu') }),
   }
   runInNewContext(code, {
@@ -185,6 +193,7 @@ function load(cleanup = {}, windowAvailable = true) {
 
 const shutdownOrder = [
   'stop GUI workspace', 'dispose Android tools', 'dispose device files', 'dispose USB ports', 'dispose automation workspace',
+  'dispose OCR',
 ]
 
 test('desktop entry consumes the profile before shared imports and wires startup on ready', async () => {
@@ -201,7 +210,7 @@ test('desktop entry consumes the profile before shared imports and wires startup
   assert.deepEqual(desktop.events.slice(1), [
     'updater', 'terminal', 'HDC', 'create UUID', 'create automation runtime',
     'attach automation lifecycle', 'prepare screencast', 'show window', 'shortcuts', 'GUI workspace',
-    'Android and Harmony files', 'WDA tools', 'devices', 'Android tools', 'menu',
+    'Android and Harmony files', 'WDA tools', 'screenshot OCR', 'devices', 'Android tools', 'menu',
   ])
   assert.equal(await desktop.start(), desktop.server)
   desktop.report('AUTOMATION_START_FAILED')
@@ -225,7 +234,7 @@ test('desktop entry forwards the same discovery result to each iOS consumer in o
   ])
 })
 
-test('desktop shutdown waits for all five cleanups to succeed', async () => {
+test('desktop shutdown waits for all cleanups to succeed', async () => {
   const outstanding = Promise.withResolvers()
   const desktop = load({ 'stop GUI workspace': () => outstanding.promise })
   await desktop.ready()

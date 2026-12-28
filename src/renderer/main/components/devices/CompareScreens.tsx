@@ -75,6 +75,7 @@ export const Results = observer(function Results({ selected, close, checkpoint }
           shot.status === 'failed' ? 'checkpointFailed' :
           shot.status === 'cancelled' ? 'flowCancelled' :
           shot.status === 'missed' ? 'checkpointMissed' :
+          shot.status === 'platform' ? 'checkpointPlatform' :
           checkpoint ? 'checkpointUnavailable' : 'compareFailed')}</p>
         {!checkpoint && <button type="button" onClick={() => change(i, { status: 'pending' })}>{t('plusRetry')}</button>}
       </div>,
