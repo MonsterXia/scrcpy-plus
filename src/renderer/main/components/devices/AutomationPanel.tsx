@@ -27,6 +27,8 @@ import { ProjectEditor, ProjectIssues } from './WorkflowProject'
 import { ControlPreview } from './WorkflowControls'
 import { WorkflowDrafts } from './WorkflowDrafts'
 import { WorkflowLibrary } from './WorkflowLibrary'
+import { WorkflowGroupView } from './WorkflowGroupView'
+import { useWorkflowGroup } from './useWorkflowGroup'
 import { WorkflowJson } from './WorkflowJson'
 import { WorkflowResults } from './WorkflowResults'
 import { WorkflowPerformance } from './WorkflowPerformance'
@@ -48,6 +50,7 @@ interface Props {
 }
 
 const errorMessages = {
+  group: () => t('flowGroupStale'),
   busy: () => t('flowBusy'),
   invalid: () => t('flowRunError'),
   unavailable: () => t('flowUnavailable'),
@@ -78,23 +81,21 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       d.state === 'ready' && d.transport !== 'receiver' && (d.platform !== 'ios' || d.transport === 'usb'),
   )
   const keys = ready.map((device) => device.key)
-  const scope = JSON.stringify(keys)
-  const [selected, setSelected] = useState(() =>
-    initial.filter((key) => keys.includes(key)).slice(0, maxDevices),
-  )
-  const devices = selected.filter((key) => keys.includes(key))
+  const [script, setScript] = useState<Workflow>({ version: 1, steps: [] })
+  const group = useWorkflowGroup(active, initial, keys, targets, sessions, !script.reproduction)
+  const { devices, select: setSelected } = group
+  const selectable = keys.filter(group.selectable)
   const stream = workflowLogFor(ready)
   const availableLog = stream && devices.includes(stream.device) ? stream : undefined
   const [log, setLog] = useState<WorkflowLog>()
   useEffect(() => {
     if (!active || log !== availableLog) setLog(undefined)
   }, [active, availableLog, log])
-  const [script, setScript] = useState<Workflow>({ version: 1, steps: [] })
   const { steps } = script
   // Keep suggestions outside the script. Object identity follows reordering
   // and undo but cannot transfer to an imported or replaced step.
   const suggestions = useRef(new WeakMap<WorkflowStep, { label: string; role: string }>())
-  const [undo, setUndo] = useState<Workflow>()
+  const [undo, setUndo] = useState<{ script: Workflow; restoreGroup?: { id?: string } }>()
   const [panel, setPanel] = useState<'json' | 'library' | 'example' | 'project' | 'drafts'>()
   const [initialControl, setInitialControl] = useState<string>()
   const [values, setValues] = useState<Record<string, string>>({})
@@ -148,7 +149,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const draftButton = useRef<HTMLButtonElement>(null)
   const runArea = useRef<HTMLDivElement>(null)
   const names = variableNames(steps)
-  const busy = !!(running || recording || pending)
+  const busy = !!(running || recording || pending || group.loading)
   const editing = panel === 'json' || panel === 'project'
   const labels = deviceLabels(targets)
   const name = (key: string) => {
@@ -157,18 +158,23 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     const platform = item.device.platform === 'ios' ? 'iOS' : item.device.platform === 'android' ? 'Android' : 'HarmonyOS'
     return item.detail + ' · ' + platform
   }
+  const groupView = group.view(name)
   const reset = () => {
     setNotice('')
     setHistoryFailed(false)
     setError(undefined)
   }
-  const replace = (next: Workflow) => {
+  const replace = (next: Workflow, restoreGroup?: { id?: string }) => {
     reset()
     clearResults()
-    setUndo(script)
+    setUndo({ script, restoreGroup })
     setScript(next)
     setValues({})
     if (next.reproduction) setSelected([])
+  }
+  const load = (next: Workflow, groupId?: string) => {
+    replace(next, { id: group.groupId })
+    void group.load(groupId, undefined, !next.reproduction)
   }
   const change = (steps: WorkflowStep[]) => replace({ ...script, steps })
   function valid(result: WorkflowResponse) {
@@ -257,6 +263,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       const result = await main.phoneWorkflow({
         command: 'run',
         devices: selected,
+        ...(retryOf === undefined && group.connections && { groupConnections: group.connections }),
         retryOf,
         script,
         variables,
@@ -265,7 +272,10 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         ...(performance.length && { performance }),
         ...(checkpoint ? { checkpoint } : {}),
       })
-      if (valid(result)) {
+      if (result.error === 'NOT_FOUND' && group.connections && retryOf === undefined) {
+        group.invalidate()
+        setError('group')
+      } else if (valid(result)) {
         setHistoryFailed(!!result.historyFailed)
         setReport(result.report)
         setRunInfo(result.runInfo)
@@ -295,10 +305,6 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }
 
   useEffect(() => {
-    const current: string[] = JSON.parse(scope)
-    setSelected((previous) => previous.filter((key) => current.includes(key)))
-  }, [scope])
-  useEffect(() => {
     if (!active) {
       setShowBaselines(false)
       setShowHistory(false)
@@ -312,11 +318,6 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       captureRequested.current = false
     }
   }, [active])
-  useEffect(() => {
-    // Import the device list's selection only on an explicit entry. Visiting
-    // Settings and coming back must not silently switch the replay targets.
-    if (!script.reproduction) setSelected(initial.filter((key) => keys.includes(key)).slice(0, maxDevices))
-  }, [initial])
   useEffect(() => {
     setBusy(busy)
   }, [busy, setBusy])
@@ -348,7 +349,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     }
   }, [!!running, !!recording, pending, recording?.stopped])
 
-  const all = devices.length === Math.min(keys.length, maxDevices)
+  const all = devices.length === Math.min(selectable.length, maxDevices)
   const canRecord = !busy && !editing && devices.length === 1 && steps.length < maxSteps
   const bindingsReady = names.every((key) => Object.hasOwn(values, key) && !!values[key])
   const missing = ready.filter(target => devices.includes(target.key)).flatMap(target =>
@@ -371,8 +372,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             <button
               type="button"
               data-action="flow-select"
-              disabled={busy}
-              onClick={() => setSelected(all ? [] : keys.slice(0, maxDevices))}
+              disabled={busy || !selectable.length}
+              onClick={() => setSelected(all ? [] : selectable.slice(0, maxDevices))}
             >
               {all
                 ? t('flowDeselect')
@@ -437,7 +438,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
                     type="checkbox"
                     data-flow-device={key}
                     checked={selected}
-                    disabled={busy || (!selected && devices.length >= maxDevices)}
+                    disabled={busy || !group.selectable(key) || (!selected && devices.length >= maxDevices)}
                     onChange={() =>
                       setSelected(selected ? devices.filter((d) => d !== key) : [...devices, key])
                     }
@@ -461,6 +462,11 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         ) : (
           <p>{t(keys.length ? 'flowChoose' : 'flowNoTargets')}</p>
         )}
+        <WorkflowGroupView {...groupView} disabled={busy || editing}
+          choose={item => {
+            if (undo?.restoreGroup) setUndo({ script: undo.script })
+            groupView.choose(item)
+          }} />
       </section>
       {!!notice && <p role="status">{notice}</p>}
       {!editing && script.reproduction && (
@@ -478,12 +484,14 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             {t('flowSteps')} <span className={Style.count}>{steps.length}</span>
           </h2>
           {undo && !editing && (
-            <button type="button" data-action="flow-undo" onClick={() => replace(undo)}>
+            <button type="button" data-action="flow-undo" onClick={() =>
+              undo.restoreGroup && undo.restoreGroup.id !== group.groupId
+                ? load(undo.script, undo.restoreGroup.id) : replace(undo.script)}>
               {t('flowUndo')}
             </button>
           )}
           {(!!steps.length || !!script.project) && !editing && (
-            <button type="button" data-action="flow-clear" onClick={() => replace({ version: 1, steps: [] })}>
+            <button type="button" data-action="flow-clear" onClick={() => load({ version: 1, steps: [] })}>
               {t('flowClear')}
             </button>
           )}
@@ -539,9 +547,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           </button>
         </div>
         {panel === 'example' && (
-          <WorkflowExample steps={steps} load={replace} close={() => setPanel(undefined)} />
+          <WorkflowExample steps={steps} load={load} close={() => setPanel(undefined)} />
         )}
-        {panel === 'library' && <WorkflowLibrary active={active} script={script} change={replace} />}
+        {panel === 'library' && <WorkflowLibrary active={active} script={script} groupId={group.groupId} change={load} />}
         {panel === 'drafts' && active && (
           <WorkflowDrafts
             close={(saved) => {
@@ -557,7 +565,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         {panel === 'project' ? (
           <ProjectEditor script={script} initialControl={initialControl} change={replace} close={() => setPanel(undefined)} />
         ) : panel === 'json' ? (
-          <WorkflowJson active={active} script={script} change={replace} close={() => setPanel(undefined)} />
+          <WorkflowJson active={active} script={script} change={replace} imported={load} close={() => setPanel(undefined)} />
         ) : (
           <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current}
             editControl={control => {

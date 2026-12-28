@@ -12,6 +12,7 @@ import type { McpAccess } from '../../common/automation/mcp'
 import { maxSteps, parseDevices, parseRun, parseWorkflow } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
 import { runWorkflow } from '../../automation/workflowRunner'
+import { createPhoneIdentity } from '../../automation/clientIdentity'
 import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
@@ -21,6 +22,7 @@ import { WorkflowExport, type LogScope, type WorkflowLogSource, type SaveReport 
 import { checkpointIdentity, CheckpointBaselines } from './checkpointBaselines'
 import { WorkflowDrafts } from './workflowDraft'
 import type { workflowFiles } from './workflowFiles'
+import { ProjectTransfer } from './projectTransfer'
 import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
 import { workflowLibrary, type LibraryStore } from './workflowLibrary'
 
@@ -43,6 +45,7 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 }
 
 export class DesktopWorkflow {
+  private transfer = new ProjectTransfer()
   private baselines?: CheckpointBaselines
   private checkpoint?: WorkflowCheckpoint
   private drafts: WorkflowDrafts
@@ -63,6 +66,7 @@ export class DesktopWorkflow {
   }
 
   reset() {
+    this.transfer.clear()
     this.drafts.clear()
     this.checkpoint = undefined
     this.exports = new WorkflowExport()
@@ -81,6 +85,12 @@ export class DesktopWorkflow {
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'project-preview-export':
+        case 'project-preview-import':
+        case 'project-save-export':
+        case 'project-save-import':
+        case 'project-discard':
+          return await this.transfer.handle(value, this.deps.store, files)
         case 'preview-repair':
           fields(value, 'runId', 'row', 'script')
           return await this.repairs.preview(value)
@@ -222,7 +232,7 @@ export class DesktopWorkflow {
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures', 'checkpoint', 'retryOf', 'performance')
+          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures', 'checkpoint', 'retryOf', 'groupConnections', 'performance')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
@@ -230,7 +240,7 @@ export class DesktopWorkflow {
           const index = value.checkpoint
           if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) ||
               index < 1 || index > run.script.steps.length || !this.deps.readCheckpoint)) invalid()
-          const attempt = this.retries.begin(run, value.retryOf, this.deps.call)
+          const attempt = this.retries.begin(run, value.retryOf, this.deps.call, value.groupConnections)
           this.repairs.clear()
           const output = this.exports
           this.checkpoint = undefined
@@ -249,6 +259,11 @@ export class DesktopWorkflow {
           this.running = { status, abort }
           try {
             if (!(await this.deps.ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
+            if (value.groupConnections !== undefined) {
+              await attempt.checkGroup({
+                ...createPhoneIdentity('workflow'), signal: abort.signal, deadline: Date.now() + 15000,
+              })
+            }
             const failureImages: FailureImage[] | undefined = value.captureFailures ? [] : undefined
             const missingImages: Record<number, MissingImage> = {}
             const scopes = new Map<number, LogScope>()
@@ -284,7 +299,7 @@ export class DesktopWorkflow {
               ...(failureImages && { missingImages }),
             }
             output.capture(report, run.script.steps, runInfo, failureImages,
-              this.deps.logs && { scopes, source: this.deps.logs })
+              this.deps.logs && { scopes, source: this.deps.logs, project: run.script.project })
             if (!abort.signal.aborted) {
               const rows = this.repairs.capture(run, report, runInfo, missingTargets)
               if (rows) runInfo.repairRows = rows

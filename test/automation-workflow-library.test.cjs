@@ -11,6 +11,7 @@ const { folderSubtree } = load('src/common/automation/desktopWorkflow.ts')
 const Store = load('src/main/lib/JsonFileStore.ts', { 'fs-extra': fs }).default
 
 const script = { version: 1, steps: [{ action: 'assert_app', name: 'org.example' }] }
+const groupId = '90fa81b6-83de-428b-8ae6-c3721ae8a990'
 const typed = { version: 1, steps: [{ action: 'type', variable: 'input1' }] }
 const legacy = [{ name: 'Smoke', script }, { name: '示例', script: typed }]
 const list = { command: 'list' }
@@ -63,6 +64,50 @@ test('flat bilingual profiles upgrade on first folder creation and still load an
   const { report } = await run.handle({ command: 'run', devices, script: restored.saved[0].script })
   assert.equal(report.passed, true)
   assert.ok(run.calls.some(([op]) => op === 'apps.top'))
+})
+
+test('a local group reference follows the project through folder changes and stays outside its script', async t => {
+  const { file, handle, open } = profile(t, [])
+  const project = require('../docs/scrcpy-plus/automation/sp-check-project.json')
+  const linked = { name: 'SP Check', script: project, groupId }
+  await handle({ command: 'save', ...linked })
+  assert.deepEqual(fs.readJsonSync(file).scripts, [linked])
+  const parent = await addFolder(handle, 'Projects')
+  const child = await addFolder(handle, 'Tests', parent)
+  await handle(move(linked.name, '', '检查', child))
+  await handle(edit(child, 'Mobile'))
+  const restored = await open()(list)
+  assert.deepEqual(restored.saved, [{ ...linked, name: '检查', folder: child }])
+  assert.deepEqual(restored.saved[0].script, project)
+  await handle(move('检查', child, linked.name, ''))
+  await handle({ command: 'delete-folder', id: child, confirm: true })
+  await handle({ command: 'delete-folder', id: parent, confirm: true })
+  assert.deepEqual(fs.readJsonSync(file).scripts, [linked])
+
+  const next = { ...linked, groupId: '10c4a05d-8d21-4212-9842-57c114215647' }
+  await handle({ command: 'save', ...next, replace: true })
+  assert.deepEqual((await open()(list)).saved, [next])
+  await handle({ command: 'save', name: linked.name, script: project, replace: true })
+  assert.deepEqual((await open()(list)).saved, [{ name: linked.name, script: project }])
+  await handle({ command: 'save', ...linked, replace: true })
+  await handle({ command: 'delete', name: linked.name })
+  await handle(save(linked.name))
+  assert.deepEqual(fs.readJsonSync(file).scripts, [{ name: linked.name, script }])
+})
+
+test('only library entries accept UUID references, never drafts, script contents or connection data', async t => {
+  const { file, handle } = profile(t)
+  const project = require('../docs/scrcpy-plus/automation/sp-check-project.json')
+  const before = fs.readFileSync(file, 'utf8')
+  for (const request of [
+    ...['Lab', '', groupId + 'x', 1, null, {}].map(groupId => ({ ...save('Check'), groupId })),
+    { ...save('Check'), groupConnections: ['android:fixture'] },
+    { ...save('Check'), script: { ...project, groupId } },
+    { ...save('Check'), script: { ...project, project: { ...project.project, groupId } } },
+    { ...move('Smoke', '', 'Renamed', ''), groupId },
+    { command: 'save-draft', id: 'pending', script, name: 'Check', groupId },
+  ]) assert.deepEqual(await handle(request), invalid)
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
 })
 
 test('names share a namespace per folder and only explicit script replacement overwrites a sibling', async t => {
@@ -161,6 +206,7 @@ test('an unreadable or malformed library cannot be replaced by partial or empty 
     { version: 2, folders: [{ id: 'a', name: 'A', parent: 'a' }], entries: [] },
     { version: 2, folders: [{ id: 'a', name: 'A' }, { id: 'a', name: 'B' }], entries: [] },
     { version: 2, folders: [], entries: [{ name: 'Lost', script, folder: 'other' }] },
+    [{ name: 'Invalid reference', script, groupId: 'Pair' }],
     [{ name: 'Invalid', script: { version: 1, steps: [] } }],
   ]) {
     const { handle, file } = profile(t, scripts)
