@@ -58,10 +58,10 @@ export class WorkflowRetry {
         if (initial?.status === 'stable') identities.set(device, initial.connection)
       }
       return async (operation, params, context) => {
-        // A later step may follow a long wait. Recheck retries and one-off
-        // connections without a session identity before dispatching writes.
+        // The phone can reconnect after acquisition, including while a step
+        // waits for a frame. Recheck the preview before sending each value.
         const writing = operation.startsWith('input.') || operation === 'apps.start'
-        if (writing && (retryOf !== undefined || (expected && !initial))) {
+        if (writing && (retryOf !== undefined || (expected && (!initial || operation === 'input.text')))) {
           identities.delete(device)
           confirm(await call('devices.list', {}, context))
         }

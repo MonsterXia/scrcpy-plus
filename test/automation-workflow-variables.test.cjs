@@ -152,11 +152,14 @@ test('cancellation clears eligibility and the next single-group run cannot inher
     assert.deepEqual(f.writes.filter(([key]) => key === device), [[device, 'test-single'], [device, 'test-both']])
 })
 
-test('same-key replacements before and during lease acquisition cannot receive the previous input', async () => {
-  for (const during of [false, true]) {
-    const f = setup({ wait: key => { if (during && key === beta) f.devices[1].androidAttachment++ } })
+test('same-key replacements cannot receive the previous input, even after acquiring the lease', async () => {
+  for (const phase of ['before', 'during', 'before-text']) {
+    const f = setup({
+      wait: key => { if (phase === 'during' && key === beta) f.devices[1].androidAttachment++ },
+      capture: key => { if (phase === 'before-text' && key === beta) f.devices[1].androidAttachment++ },
+    })
     const variableTargets = f.fingerprints(keys)
-    if (!during) f.devices[1].androidAttachment++
+    if (phase === 'before') f.devices[1].androidAttachment++
     const result = await f.run(steps, { variables, variableRows: [a, b], variableTargets })
     assert.equal(result.report.results[1].steps[0].code, 'NOT_FOUND')
     assert.deepEqual(f.writes, [[alpha, 'test-alpha'], [alpha, 'test-default']])
