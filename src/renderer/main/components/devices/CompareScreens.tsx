@@ -5,9 +5,8 @@ import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import type { WorkflowCheckpoint } from 'common/automation/desktopWorkflow'
 import type { MirrorSession } from 'common/types'
 import { t } from 'common/util'
-import { ComparisonViewport, Overlay, type Picture } from './ComparisonViewport'
+import { ComparisonGallery } from './ComparisonViewport'
 import { ComparisonExport } from './ComparisonExport'
-import { whole, type View } from './comparisonGeometry'
 import Style from './CompareScreens.module.scss'
 
 type Stored = WorkflowCheckpoint['frames'][number]['shot']
@@ -47,13 +46,9 @@ export const Results = observer(function Results({ selected, close, checkpoint }
 }) {
   const [columns, setColumns] = useState<Column[]>(() => selected.map((session, i) =>
     ({ session, attempt: 0, shot: checkpoint ? checkpoint.shots[i] : { status: 'pending' } })))
-  const [linked, setLinked] = useState(true)
-  const [views, setViews] = useState(() => selected.map(() => whole))
   const [exporting, setExporting] = useState(false)
-  const [overlay, setOverlay] = useState(false)
-  const pictures = columns.filter((c): c is Picture => c.shot.status === 'captured')
-  const move = (index: number, view: View) =>
-    setViews(previous => previous.map((old, i) => linked || i === index ? view : old))
+  const canExport = columns.length >= 2 && !columns.some(c => c.shot.status === 'pending') &&
+    columns.some(c => c.shot.status === 'captured')
   const failed = (id: string) => change(selected.findIndex(item => item.id === id), { status: 'unavailable' })
   const change = (index: number, shot: Shot) => setColumns(current => current.map((column, i) =>
     i !== index ? column : { ...column, shot, attempt: column.attempt + Number(shot.status === 'pending') }))
@@ -62,47 +57,28 @@ export const Results = observer(function Results({ selected, close, checkpoint }
     footer={<DialogFooter><button type="button" onClick={close}>{t('close')}</button></DialogFooter>}>
     {exporting && <ComparisonExport columns={columns} close={() => setExporting(false)} />}
     <p className={Style.hint}>{checkpoint ? t('checkpointHint', { index: checkpoint.index }) : t('comparePrivacy')}</p>
-    {overlay ? <Overlay pictures={pictures} failed={failed} exit={() => setOverlay(false)} /> : <>
-    <div className={Style.tools}>
-      <label><input type="checkbox" checked={linked} onChange={e => {
-        setLinked(e.target.checked)
-        if (e.target.checked) setViews(views.map(() => views[columns.indexOf(pictures[0])] ?? whole))
-      }} />{t('compareLink')}</label>
-      <button type="button" onClick={() => setViews(views.map(() => whole))}>{t('compareFit')}</button>
-      <button type="button" disabled={pictures.length < 2 || columns.some(c => c.shot.status === 'pending')}
-        onClick={() => setOverlay(true)}>{t('compareOverlay')}</button>
-      <button type="button" disabled={columns.length < 2 || columns.some(c => c.shot.status === 'pending') || !pictures.length}
-        onClick={() => setExporting(true)}>{t('sheetTitle')}</button>
-    </div>
-    <div className={Style.grid}>
-      {columns.map(({ session, shot, attempt }, i) => <section key={session.id} data-comparison={session.deviceKey}
-        data-result={shot.status} className={Style.column}>
-        <strong>{session.name}</strong>
-        <small>{platform(session)}</small>
-        <div className={Style.frame} aria-live="polite">
-          {shot.status === 'captured' ?
-            <ComparisonViewport layers={[{ session, shot, attempt }]} view={views[i]}
-              change={view => move(i, view)} failed={failed} /> :
-            shot.status === 'pending' ? <>
-              <Reader key={attempt} session={session} update={shot => change(i, shot)} />
-              {t('comparePending')}
-            </> : <div>
-              <p>{t(shot.status === 'timeout' ? 'compareTimeout' :
-                shot.status === 'disconnected' ? 'compareGone' :
-                shot.status === 'failed' ? 'checkpointFailed' :
-                shot.status === 'cancelled' ? 'flowCancelled' :
-                shot.status === 'missed' ? 'checkpointMissed' :
-                checkpoint ? 'checkpointUnavailable' : 'compareFailed')}</p>
-              {!checkpoint && <button type="button" onClick={() => change(i, { status: 'pending' })}>{t('plusRetry')}</button>}
-            </div>}
-        </div>
-        {shot.status === 'captured' && <small>
-          {t('compareTime', { time: new Date(shot.metadata.capturedAt).toLocaleTimeString() })}
-          <br />{shot.metadata.width} × {shot.metadata.height}
-        </small>}
-      </section>)}
-    </div>
-    </>}
+    <ComparisonGallery failed={failed} action={
+      <button type="button" disabled={!canExport} onClick={() => setExporting(true)}>{t('sheetTitle')}</button>
+    } panes={columns.map(({ session, shot, attempt }, i) => ({
+      id: session.id, name: session.name, deviceKey: session.deviceKey, platform: platform(session), status: shot.status,
+      shot: shot.status === 'captured' ? shot : undefined,
+      details: shot.status === 'captured' && <small>
+        {t('compareTime', { time: new Date(shot.metadata.capturedAt).toLocaleTimeString() })}
+        <br />{shot.metadata.width} × {shot.metadata.height}
+      </small>,
+      fallback: shot.status === 'pending' ? <>
+        <Reader key={attempt} session={session} update={shot => change(i, shot)} />
+        {t('comparePending')}
+      </> : shot.status !== 'captured' && <div>
+        <p>{t(shot.status === 'timeout' ? 'compareTimeout' :
+          shot.status === 'disconnected' ? 'compareGone' :
+          shot.status === 'failed' ? 'checkpointFailed' :
+          shot.status === 'cancelled' ? 'flowCancelled' :
+          shot.status === 'missed' ? 'checkpointMissed' :
+          checkpoint ? 'checkpointUnavailable' : 'compareFailed')}</p>
+        {!checkpoint && <button type="button" onClick={() => change(i, { status: 'pending' })}>{t('plusRetry')}</button>}
+      </div>,
+    }))} />
   </Dialog>
 })
 
