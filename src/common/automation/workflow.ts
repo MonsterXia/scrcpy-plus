@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { McpAccess } from './mcp'
+import { phonePlatforms, type PhonePlatform } from './phone'
 import { AutomationFault, invalid, isRecord, validateParameters } from './protocol'
 import type { ErrorCode, Outcome, ParameterSchema } from './protocol'
 import { checkProjectKey, parseProject, projectKey, type ProjectIssue, type WorkflowProject } from './workflowProject'
@@ -17,7 +18,7 @@ export type Point = {
   y: number
   orientation?: 'portrait' | 'landscape'
 }
-export type WorkflowStep = { delayMs?: number } & (
+export type WorkflowStep = { delayMs?: number; platform?: PhonePlatform } & (
   | { action: 'observe' | 'home' | 'back' }
   | { action: 'tap'; label: string; role?: string }
   | { action: 'tap'; resourceId: string }
@@ -55,11 +56,21 @@ export interface StepReport {
   outcome?: Outcome
   message?: string
 }
+export interface PlatformSkip {
+  index: number
+  action: WorkflowStep['action']
+  platform: PhonePlatform
+  reason: 'platform-mismatch'
+}
 export interface DeviceReport {
   device: string
   passed: boolean
   elapsedMs: number
   steps: StepReport[]
+  platform?: PhonePlatform
+  platformSkips?: PlatformSkip[]
+  noApplicableSteps?: true
+  // All unexecuted steps, including platform exclusions and the tail after a failure.
   skipped: number
   cleanupFailed?: boolean
 }
@@ -106,6 +117,7 @@ function rule(
     action: { type: 'string', enum: [action] },
     ...required,
     ...optional,
+    platform: { type: 'string', enum: phonePlatforms },
     delayMs: { type: 'integer', minimum: 0, maximum: 5000 },
   }
   return {

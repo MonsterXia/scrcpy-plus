@@ -5,8 +5,8 @@ import { t } from 'common/util'
 import type { PhonePlatform } from 'common/automation/phone'
 import { reproductionScript, type Reproduction } from 'common/automation/reproduction'
 import { stepPermission, type DeviceReport, type Workflow } from 'common/automation/workflow'
-import { actionNames, reason } from 'common/automation/workflowLabels'
-import { isAssertion } from 'common/automation/workflowVerdict'
+import { actionNames, platformName, reason } from 'common/automation/workflowLabels'
+import { isAssertion, reportSteps } from 'common/automation/workflowVerdict'
 import Style from './WorkflowReproduction.module.scss'
 
 export const ReproductionNotice = observer(function ReproductionNotice({ origin, count, targets }: {
@@ -15,10 +15,10 @@ export const ReproductionNotice = observer(function ReproductionNotice({ origin,
   targets: PhonePlatform[]
 }) {
   const { issueId, platform, total, indices, uncertain } = origin
-  const platforms = { android: 'Android', harmony: 'HarmonyOS', ios: 'iOS', unknown: t('reproUnknownPlatform') }
+  const label = platform === 'unknown' ? t('reproUnknownPlatform') : platformName(platform)
   return <div className={Style.notice} data-flow="reproduction-origin">
     <strong>{t('reproIssue', { id: issueId })}</strong>
-    <p>{t('reproSource', { platform: platforms[platform], steps: indices.join(', '), total })}</p>
+    <p>{t('reproSource', { platform: label, steps: indices.join(', '), total })}</p>
     {uncertain && <p data-repro-warning="unknown">{t('flowUncertain')}</p>}
     {(indices.length !== total || indices.length !== count) &&
       <p data-repro-warning="missing">{t('reproMissing')}</p>}
@@ -41,7 +41,7 @@ export const WorkflowReproduction = observer(function WorkflowReproduction({
   const [selected, setSelected] = useState<number[]>([])
   const [result, setResult] = useState<'saved' | 'exists' | 'failed'>()
   const labels = actionNames()
-  const recorded = new Map(row.steps.map(step => [step.index, step]))
+  const recorded = new Map(reportSteps(row).map(step => [step.index, step]))
   const failure = row.steps.find(step => !step.ok)
   const uncertain = failure?.outcome === 'unknown' || failure?.code === 'OUTCOME_UNKNOWN'
   const total = script.steps.length

@@ -5,7 +5,7 @@ import { parseIssueId } from '../../common/automation/reproduction'
 import { maxDevices, maxSteps } from '../../common/automation/workflow'
 import type { Workflow, WorkflowReport } from '../../common/automation/workflow'
 import type { WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
-import { isAssertion, workflowVerdict } from '../../common/automation/workflowVerdict'
+import { hasApplicableChecks, isAssertion, workflowVerdict } from '../../common/automation/workflowVerdict'
 import { historyLimits, outcomes } from '../../common/automation/workflowHistory'
 import type { HistoryEntry, HistoryLimit, WorkflowHistory } from '../../common/automation/workflowHistory'
 import type JsonFileStore from '../lib/JsonFileStore'
@@ -52,6 +52,8 @@ function readEntry(value: unknown): HistoryEntry {
   }
   if (value.issueId !== undefined) entry.issueId = parseIssueId(value.issueId)
   if (value.retryOf !== undefined) entry.retryOf = value.retryOf === null ? null : integer(value.retryOf, id - 1, 1)
+  if (value.failuresWithoutChecks !== undefined)
+    entry.failuresWithoutChecks = integer(value.failuresWithoutChecks, entry.failed)
   const size = outcomes.reduce((sum, key) => sum + entry[key], 0)
   if (!size || size > maxDevices || entry.failures.length > entry.failed || (!entry.assertions && entry.verified)) invalid()
   return entry
@@ -116,6 +118,8 @@ export class LocalWorkflowHistory {
       if (verdict === 'verified' || verdict === 'executed' || verdict === 'cancelled') entry[verdict]++
       else {
         entry.failed++
+        if (entry.assertions && !hasApplicableChecks(row, script.steps))
+          entry.failuresWithoutChecks = (entry.failuresWithoutChecks ?? 0) + 1
         const failure = row.steps.find(step => !step.ok)
         if (failure) entry.failures.push(failure.index)
       }

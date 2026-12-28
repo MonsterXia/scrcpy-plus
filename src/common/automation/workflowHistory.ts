@@ -15,6 +15,7 @@ export interface HistoryEntry extends OutcomeCounts {
   elapsedMs: number
   steps: number
   assertions: boolean
+  failuresWithoutChecks?: number
   failures: number[]
   skipped: number
 }
@@ -44,7 +45,7 @@ export function historyView(
   for (const row of rows) {
     for (const key of outcomes) total[key] += row[key]
     skipped += row.skipped
-    if (row.assertions) assessed += row.verified + row.failed
+    if (row.assertions) assessed += row.verified + row.failed - (row.failuresWithoutChecks ?? 0)
     peak = Math.max(peak, row.elapsedMs)
   }
   const rate = assessed ? Math.round(1000 * total.verified / assessed) / 10 : undefined
