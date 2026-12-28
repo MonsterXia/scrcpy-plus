@@ -8,6 +8,7 @@ import { t } from 'common/util'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ScreenshotEditor from '../../../components/ScreenshotEditor'
 import ReportLogs, { type LogSelection } from '../../../components/ReportLogs'
+import IssueTemplates from '../../../components/IssueTemplates'
 import Style from '../../../components/ProblemReport.module.scss'
 
 interface Props {
@@ -117,6 +118,12 @@ const Draft = observer(function Draft({
         </div>}
         {screenshot && <img src={screenshot} alt={t('markApplied')} onLoad={() => setLoaded(true)}
           onError={() => { setLoaded(false); setStatus('failed') }} />}
+        <IssueTemplates source={preview ? {
+          steps: description,
+          failure: failureSummary(runId, summary),
+          hasLogs: !!logs?.token,
+          editedImage: !!screenshot,
+        } : undefined} />
         {status === 'failed' && <p role="alert">{t(logs?.token ? 'flowLogsFailed' : 'reportFailed')}</p>}
         {status === 'saved' && <p role="status">{t('reportSaved')}</p>}
       </fieldset>

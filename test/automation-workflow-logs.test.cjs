@@ -152,9 +152,18 @@ test('the draft applies a UTC window to complete records, preserves edits and su
   const text = () => document.querySelector('[data-flow="issue"] pre').textContent
   assert.ok(text().includes(redacted))
   assert.doesNotMatch(text(), /secret|private filter|outside|later/)
+  const templates = document.querySelector('[data-issue-templates]')
+  await React.act(async () => {
+    templates.open = true
+    templates.dispatchEvent(new window.Event('toggle'))
+  })
+  const template = () => document.querySelector('[data-issue-preview]').textContent
+  assert.match(template(), /Selected log excerpt/)
+  assert.doesNotMatch(template(), /EXCEPTION|secret|private filter|outside|later/)
   await click(Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Back to editing'))
   assert.equal(select('textarea').value, redacted)
   await click(toggle)
   await preview()
   assert.doesNotMatch(text(), /EXCEPTION/)
+  assert.match(template(), /No attachments selected/)
 })
