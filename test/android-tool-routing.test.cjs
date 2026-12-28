@@ -18,7 +18,7 @@ function connectedWorkspace(t) {
     './android': f.android, './androidShell': f.shell, './androidAppMetadata': {},
     '@xmldom/xmldom': require('@xmldom/xmldom'),
     './androidInspection': {}, './androidWebviews': {}, './androidStreams': { closeAndroidStreams: async () => {} },
-    '../../window/nativeMirror': {}, './androidPerformance': {},
+    '../../window/nativeMirror': {}, './androidPerformance': {}, './androidFrameProbe': {},
   })
   tools.initAndroidTools(sender)
   t.after(() => tools.disposeAndroidTools())
@@ -97,6 +97,7 @@ test('Android workspace IPC is restricted to the main workspace document and ret
   const url = pathToFileURL(path.join(workspace, 'renderer/index.html')).href
   const contents = Object.assign(new EventEmitter(), { mainFrame: { url } })
   const handlers = {}, released = [], calls = []
+  const lab = []
   let finish
   const mocks = {
     electron: { ipcMain: { handle(name, fn) { handlers[name] = fn } } },
@@ -104,9 +105,14 @@ test('Android workspace IPC is restricted to the main workspace document and ret
     'share/main/lib/util': { resolve: p => path.join(workspace, p) },
     'share/main/lib/window': { sendAll() {} },
     './android': { acquireAndroidAdb: () => new Promise(resolve => { finish = resolve }) },
+    './androidLab': { AndroidLab: class {
+      request(input) { lab.push(input.command) }
+      close() { lab.push('close') }
+    } },
     './androidApps': { androidGetBundleCatalog: async key => { calls.push(key); return { names: ['sample'], scope: { androidUserId: '12' } } } },
     './androidStreams': { closeAndroidStreams: async () => {} },
     '../../window/nativeMirror': { nativeMirrors: { androidDraws: async () => undefined } },
+    './androidFrameProbe': { withFrameStats: async (_adb, _target, sample) => ({ ...sample, frames: { state: 'denied' } }) },
     './androidPerformance': { readProcessSample: async (adb, target, signal) => {
       if (adb.pending) {
         adb.signal = signal
@@ -127,6 +133,8 @@ test('Android workspace IPC is restricted to the main workspace document and ret
   const read = handlers['android:getBundles']
   const ev = { sender: contents, senderFrame: contents.mainFrame }
   assert.throws(() => read({ ...ev, sender: {} }, 'android:a'), /unavailable/)
+  assert.throws(() => handlers['android:lab']({ ...ev, sender: {} }, { command: 'read' }), /unavailable/)
+  handlers['android:lab'](ev, { command: 'read' })
   assert.throws(() => read({ ...ev, senderFrame: { url } }, 'android:a'), /unavailable/)
   contents.mainFrame.url = 'https://example.org/'
   assert.throws(() => read(ev, 'android:a'), /unavailable/)
@@ -135,6 +143,7 @@ test('Android workspace IPC is restricted to the main workspace document and ret
   assert.deepEqual(calls, ['android:a'])
   const opening = handlers['android:selectTools'](ev, 'android:a')
   contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  assert.deepEqual(lab, ['read', 'close'])
   finish({ release: async () => released.push('a') })
   await opening
   await new Promise(setImmediate)
@@ -156,6 +165,8 @@ test('Android workspace IPC is restricted to the main workspace document and ret
   await next
   assert.equal((await sample(ev, 'android:b', 'other', target)).state, 'changed')
   assert.equal((await sample(ev, 'android:a', 'first', target)).state, 'ok')
+  assert.equal((await sample(ev, 'android:a', 'plain', target)).frames, undefined)
+  assert.equal((await sample(ev, 'android:a', 'frames', { ...target, bundle: 'app.example' })).frames.state, 'denied')
   const measuring = measure(ev, 'android:a', 'launch', launch)
   cancel(ev, 'stale')
   await Promise.resolve()

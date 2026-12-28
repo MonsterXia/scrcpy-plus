@@ -7,6 +7,7 @@ import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpoint
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
 import type { ProjectFileCommand, ProjectPreview } from './projectFiles'
+import type { ReportLogs } from '../problemReport'
 
 export interface SavedWorkflow {
   name: string
@@ -46,11 +47,13 @@ export type WorkflowCommand =
   | { command: 'history'; script?: Workflow }
   | { command: 'set-history-limit'; limit: HistoryLimit }
   | { command: 'clear-history' }
+  | { command: 'issue-logs'; runId: number; row: number }
   | {
       command: 'preview-issue' | 'save-issue'
       runId: number
       row: number
       description: string
+      logs?: { token: string; text: string }
       screenshot?: string
       omitted?: 'released' | 'broken'
     }
@@ -103,6 +106,7 @@ export interface WorkflowResponse {
   currentVersion?: string
   historyFailed?: boolean
   issueText?: string
+  issueLogs?: (ReportLogs & { start: number; end: number }) | 'unavailable' | 'tooLarge'
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo
@@ -124,7 +128,7 @@ export interface WorkflowCheckpoint {
   identity: string
   runId: number
   index: number
-  frames: { device: string; platform?: PhonePlatform; shot: ComparisonFrame | { status: 'missed' | 'failed' } }[]
+  frames: { device: string; platform?: PhonePlatform; shot: ComparisonFrame | { status: 'missed' | 'failed' | 'platform' } }[]
 }
 export interface ReportPreview {
   language: string
@@ -135,7 +139,7 @@ export interface ReportPreview {
     name: string
     verdict: string
     time: string
-    steps: { action: string; result: string; time: string; ok: boolean }[]
+    steps: { action: string; result: string; time: string; ok?: boolean }[]
     notes: string[]
   }[]
 }

@@ -5,7 +5,13 @@ export interface AndroidProcessTarget {
   uid: string
   pid: number
   name: string
+  // Present only when the user opts into reading gfxinfo for this package.
+  bundle?: string
 }
+
+export type FrameSnapshot =
+  | { state: 'ok'; uptime: number; rows: { start: string; end: string }[] }
+  | { state: 'denied' | 'unavailable' | 'unlinked' }
 
 export interface MirrorDraws {
   stream: string
@@ -21,7 +27,20 @@ export type AndroidProcessSample = {
   uptime?: number
   rss?: number
   draws?: MirrorDraws
+  frames?: FrameSnapshot
 } | { state: 'changed' | 'gone' | 'unavailable' }
 
 export type IpcProcessSample = (key: string, request: string, target?: AndroidProcessTarget) => Promise<AndroidProcessSample>
 export type IpcAndroidDraws = (request: string, sequence: number, count: number) => Promise<void>
+
+export type LabRequest =
+  | { command: 'read'; id: string; key: string; attachment: number }
+  | { command: 'stop'; id: string }
+
+export interface LabReading {
+  sample: AndroidProcessSample
+  bundle?: string
+  target?: AndroidProcessTarget
+}
+
+export type IpcAndroidLab = (request: LabRequest) => Promise<LabReading>

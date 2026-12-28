@@ -1,35 +1,18 @@
 // SPDX-License-Identifier: MIT
-import { iosKeyCodes, type PhonePlatform } from '../common/automation/phone'
+import { appliesTo, iosKeyCodes, type PhonePlatform } from '../common/automation/phone'
 import { checkContext, isRecord, type AutomationContext } from '../common/automation/protocol'
 import type { WorkflowRun } from '../common/automation/workflow'
 import { bindWorkflowTarget } from '../common/automation/workflowRetry'
-import { missingMappings, type ProjectIssue } from '../common/automation/workflowProject'
-import { malformed, type PhoneRequest } from './phoneSession'
-
-export interface WorkflowTarget {
-  platform: PhonePlatform
-  binding: NonNullable<ReturnType<typeof bindWorkflowTarget>>
-}
-
-// Recheck discovery for each worker, including queued devices. The global
-// preflight and the individual leases do not share a request wrapper.
-export function projectRequest(request: PhoneRequest, target?: WorkflowTarget): PhoneRequest {
-  if (!target) return request
-  return async (operation, params, context) => {
-    const result = await request(operation, params, context)
-    if (operation === 'devices.list' || operation === 'sessions.wait') {
-      const current = operation === 'devices.list' ? result : await request('devices.list', {}, context)
-      target.binding.check(isRecord(current) ? current.devices : undefined)
-    }
-    return result
-  }
-}
+import { mappedControl, missingMappings, type ProjectIssue } from '../common/automation/workflowProject'
+import { malformed, type PhoneRequest, type WorkflowTarget } from './phoneSession'
 
 function supported({ script, image }: WorkflowRun, platform: PhonePlatform, capabilities: unknown) {
+  const steps = script.steps.filter(step => appliesTo(step, platform))
+  if (!steps.length) return true
   if (!isRecord(capabilities)) return false
   const operations = new Set(['sessions.start'])
   if (image) operations.add('screen.capture')
-  for (const step of script.steps) {
+  for (const step of steps) {
     if (step.action === 'open_app') {
       operations.add('apps.list').add('apps.start').add('screen.capture')
       if (platform !== 'ios') operations.add('apps.info')
@@ -43,6 +26,11 @@ function supported({ script, image }: WorkflowRun, platform: PhonePlatform, capa
     if ('resourceId' in step) {
       if (platform !== 'android') return false
       operations.add('apps.top').add('layout.dump')
+    }
+    if ('control' in step) {
+      const selector = mappedControl(script.project, step.control, platform)
+      operations.add('layout.dump')
+      if (selector && 'resourceId' in selector) operations.add('apps.top')
     }
     if (step.action === 'tap' || step.action === 'swipe' || step.action === 'scroll' || step.action === 'type') {
       operations.add('screen.capture').add(step.action === 'type' ? 'input.text' : 'input.' + step.action)

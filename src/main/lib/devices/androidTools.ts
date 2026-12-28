@@ -3,12 +3,14 @@ import { pathToFileURL } from 'node:url'
 import { isDev } from 'share/common/util'
 import { resolve } from 'share/main/lib/util'
 import { sendAll } from 'share/main/lib/window'
-import type { AndroidProcessSample, AndroidProcessTarget } from 'common/androidPerformance'
+import type { AndroidProcessSample, AndroidProcessTarget, LabRequest } from 'common/androidPerformance'
+import { AndroidLab } from './androidLab'
 import { nativeMirrors } from '../../window/nativeMirror'
 import { readProcessSample } from './androidPerformance'
+import type { AndroidAppScope, AppCatalogQuery, ITarget } from 'common/types'
+import { withFrameStats } from './androidFrameProbe'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
 import { measureLaunch } from './androidLaunch'
-import type { AndroidAppScope, AppCatalogQuery } from 'common/types'
 import { acquireAndroidAdb, AndroidConnectionChanged, AndroidUserChanged, installAndroidApk } from './android'
 import {
   androidCleanBundleCache, androidCleanBundleData, androidGetBundleInfos, androidGetBundleCatalog,
@@ -63,7 +65,11 @@ async function sampleProcess(key: string, request: string, target?: AndroidProce
       nativeMirrors.androidDraws(key, adb, controller.signal),
     ])
     if (controller.signal.aborted || workspaceLease !== lease) return { state: 'changed' }
-    return sample.state === 'ok' ? { ...sample, draws } : sample
+    if (sample.state !== 'ok') return sample
+    const result = target.bundle === undefined ? sample :
+      await withFrameStats(adb, target, sample, controller.signal)
+    if (controller.signal.aborted || workspaceLease !== lease) return { state: 'changed' }
+    return result.state === 'ok' ? { ...result, draws } : result
   } catch {
     return { state: disconnected || workspaceLease !== lease ? 'changed' : 'unavailable' }
   } finally {
@@ -155,14 +161,19 @@ async function installBundle(key: string, filePath: string, scope: AndroidAppSco
   sendAll('applicationListChanged', key)
 }
 
+let monitor: AndroidLab | undefined
+
 export async function disposeAndroidTools() {
-  await Promise.all([releaseWorkspace(), closeAndroidStreams(), ...Array.from(installs.keys(), endInstall)])
+  await Promise.all([monitor?.close(), releaseWorkspace(), closeAndroidStreams(), ...Array.from(installs.keys(), endInstall)])
 }
 
-export function initAndroidTools(contents: WebContents) {
+export function initAndroidTools(contents: WebContents, current: (key: string) => ITarget | undefined) {
+  const lab = new AndroidLab(current, (key, adb, signal) => nativeMirrors.androidDraws(key, adb, signal))
+  monitor = lab
   const mainUrl = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   const handlers = {
     selectTools, sampleProcess, installBundle, beginInstall, endInstall,
+    lab: (request: LabRequest) => lab.request(request),
     measureApplication,
     cancelLaunch: (id: string) => { if (launch?.id === id) launch?.controller.abort() },
     getBundles: async (key: string, system?: boolean, query?: AppCatalogQuery) => {

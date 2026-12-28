@@ -82,6 +82,20 @@ test('import creates an empty data directory and accessors preserve store identi
   assert.deepEqual(fs.readdirSync(data), ['settings.json'])
 })
 
+test('device playback is private to its own store across restarts and generic main-store writes', t => {
+  const profile = profiles(t)
+  const stores = openProfile(profile), main = stores.getMainStore()
+  const broadcasts = [], id = 'android/android:fixture'
+  main.on('change', key => broadcasts.push(key))
+  const saved = { muted: true, volume: 21 }
+  stores.getAndroidPlaybackStore().set(id, saved)
+  assert.equal(main.get(id), undefined)
+  assert.deepEqual(broadcasts, [])
+  main.set(id, { muted: false, volume: 100 })
+  assert.deepEqual(broadcasts, [id])
+  assert.deepEqual(structuredClone(openProfile(profile).getAndroidPlaybackStore().get(id)), saved)
+})
+
 test('legacy files retain stored values and unknown keys through normal persistence', async t => {
   const profile = profiles(t)
   const data = path.join(profile, 'data')

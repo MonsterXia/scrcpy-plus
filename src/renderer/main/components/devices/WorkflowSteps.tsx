@@ -2,7 +2,8 @@
 import { useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { WorkflowTap } from './WorkflowTap'
-import { actionNames } from 'common/automation/workflowLabels'
+import { actionNames, platformName } from 'common/automation/workflowLabels'
+import { phonePlatforms } from 'common/automation/phone'
 import { t } from 'common/util'
 import { desktopAccess, directions, maxSteps, parseStep, workflowKeys } from 'common/automation/workflow'
 import type { WorkflowStep } from 'common/automation/workflow'
@@ -23,6 +24,7 @@ function point(x: number, y: number) {
   return Math.round(x * 1000) / 10 + '%, ' + Math.round(y * 1000) / 10 + '%'
 }
 function summary(step: WorkflowStep) {
+  if ('control' in step) return t('flowProjectControl', { control: step.control })
   if ('resourceId' in step) return step.resourceId
   if ('text' in step) return step.text
   if ('name' in step) return step.name
@@ -167,14 +169,26 @@ export const WorkflowSteps = observer(function WorkflowSteps({
   steps,
   change,
   suggestions,
+  editControl,
 }: {
   steps: WorkflowStep[]
   change: (steps: WorkflowStep[]) => void
   suggestions: WeakMap<WorkflowStep, { label: string; role: string }>
+  editControl: (control: string) => void
 }) {
   const labels = actionNames()
   const [editing, setEditing] = useState<number>()
   const selected = editing === undefined ? undefined : steps[editing]
+  const setPlatform = (index: number, value: string) => {
+    const current = steps[index]
+    const next = { ...current }
+    const platform = phonePlatforms.find(item => item === value)
+    if (platform) next.platform = platform
+    else delete next.platform
+    const suggestion = suggestions.get(current)
+    if (suggestion) suggestions.set(next, suggestion)
+    change(steps.map((step, i) => i === index ? next : step))
+  }
   const move = (index: number, by: number) => {
     const next = steps.slice()
     const [step] = next.splice(index, 1)
@@ -199,8 +213,24 @@ export const WorkflowSteps = observer(function WorkflowSteps({
                 )}
               </span>
               {!!step.delayMs && <small>{t('flowDelay', { ms: step.delayMs })}</small>}
+              <select
+                data-flow="step-platform"
+                aria-label={t('flowStepPlatform', { index: index + 1 })}
+                title={t('flowStepPlatform', { index: index + 1 })}
+                value={step.platform ?? ''}
+                onChange={event => setPlatform(index, event.currentTarget.value)}
+              >
+                <option value="">{t('flowAllPlatforms')}</option>
+                {phonePlatforms.map(platform => (
+                  <option key={platform} value={platform}>{platformName(platform)}</option>
+                ))}
+              </select>
               <div className={Style.order}>
-                {step.action === 'tap' && (
+                {'control' in step ? (
+                  <button type="button" data-action="flow-edit-control" onClick={() => editControl(step.control)}>
+                    {t('flowEditControl')}
+                  </button>
+                ) : step.action === 'tap' && (
                   <button type="button" data-action="flow-edit-tap" onClick={() => setEditing(index)}>
                     {t('edit')}
                   </button>

@@ -3,6 +3,12 @@ import type { DeviceReport } from './workflow'
 import { AutomationFault, isRecord } from './protocol'
 import { deviceIdentityStatus } from '../deviceIdentity'
 
+export interface WorkflowLogTarget {
+  device: string
+  platform: 'android' | 'harmony'
+  generation: number
+}
+
 // A one-off selection can still be checked across lease acquisition even if
 // its serial is unsuitable for reusing a previous report.
 export function workflowConnection(inventory: unknown, device: string) {
@@ -17,18 +23,20 @@ export function workflowConnection(inventory: unknown, device: string) {
   } else {
     if (platform !== 'android' && platform !== 'ios') return
     if (transport !== 'usb' || device !== platform + ':' + connectionId) return
-    // The shared policy already excludes USB paths and host:port endpoints
-    // from retries. Workflows also exclude non-numeric emulator names.
-    if (platform === 'android' && /^emulator-/i.test(connectionId)) return
   }
   let status = deviceIdentityStatus(target, matches)
   if (status === 'not-unique') return
-  // A short-lived ADB client may be released between runs. Only discovery
-  // can establish that the physical attachment remained continuous.
+  // Keep an attachment snapshot even for emulator-like serials. A one-off
+  // selection must be rechecked, but it cannot authorize a later retry.
   if (platform === 'android' && status === 'stable' &&
-      (!Number.isSafeInteger(androidAttachment) || androidAttachment < 1)) status = 'unstable'
+      (/^emulator-/i.test(connectionId) || !Number.isSafeInteger(androidAttachment) || androidAttachment < 1))
+    status = 'unstable'
   const connection = JSON.stringify([platform, transport, connectionId, connectionGeneration, model, brand, androidAttachment])
-  return { connection, status }
+  const generation = platform === 'android' ? androidAttachment : connectionGeneration
+  const logTarget: WorkflowLogTarget | undefined = platform !== 'ios' && status !== 'conflict' &&
+    typeof generation === 'number' && Number.isSafeInteger(generation) && generation > 0
+    ? { device, platform, generation } : undefined
+  return { connection, status, logTarget }
 }
 
 // Capture immutable values, not an ITarget that a reconnect may update in place.
@@ -39,6 +47,11 @@ export function bindWorkflowTarget(inventory: unknown, device: string) {
     ...initial,
     check(targets: unknown) {
       const current = workflowConnection(targets, device)
+      if (!current && Array.isArray(targets)) {
+        const matches = targets.filter(item => isRecord(item) && item.key === device)
+        if (matches.length === 1 && matches[0].state === 'unauthorized')
+          throw new AutomationFault('UNAUTHORIZED', 'Authorize the selected phone')
+      }
       if (current?.connection !== initial.connection || current.status !== initial.status)
         throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
     },

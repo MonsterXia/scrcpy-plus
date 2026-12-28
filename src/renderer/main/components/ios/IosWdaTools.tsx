@@ -4,6 +4,7 @@ import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
 import { t } from 'common/util'
 import { PanelLoading } from '../common/loading'
 import ScreenshotEditor from '../../../components/ScreenshotEditor'
+import ScreenshotOcr from '../screenshot/ScreenshotOcr'
 import Style from './IosWdaTools.module.scss'
 
 type Props = { deviceKey: string; panel: IosWdaPanel }
@@ -14,7 +15,7 @@ export default function IosWdaTools(props: Props) {
 
 const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel }: Props) {
   const [snapshot, setSnapshot] = useState<IosWdaSnapshot>()
-  const [editing, setEditing] = useState<IosWdaSnapshot>()
+  const [editing, setEditing] = useState<{ frame: IosWdaSnapshot; mode: 'annotate' | 'ocr' }>()
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<'capture' | 'save'>()
@@ -101,17 +102,22 @@ const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel }: Prop
     <section className={Style.panel} data-ios-wda-panel={panel}>
       <header className={Style.header}>
         <h1>{t(layout ? 'layout' : 'screenshot')}</h1>
-        <div>
+        <div style={{ flexWrap: 'wrap' }}>
           {!layout && <button type="button" title={t('markOriginal')} disabled={!snapshot || saving} onClick={() => void save()}>{t('save')}</button>}
           {!layout && <button type="button" data-action="annotate" disabled={!snapshot || loading || saving}
-            onClick={() => setEditing(snapshot)}>{t('markTitle')}</button>}
+            onClick={() => snapshot && setEditing({ frame: snapshot, mode: 'annotate' })}>{t('markTitle')}</button>}
+          {!layout && <button type="button" data-action="ocr" disabled={!snapshot || loading || saving}
+            onClick={() => snapshot && setEditing({ frame: snapshot, mode: 'ocr' })}>{t('ocrTitle')}</button>}
           {loading
             ? <button type="button" onClick={() => { cancel(); setLoading(false) }}>{t('cancel')}</button>
             : <button type="button" className={Style.primary} onClick={() => void capture()}>{t(layout ? 'refresh' : 'recapture')}</button>}
         </div>
       </header>
-      {editing && editing === snapshot && !loading && !layout &&
-        <ScreenshotEditor source={'data:image/png;base64,' + editing.png} dismiss={() => setEditing(undefined)} />}
+      {editing && editing.frame === snapshot && !loading && !layout && (
+        editing.mode === 'ocr'
+          ? <ScreenshotOcr source={'data:image/png;base64,' + snapshot.png} dismiss={() => setEditing(undefined)} />
+          : <ScreenshotEditor source={'data:image/png;base64,' + snapshot.png} dismiss={() => setEditing(undefined)} />
+      )}
       {error && <p role="alert" className={Style.error}>{t(error === 'save' ? 'iosScreenshotSaveFailed' : 'iosWdaSnapshotFailed')}</p>}
       <div className={Style.body} aria-busy={loading}>
         {snapshot ? (

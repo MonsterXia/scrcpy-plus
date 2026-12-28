@@ -1,0 +1,10 @@
+.volume {
+  display: flex;
+  flex: 1 1 230px;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  margin: 4px;
+  input { flex: 1; min-width: 48px; accent-color: var(--color-primary); }
+  output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
+}

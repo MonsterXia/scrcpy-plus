@@ -7,14 +7,14 @@ import type { PhonePlatform } from '../common/automation/phone'
 import type { PhoneRole } from './clientIdentity'
 import type { Recording } from '../common/automation/recording'
 import type { WorkflowStep } from '../common/automation/workflow'
-import { mappedApp, type WorkflowProject } from '../common/automation/workflowProject'
-import { assertText, pointerParams, recordedAction, StepFailure } from './phoneSteps'
+import { mappedApp, mappedControl, type WorkflowProject } from '../common/automation/workflowProject'
+import { assertText, mappedControlId, pointerParams, recordedAction, StepFailure } from './phoneSteps'
 import type { PhoneParams, StepParams } from './phoneSteps'
-import { elementsFor, layoutMatches, phoneLayout, recordableTarget } from './phoneLayout'
+import { elementsFor, layoutMatches, phoneControlLayout, phoneLayout, recordableTarget } from './phoneLayout'
 import type { PhoneElement, PhoneLayout } from './phoneLayout'
 import { projectedTap, type TapFrame } from './phoneHit'
 import { childContext, malformed, PhoneSession, resolveApp } from './phoneSession'
-import type { PhoneLease, PhoneRequest } from './phoneSession'
+import type { PhoneLease, PhoneRequest, WorkflowTarget } from './phoneSession'
 
 export interface PhonePresentation {
   annotate?: (bytes: Uint8Array, frame: { width: number; height: number }, elements: PhoneElement[]) => Uint8Array
@@ -22,8 +22,8 @@ export interface PhonePresentation {
 }
 
 interface StepOptions {
+  target?: WorkflowTarget
   project?: WorkflowProject
-  platform?: PhonePlatform
   device: string
   variables: Record<string, string>
   image: boolean
@@ -92,6 +92,9 @@ export class PhoneController {
   ) {
     this.session = new PhoneSession(call, platforms, options.role ?? 'interactive')
     this.ids = options.ids ?? { next: 1 }
+  }
+  workflowTarget(device: string, deadline: number, signal: AbortSignal) {
+    return this.exclusive(deadline, signal, c => this.session.workflowTarget(device, c))
   }
   async evidence(device: string, deadline: number, signal: AbortSignal) {
     return this.exclusive(deadline, signal, async (c) => {
@@ -202,10 +205,10 @@ export class PhoneController {
     return this.exclusive(deadline, signal, async (c) => {
       this.latest = undefined
       if (step.delayMs) await pause(step.delayMs, c)
-      const lease = await this.session.ensure(device, c, pinned)
+      const lease = await this.session.ensure(device, c, pinned, options.target)
       checkContext(c)
-      if (options.platform && lease.platform !== options.platform)
-        throw new AutomationFault('UNAVAILABLE', 'Platform changed since project preflight')
+      if (options.target && lease.platform !== options.target.platform)
+        throw new AutomationFault('UNAVAILABLE', 'Workflow target platform changed')
       const appName = (target: { name: string } | { app: string }) => {
         if ('name' in target) return target.name
         const id = mappedApp(options.project, target.app, lease.platform)
@@ -242,15 +245,27 @@ export class PhoneController {
           // Sample a fresh frame after any delay. Never persist a transient ID or
           // reuse an earlier run's dimensions, frame or target.
           let layout: PhoneLayout | undefined
-          if ('resourceId' in step) {
-            await this.requireResourceApp(lease, step.resourceId, c)
-            layout = await this.layout(lease, c, step.resourceId)
+          if ('control' in step) {
+            const selector = mappedControl(options.project, step.control, lease.platform)
+            if (!selector) throw new AutomationFault('NOT_FOUND', 'Missing control mapping')
+            if ('resourceId' in selector) p.resourceId = selector.resourceId
+            else p.selector = selector
+          } else if ('resourceId' in step) p.resourceId = step.resourceId
+          if (p.resourceId) {
+            await this.requireResourceApp(lease, p.resourceId, c)
+            layout = await this.layout(lease, c, p.resourceId)
+          } else if (p.selector) {
+            layout = await this.layout(lease, c, undefined, true)
           }
           await this.observe(lease, { image: false }, c, undefined, layout)
           const previous: Observation = this.latest!
           this.latest = undefined
           if (step.action === 'type') p.text = variables[step.variable]
-          else Object.assign(p, pointerParams(step, previous))
+          else if ('control' in step) {
+            if (p.selector) p.id = mappedControlId(previous, p.selector)
+            else if (p.resourceId) Object.assign(p, pointerParams({ action: 'tap', resourceId: p.resourceId }, previous))
+            else malformed()
+          } else Object.assign(p, pointerParams(step, previous))
           return this.act('phone_' + step.action, p, lease, previous, c)
         }
         case 'key':
@@ -290,7 +305,7 @@ export class PhoneController {
       throw new StepFailure('ASSERTION_FAILED', 'Unexpected foreground app for Android resource')
   }
 
-  private async layout(lease: PhoneLease, c: AutomationContext, resourceId?: string) {
+  private async layout(lease: PhoneLease, c: AutomationContext, resourceId?: string, regions = false) {
     const read = this.call('layout.dump', { device: lease.device, withDisplay: true }, c)
     const data = await (resourceId ? read.catch(resourceReadFailure) : read)
     if (
@@ -302,7 +317,7 @@ export class PhoneController {
     )
       throw new AutomationFault('UNSUPPORTED', 'Android resource taps require layout display metadata')
     try {
-      return phoneLayout(lease.platform, data, resourceId)
+      return regions ? phoneControlLayout(lease.platform, data) : phoneLayout(lease.platform, data, resourceId)
     } catch {
       throw new AutomationFault(
         'UNAVAILABLE',
@@ -437,7 +452,8 @@ export class PhoneController {
         if (p.id !== undefined) {
           const index = previous.elements.findIndex((item) => item.id === p.id)
           if (index < 0 || !previous.layout) observeAgain()
-          const current = await this.layout(lease, c, p.resourceId)
+          const current = await this.layout(lease, c, p.resourceId, !!p.selector)
+          if (p.selector && mappedControlId({ ...previous, layout: current }, p.selector) !== p.id) observeAgain()
           if (!layoutMatches(previous.layout, current)) observeAgain()
           if (p.resourceId) {
             // The visible control list is bounded and coalesces identical

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
-import { bindWorkflowTarget, canRetryFailure } from '../../common/automation/workflowRetry'
+import { bindWorkflowTarget, canRetryFailure, type WorkflowLogTarget } from '../../common/automation/workflowRetry'
 import type { WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
 import type { WorkflowRun, WorkflowReport } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
@@ -31,17 +31,30 @@ export class WorkflowRetry {
     this.clear()
     const id = this.sequence
     const identities = new Map<string, string>()
+    const logTargets = new Map<string, WorkflowLogTarget>()
     const requestFor = (device: string): PhoneRequest => {
       const devices = (inventory: unknown) => isRecord(inventory) ? inventory.devices : undefined
       let initial: ReturnType<typeof bindWorkflowTarget>
       const changed = (): never => {
         identities.delete(device)
+        logTargets.delete(device)
         throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
       }
-      const confirm = (inventory: unknown) => {
+      const check = (inventory: unknown) => {
         if (!initial) return changed()
-        initial.check(devices(inventory))
-        if (initial.status === 'stable') identities.set(device, initial.connection)
+        try {
+          initial.check(devices(inventory))
+        } catch (error) {
+          identities.delete(device)
+          logTargets.delete(device)
+          throw error
+        }
+        return initial
+      }
+      const confirm = (inventory: unknown) => {
+        const target = check(inventory)
+        if (target.logTarget) logTargets.set(device, target.logTarget)
+        if (target.status === 'stable') identities.set(device, target.connection)
       }
       return async (operation, params, context) => {
         // A later step may follow a long wait. Check again immediately
@@ -54,11 +67,17 @@ export class WorkflowRetry {
         const result = await call(operation, params, context).catch(error => {
           // The queue, adapter discovery or the transport can still reject
           // the original attachment after a successful devices.list.
-          if (writing && isRecord(error) && error.code === 'NOT_FOUND') identities.delete(device)
+          if (isRecord(error) && error.code === 'NOT_FOUND') {
+            if (writing) identities.delete(device)
+            logTargets.delete(device)
+          }
           throw error
         })
         if (operation === 'devices.list') {
-          initial = bindWorkflowTarget(devices(result), device)
+          // Platform discovery can precede the lease lookup. A second listing must
+          // never replace the identity that authorized this run or grant a retry.
+          if (initial) check(result)
+          else initial = bindWorkflowTarget(devices(result), device)
           if (retryOf !== undefined && (initial?.status !== 'stable' || initial.connection !== allowed.get(device)))
             changed()
         } else if (operation === 'sessions.wait' && initial) {
@@ -78,6 +97,6 @@ export class WorkflowRetry {
       if (id === this.sequence) this.previous = { info, script }
       return info
     }
-    return { id, requestFor, finish }
+    return { id, requestFor, finish, logTargets }
   }
 }

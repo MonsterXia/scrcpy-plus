@@ -2,12 +2,12 @@
 import { AutomationFault, checkContext, isRecord, MAX_IMAGE_BYTES } from '../common/automation/protocol'
 import type { DeviceReport, StepReport, WorkflowReport, WorkflowRun } from '../common/automation/workflow'
 import type { FailureImage, MissingImage, ReadCheckpoint, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
-import { phonePlatforms, type PhonePlatform } from '../common/automation/phone'
+import { appliesTo, phonePlatforms, type PhonePlatform } from '../common/automation/phone'
 import { PhoneController, type PhonePresentation } from './phone'
-import type { PhoneRequest } from './phoneSession'
+import type { PhoneRequest, WorkflowTarget } from './phoneSession'
 import { StepFailure } from './phoneSteps'
 import { createPhoneIdentity } from './clientIdentity'
-import { preflightProject, projectRequest, type WorkflowTarget } from './projectPreflight'
+import { preflightProject } from './projectPreflight'
 
 interface RunContext {
   deadline: number
@@ -16,6 +16,7 @@ interface RunContext {
 interface BatchOptions extends RunContext {
   failureImages?: FailureImage[]
   missingImages?: Record<number, MissingImage>
+  onFailure?: (deviceIndex: number, start: number, end: number) => void
   checkpoint?: { frames: WorkflowCheckpoint['frames']; index: number; read: ReadCheckpoint }
   progress?: (deviceIndex: number, completed: number) => void
 }
@@ -49,7 +50,7 @@ function failedStep(error: unknown): Pick<StepReport, 'code' | 'message' | 'outc
 export async function runWorkflow(run: WorkflowRun, options: ScriptOptions): Promise<WorkflowReport> {
   const { requestFor, platforms = phonePlatforms, annotate, ids } = options
   let targets: Map<string, WorkflowTarget> | undefined
-  if (run.script.steps.some(step => 'app' in step)) {
+  if (run.script.steps.some(step => 'app' in step || 'control' in step)) {
     const start = Date.now()
     const plan = await preflightProject(run, platforms, requestFor(run.devices[0]), {
       ...createPhoneIdentity('workflow'), signal: options.signal, deadline: options.deadline,
@@ -64,8 +65,7 @@ export async function runWorkflow(run: WorkflowRun, options: ScriptOptions): Pro
     targets = plan.targets
   }
   return executeBatch(run, options, (device) =>
-    new PhoneController(projectRequest(requestFor(device), targets?.get(device)), platforms,
-      { role: 'workflow', annotate, ids }),
+    new PhoneController(requestFor(device), platforms, { role: 'workflow', annotate, ids }),
     false, targets,
   )
 }
@@ -95,6 +95,7 @@ async function executeBatch(
     variables,
   } = run
   const { deadline, signal, checkpoint } = options
+  const scoped = steps.some(step => step.platform)
   const results: Result[] = new Array(devices.length)
   let next = 0
   let bytesLeft = MAX_IMAGE_BYTES
@@ -148,6 +149,8 @@ async function executeBatch(
       skipped: steps.length,
     }
     let phone: PhoneController | undefined
+    let target = targets?.get(device)
+    let last = steps.length - 1
     try {
       options.progress?.(index, 0)
       for (const [i, step] of steps.entries()) {
@@ -159,18 +162,34 @@ async function executeBatch(
           ok: false,
         }
         try {
+          if (!phone) {
+            checkContext({ clientId: '', deadline, signal })
+            phone = controller(device)
+            // Keep the initial attachment through acquisition. An excluded device takes no lease.
+            if (scoped) {
+              target ??= await phone.workflowTarget(device, deadline, signal)
+              result.platform = target.platform
+              while (last >= 0 && !appliesTo(steps[last], result.platform)) last--
+            }
+          }
+          if (step.platform && !appliesTo(step, result.platform)) {
+            result.platformSkips ??= []
+            result.platformSkips.push({ index: entry.index, action: step.action, platform: step.platform, reason: 'platform-mismatch' })
+            if (checkpoint?.index === entry.index) checkpoint.frames[index].shot = { status: 'platform' }
+            options.progress?.(index, entry.index)
+            continue
+          }
           checkContext({ clientId: '', deadline, signal })
-          phone ??= controller(device)
-          const image = run.image && i === steps.length - 1
+          const image = run.image && i === last
           const screen: Record<string, unknown> | undefined = await phone.step(step, {
+            target,
             project: run.script.project,
-            platform: targets?.get(device)?.platform,
             device,
             variables,
             image,
             deadline,
             signal,
-            pinned: i > 0,
+            pinned: result.steps.length > 0,
             returnScreen: interactive || image,
           })
           if (isRecord(screen) && screen.observed === false)
@@ -178,6 +197,8 @@ async function executeBatch(
           if ((interactive || image) && isRecord(screen)) attachScreen(result, screen)
           entry.ok = true
         } catch (error) {
+          // Exclude optional diagnostics and session teardown from the step window.
+          options.onFailure?.(index, since, Date.now())
           Object.assign(entry, failedStep(error))
           // A failed assertion is read-only. Keep its original result even if
           // the optional diagnostic screenshot cannot be captured.
@@ -212,10 +233,11 @@ async function executeBatch(
         entry.elapsedMs = Date.now() - since
         result.steps.push(entry)
         result.skipped--
-        options.progress?.(index, result.steps.length)
+        options.progress?.(index, entry.index)
         if (!entry.ok) return result
       }
-      result.passed = true
+      if (result.steps.length) result.passed = true
+      else result.noApplicableSteps = true
       return result
     } finally {
       if (phone && !interactive) {

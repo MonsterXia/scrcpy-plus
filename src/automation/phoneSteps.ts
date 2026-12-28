@@ -2,6 +2,7 @@
 import { AutomationFault } from '../common/automation/protocol'
 import { orientationOf, type RecordedAction } from '../common/automation/recording'
 import type { Direction, WorkflowStep } from '../common/automation/workflow'
+import type { ControlText } from '../common/automation/workflowProject'
 import { center, projectedTap, type TapFrame } from './phoneHit'
 import type { PhoneElement, PhoneLayout } from './phoneLayout'
 
@@ -43,6 +44,7 @@ export function assertText(layout: PhoneLayout, text: string, present: boolean) 
 export interface StepParams extends PhoneParams {
   exactBundle?: boolean
   resourceId?: string
+  selector?: ControlText
   key?: string
   gesture?: { toX: number; toY: number; durationMs: number } | { dx: number; dy: number }
 }
@@ -55,8 +57,28 @@ function controlId(screen: Screen, layout: PhoneLayout, index: number) {
   return screen.elements[index].id
 }
 
+// A project selector must be unique in the complete set of control regions.
+// The numbered list omits hidden and disabled controls and coalesces bounds.
+export function mappedControlId(screen: Screen, selector: ControlText) {
+  const { layout } = screen
+  if (!layout?.regions || layout.truncated)
+    throw new AutomationFault('UNAVAILABLE', 'Need a complete control hierarchy')
+  const matches = layout.regions.filter(node =>
+    (selector.label === undefined || (!node.synthetic && node.label === selector.label)) &&
+    (selector.role === undefined || node.role === selector.role),
+  )
+  if (!matches.length) throw new AutomationFault('NOT_FOUND', 'No matching control')
+  const [node] = matches
+  if (matches.length !== 1 || node.duplicate)
+    throw new StepFailure('AMBIGUOUS_TARGET', 'More than one matching control')
+  const index = layout.controls.indexOf(node)
+  if (index < 0 || node.hidden || !node.enabled || !node.actionable)
+    throw new AutomationFault('UNAVAILABLE', 'Control is not usable')
+  return controlId(screen, layout, index)
+}
+
 export function pointerParams(
-  step: Extract<WorkflowStep, { action: 'tap' | 'swipe' | 'scroll' }>,
+  step: Exclude<Extract<WorkflowStep, { action: 'tap' | 'swipe' | 'scroll' }>, { control: string }>,
   screen: Screen,
 ): StepParams {
   if ('direction' in step) return { direction: step.direction }
