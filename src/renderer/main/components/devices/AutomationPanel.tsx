@@ -11,6 +11,8 @@ import type {
   WorkflowResponse,
   WorkflowCheckpoint,
   WorkflowRunInfo,
+  WorkflowSelection,
+  WorkflowTimeline,
 } from 'common/automation/desktopWorkflow'
 import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automation/workflow'
 import { missingMappings } from 'common/automation/workflowProject'
@@ -27,6 +29,8 @@ import { WorkflowDrafts } from './WorkflowDrafts'
 import { WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowJson } from './WorkflowJson'
 import { WorkflowResults } from './WorkflowResults'
+import { WorkflowPerformance } from './WorkflowPerformance'
+import { WorkflowPerformancePicker } from './WorkflowPerformancePicker'
 import { RetryFailures } from './RetryFailures'
 import { WorkflowHistoryDialog } from './WorkflowHistory'
 import DeploymentDialog from './DeploymentDialog'
@@ -99,6 +103,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [running, setRunning] = useState<RunStatus>()
   const [report, setReport] = useState<WorkflowReport>()
   const [runInfo, setRunInfo] = useState<WorkflowRunInfo>()
+  const [sampling, setSampling] = useState<WorkflowSelection[]>([])
+  const [timelines, setTimelines] = useState<WorkflowTimeline[]>([])
   const [runNames, setRunNames] = useState(new Map<string, string>())
   const [captureFailures, setCaptureFailures] = useState(false)
   const [images, setImages] = useState<FailureImage[]>()
@@ -125,6 +131,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     clearCheckpoint()
     setReport(undefined)
     setRunInfo(undefined)
+    setTimelines([])
     setImages(undefined)
     setCaptureFailures(false)
     captureRequested.current = false
@@ -238,6 +245,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     const variables = Object.fromEntries(names.map((key) => [key, values[key]]))
     setValues({})
     const stopReceiving = receiveDuringRun(log === availableLog ? log : undefined, selected)
+    const performance = sampling.filter(item => selected.includes(item.device) && ready.some(device =>
+      device.key === item.device && device.platform === 'android' && !device.ambiguousIdentity &&
+      !device.transientIdentity && device.androidAttachment === item.attachment))
     setLog(undefined)
     try {
       const result = await main.phoneWorkflow({
@@ -248,12 +258,14 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         variables,
         parallelism,
         captureFailures,
+        ...(performance.length && { performance }),
         ...(checkpoint ? { checkpoint } : {}),
       })
       if (valid(result)) {
         setHistoryFailed(!!result.historyFailed)
         setReport(result.report)
         setRunInfo(result.runInfo)
+        setTimelines(result.performance?.filter(row => row.runId === result.runInfo?.id) ?? [])
         if (captureRequested.current) setImages(result.failureImages)
         if (keepCheckpoint.current && result.checkpoint) setCaptured({ result: result.checkpoint, targets: participants })
         else if (result.checkpoint) releaseCheckpoint(result.checkpoint.runId)
@@ -286,6 +298,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     if (!active) {
       setShowBaselines(false)
       setShowHistory(false)
+      setSampling([])
+      setTimelines([])
       setDeployment(undefined)
       clearCheckpoint()
       setValues({})
@@ -405,6 +419,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               {t('flowStart')}
             </button>
           )}
+          {active && <WorkflowPerformancePicker targets={ready.filter(target => devices.includes(target.key))}
+            name={name} disabled={busy} selected={sampling} onChange={setSampling} />}
         </div>
         {!!keys.length && (
           <div className={Style.devices}>
@@ -662,6 +678,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         {report && !editing && (
           <>
             <WorkflowResults report={report} steps={steps} images={images} name={runName} runInfo={runInfo} />
+            {!!timelines.length && <WorkflowPerformance timelines={timelines} steps={steps} name={runName} />}
             {active && runInfo && !report.passed && (
               <RetryFailures
                 report={report}

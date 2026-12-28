@@ -17,6 +17,11 @@ interface BatchOptions extends RunContext {
   failureImages?: FailureImage[]
   missingImages?: Record<number, MissingImage>
   onFailure?: (deviceIndex: number, start: number, end: number) => void
+  timeline?: {
+    start(device: string): void
+    step(device: string, index: number, start: number, end: number, state: 'ok' | 'failed' | 'cancelled'): void
+    stop(device: string): void
+  }
   checkpoint?: { frames: WorkflowCheckpoint['frames']; index: number; read: ReadCheckpoint }
   progress?: (deviceIndex: number, completed: number) => void
 }
@@ -94,7 +99,7 @@ async function executeBatch(
     parallelism,
     variables,
   } = run
-  const { deadline, signal, checkpoint } = options
+  const { deadline, signal, checkpoint, timeline } = options
   const scoped = steps.some(step => step.platform)
   const results: Result[] = new Array(devices.length)
   let next = 0
@@ -180,6 +185,7 @@ async function executeBatch(
             continue
           }
           checkContext({ clientId: '', deadline, signal })
+          if (!result.steps.length) timeline?.start(device)
           const image = run.image && i === last
           const screen: Record<string, unknown> | undefined = await phone.step(step, {
             target,
@@ -196,10 +202,14 @@ async function executeBatch(
             throw new AutomationFault('UNAVAILABLE', 'Screen after action unavailable', 'completed')
           if ((interactive || image) && isRecord(screen)) attachScreen(result, screen)
           entry.ok = true
+          timeline?.step(device, entry.index, since, Date.now(), 'ok')
         } catch (error) {
           // Exclude optional diagnostics and session teardown from the step window.
-          options.onFailure?.(index, since, Date.now())
+          const end = Date.now()
+          options.onFailure?.(index, since, end)
           Object.assign(entry, failedStep(error))
+          timeline?.step(device, entry.index, since, end, entry.code === 'CANCELLED' ? 'cancelled' : 'failed')
+          timeline?.stop(device)
           // A failed assertion is read-only. Keep its original result even if
           // the optional diagnostic screenshot cannot be captured.
           if (phone && entry.code === 'ASSERTION_FAILED' && !signal.aborted) {
@@ -222,6 +232,7 @@ async function executeBatch(
             }
           }
         }
+        if (i === last && entry.ok) timeline?.stop(device)
         if (checkpoint && entry.index <= checkpoint.index) {
           const row = checkpoint.frames[index]
           if (entry.code === 'CANCELLED' || (entry.ok && signal.aborted)) row.shot = { status: 'cancelled' }
@@ -240,6 +251,7 @@ async function executeBatch(
       else result.noApplicableSteps = true
       return result
     } finally {
+      timeline?.stop(device)
       if (phone && !interactive) {
         try {
           await phone.release()

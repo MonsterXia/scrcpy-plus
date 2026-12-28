@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { observer } from 'mobx-react-lite'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { t } from 'common/util'
 import type { Point } from './performanceHistory'
 import { metrics, timeAxis, trend } from './performanceTrend'
@@ -24,43 +24,57 @@ export function reading(value?: number) {
   return value === undefined ? '—' : value.toFixed(1)
 }
 
-export const Trends = observer(function Trends({ points, clock }: { points: Point[]; clock: Intl.DateTimeFormat }) {
+interface Timeline {
+  axis: number[]
+  cursor: number
+  select: (index: number) => void
+  markers: ReactNode
+}
+
+export const Trends = observer(function Trends({ points, clock, timeline }: {
+  points: Point[]
+  clock: Intl.DateTimeFormat
+  timeline?: Timeline
+}) {
   const [pinned, setPinned] = useState<Point>()
   const samples = useMemo(() => [...points].reverse(), [points])
-  const axis = timeAxis(samples)
-  const cursor = pinned && samples.includes(pinned) ? samples.indexOf(pinned) : samples.length - 1
+  const axis = timeline?.axis ?? timeAxis(samples)
+  const cursor = timeline?.cursor ?? (pinned && samples.includes(pinned) ? samples.indexOf(pinned) : samples.length - 1)
   const current = samples[cursor]
   const labels = { cpu: t('processSampleCpu'), memory: t('processSampleRss'), fps: t('processSampleFps') }
   function select(i: number) {
+    if (timeline) return timeline.select(i)
     setPinned(i === samples.length - 1 ? undefined : samples[i])
   }
   return <div className={Style.trends} data-trends="">
     {metrics.map(metric => {
       const { path, heights, peak } = trend(samples, axis, metric)
       return <div key={metric} className={Style.track}>
-        <span>{labels[metric]} <b data-reading={metric}>{reading(current[metric])}</b></span>
+        <span>{labels[metric]} <b data-reading={metric}>{reading(current?.[metric])}</b></span>
         <svg data-metric={metric} aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"
           onClick={event => {
+            if (!samples.length) return
             const rect = event.currentTarget.getBoundingClientRect()
             const x = (event.clientX - rect.left) / rect.width * 100
             select(axis.reduce((best, v, i) => Math.abs(v - x) < Math.abs(axis[best] - x) ? i : best, 0))
           }}>
+          {timeline?.markers}
           <path d={path} vectorEffect="non-scaling-stroke" />
-          <line x1={axis[cursor]} x2={axis[cursor]} y2="100" vectorEffect="non-scaling-stroke" />
+          {current && <line x1={axis[cursor]} x2={axis[cursor]} y2="100" vectorEffect="non-scaling-stroke" />}
           {heights[cursor] !== undefined && <path d={`M${axis[cursor]},${heights[cursor]}l0,0`}
             strokeWidth="6" vectorEffect="non-scaling-stroke" />}
         </svg>
         <span data-peak={metric}>{t('processSamplePeak', { value: reading(peak) })}</span>
       </div>
     })}
-    <div className={Style.cursor}>
+    {current && <div className={Style.cursor}>
       {clock.format(samples[0].time)}
       <input type="range" min="0" max={samples.length - 1} value={cursor}
         aria-label={t('processSampleCursor')} aria-valuetext={clock.format(current.time)}
         onChange={event => select(event.currentTarget.valueAsNumber)} />
       {clock.format(samples[samples.length - 1].time)}
-    </div>
-    <div>{t('processSampleTime')} {clock.format(current.time)} {note(current)}</div>
-    {current.frames && <FrameDetails frames={current.frames} fps={current.fps} />}
+    </div>}
+    {current && <div>{t('processSampleTime')} {clock.format(current.time)} {note(current)}</div>}
+    {current?.frames && <FrameDetails frames={current.frames} fps={current.fps} />}
   </div>
 })
