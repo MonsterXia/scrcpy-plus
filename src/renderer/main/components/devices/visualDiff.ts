@@ -1,29 +1,13 @@
 // SPDX-License-Identifier: MIT
 import type { IgnoreRegion } from 'common/automation/checkpointBaseline'
 
-export interface PixelCounts {
-  changed: number
-  total: number
-}
-
-export function visualVerdict(counts: PixelCounts, threshold: string) {
-  if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(threshold)) return
-  const limit = Math.round(Number(threshold) * 100)
-  const { changed, total } = counts
-  if (limit > 10000 || !Number.isSafeInteger(total) || total < 1 ||
-    !Number.isSafeInteger(changed) || changed < 0 || changed > total) return
-  // Never compare a rounded display value with the user's limit.
-  return {
-    // At the pixel cap, a difference from a two-decimal limit can be as
-    // small as 0.01 / 16,777,216 percentage points. Keep it visible.
-    percent: Number((100 * changed / total).toFixed(9)),
-    passed: changed * 10000 <= total * limit,
-  }
-}
+import { mapSide, maxVisualPixels, type PixelCounts } from '../../../../common/automation/visualHistory'
+export { maxVisualPixels, visualVerdict, type PixelCounts } from '../../../../common/automation/visualHistory'
 
 // Write the highlight into a temporary copy of the current pixels. Retain
 // grayscale context so even changes to originally red content stand out.
-export function highlightChanges(before: ImageData, after: ImageData, regions: IgnoreRegion[] = [], top = 0): PixelCounts {
+export function highlightChanges(before: ImageData, after: ImageData, regions: IgnoreRegion[] = [], top = 0,
+  cells?: number[], imageHeight = after.height): PixelCounts {
   const { width, height, data } = after
   const total = width * height
   if (before.width !== width || before.height !== height || !total ||
@@ -52,6 +36,13 @@ export function highlightChanges(before: ImageData, after: ImageData, regions: I
     } else if (data[i] !== before.data[i] || data[i + 1] !== before.data[i + 1] ||
         data[i + 2] !== before.data[i + 2] || data[i + 3] !== before.data[i + 3]) {
       ++changed
+      if (cells) {
+        const cols = Math.min(width, mapSide)
+        const rows = Math.min(imageHeight, mapSide)
+        const x = Math.floor((i / 4 % width) * cols / width)
+        const y = Math.floor((top + Math.floor(i / 4 / width)) * rows / imageHeight)
+        cells[y * cols + x]++
+      }
       data[i] = 235
       data[i + 1] = 40
       data[i + 2] = 90
@@ -64,8 +55,6 @@ export function highlightChanges(before: ImageData, after: ImageData, regions: I
   return { changed, total: total - ignored }
 }
 
-export const maxVisualPixels = 16 * 1024 * 1024
-
 export async function renderDifference(
   canvas: HTMLCanvasElement,
   saved: Uint8Array,
@@ -74,6 +63,7 @@ export async function renderDifference(
   height: number,
   signal: AbortSignal,
   regions: IgnoreRegion[] = [],
+  cells?: number[],
 ): Promise<PixelCounts> {
   if (!width || !height || width * height > maxVisualPixels) throw Error('Invalid comparison size')
   const images: ImageBitmap[] = []
@@ -102,7 +92,7 @@ export async function renderDifference(
         read.drawImage(image, 0, y, width, h, 0, 0, width, h)
         return read.getImageData(0, 0, width, h)
       })
-      const counts = highlightChanges(before, after, regions, y)
+      const counts = highlightChanges(before, after, regions, y, cells, height)
       changed += counts.changed
       total += counts.total
       output.putImageData(after, 0, y)

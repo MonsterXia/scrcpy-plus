@@ -102,7 +102,8 @@ export class CheckpointBaselines {
       const record = JSON.parse(header.toString('utf8', 0, end))
       if (record.version !== 1) invalid()
       const info = parseInfo(record.info)
-      if (!image) return { id, info }
+      if (typeof record.digest !== 'string' || !digestPattern.test(record.digest)) invalid()
+      if (!image) return { id, info, revision: revision(id, record.digest, record.stamp) }
       const png = Buffer.alloc(length)
       if ((await file.read(png, 0, length, end + 1)).bytesRead !== length ||
           digest(info, png) !== record.digest) invalid()
@@ -112,10 +113,14 @@ export class CheckpointBaselines {
     }
   }
 
-  async list(): Promise<BaselineEntry[]> {
-    const items = await Promise.all((await this.ids()).map(async (id): Promise<BaselineEntry> => {
+  async headers() {
+    return Promise.all((await this.ids()).map(async (id): Promise<BaselineEntry & { revision?: string }> => {
       try { return await this.load(id, false) } catch { return { id } }
     }))
+  }
+
+  async list(): Promise<BaselineEntry[]> {
+    const items = (await this.headers()).map(({ id, info }): BaselineEntry => info ? { id, info } : { id })
     return items.sort((a, b) => (b.info?.capturedAt ?? 0) - (a.info?.capturedAt ?? 0))
   }
 

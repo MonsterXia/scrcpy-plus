@@ -49,6 +49,19 @@ test('overlapping clock masks exclude each pixel once, leaving the changed butto
   assert.ok(before.data.every(value => value === 0))
 })
 
+test('visual history maps changed pixels across partial strips and omits ignored changes', () => {
+  const cells = Array(64 * 64).fill(0)
+  const after = pixels(65, 2)
+  after.data[0] = 1
+  after.data[4 * 65] = 1
+  after.data[4 * 129] = 1
+  const counts = highlightChanges(pixels(65, 2), after, [{ x: 0, y: 64, width: 1, height: 1 }], 63, cells, 65)
+  assert.deepEqual(counts, { changed: 2, total: 129 })
+  assert.equal(cells[62 * 64], 1)
+  assert.equal(cells[4095], 1)
+  assert.equal(cells.reduce((sum, count) => sum + count, 0), 2)
+})
+
 test('ignoring every pixel has no visual verdict even at the maximum threshold', () => {
   const counts = highlightChanges(pixels(3, 2), pixels(3, 2), [
     { x: 0, y: 0, width: 3, height: 1 }, { x: 0, y: 1, width: 3, height: 1 },
