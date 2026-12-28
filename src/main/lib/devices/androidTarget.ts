@@ -13,12 +13,9 @@ export interface AdbIdentity {
   model?: string
   product?: string
   device?: string
-  vendorId?: number
-  productId?: number
 }
 export function sameAdbIdentity(a?: AdbIdentity, b?: AdbIdentity) {
-  return a?.model === b?.model && a?.product === b?.product && a?.device === b?.device &&
-    a?.vendorId === b?.vendorId && a?.productId === b?.productId
+  return a?.model === b?.model && a?.product === b?.product && a?.device === b?.device
 }
 
 // A catalog operation borrows the exact live ADB client. A workflow may

@@ -554,6 +554,34 @@ test('USB mirror compares immutable ADB and WebUSB descriptors after closing the
   }
 })
 
+test('USB mirror over ADB also verifies concurrent WebUSB descriptors on reconnect', async t => {
+  const f = attachmentFixture(t, true)
+  Object.assign(f.devices[0].raw, { vendorId: 1, productId: 2 })
+  const selected = await f.scan()
+  assert.equal(selected.androidUsbSource, 'adb')
+  const original = new f.AndroidMirror(selected)
+  await startPainted(original)
+  const old = f.devices.shift()
+  f.state.local = []
+  assert.equal(await f.scan(), undefined)
+  await original.close()
+  const raw = { ...old.raw }
+  Object.defineProperty(old.raw, 'vendorId', { get: () => assert.fail('read detached USB vendor') })
+  f.state.local = [{ ...f.local, transportId: 89n }]
+  f.devices.push({ ...old, raw: { ...raw, vendorId: 9 } })
+  const changed = await f.scan()
+  assert.equal(original.matchesUsbIdentity(changed), false, 'same serial and ADB product, different vendor')
+  f.devices[0].raw = raw
+  const same = await f.scan()
+  assert.equal(original.matchesUsbIdentity(same), true)
+  raw.productId = 3
+  const replaced = await f.scan()
+  assert.notEqual(replaced.androidAttachment, same.androidAttachment)
+  assert.equal(original.matchesUsbIdentity(replaced), false, 'reused object with different product')
+  f.devices.length = 0
+  assert.equal(original.matchesUsbIdentity(await f.scan()), false, 'missing WebUSB evidence')
+})
+
 test('USB mirror cannot borrow an old unbound tool handle after direct replacement', async t => {
   const f = attachmentFixture(t, true)
   f.state.local = []

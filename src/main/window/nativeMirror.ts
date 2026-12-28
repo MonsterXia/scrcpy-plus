@@ -374,10 +374,11 @@ class NativeMirrors {
         if (session.ready && !contents.isDestroyed()) contents.send('androidAudioData', data, sequence)
       }, packet => session.recording?.audio(packet))
       session.recording = new AndroidRecording(status => {
-        if (status.phase === 'finished' && (status.reason === 'closed' || session.stopping ||
+        // Waiting unmounts recording controls while the old take drains.
+        if (status.phase === 'finished' && (status.reason === 'closed' || session.stopping || session.androidWait ||
           !session.ready || session.automation?.hasGui?.() === false))
           windows.sendTo('main', 'androidRecordingFinished', status)
-        if (session.ready && !contents.isDestroyed()) contents.send('androidRecordingState', status)
+        if (session.ready && !session.androidWait && !contents.isDestroyed()) contents.send('androidRecordingState', status)
       })
     }
     this.sessions.set(id, session)

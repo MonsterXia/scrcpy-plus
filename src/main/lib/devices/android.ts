@@ -146,12 +146,19 @@ interface AndroidAttachment {
   raw?: USBDevice
   transportId?: bigint
   identity?: AdbIdentity
+  nativeIdentity?: Pick<USBDevice, 'vendorId' | 'productId'>
   wireless?: boolean
 }
 let nextAttachment = 0
 let latestDiscovery = 0
 const attachments = new Map<string, AndroidAttachment>()
 const wirelessPrefix = 'android:wireless:'
+
+function sameDescriptors(a: Pick<AndroidAttachment, 'identity' | 'nativeIdentity'>,
+  b: Pick<AndroidAttachment, 'identity' | 'nativeIdentity'>) {
+  return sameAdbIdentity(a.identity, b.identity) && !!a.nativeIdentity === !!b.nativeIdentity &&
+    a.nativeIdentity?.vendorId === b.nativeIdentity?.vendorId && a.nativeIdentity?.productId === b.nativeIdentity?.productId
+}
 
 function usbBinding(target: ITarget) {
   if (target.platform !== 'android' || target.transport !== 'usb' || target.state !== 'ready' ||
@@ -161,7 +168,7 @@ function usbBinding(target: ITarget) {
   if (!selected || selected.wireless || selected.id !== target.androidAttachment ||
       target.androidUsbSource !== (selected.transportId === undefined ? 'direct' : 'adb')) return
   // Compare copied descriptors, never native getters on an unplugged device.
-  return { key: target.key, source: target.androidUsbSource, identity: selected.identity }
+  return { key: target.key, source: target.androidUsbSource, identity: selected.identity, nativeIdentity: selected.nativeIdentity }
 }
 
 function revokeAttachment(key: string, observed?: AndroidAttachment) {
@@ -195,11 +202,13 @@ async function androidSources(mode: 'discovery' | 'verify' | 'wireless') {
     const raw = native?.[0].raw
     const device = server?.[0]
     if (device?.ambiguous || device?.state === 'unauthorized') return
-    if (device?.state !== 'device')
-      return raw ? { raw, identity: { vendorId: raw.vendorId, productId: raw.productId } } : undefined
+    // ADB and WebUSB may both describe one device. Keep the independent
+    // USB evidence even when only ADB will carry the mirror stream.
+    const nativeIdentity = raw && { vendorId: raw.vendorId, productId: raw.productId }
+    if (device?.state !== 'device') return raw ? { raw, nativeIdentity } : undefined
     const { transportId } = device
     if (typeof transportId !== 'bigint' || transportId <= 0n || byTransport.get(transportId)?.length !== 1) return
-    return { raw, transportId, wireless,
+    return { raw, transportId, wireless, nativeIdentity,
       identity: { model: device.model, product: device.product, device: device.device } }
   }
   // An observation can revoke old selections, but only full discovery may
@@ -208,7 +217,7 @@ async function androidSources(mode: 'discovery' | 'verify' | 'wireless') {
     if (mode === 'wireless' && !key.startsWith(wirelessPrefix)) continue
     const current = evidence(key)
     if (!current || current.raw !== previous.raw || current.transportId !== previous.transportId ||
-        !sameAdbIdentity(current.identity, previous.identity))
+        !sameDescriptors(current, previous))
       revokeAttachment(key, previous)
   }
   return { usb, local, direct, shared, byUsb, byAdb, byWireless, byTransport, evidence }
@@ -298,13 +307,15 @@ export async function discoverAndroid() {
       // A tool can have a direct open handle even before first discovery.
       const current = evidence(key)
       if (!usbFailed && (native?.length !== 1 || !owner.owns(native[0].raw) ||
-          (original && current && !sameAdbIdentity(original.identity, current.identity)) ||
+          (original && current && !sameDescriptors(original, current)) ||
           (original && !localFailed && row?.state === 'device'))) owner.retireUsb()
     } else if (original?.transportId !== undefined) {
       if (localFailed) continue
+      const current = evidence(key)
       if (!row || server?.length !== 1 || row.ambiguous || row.state !== 'device' ||
           row.transportId !== original.transportId || byTransport.get(row.transportId)?.length !== 1 ||
           !sameAdbIdentity(row, original.identity) ||
+          (current && original.raw && current.raw && !sameDescriptors(original, current)) ||
           (original.raw && native?.length && (native.length !== 1 || native[0].raw !== original.raw))) owner.retireUsb()
     }
   }
@@ -766,7 +777,7 @@ export class AndroidMirror {
     const original = this.usbIdentity
     const current = usbBinding(target)
     return !!original && !!current && this.usbSource === original.source && current.source === original.source &&
-      original.key === current.key && sameAdbIdentity(original.identity, current.identity)
+      original.key === current.key && sameDescriptors(original, current)
   }
   ownsLogConnection(adb: Adb) { return !this.wireless && this.lease?.adb === adb && this.lease.current() }
   get reportAdb() { return this.wireless ? undefined : this.mirrorAdb }

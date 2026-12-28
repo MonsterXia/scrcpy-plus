@@ -115,6 +115,28 @@ test('USB unplug retires automation and pending work, reuses the window only aft
   assert.equal(old.inputs.length, 0)
 })
 
+test('a recording finishing after USB wait starts reports once to the main window', async t => {
+  const { api, id, win, read, notifications, loads } = await workspace(t)
+  const recording = api.sessions.get(id).recording
+  await recording.start(async () => 'no-frames-no-file.mkv')
+  const writing = Promise.withResolvers()
+  recording.take.tail = writing.promise
+  const pending = read()
+  await read(fresh)
+  await read(fresh)
+  assert.equal(loads.length, 1)
+  assert.equal(notifications.length, 0)
+  writing.resolve()
+  await pending
+  await read(fresh)
+  assert.equal(loads.length, 2)
+  const results = notifications.filter(([to, name]) => to === 'main' && name === 'androidRecordingFinished')
+  assert.equal(results.length, 1)
+  assert.equal(results[0][2].reason, 'disconnected')
+  assert.equal(results[0][2].file, undefined)
+  assert.ok(!win.frames.some(([name, s]) => name === 'androidRecordingState' && s.phase === 'finished'))
+})
+
 test('same model, changed source or descriptor, network and duplicate identities cannot restore an Android USB window', async t => {
   for (const replacement of [sibling, { ...fresh, androidUsbSource: 'adb' },
     { ...fresh, model: 'Different' }, { ...fresh, brand: 'Unknown' }, { ...fresh, transport: 'network' },
