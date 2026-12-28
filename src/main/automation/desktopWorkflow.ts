@@ -110,6 +110,10 @@ export class DesktopWorkflow {
           fields(value, 'id')
           if (!this.baselines) invalid()
           return { baseline: await this.baselines.read(value.id) }
+        case 'baseline-regions':
+          fields(value, 'id', 'revision', 'regions')
+          if (!this.baselines) invalid()
+          return { baseline: await this.baselines.updateRegions(value.id, value.revision, value.regions) }
         case 'baseline-delete':
           fields(value, 'id')
           if (!this.baselines) invalid()
@@ -278,6 +282,7 @@ export class DesktopWorkflow {
             })
             const runInfo = {
               ...attempt.finish(report, abort.signal.aborted),
+              ...(run.script.reproduction && { issueId: run.script.reproduction.issueId }),
               ...(failureImages && { missingImages }),
             }
             output.capture(report, run.script.steps, runInfo, failureImages,

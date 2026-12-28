@@ -99,6 +99,18 @@ for (const locale of ['en-US', 'zh-CN']) {
     }
   })
 
+  test(locale + ' lists only a confirmed rewind by name, never its source bytes', () => {
+    for (const [format] of formats) {
+      for (const hasRewind of [false, true]) {
+        const text = issueTemplate(format, { title: 'Report', steps: 'Replay', expected: 'OK',
+          hasRewind, actual: 'data:video/webm;base64,ORIGINAL', rewind: { token: 'private-session' } })
+        assert.equal(text.includes(labels.issueRewind), hasRewind)
+        assert.equal(text.includes(labels.issueNoAttachments), !hasRewind)
+        assert.doesNotMatch(text, /data:video|ORIGINAL|private-session/)
+      }
+    }
+  })
+
   test(locale + ' reviewed failure context stays separate from raw arguments, paths and images', () => {
     for (const [format] of formats) {
       const text = issueTemplate(format, {

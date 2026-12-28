@@ -7,13 +7,22 @@ export type BaselineCommand =
   | { command: 'baseline-list' }
   | { command: 'baseline-read' | 'baseline-delete'; id: string }
   | { command: 'baseline-save'; runId: number; frame: number; note: string; replace?: string }
+  | { command: 'baseline-regions'; id: string; revision: string; regions: IgnoreRegion[] }
   | { command: 'checkpoint-discard'; runId: number }
+
+export interface IgnoreRegion {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 
 export interface BaselineInfo extends Pick<FrameMetadata, 'width' | 'height' | 'rotation' | 'capturedAt'> {
   identity: string
   index: number
   platform: PhonePlatform
   note: string
+  regions?: IgnoreRegion[]
 }
 export interface BaselineEntry {
   id: string
@@ -21,11 +30,13 @@ export interface BaselineEntry {
 }
 export interface BaselineImage extends BaselineEntry {
   info: BaselineInfo
+  revision: string
   png: Uint8Array
 }
 
 export const baselineLimit = 30
 export const noteLimit = 120
+export const regionLimit = 16
 
 export function baselineMatch(saved: BaselineInfo, checkpoint: WorkflowCheckpoint, frame: number) {
   const row = checkpoint.frames[frame]

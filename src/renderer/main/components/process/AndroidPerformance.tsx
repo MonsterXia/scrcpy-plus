@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AndroidProcessTarget } from 'common/androidPerformance'
 import { t } from 'common/util'
 import { PerformanceHistory, type Point } from './performanceHistory'
-import { Trends, note, reading } from './PerformanceTrends'
+import { Trends, note, reading, networkNote } from './PerformanceTrends'
 import PerformanceComparison, { type Capture } from './PerformanceComparison'
 import Style from './AndroidPerformance.module.scss'
 
@@ -18,6 +18,7 @@ interface Props {
 export default observer(function AndroidPerformance({ device, model, target, bundle }: Props) {
   const [comparison, setComparison] = useState<{ capture?: Capture }>()
   const [includeFrames, setIncludeFrames] = useState(false)
+  const [includeNetwork, setIncludeNetwork] = useState(false)
   const [run, setRun] = useState<{ target: AndroidProcessTarget; bundle: string; identity: string }>()
   const [mode, setMode] = useState<'running' | 'paused' | 'stopped'>('stopped')
   const [points, setPoints] = useState<Point[]>([])
@@ -66,7 +67,8 @@ export default observer(function AndroidPerformance({ device, model, target, bun
     if (!target || !bundle) return
     history.current = new PerformanceHistory()
     setPoints([])
-    setRun({ target: includeFrames ? { ...target, bundle } : target, bundle, identity })
+    setRun({ target: { ...target, ...(includeFrames && { bundle }), ...(includeNetwork && { network: true }) },
+      bundle, identity })
     setMode('running')
   }
   function pause() {
@@ -85,6 +87,11 @@ export default observer(function AndroidPerformance({ device, model, target, bun
   <section className={Style.panel} data-sampling={mode} aria-label={t('processSampleTitle')}>
     <div className={Style.bar}>
       <strong>{t('processSampleTitle')}</strong>
+      <label className={Style.frameOption}>
+        <input type="checkbox" data-network-enable checked={includeNetwork} disabled={!!sampling}
+          onChange={event => setIncludeNetwork(event.currentTarget.checked)} />
+        {t('processNetworkOption')}
+      </label>
       <label className={Style.frameOption}>
         <input type="checkbox" data-frames-enable checked={includeFrames} disabled={!!sampling}
           onChange={event => setIncludeFrames(event.currentTarget.checked)} />
@@ -107,17 +114,22 @@ export default observer(function AndroidPerformance({ device, model, target, bun
     {!run && <p>{t('processSampleHint')}</p>}
     {includeFrames && !sampling && (!target || !bundle) && <p>{t('appFrameUnlinked')}</p>}
     {run && <>
-      {points.length > 0 && <Trends points={points} clock={clock} />}
+      {run.target.network && <p data-network-scope="">{t('processNetworkScope', { uid: run.target.uid })}</p>}
+      {points.length > 0 && <Trends points={points} clock={clock} network={run.target.network} />}
       <p>{t('processSampleMethod')}</p>
       <div className={Style.history}>
         <table aria-label={t('processSampleTitle')}>
           <thead><tr>
             <th>{t('processSampleTime')}</th><th>{t('processSampleCpu')}</th><th>{t('processSampleRss')}</th>
-            <th>{t('processSampleFps')}</th><th>{t('processSampleStatus')}</th>
+            <th>{t('processSampleFps')}</th>
+            {run.target.network && <><th>{t('processNetworkRx')}</th><th>{t('processNetworkTx')}</th></>}
+            <th>{t('processSampleStatus')}</th>
           </tr></thead>
           <tbody>{points.map((point, index) => <tr key={index} data-point={point.state}>
             <td>{clock.format(point.time)}</td><td>{reading(point.cpu)}</td>
-            <td>{reading(point.memory)}</td><td>{reading(point.fps)}</td><td>{note(point)}</td>
+            <td>{reading(point.memory)}</td><td>{reading(point.fps)}</td>
+            {run.target.network && <><td>{point.rx ?? '—'}</td><td>{point.tx ?? '—'}</td></>}
+            <td>{note(point)} {networkNote(point)}</td>
           </tr>)}</tbody>
         </table>
       </div>

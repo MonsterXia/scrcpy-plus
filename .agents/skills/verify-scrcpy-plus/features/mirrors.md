@@ -53,5 +53,5 @@ Preconditions:
 - 设备有相同操作按钮，用设备键限定行。启动后从 `data-session-row` 定位，停止后回到 `data-device-row`。
 - 两台启动的正向用例必须全部成功。连接诊断、组合和对比中的预设失败须匹配指定设备和原因。
 - 偏好与组合的存盘字段、拼图字节和停止后的输入与释放次数在运行时断言。快照仅记录对应时刻，临时目录清理后不能从报告还原文件。
-- 独立投屏窗口的「记录问题」另用[鸿蒙投屏模拟验收](../../../../script/check-harmony-mirror.mjs)检查。
+- 独立投屏窗口的「记录问题」另用[鸿蒙投屏模拟验收](../../../../script/check-harmony-mirror.mjs)检查。设置 `MIRROR_TEST_EVIDENCE` 为本轮证据目录，运行 `node script/check-harmony-mirror.mjs`。在两个窗口核对[画面回溯](../../../../docs/scrcpy-plus/report-rewind.md)的开关、状态、裁剪后重新勾选、解码颜色、音轨和离线报告中的视频字节。用 `node script/check-ui-controls.mjs` 补查模拟 Android 和 iOS 工具栏的双语键盘操作。
 - 此流程只证明主窗口和会话请求。真机连接、首帧、触控、真实投屏窗口的合并与拆分仍需单独验证。

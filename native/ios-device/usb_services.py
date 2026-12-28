@@ -71,15 +71,26 @@ async def mux_exchange(stream, request):
     return dictionary(await reader.readexactly(size - MUX.size))
 
 
-async def usb_id(udid):
+async def usb_id(udid, expected_device_id=None):
     async with mux_socket() as stream:
         result = await mux_exchange(stream, {'MessageType': 'ListDevices'})
+    matched = False
     for entry in result['DeviceList']:
         props = entry['Properties']
+        if props.get('ConnectionType') != 'USB':
+            continue
         device_id = entry.get('DeviceID')
-        if (props.get('ConnectionType') == 'USB' and props.get('SerialNumber') == udid
-                and type(device_id) is int and device_id > 0):
-            return device_id
+        serial = props.get('SerialNumber')
+        if expected_device_id is None:
+            if serial == udid and type(device_id) is int and device_id > 0:
+                return device_id
+        elif serial == udid or device_id == expected_device_id:
+            # A project selection requires both names to describe one USB attachment.
+            if matched or serial != udid or type(device_id) is not int or device_id != expected_device_id:
+                raise DeviceServiceError('disconnected')
+            matched = True
+    if matched:
+        return expected_device_id
     raise DeviceServiceError('disconnected')
 
 
@@ -257,8 +268,8 @@ class LockdownSession:
 
 
 @asynccontextmanager
-async def paired_device(udid):
-    device_id = await usb_id(udid)
+async def paired_device(udid, expected_device_id=None):
+    device_id = await usb_id(udid, expected_device_id)
     async with mux_socket() as stream:
         result = await mux_exchange(stream, {'MessageType': 'ReadPairRecord', 'PairRecordID': udid})
     if 'PairRecordData' not in result:
@@ -283,8 +294,8 @@ async def paired_device(udid):
 
 
 @asynccontextmanager
-async def paired_service(udid, name):
-    async with paired_device(udid) as device, device.service(name) as service:
+async def paired_service(udid, name, expected_device_id=None):
+    async with paired_device(udid, expected_device_id) as device, device.service(name) as service:
         yield service
 
 
@@ -342,9 +353,21 @@ async def has_mounted_personalized_image(udid):
         isinstance(signature, bytes) and signature for signature in signatures)
 
 
+def signature_rejected(reply):
+    # Never return a device description: it can include paths or signing identities.
+    if reply.get('Error') in ('InvalidCodeSignature', 'MissingCodeSignature', 'InvalidProvisioningProfile',
+                              'MissingProvisioningProfile', 'ExpiredProvisioningProfile', 'SignerIdentityNotValid'):
+        return True
+    description = reply.get('ErrorDescription')
+    return isinstance(description, str) and bool(re.search(
+        r'\b(?:code signature|provisioning profile|signing certificate|signer identity|invalid signature)\b',
+        description, re.IGNORECASE))
+
+
 class InstallationProxy:
-    def __init__(self, service):
+    def __init__(self, service, *, report_signature_error=False):
         self.service = service
+        self.report_signature_error = report_signature_error
 
     async def lookup(self, options):
         reply = await self.service.request({'Command': 'Lookup', 'ClientOptions': options})
@@ -363,6 +386,8 @@ class InstallationProxy:
         while True:
             reply = await self.service.receive()
             if reply.get('Error'):
+                if self.report_signature_error and command['Command'] == 'Install' and signature_rejected(reply):
+                    raise DeviceServiceError('signature-invalid')
                 raise DeviceServiceError(error_code)
             if not isinstance(reply.get('Status'), str):
                 if command['Command'] == 'Install':
@@ -476,6 +501,6 @@ class AfcFiles:
 
 
 @asynccontextmanager
-async def media_files(udid):
-    async with paired_service(udid, 'com.apple.afc') as stream:
+async def media_files(udid, expected_device_id=None):
+    async with paired_service(udid, 'com.apple.afc', expected_device_id) as stream:
         yield AfcFiles(stream)

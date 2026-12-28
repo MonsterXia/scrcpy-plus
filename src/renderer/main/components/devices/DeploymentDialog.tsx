@@ -5,6 +5,7 @@ import { t } from 'common/util'
 import type { ITarget } from 'common/types'
 import type { DeploymentPreview, DeploymentRow, Platform } from 'common/automation/deployment'
 import type { Workflow } from 'common/automation/workflow'
+import { phonePlatforms } from 'common/automation/phone'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import Style from './DeploymentDialog.module.scss'
 
@@ -25,6 +26,9 @@ const messages: Record<DeploymentRow['status'], () => string> = {
   installing: () => t('deployInstalling'),
   rejected: () => t('deployRejected'),
   signature: () => t('deploySignature'),
+  trust: () => t('deployTrust'),
+  unavailable: () => t('deployUnavailable'),
+  busy: () => t('deployBusy'),
   changed: () => t('deployChanged'),
   unknown: () => t('deployUnknown'),
   cancelled: () => t('deployCancelled'),
@@ -101,8 +105,9 @@ export default observer(function DeploymentDialog({ project, targets, close }: P
     catch { setFailed(true); setStopping(false) }
   }
 
+  const labels = { android: t('deployChooseApk'), harmony: t('deployChooseHap'), ios: t('deployChooseIpa') }
   const rows: DeploymentRow[] = preview?.rows ?? targets.map(({ key, platform }) => ({
-    key, platform, expected: project.apps[app][platform], status: platform === 'ios' ? 'unsupported' : 'missing',
+    key, platform, expected: project.apps[app][platform], status: 'missing',
   }))
   return <Dialog title={t('deployTitle')} size="normal" contentClassName={Style.content}
     onDismiss={busy ? undefined : close}
@@ -127,15 +132,13 @@ export default observer(function DeploymentDialog({ project, targets, close }: P
           {apps.map(key => <option key={key} value={key}>{key}</option>)}
         </select>
       </label>
-      {!finished && rows.some(row => row.platform === 'android') &&
-        <button type="button" disabled={!!busy} data-choose="android" onClick={() => void choose('android')}>
-          {t('deployChooseApk')}
-        </button>}
-      {!finished && rows.some(row => row.platform === 'harmony') &&
-        <button type="button" disabled={!!busy} data-choose="harmony" onClick={() => void choose('harmony')}>
-          {t('deployChooseHap')}
-        </button>}
+      {!finished && phonePlatforms.map(platform =>
+        rows.some(row => row.platform === platform) &&
+        <button key={platform} type="button" disabled={!!busy} data-choose={platform} onClick={() => void choose(platform)}>
+          {labels[platform]}
+        </button>)}
     </div>
+    {!finished && rows.some(row => row.platform === 'ios') && <p>{t('deployIpaHint')}</p>}
     <p role="status">{finished ? t('deployFinished', {
       count: rows.filter(row => row.status === 'success').length, total: rows.length,
     }) : t(busy === 'choosing' ? 'deployReading' : 'deployHint')}</p>

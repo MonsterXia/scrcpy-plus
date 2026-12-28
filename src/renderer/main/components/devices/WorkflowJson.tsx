@@ -5,6 +5,7 @@ import { t } from 'common/util'
 import { parseWorkflow, variableNames, type Workflow } from 'common/automation/workflow'
 import { copyText } from 'share/renderer/lib/clipboard'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
+import { ReproductionNotice } from './WorkflowReproduction'
 import Style from './AutomationPanel.module.scss'
 
 interface Props {
@@ -135,6 +136,8 @@ export const WorkflowJson = observer(function WorkflowJson({ active, script, cha
           }
         >
           <p>{t(importing ? 'flowImportPreview' : 'flowExportPreview')}</p>
+          {preview.script.reproduction && <ReproductionNotice origin={preview.script.reproduction}
+            count={preview.script.steps.length} targets={[]} />}
           <strong>{t('flowFileSummary', {
             steps: preview.script.steps.length,
             variables: variableNames(preview.script.steps).length,

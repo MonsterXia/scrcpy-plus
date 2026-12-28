@@ -113,12 +113,12 @@ test('Android workspace IPC is restricted to the main workspace document and ret
     './androidStreams': { closeAndroidStreams: async () => {} },
     '../../window/nativeMirror': { nativeMirrors: { androidDraws: async () => undefined } },
     './androidFrameProbe': { withFrameStats: async (_adb, _target, sample) => ({ ...sample, frames: { state: 'denied' } }) },
-    './androidPerformance': { readProcessSample: async (adb, target, signal) => {
+    './androidPerformance': { readProcessSample: async (adb, target, signal, network) => {
       if (adb.pending) {
         adb.signal = signal
         await new Promise(resolve => signal.addEventListener('abort', resolve))
       }
-      return { state: 'ok', start: '12', ticks: 50 }
+      return { state: 'ok', start: '12', ticks: 50, network: network ? { state: 'denied' } : undefined }
     } },
     './androidInspection': {}, './androidWebviews': {},
     './androidLaunch': { measureLaunch: async (_key, _request, signal) => {
@@ -166,6 +166,9 @@ test('Android workspace IPC is restricted to the main workspace document and ret
   assert.equal((await sample(ev, 'android:b', 'other', target)).state, 'changed')
   assert.equal((await sample(ev, 'android:a', 'first', target)).state, 'ok')
   assert.equal((await sample(ev, 'android:a', 'plain', target)).frames, undefined)
+  assert.equal((await sample(ev, 'android:a', 'default', target)).network, undefined)
+  assert.equal((await sample(ev, 'android:a', 'invalid', { ...target, network: 'true' })).network, undefined)
+  assert.equal((await sample(ev, 'android:a', 'network', { ...target, network: true })).network.state, 'denied')
   assert.equal((await sample(ev, 'android:a', 'frames', { ...target, bundle: 'app.example' })).frames.state, 'denied')
   const measuring = measure(ev, 'android:a', 'launch', launch)
   cancel(ev, 'stale')

@@ -12,7 +12,7 @@ module.exports = function fixture(keys, simulate, readCheckpoint, historyStore, 
   }))
   const desktop = new DesktopWorkflow({
     baselineDirectory,
-    recorder: {},
+    recorder: { refresh() {} },
     logs,
     historyStore,
     readCheckpoint,
@@ -34,7 +34,7 @@ module.exports = function fixture(keys, simulate, readCheckpoint, historyStore, 
   })
   return {
     calls, devices,
-    handle: (request, save) => desktop.handle(request, save),
+    handle: (request, save, files) => desktop.handle(request, save, files),
     run: (steps, options) => desktop.handle({
       command: 'run', devices: keys, script: { version: 1, steps }, parallelism: 2, ...options,
     }),
