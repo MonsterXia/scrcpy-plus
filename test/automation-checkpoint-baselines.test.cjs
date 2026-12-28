@@ -144,6 +144,21 @@ test('baseline files omit bindings, script contents and device keys, reports and
   }
 })
 
+test('a platform-excluded checkpoint cannot save or replace a baseline from another step', async t => {
+  const { capture, save, read, list } = setup(await storage(t))
+  const current = await capture([step, { ...step, platform: 'android' }], 2)
+  assert.deepEqual(current.frames[0].shot, { status: 'platform' })
+  assert.equal(current.frames[1].shot.status, 'captured')
+  assert.equal((await save(current.runId, { frame: 0 })).error, 'INVALID_ARGUMENT')
+  const { baseline } = await save(current.runId)
+  assert.equal(baseline.info.index, 2)
+  assert.equal(baseline.info.platform, 'android')
+  assert.equal(baselineMatch(baseline.info, current, 0), 'missing')
+  assert.equal((await save(current.runId, { frame: 0, replace: baseline.id })).error, 'INVALID_ARGUMENT')
+  assert.equal((await list()).baselines.length, 1)
+  assert.deepEqual((await read(baseline.id)).baseline, baseline)
+})
+
 test('a baseline never supplies an assertion failure attachment', async t => {
   const directory = await storage(t)
   const { run, save, handle } = setup(directory)
