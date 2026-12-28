@@ -54,6 +54,7 @@ function setup(hooks = {}) {
   const writes = []
   let history = { entries: [], limit: 20 }
   const flow = fixture(keys, async (op, key, params, context) => {
+    if (op === 'devices.list') hooks.discover?.()
     if (op === 'sessions.wait') hooks.wait?.(key)
     if (op === 'layout.dump') return {
       artifact: { mimeType: 'application/xml', width: 80, height: 80 },
@@ -209,6 +210,22 @@ test('platform filtering and authorization checks still apply to assigned input 
   const request = { command: 'issue-logs', runId: result.runInfo.id, row: 1 }
   assert.equal((await f.handle(request)).issueLogs, 'unavailable')
   assert.doesNotMatch(JSON.stringify([result, f.history()]), privateData)
+})
+
+test('failed last-minute discovery blocks both input and access to the prior log source', async () => {
+  let lost = false
+  const f = setup({
+    capture: () => { lost = true },
+    discover: () => { if (lost) throw Error('Discovery unavailable') },
+    logs: { read: () => assert.fail('Cannot identify the current attachment') },
+  })
+  const result = await f.run([steps[0]], {
+    devices: [alpha], variableRows: [a], variableTargets: f.fingerprints([alpha]),
+  })
+  assert.equal(result.report.passed, false)
+  assert.deepEqual(f.writes, [])
+  const query = { command: 'issue-logs', runId: result.runInfo.id, row: 0 }
+  assert.equal((await f.handle(query)).issueLogs, 'unavailable')
 })
 
 test('one-off network targets permit explicit input but require an unchanged preview and cannot authorize a retry', async () => {

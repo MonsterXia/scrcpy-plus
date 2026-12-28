@@ -76,6 +76,7 @@ export class WorkflowRetry {
         const writing = operation.startsWith('input.') || operation === 'apps.start'
         if (writing && (retryOf !== undefined || (expected && (!initial || operation === 'input.text')))) {
           identities.delete(device)
+          logTargets.delete(device)
           confirm(await call('devices.list', {}, context))
         }
         const result = await call(operation, params, context).catch(error => {
