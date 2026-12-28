@@ -136,7 +136,8 @@ export const VisualHistoryDialog = observer(function VisualHistoryDialog({ close
           onClick={() => setPreview(undefined)}>{t('visualBack')}</button>
       </DialogFooter>}>
       <p>{t('visualPrivacy')}</p>
-      <iframe title={t('visualReport')} className={Style.preview} data-flow="visual-preview" sandbox="" srcDoc={preview.html} />
+      <iframe tabIndex={0} title={t('visualReport')} className={Style.preview}
+        data-flow="visual-preview" sandbox="" srcDoc={preview.html} />
       {status && <p role="status" data-flow="visual-export-status" data-status={status}>
         {t(status === 'saved' ? 'visualSaved' : status === 'cancelled' ? 'visualCancelled' : 'visualError')}
       </p>}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { t } from '../util'
+import { t } from 'common/util'
 import { mapSide, visualVerdict, type VisualRecord } from './visualHistory'
 
 export function visualLabels(row: VisualRecord) {
