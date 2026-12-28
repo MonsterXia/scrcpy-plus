@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FailureImage, WorkflowRunInfo } from 'common/automation/desktopWorkflow'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
@@ -78,6 +78,7 @@ export const WorkflowResults = observer(function WorkflowResults({
   name: (device: string) => string
 }) {
   const { steps } = script
+  const latestCopy = useRef(0)
   const [copyResult, setCopyResult] = useState<{ runId?: number; ok: boolean }>()
   const numbered = !!runInfo?.issueId
   const copied = copyResult?.runId === runInfo?.id ? copyResult?.ok : undefined
@@ -105,7 +106,9 @@ export const WorkflowResults = observer(function WorkflowResults({
         reason,
       }))
     }
-    setCopyResult({ runId: runInfo?.id, ok: await copyText(JSON.stringify(data, null, 2)) })
+    const request = ++latestCopy.current
+    const ok = await copyText(JSON.stringify(data, null, 2))
+    if (request === latestCopy.current) setCopyResult({ runId: runInfo?.id, ok })
   }
   return (
     <section className={Style.results} data-flow="report">
