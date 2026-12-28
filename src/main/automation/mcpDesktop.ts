@@ -17,6 +17,7 @@ import { probeMcp } from './mcpProbe'
 import JsonFileStore from '../lib/JsonFileStore'
 import { phoneClient } from '../../automation/phoneClient'
 import { DesktopWorkflow } from './desktopWorkflow'
+import { desktopDeployment } from '../lib/deployment/desktop'
 import { saveWorkflowReport } from './saveWorkflowReport'
 import { workflowFiles } from './workflowFiles'
 import { mirrorRecording } from './mirrorRecording'
@@ -135,6 +136,7 @@ export function initMcpDesktop(
     return flows.submitDraft(params, context.clientId)
   })
   const comparison = new MirrorComparison(controller)
+  const deployment = desktopDeployment(contents)
   const workspace = BrowserWindow.fromWebContents(contents)
   const recordingTiles = new Set<WebContents>()
   const video = new MergedVideo({
@@ -212,6 +214,7 @@ export function initMcpDesktop(
     stopTaps()
     void video.reset().catch(() => {})
     comparison.reset()
+    deployment.reset()
     flows.reset()
   }
   contents.on('render-process-gone', reset)
@@ -224,6 +227,10 @@ export function initMcpDesktop(
     return comparison.handle(value)
   })
   // Direct IPC keeps script parameters and input bindings out of the general logger.
+  ipcMain.handle('projectDeployment', (e, value: unknown) => {
+    owner(e)
+    return deployment.handle(value)
+  })
   ipcMain.handle('phoneWorkflow', (e, value: unknown) => {
     owner(e)
     const checkOwner = () => owner(e)

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { appendFile, lstat, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { assertFileDigest, cliArchivePath } from './lib/cli-archive.mjs'
+import { verifyWindowsRelease } from './lib/windows-release.mjs'
 
 const target = process.argv[2]
 assert.ok(target === 'win-x64' || target === 'mac-arm64', 'Expected win-x64 or mac-arm64')
@@ -30,7 +31,8 @@ for (const name of attachments) {
   })
   assert.ok(info?.isFile() && info.size > 0, 'Missing or empty release attachment: ' + file)
 }
-if (!windows) await assertFileDigest(cli, process.env.CLI_ARCHIVE_SHA256)
+if (windows) await verifyWindowsRelease(path.join('release', version, installer), version, process.env)
+else await assertFileDigest(cli, process.env.CLI_ARCHIVE_SHA256)
 if (process.env.GITHUB_OUTPUT) {
   // A one-digit glob range keeps the version directory in the upload archive.
   const [firstDigit] = version

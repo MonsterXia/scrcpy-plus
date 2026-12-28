@@ -67,6 +67,8 @@ export async function checkInstalledPackage({ directory, install, files, version
     const report = { tools: list.tools.length, cliOffline: true, mcpInstalled: true, serviceAbsent: true, dependenciesBundled: true }
     if (desktopProfile) {
       const status = await checkServiceStatus(base, desktopProfile)
+      report.clientVersion = installed.version
+      report.desktopPid = status.pid
       report.desktopVersion = status.version
       report.cliAndMcpStatusMatch = true
     }

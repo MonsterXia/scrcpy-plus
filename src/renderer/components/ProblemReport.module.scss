@@ -41,3 +41,25 @@
   details { margin-block: 10px; }
   summary, button { cursor: pointer; }
 }
+
+.templates {
+  border-block-start: 1px solid var(--dialog-line);
+  padding-block-start: 10px;
+  summary { color: var(--dialog-accent); font-weight: 600; }
+  p { margin-block: 8px; }
+  label { margin-block: 10px; }
+  input, select {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin-top: 5px;
+    border: 1px solid var(--dialog-line);
+    border-radius: 7px;
+    padding: 7px;
+    background: var(--dialog-surface);
+    color: inherit;
+    font: inherit;
+  }
+  pre { background: var(--dialog-hover); overflow-wrap: anywhere; }
+}

@@ -1490,6 +1490,50 @@ test('APK uploads are streamed and installed in drop order, with cleanup and rec
   assert.equal(mirror.canInstallApks, false)
 })
 
+test('project APK guards recheck queued and uploading attachments before writing', async t => {
+  const file = path.join(directory(t), 'check.apk')
+  fs.writeFileSync(file, require('./fixtures/deployment-apk.cjs').createApk('org.example.check', '1'))
+  for (const phase of ['queued', 'cancelled', 'opening', 'uploaded']) {
+    const f = attachmentFixture(t)
+    const lease = await f.acquireAndroidAdb(await f.scan())
+    t.after(() => lease.release())
+    const waiting = Promise.withResolvers(), release = Promise.withResolvers()
+    let cancelled = false, uploads = 0, installs = 0
+    const replace = () => { f.state.local = [{ ...f.local, transportId: 89n }] }
+    lease.adb.sync = async () => {
+      if (phase === 'opening') cancelled = true
+      return {
+        async write({ file }) {
+          uploads++
+          for await (const chunk of file) assert.ok(chunk.length)
+          if (phase === 'uploaded') replace()
+          else { waiting.resolve(); await release.promise }
+        },
+        async dispose() {},
+      }
+    }
+    lease.adb.subprocess = { noneProtocol: { async spawn(command) {
+      const user = packageUserOutput(command, '12')
+      if (user) return user
+      if (command.startsWith('pm install')) installs++
+      return { output: new ReadableStream({ start(c) { c.enqueue(Buffer.from('Success')); c.close() } }),
+        exited: Promise.resolve(), kill() {} }
+    } } }
+    const queued = phase === 'queued' || phase === 'cancelled'
+    const earlier = queued && lease.installApk(file)
+    if (queued) await waiting.promise
+    const guard = () => { if (cancelled) throw Error('cancelled'); lease.assertCurrent() }
+    const work = lease.installApk(file, guard, undefined, '12', guard)
+    if (phase === 'queued') replace()
+    if (phase === 'cancelled') cancelled = true
+    release.resolve()
+    await earlier
+    await assert.rejects(work, ['cancelled', 'opening'].includes(phase) ? /cancelled/ : f.AndroidConnectionChanged)
+    assert.equal(uploads, phase === 'opening' ? 0 : 1)
+    assert.equal(installs, queued ? 1 : 0)
+  }
+})
+
 test('cancelled APK phases release the install queue and close only their own channels', async t => {
   const root = directory(t), f = androidFixture(root)
   const lease = await f.acquireAndroidAdb('android:a')
@@ -1561,7 +1605,7 @@ test('desktop drop through Android IPC never installs the next APK for a replace
     'share/common/util': { isDev: () => true }, 'share/main/lib/util': {},
     'share/main/lib/window': { sendAll: (...args) => changed.push(args) },
     './android': android, './androidApps': {}, './androidInspection': {}, './androidWebviews': {}, './androidStreams': {},
-    '../../window/nativeMirror': {}, './androidPerformance': {}, './androidLaunch': {},
+    '../../window/nativeMirror': {}, './androidPerformance': {}, './androidLaunch': {}, './androidFrameProbe': {},
   }).initAndroidTools(sender)
   const invoke = name => (...args) => handlers['android:' + name]({ sender, senderFrame: sender.mainFrame }, ...args)
   const main = {

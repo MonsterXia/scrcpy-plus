@@ -121,6 +121,7 @@ test('built CLI package runs outside repository with no application or native de
     'src/automation/phoneClient.ts', 'src/automation/phoneSteps.ts', 'src/automation/workflowRunner.ts', 'src/mcp/workflowTools.ts',
     'src/automation/projectPreflight.ts', 'src/common/automation/workflowProject.ts',
     'src/common/automation/workflowRetry.ts', 'src/common/deviceIdentity.ts',
+    'src/common/automation/workflowVerdict.ts',
   ].sort())
   assert.deepEqual(report.stale, [])
   assert.deepEqual(report.missing, [], 'Unlisted MIT inputs in the current build')

@@ -89,7 +89,7 @@ export function invalidateHdcTarget(connectKey: string) {
   target?.lifetime.abort(new HdcConnectionChanged('HDC device lifetime changed'))
 }
 
-export function bindHdcRoute(connectKey: string, expectedGeneration?: number) {
+export function bindHdcRoute(connectKey: string, expectedGeneration?: number, beforeDispatch?: () => void) {
   const service = currentService()
   const { host, port, bin } = service.options ?? {}
   if (!host || port === undefined) throw new Error('HDC endpoint is unavailable')
@@ -124,7 +124,7 @@ export function bindHdcRoute(connectKey: string, expectedGeneration?: number) {
     daemonReplaced: () => (daemonIdentities.get(address)?.revision ?? 0) > daemonRevision,
     async shell(command: string) {
       assertCurrent()
-      const output = await shell(connectKey, command)
+      const output = await shell(connectKey, command, undefined, beforeDispatch)
       assertCurrent()
       return output
     },
@@ -195,12 +195,13 @@ export function getPidNames(deviceId: string): Promise<PidNames> {
   return pid.lookup
 }
 
-export function shell(connectKey: string, cmd: string, context?: DeviceOperationContext): Promise<string>
+export function shell(connectKey: string, cmd: string, context?: DeviceOperationContext, beforeDispatch?: () => void): Promise<string>
 export function shell(connectKey: string, cmd: string[], context?: DeviceOperationContext): Promise<string[]>
 export async function shell(
   connectKey: string,
   cmd: string | string[],
-  context?: DeviceOperationContext
+  context?: DeviceOperationContext,
+  beforeDispatch?: () => void,
 ): Promise<string | string[]> {
   if (context) {
     if (context.deviceKey !== connectKey) throw new Error('Device context mismatch')
@@ -223,6 +224,7 @@ export async function shell(
   const assertCurrent = () => {
     requireCurrentService(startedOn)
     lifetime.signal.throwIfAborted()
+    beforeDispatch?.()
   }
   const target = await client.getTarget(connectKey)
   const signal = AbortSignal.any([startedOn.lifetime.signal, lifetime.signal, AbortSignal.timeout(15000)])

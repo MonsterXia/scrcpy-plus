@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { access, mkdir, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { access, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import path from 'node:path'
 import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
@@ -26,6 +26,7 @@ const hdc = path.join(resources, 'hdc/hdc')
 await mkdir(mountPoint)
 let mounted = false
 let verifiedHdc = false
+let releaseMetadata
 
 function run(command, args, timeout = 60_000) {
   return execFileSync(command, args, { stdio: 'inherit', timeout })
@@ -92,7 +93,6 @@ try {
   // Verify the copied DMG payload, not just the staging bundle. Ad-hoc is
   // acceptable here; Developer ID/Gatekeeper/notarization are separate checks.
   run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', application])
-  let releaseMetadata
   if (process.argv.includes('--release')) {
     const options = { teamId: process.env.APPLE_TEAM_ID }
     assert.match(options.teamId || '', /^[A-Z0-9]{10}$/, 'APPLE_TEAM_ID required for release verification')
@@ -106,31 +106,39 @@ try {
     const codeHash = file => runSigningCommand('codesign', ['-dv', '--verbose=4', file]).match(/^CDHash=(\w+)$/m)?.[1]
     const installedHash = codeHash(application)
     assert.ok(installedHash && codeHash(updateApp) === installedHash, 'ZIP and DMG contain different signed apps')
+  } else {
+    assert.match(runSigningCommand('codesign', ['-dv', '--verbose=4', application]), /^Signature=adhoc$/m)
   }
   run(iosDevice, ['--check-usb-stream'])
   run(process.execPath, ['script/smoke-app.mjs', executable], 120_000)
-  if (releaseMetadata) {
-    await writeFile(path.join(path.dirname(dmg), `verification-mac-${process.arch}.json`), JSON.stringify({
-      sourceCommit: process.env.GITHUB_SHA,
-      runUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
-      installer: path.basename(dmg), version: pkg.version, architecture: process.arch,
-      teamId: process.env.APPLE_TEAM_ID, ...releaseMetadata,
-      developerIdSignature: 'passed', appNotarization: 'passed', dmgNotarization: 'passed',
-      gatekeeper: 'passed', installationAndStartup: 'passed',
-    }, null, 2) + '\n')
-  }
 } finally {
   try {
     // The hosted runner is disposable and has no user's HDC sessions.
     if (verifiedHdc) {
-      try {
-        await access(hdc, constants.X_OK)
-        run(hdc, ['kill'], 10_000)
-      } catch (error) {
-        console.warn('HDC cleanup:', error.message)
-      }
+      await access(hdc, constants.X_OK)
+      run(hdc, ['kill'], 10_000)
     }
   } finally {
     if (mounted) run('hdiutil', ['detach', mountPoint], 30_000)
   }
 }
+
+// Only delete our private copy after the smoke process and HDC have both exited.
+assert.equal(path.dirname(root), temporaryRoot)
+assert.equal(await realpath(root), root)
+await rm(root, { recursive: true, maxRetries: 5 })
+await assert.rejects(lstat(root), { code: 'ENOENT' })
+if (releaseMetadata) {
+  await writeFile(path.join(path.dirname(dmg), `verification-mac-${process.arch}.json`), JSON.stringify({
+    sourceCommit: process.env.GITHUB_SHA,
+    runUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
+    installer: path.basename(dmg), version: pkg.version, architecture: process.arch,
+    teamId: process.env.APPLE_TEAM_ID, ...releaseMetadata,
+    developerIdSignature: 'passed', appNotarization: 'passed', dmgNotarization: 'passed',
+    gatekeeper: 'passed', installationAndStartup: 'passed', cleanup: 'passed',
+  }, null, 2) + '\n')
+}
+console.log('macOS install verified:', JSON.stringify({
+  sourceCommit: process.env.GITHUB_SHA, version: pkg.version,
+  signature: releaseMetadata ? 'Developer ID' : 'ad-hoc', cleanup: 'passed',
+}))
