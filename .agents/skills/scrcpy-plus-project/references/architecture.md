@@ -171,6 +171,8 @@ React 组件 / MobX store
 
 合并投屏的「同步点击」入口在 `renderer/main.tsx` 的合并标题按钮与 `Devices.tsx`。标题按钮只能通过 `chooseTapPrimary` 请求打开主窗口，由 `mergedMirrors.ts` 核对来源。仅主文档可调用 `syncTap`。桌面端 `TapGroupDialog` 只在静态主设备预览上选点。`automation/tapGroup.ts` 在主进程保存本组的选点和单次确认，借 `AutomationController.claimTap` 占用已存在的可见投屏。切换跟随方式时，`syncTap` 的 `refresh` 在原组内撤销预览再取图。按控件跟随由 `tapControl.ts` 在主进程核对唯一控件与各自中心，预览和确认共用同一套匹配逻辑。入口、页面校验、输入与终止边界详见[同步点击](../../../../docs/scrcpy-plus/sync-taps.md)。
 
+「多端投屏」的空设备页还可打开 `ComparisonDemo.tsx`。`orderSamples.ts` 在渲染进程本地绘制三张订单图，只向 `ComparisonGallery` 和 `renderSheet` 提供图片、尺寸和展示名称。演示层拦截文件拖放，不创建设备或投屏会话。发现更新仍由原设备页处理，关闭时释放图片与拼图预览。
+
 多端投屏的「对比画面」由 `CompareScreens.tsx` 通过 `compareMirror` 请求与取消。主进程 `mcpDesktop.ts` 核对主文档，`MirrorComparison` 管理各栏截止与取消，`AutomationController.compare` 核对 GUI 会话和镜像文档上的新绘制帧。采集只读取镜像 PNG，不持有控制租约或自动保存文件。联动与叠加只读取内存图片。用户在拼图预览中确认保存后，复用系统文件对话框与预加载的 `node.writeFileAtomically`，将已预览的 PNG 原子写入所选位置。详见[页面对比](../../../../docs/scrcpy-plus/screen-comparison.md)。模拟验证见[多端投屏](../../verify-scrcpy-plus/features/mirrors.md)。
 
 Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFiles.tsx`，设备选择沿用 `overviewTarget`。由 `main/lib/devices/deviceFiles.ts` 验证主窗口来源和设备归属、在本地文件对话框之前固定连接，并按请求发送传输和最终写入阶段。Android 目录返回实际 ADB 连接代次，后续操作必须带回该代次。鸿蒙仍按 HDC 发现代次校验。目录沿用自动化目录读取，文件传输由 `deviceFileTransport.ts` 分派到 ADB Sync 或固定端点的 HDC 子进程，`deviceFileOperations.ts` 负责合法路径、暂存和设备端无覆盖发布，`src/common/hostFilePublish.ts` 供桌面和 Node 客户端无覆盖发布文件。文件请求按设备串行，取消在进入最终写入前生效。传输或清理结果无法确认时保留暂存路径，工作区在切换设备后仍可查看恢复提示。批量上传和多选下载使用 `deviceFileBatch.ts`，整队复用同一连接和单文件传输函数。预加载仅通过 `webUtils.getPathForFile` 从拖放的原生文件解析路径。主进程通过 `deviceFileBatch` 发送确认清单和逐项进度，`confirmDeviceFileBatch` 只放行当前队列。`FileBatch.tsx` 展示来源、目标与结果，取消时保留已经进入最终写入的项目。文件页只传输拖入的安装包。USB iPhone 文件仍使用原 AFC 工作区。
@@ -311,7 +313,7 @@ Android 和鸿蒙只在前台投屏时请求保持亮屏。`devices/android.ts` 
 
 ## Agent 自动化服务与 CLI
 
-桌面「安装项目应用」从 `AutomationPanel.tsx` 冻结所选目标，`DeploymentDialog.tsx` 通过 preload 的 `projectDeployment` 调用 `mcpDesktop.ts` 注册的主窗口 IPC。`src/main/lib/deployment/` 使用 `parseProject`、`mappedApp`、原生选包、受限 ZIP 元数据和一次性预览 ID。Android 上传及安装前复核连接与当前用户。安装路径和逐台结果只在本次会话使用。详见[项目部署](../../../../docs/scrcpy-plus/automation/deployment.md)。
+桌面「安装项目应用」从 `AutomationPanel.tsx` 冻结所选目标，`DeploymentDialog.tsx` 通过 preload 的 `projectDeployment` 调用 `mcpDesktop.ts` 注册的主窗口 IPC。`src/main/lib/deployment/` 使用 `parseProject`、`mappedApp`、原生选包、受限 ZIP 元数据和一次性预览 ID。Android 上传及安装前复核连接与当前用户。鸿蒙 HAP 在 HDC 安装派发前复核连接代次，并在同一连接回读应用和版本。安装路径和逐台结果只在本次会话使用。详见[项目部署](../../../../docs/scrcpy-plus/automation/deployment.md)。
 
 `src/main/automation/profile.ts` 在主入口最先配置产品名和显式 profile，必须早于 store 和单实例锁。`src/main/index.ts` 在 ready 阶段建立 `runtime.ts`/`service.ts`，向 `lifecycle.ts` 注册 `server.ts` 的启动回调，然后绑定工作区设备事件，`lifecycle.ts` 负责启动中退出和正常关闭。GUI IPC 仍保持既有校验，自动化只通过已注册 schema 调用；已开放状态、发现、会话 lease、截图和输入。`controller.ts`/`sessions.ts` 共享 GUI 与自动化 owner；窗口通过注入的 hooks 保留 sender 检查，GUI 关窗若有 lease 则隐藏；实际销毁才释放。`frameBridge.ts` 仅向已注册当前 mainFrame 请求画布截图，renderer `AutomationFrameSource.ts` 记录真实呈现序号/时间，`frames.ts` 保留已导出引用与动作后屏障。Android/Harmony 输入进入同设备门禁，Harmony trusted API 绑定真实捕获 lease；不伪造 IPC event。`wire.ts` 的有界二进制响应由 CLI 原子落盘。`src/common/automation/` 为机器契约及能力，`src/automation/{discovery,client,phoneClient}.ts` 负责服务发现、鉴权请求和手机操作请求。`src/cli/` 与 `src/mcp/` 通过这些模块访问服务，不加载设备库。`script/build-cli.mjs` 生成独立客户端包，`script/build.mjs` 纳入该步骤。当前范围与定位见 [维护记录](../../../../docs/maintenance/agent-automation.md)。
 
@@ -343,6 +345,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 `src/main/index.ts` 为主窗口注册 `mcpDesktop.ts` 中的 `mcpSetup`、`testMcp` 和 `phoneWorkflow`，只接受该窗口主帧和预期 URL。`src/preload/main.ts` 向 `McpSettings.tsx` 提供同名桥接。`mcpConfig.ts` 根据当前可执行文件、profile 和设置生成 TOML 或 JSON，不接受任意命令。`mcpProbe.ts` 以同一命令启动短时子进程，验证握手、工具清单与同实例 doctor。打包版的 AI 客户端设置 `ELECTRON_RUN_AS_NODE=1` 启动 `app.asar/cli/mcp.cjs`，可在需要时通过 `src/automation/start.ts` 拉起桌面进程。`script/build-cli.mjs` 构建独立包和桌面复用的入口及声明。见 [MCP 文档](../../../../docs/scrcpy-plus/automation/mcp.md)。
 
+`main/automation/workflowRepair.ts` 在最近一次可核实的失败上处理主窗口 `phoneWorkflow` 的 `preview-repair`、`reject-repair` 和 `save-repair`。预览和另存时只读检查设备与控件。`WorkflowRepair.tsx` 使用 `common/automation/workflowRepair.ts` 限定用户主动复制的请求并验证回复，确认后仅新增脚本副本。见[复核找不到的点击目标](../../../../docs/scrcpy-plus/automation/workflows.md#复核找不到的点击目标)。
+
 `common/automation/workflow.ts` 负责版本 1 脚本和每一步的白名单、变量与权限校验。`mcp/workflowTools.ts` 维护每个 stdio 连接的多机观察、录制和并发占用。`phone_draft` 和 `phone_record` 的 `submit` 只通过已鉴权的内部 `workflow.draft` 投递。录制 ID 限当前连接一次提交，`source: 'recording'` 只作界面提示。主进程 `workflowDraft.ts` 按连接暂存并复核权限，主窗口 `WorkflowDrafts.tsx` 经 `phoneWorkflow` 的 `drafts`、`reject-draft` 和 `save-draft` 复核、拒绝或另存。桌面 `desktopWorkflow.ts` 保留重跑身份复核、进度和检查点读取，`cli/workflow.ts` 负责文件输入、JUnit 和退出码。三者调用 `src/automation/workflowRunner.ts` 的 `runWorkflow`，每台设备有独立脚本控制器。执行器在取消和超时后停止排队步骤，按请求顺序返回结果，统一限制每次运行的画面总量为 32 MiB，并在诊断结束后释放本次租约。`phone_parallel` 通过 `runParallelStep` 借用交互控制器，脚本结束不会释放既有交互租约。
 
 步骤的可选 `platform` 来自 `common/automation/phone.ts` 的枚举。先校验整份脚本的权限和变量，再按已授权设备清单确定平台，执行前与实际租约复核。跳过记录 `platformSkips` 和执行记录 `steps` 均保留原编号。`workflowVerdict.ts` 合并展示顺序，桌面和 HTML 按适用断言判定结果。检查点的 `platform` 状态没有图像。无适用步骤时 `noApplicableSteps` 对应未执行设备，不能发起失败重跑。
@@ -367,6 +371,8 @@ Android 投屏拖入 APK 时，`nativeMirror.ts` 以发送窗口、主文档和�
 
 Android 进程采样从 `process/AndroidPerformance.tsx` 发起 `sampleAndroidProcess`（`android:sampleProcess`）。`androidApps.ts` 的进程快照携带 ADB 连接代次、当前用户和 UID，`androidTools.ts` 只在原工作区连接上调用 `androidPerformance.ts` 的限时只读查询。不传目标会取消对应请求。投屏分栏按需响应 `androidDrawRequest`，以 `androidDraws` 返回实际绘制计数和最近绘制的帧序号，`nativeMirror.ts` 校验文档、请求和视频代次。`performanceHistory.ts` 将进程计数器与投屏计数器各自换算为速率，暂停或样本缺失后重新取基准。
 
+[设备实验室](../../../../docs/scrcpy-plus/performance.md#本地设备实验室)从 `devices/DeviceLab.tsx` 按列调用主窗口专用的 `androidLab`（`android:lab`）。`androidLab.ts` 按列持有独立的 ADB 连接引用，并对应校验发现时的 `androidAttachment` 和连接代次。前台进程身份来自 `androidInspection.ts`。投屏绘制回执按请求标识分发。进程页与设备实验室共用 `PerformanceTrends.tsx`，仅进程页的「保存摘要」会写入 `performanceSummaries`。
+
 显式勾选[应用帧耗时](../../../../docs/scrcpy-plus/performance.md#查看应用帧耗时)后，采样目标另带 `bundle`。`androidFrameProbe.ts` 校验包、独占 UID 和进程起始计数，`androidFrameStats.ts` 只读解析对应 PID 的 gfxinfo 表。`process/frameWindow.ts` 按设备时间分离相邻采样的新帧，`FrameDetails.tsx` 按当前选点显示慢帧起止和投屏绘制读数。默认采样和本地版本摘要不采集或保存帧明细。
 
 主窗口通过 `toolDevice` 选中就绪的 Android 设备。文件页使用 `deviceFiles.ts`，其余共用工具按操作类型路由。Preload 按设备 key 或流 ID 的 `android:` 前缀选用对应 IPC，`devices/androidTools.ts` 校验主窗口文档，注册应用/进程、截图/布局、终端/日志及 WebView 处理器。`devices/android.ts` 按 USB 设备共享连接，工作区、投屏和各操作独立持有并释放。应用元数据由内置 scrcpy JAR 中的 `WorkspaceApps` 分批读取；更新 Java 源码后运行 `npm run build:backends -- --android`。若设备限制该入口，应用面板回退为 shell 元数据与默认图标。布局导出保留 UI Automator XML；前台应用的可调试 WebView 通过窗口专用的本地回环 WebSocket 中继接入 DevTools。
@@ -386,6 +392,8 @@ Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`And
 独立窗口和合并宿主共用 [投屏窗口操作](../../../../docs/scrcpy-plus/mirror-windows.md)。`main/window/mirrorPin.ts` 通过 `mirrorPin` 核对发送文档和当前窗口，`share/main/lib/window.ts` 与 `mergedMirrors.ts` 在置顶或归属变化时通过 `mirrorPinChanged` 回传系统状态。鸿蒙只在创建独立窗口时恢复置顶偏好。
 
 `main/window/mirrorOpacity.ts` 处理 `mirrorOpacity`。滑杆读取和调整均以当前宿主为准，`mirrorOpacityChanged` 将系统读回的百分比分发给同一窗口的投屏文档，`null` 表示系统无法调整。窗口不透明度不写入配置。
+
+`main/window/mirrorFrame.ts` 只接受当前投屏主文档的 `mirrorFrame` 请求。独立或合并窗口的 `presentation` 保存临时无边框宿主，所有成员共用原有 WebContentsView。`mirrorFrameChanged` 同步当前宿主和边框状态。退出、换成员或拆分时先归还视图，`restoreFrame` 清理屏幕监听和临时宿主。三端工具栏的 `MirrorFrameControl` 在手机输入面之外提供移动、缩放和恢复按钮。
 
 投屏来源的 `claimGui` 回调在聚焦现有窗口时声明 GUI 所有权。选择合并中的设备会恢复宿主、退出其他设备的 HTML 全屏，再将键盘焦点交给所选设备的 WebContents。F12 直接打开触发快捷键的文档的开发者工具。自动化最后一个 lease 释放后，GUI 已接管的会话继续运行。iPhone 手动准备期间，同一设备的自动重连暂停，准备成功后由设置对话框重新打开会话。Android 临时概览连接单独保留清理所有权，关闭失败后必须重试释放，其他读取或投屏连接才能再次取得 USB。
 

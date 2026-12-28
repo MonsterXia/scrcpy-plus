@@ -20,6 +20,7 @@ Object.assign(window, {
     startCaptureScreen: async () => {},
     fitScreencast: async () => {},
     mirrorPin: async () => events.get('mirrorPinChanged')({ windowId: 1, pinned: false }),
+    mirrorFrame: async () => events.get('mirrorFrameChanged')({ windowId: 1, borderless: false }),
     mirrorOpacity: async change => events.get('mirrorOpacityChanged')({ windowId: 1, percent: change?.percent ?? 100 }),
     retryCaptureVideo: async () => false,
     finishCaptureVideo: async () => {},

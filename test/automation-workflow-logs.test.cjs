@@ -137,7 +137,7 @@ test('the draft applies a UTC window to complete records, preserves edits and su
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   t.after(() => React.act(async () => root.unmount()))
   await React.act(async () => root.render(React.createElement(WorkflowResults, {
-    runInfo, report, steps, name: key => key,
+    runInfo, report, script: { version: 1, steps }, name: key => key,
   })))
   const click = el => React.act(async () => el.click())
   await click(document.querySelectorAll('[data-action="flow-issue"]')[1])

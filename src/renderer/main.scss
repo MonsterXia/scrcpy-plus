@@ -1,4 +1,5 @@
 #merged-tap-primary { display: none; }
+body:has(#merged-video-stop:not([hidden])) { --mirror-recording-inset: 36px; }
 #merged-video-stop {
   position: fixed; z-index: 100002; right: 6px; bottom: 6px;
   border: 1px solid white; border-radius: 14px; padding: 5px 10px;
@@ -25,5 +26,23 @@ html[data-mirror-label] {
     > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     small { font-size: 12px; line-height: 16px; font-weight: 400; opacity: .78; }
     z-index: 1;
+  }
+}
+
+// The compact strip sits outside the phone viewport in both window layouts.
+html[data-mirror-borderless] {
+  --frame-strip-height: 32px;
+  --frame-restore-width: 28px;
+  @media (min-width: 320px) { --frame-restore-width: 124px; }
+  .cet-titlebar { display: none !important; }
+  .cet-container { top: 0 !important; }
+  #app { top: var(--frame-strip-height); }
+  #merged-tap-primary { inset: 2px auto auto 2px; width: 28px; height: 28px; padding: 0; }
+  #merged-mirror-label {
+    inset: 0 calc(64px + var(--frame-restore-width)) auto 56px;
+    height: var(--frame-strip-height);
+    font-size: 13px;
+    pointer-events: none;
+    small { display: none; }
   }
 }

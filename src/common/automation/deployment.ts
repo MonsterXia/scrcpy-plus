@@ -4,7 +4,7 @@ import type { Workflow } from './workflow'
 
 export type Platform = ITarget['platform']
 export type PackageMetadata = { identifier: string; version: string; versionCode?: string }
-export type InstallResult = 'success' | 'rejected' | 'unknown' | 'disconnected' | 'user-changed' | 'cancelled'
+export type InstallResult = 'success' | 'rejected' | 'signature' | 'unknown' | 'disconnected' | 'user-changed' | 'cancelled'
 export interface DeploymentRow {
   key: string
   platform: Platform

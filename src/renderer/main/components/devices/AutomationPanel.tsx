@@ -645,7 +645,18 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           close={() => { setShowBaselines(false); setCaptured(undefined) }} />}
         {report && !editing && (
           <>
-            <WorkflowResults report={report} steps={steps} images={images} name={runName} runInfo={runInfo} />
+            <WorkflowResults report={report} script={script} images={images} name={runName} runInfo={runInfo}
+              onRepair={active && !panel && !busy ? () => {
+                // Leave the original in the editor. No device or binding is
+                // implicitly selected for a trial of the saved copy.
+                clearResults()
+                setSelected([])
+                setValues({})
+                setPanel('library')
+                setNotice(t('repairSaved'))
+                requestAnimationFrame(() => libraryButton.current?.focus())
+              } : undefined}
+            />
             {active && runInfo && !report.passed && (
               <RetryFailures
                 report={report}
