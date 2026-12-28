@@ -164,6 +164,7 @@ test('recording cannot restart a cleanup-only window but can retry a connection 
   const calls = []
   const main = {
     showScreencast: async key => calls.push(key),
+    getMainStore: async () => [],
     phoneWorkflow: async request => { calls.push(request.command); return {} },
   }
   const Panel = load('src/renderer/main/components/devices/AutomationPanel.tsx', {

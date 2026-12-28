@@ -11,7 +11,10 @@ test('opening a deployment freezes the selected device order and attachment acro
   }))
   const initial = [phones[1].key, phones[0].key]
   const calls = []
-  const main = { async projectDeployment(value) { calls.push(value); return { error: 'invalid' } } }
+  const main = {
+    getMainStore: async () => [],
+    async projectDeployment(value) { calls.push(value); return { error: 'invalid' } },
+  }
   const Panel = load('src/renderer/main/components/devices/AutomationPanel.tsx', {
     'common/util': { t: key => key },
   }, { main, getComputedStyle }).default

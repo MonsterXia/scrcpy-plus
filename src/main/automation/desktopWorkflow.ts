@@ -12,6 +12,7 @@ import type { McpAccess } from '../../common/automation/mcp'
 import { maxSteps, parseDevices, parseRun, parseWorkflow } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
 import { runWorkflow } from '../../automation/workflowRunner'
+import { createPhoneIdentity } from '../../automation/clientIdentity'
 import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
@@ -229,14 +230,14 @@ export class DesktopWorkflow {
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures', 'checkpoint', 'retryOf')
+          fields(value, 'devices', 'script', 'variables', 'parallelism', 'captureFailures', 'checkpoint', 'retryOf', 'groupConnections')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
           const index = value.checkpoint
           if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) ||
               index < 1 || index > run.script.steps.length || !this.deps.readCheckpoint)) invalid()
-          const attempt = this.retries.begin(run, value.retryOf, this.deps.call)
+          const attempt = this.retries.begin(run, value.retryOf, this.deps.call, value.groupConnections)
           this.repairs.clear()
           const output = this.exports
           this.checkpoint = undefined
@@ -254,6 +255,11 @@ export class DesktopWorkflow {
           this.running = { status, abort }
           try {
             if (!(await this.deps.ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
+            if (value.groupConnections !== undefined) {
+              await attempt.checkGroup({
+                ...createPhoneIdentity('workflow'), signal: abort.signal, deadline: Date.now() + 15000,
+              })
+            }
             const failureImages: FailureImage[] | undefined = value.captureFailures ? [] : undefined
             const missingImages: Record<number, MissingImage> = {}
             const scopes = new Map<number, LogScope>()

@@ -13,7 +13,8 @@ import Layout from './WorkflowLibrary.module.scss'
 interface Props {
   active: boolean
   script: Workflow
-  change: (script: Workflow) => void
+  groupId?: string
+  change: (script: Workflow, groupId?: string) => void
 }
 
 type Prompt =
@@ -29,7 +30,7 @@ const errors = {
   conflict: () => t('flowNameTaken'),
 }
 
-export const WorkflowLibrary = observer(function WorkflowLibrary({ active, script, change }: Props) {
+export const WorkflowLibrary = observer(function WorkflowLibrary({ active, script, groupId, change }: Props) {
   const [library, setLibrary] = useState<Library>({ folders: [], saved: [] })
   const [folder, setFolder] = useState('')
   const [search, setSearch] = useState('')
@@ -77,7 +78,7 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
   }, [])
   useEffect(() => {
     reset()
-  }, [script])
+  }, [script, groupId])
 
   const { saved: scripts, folders } = library
   const paths = libraryPaths(folders)
@@ -89,7 +90,7 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
   const taken = (item: Entry) => parentOf(item) === folder && item.name === name.trim()
   const replace = scripts.some(taken)
   const conflict = folders.some(taken)
-  const save = () => void update({ command: 'save', name: name.trim(), folder, script, replace })
+  const save = () => void update({ command: 'save', name: name.trim(), folder, script, replace, ...(groupId && { groupId }) })
   const message = error && errors[error]()
   return (
     <fieldset className={Style.library} disabled={pending}>
@@ -145,7 +146,7 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
                   onClick={() => {
                     navigate(directory ? item.id : parent)
                     if (!directory) {
-                      change(item.script)
+                      change(item.script, item.groupId)
                       setName(item.name)
                     }
                   }}>

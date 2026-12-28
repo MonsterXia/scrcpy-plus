@@ -19,6 +19,8 @@ export interface SavedWorkflow {
   name: string
   script: Workflow
   folder?: string
+  // This reference belongs to the local library, outside the portable script.
+  groupId?: string
 }
 export interface WorkflowFolder {
   id: string
@@ -50,7 +52,7 @@ export type WorkflowCommand =
   | BaselineCommand
   | { command: 'drafts' }
   | { command: 'reject-draft'; id: string }
-  | ({ command: 'save-draft'; id: string } & SavedWorkflow)
+  | { command: 'save-draft'; id: string; name: string; script: Workflow }
   | { command: 'import-file' }
   | { command: 'export-file'; script: Workflow }
   | { command: 'history'; script?: Workflow }
@@ -78,6 +80,7 @@ export type WorkflowCommand =
   | {
       command: 'run'
       devices: string[]
+      groupConnections?: string[]
       script: Workflow
       parallelism: number
       captureFailures?: boolean
