@@ -274,6 +274,38 @@ test('a same-key replacement between platform discovery and lease acquisition ca
   assert.ok(f.calls.every(([op]) => op === 'devices.list'))
 })
 
+test('a one-off USB selection with an emulator-like serial cannot be retargeted or retried', async t => {
+  const key = 'android:emulator-custom'
+  const step = { action: 'home', platform: 'android' }
+  let reads = 0
+  const f = fixture([key], op => {
+    if (op === 'devices.list' && ++reads === 2) f.devices[0].androidAttachment++
+    if (op === 'input.key') return { observationToken: 'ack' }
+  })
+  const failed = await f.run([step])
+  assert.equal(failed.report.results[0].steps[0].code, 'NOT_FOUND')
+  assert.deepEqual(failed.runInfo.eligible, [])
+  assert.ok(f.calls.every(([op]) => op === 'devices.list'))
+
+  const borrowed = setup(t, ['view', 'input'])
+  Object.assign(borrowed.inventory[0], { key, connectionId: 'emulator-custom' })
+  await borrowed.observe(key)
+  const send = () => borrowed.mcp('phone_parallel', { devices: [key], step, image: false })
+  assert.equal((await send()).passed, true)
+  borrowed.inventory[0].androidAttachment++
+  assert.equal((await send()).results[0].steps[0].code, 'NOT_FOUND')
+  assert.equal(borrowed.calls.filter(([op]) => op === 'input.key').length, 1)
+  assert.equal(borrowed.calls.filter(([op]) => op === 'sessions.release').length, 1)
+})
+
+test('a platform-scoped action needs an identifiable connection even when the key matches', async t => {
+  const f = setup(t, ['view', 'input'])
+  delete f.inventory[0].connectionId
+  const report = await f.mcp('phone_test', { devices: [android], steps: [{ action: 'home', platform: 'android' }] })
+  assert.equal(report.results[0].steps[0].code, 'NOT_FOUND')
+  assert.deepEqual(f.calls.map(([op]) => op), ['devices.list'])
+})
+
 test('a replacement during session startup is released before any CLI, desktop or MCP action', async t => {
   const content = { version: 1, steps: [{ action: 'home', platform: 'android' }] }
   for (const entry of ['CLI', 'desktop', 'phone_test', 'phone_parallel']) {
@@ -316,6 +348,19 @@ test('a scoped parallel action never borrows a stale interactive lease after a s
   assert.equal(report.results[0].steps[0].code, 'NOT_FOUND')
   assert.equal(f.calls.filter(([op]) => op === 'sessions.start').length, 1)
   assert.equal(f.calls.filter(([op]) => op === 'input.key').length, 1)
+  assert.equal(f.calls.filter(([op]) => op === 'sessions.release').length, 1)
+})
+
+test('a borrowed interactive session is rechecked after the delay and session lookup', async t => {
+  const f = setup(t, ['view', 'input'], (op, inventory) => {
+    if (op === 'sessions.get') inventory[0].androidAttachment++
+  })
+  await f.observe(android)
+  const report = await f.mcp('phone_parallel', {
+    devices: [android], step: { action: 'home', platform: 'android', delayMs: 1 }, image: false,
+  })
+  assert.equal(report.results[0].steps[0].code, 'NOT_FOUND')
+  assert.ok(!f.calls.some(([op]) => op.startsWith('input.')))
   assert.equal(f.calls.filter(([op]) => op === 'sessions.release').length, 1)
 })
 

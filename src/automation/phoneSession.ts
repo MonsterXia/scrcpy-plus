@@ -18,7 +18,7 @@ export interface PhoneLease {
 }
 export interface WorkflowTarget {
   platform: PhonePlatform
-  binding?: ReturnType<typeof bindWorkflowTarget>
+  binding: NonNullable<ReturnType<typeof bindWorkflowTarget>>
 }
 export function childContext(c: AutomationContext, duration: number) {
   return { ...c, deadline: Math.min(c.deadline, Date.now() + duration) }
@@ -74,7 +74,9 @@ export class PhoneSession {
     const target = matches[0]
     if (target.state === 'unauthorized') throw new AutomationFault('UNAUTHORIZED', 'Authorize the selected phone')
     if (target.state !== 'ready') throw new AutomationFault('UNAVAILABLE', 'Workflow target not ready')
-    return { platform: target.platform, binding: bindWorkflowTarget(inventory, device) }
+    const binding = bindWorkflowTarget(inventory, device)
+    if (!binding) throw new AutomationFault('NOT_FOUND', 'Cannot identify the workflow target')
+    return { platform: target.platform, binding }
   }
 
   async ensure(device: string | undefined, c: AutomationContext, pinned = false, expected?: WorkflowTarget) {
@@ -88,11 +90,18 @@ export class PhoneSession {
       if (isRecord(info) && info.state === 'running') {
         // phone_parallel can borrow a lease created by an earlier phone_observe.
         // A running session alone cannot prove it belongs to the new discovery.
-        if (expected && (this.current.platform !== expected.platform ||
-            this.attachment?.connection !== expected.binding?.connection ||
-            this.attachment?.status !== expected.binding?.status)) {
-          if (this.identity.clientRole === 'interactive') await this.release()
-          throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
+        if (expected) {
+          try {
+            if (this.current.platform !== expected.platform ||
+                this.attachment?.connection !== expected.binding.connection ||
+                this.attachment.status !== expected.binding.status)
+              throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
+            // A step delay or session lookup can outlive the original attachment.
+            expected.binding.check((await this.discover(c)).inventory)
+          } catch (error) {
+            if (this.identity.clientRole === 'interactive') await this.release()
+            throw error
+          }
         }
         return this.current
       }
@@ -111,7 +120,7 @@ export class PhoneSession {
       if (matches.length !== 1 || matches[0].platform !== expected.platform)
         throw new AutomationFault('UNAVAILABLE', 'Workflow target platform changed')
       if (matches[0].state === 'unauthorized') throw new AutomationFault('UNAUTHORIZED', 'Authorize the selected phone')
-      expected.binding?.check(inventory)
+      expected.binding.check(inventory)
     }
     if (!devices.length)
       throw new AutomationFault(
@@ -148,7 +157,7 @@ export class PhoneSession {
       await this.call('sessions.wait', { session: lease.session, state: 'running' }, c)
       // Session creation performs its own discovery. Recheck the original selection
       // before the CLI or MCP can send its first action to the newly opened session.
-      if (expected?.binding) expected.binding.check((await this.discover(c)).inventory)
+      if (expected) expected.binding.check((await this.discover(c)).inventory)
       return lease
     } catch (error) {
       // The workflow runner records lease cleanup separately from the

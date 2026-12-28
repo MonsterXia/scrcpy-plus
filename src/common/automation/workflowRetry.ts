@@ -17,16 +17,14 @@ export function workflowConnection(inventory: unknown, device: string) {
   } else {
     if (platform !== 'android' && platform !== 'ios') return
     if (transport !== 'usb' || device !== platform + ':' + connectionId) return
-    // The shared policy already excludes USB paths and host:port endpoints
-    // from retries. Workflows also exclude non-numeric emulator names.
-    if (platform === 'android' && /^emulator-/i.test(connectionId)) return
   }
   let status = deviceIdentityStatus(target, matches)
   if (status === 'not-unique') return
-  // A short-lived ADB client may be released between runs. Only discovery
-  // can establish that the physical attachment remained continuous.
+  // Keep an attachment snapshot even for emulator-like serials. A one-off
+  // selection must be rechecked, but it cannot authorize a later retry.
   if (platform === 'android' && status === 'stable' &&
-      (!Number.isSafeInteger(androidAttachment) || androidAttachment < 1)) status = 'unstable'
+      (/^emulator-/i.test(connectionId) || !Number.isSafeInteger(androidAttachment) || androidAttachment < 1))
+    status = 'unstable'
   const connection = JSON.stringify([platform, transport, connectionId, connectionGeneration, model, brand, androidAttachment])
   return { connection, status }
 }
