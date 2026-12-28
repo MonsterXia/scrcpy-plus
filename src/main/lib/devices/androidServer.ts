@@ -3,7 +3,7 @@ import { Readable } from 'node:stream'
 import { URL } from 'node:url'
 import { AdbServerClient } from '@yume-chan/adb'
 import { MaybeConsumable } from '@yume-chan/stream-extra'
-import { isLocalAdbUsbSerial, sameWirelessIdentity, type WirelessIdentity } from './androidTarget'
+import { isLocalAdbUsbSerial, sameAdbIdentity, type AdbIdentity } from './androidTarget'
 
 // Share an already-running local ADB server; never launch/kill it or reconnect
 // its USB transport. Every socket below belongs exclusively to this client.
@@ -132,7 +132,7 @@ class LocalAdbClient extends AdbServerClient {
       const selected = this.selected
       if (selected && !devices.some(device => !device.ambiguous && device.state === 'device' &&
           device.serial === selected.serial && device.transportId === selected.transportId &&
-          (!selected.wireless || sameWirelessIdentity(selected, device))))
+          sameAdbIdentity(selected, device)))
         throw new Error('Local ADB transport changed')
       return devices
     } finally { await connection.dispose() }
@@ -176,7 +176,7 @@ export async function discoverLocalAdb(connector = new LocalAdbConnector(), read
 }
 
 export async function connectLocalAdb(serial: string, connector = new LocalAdbConnector(),
-  expectedTransportId?: bigint, wireless?: WirelessIdentity) {
+  expectedTransportId?: bigint, wireless?: AdbIdentity, usb?: AdbIdentity) {
   if (wireless ? !wirelessEndpoint(serial) || typeof expectedTransportId !== 'bigint' || expectedTransportId <= 0n
     : !isLocalAdbUsbSerial(serial)) { connector.close(); throw new Error('Invalid local ADB selection') }
   const client = new LocalAdbClient(connector)
@@ -190,8 +190,9 @@ export async function connectLocalAdb(serial: string, connector = new LocalAdbCo
       const { transportId } = selected
       // Never retarget an earlier selection by serial, even when the outer
       // discovery found the same model and a single authorized device.
+      const expected = wireless ?? usb
       if ((expectedTransportId !== undefined && transportId !== expectedTransportId) ||
-          (wireless && !sameWirelessIdentity(wireless, selected)))
+          (expected && !sameAdbIdentity(expected, selected)))
         throw new Error('Local ADB transport changed')
       client.selected = selected
       const adb = await client.createAdb({ transportId })

@@ -153,6 +153,99 @@ for (const platform of ['android', 'ios']) test(platform + ' exposes the pin bef
   assert.equal(pin.getAttribute('aria-pressed'), 'true')
   assert.deepEqual(f.inputs, [])
 })
+test('Android USB waiting on initial load opens no backend and cancels only the retained session', async t => {
+  const f = await fixture(t, 'android', 'usb', {}, { state: 'waiting' })
+  const stops = []
+  f.main.stopMirrorSession = async id => { stops.push(id) }
+  assert.equal(f.opens.length, 0)
+  assert.equal(f.listeners.has('automationFrameRequest'), false)
+  assert.match(f.host.querySelector('[role=status]').textContent, /plusAndroidUsbWaiting/)
+  assert.match(f.host.textContent, /plusAndroidUsbWaitHint/)
+  assert.doesNotMatch(f.host.textContent, /retry|plusReconnectControl/)
+  assert.equal(f.host.querySelector('canvas, textarea, #android-mirror-tools'), null)
+  const drop = new window.Event('drop', { bubbles: true, cancelable: true })
+  drop.dataTransfer = { files: [{ name: 'old.apk' }], types: ['Files'] }
+  await act(async () => f.host.querySelector('main').dispatchEvent(drop))
+  assert.ok(drop.defaultPrevented)
+  assert.deepEqual(f.installs, [])
+  await act(async () => f.host.querySelector('[data-action="cancel-usb-wait"]').click())
+  assert.deepEqual(stops, ['owned-session'])
+  assert.equal(f.opens.length, 0)
+})
+
+test('Android USB waiting retires old gestures, delayed frames, input errors and connection events', async t => {
+  const f = await fixture(t, 'android', 'usb'), canvas = f.host.querySelector('canvas')
+  const input = Promise.withResolvers()
+  f.main.nativeMirrorInput = async message => { f.inputs.push(message); await input.promise }
+  canvas.setPointerCapture = () => {}
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 200 })
+  let draws = 0
+  canvas.getContext = () => ({ drawImage() { draws++ } })
+  const packet = { sessionId: 'owned-session', sequence: 1, timestamp: 0, data: new Uint8Array([1]), geometryEpoch: 5 }
+  const frame = { displayWidth: 480, displayHeight: 800, timestamp: 1, close() {} }
+  await act(async () => f.listeners.get('nativeMirrorFrame')(packet))
+  await act(async () => f.outputs[0](frame))
+  await act(async () => pointer(canvas, 'pointerdown', 50, 100))
+  await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'waiting' }))
+  const presented = f.frameStates.length
+  await act(async () => {
+    input.reject(Error('old transport'))
+    window.dispatchEvent(new window.Event('blur'))
+    pointer(canvas, 'pointerup', 50, 100)
+    for (const state of ['error', 'disconnected', 'starting', 'running'])
+      f.listeners.get('nativeMirrorState')({ id: 'owned-session', state })
+    f.listeners.get('nativeMirrorFrame')({ ...packet, sequence: 2 })
+    f.outputs[0](frame)
+  })
+  assert.equal(f.listeners.has('automationFrameRequest'), false)
+  assert.equal(f.frameStates.length, presented)
+  assert.equal(draws, 1)
+  assert.equal(f.decoded.length, 1)
+  assert.deepEqual(f.inputs.map(input => input.action), ['down'])
+  assert.equal(f.host.querySelector('canvas, textarea, #android-mirror-tools'), null)
+  assert.ok(f.host.querySelector('[data-action="cancel-usb-wait"]'))
+  assert.doesNotMatch(f.host.textContent, /plusNativeInputError|retry/)
+  assert.equal(f.opens.length, 1)
+})
+
+test('Android USB waiting survives a delayed open rejection without offering a reconnect', async t => {
+  const f = await fixture(t, 'android', 'usb', {}, { state: 'error' })
+  const open = Promise.withResolvers()
+  f.main.nativeMirrorOpen = () => open.promise
+  await act(async () => f.host.querySelector('[role=alert] button').click())
+  await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'waiting' }))
+  await act(async () => open.reject(Error('old open')))
+  assert.ok(f.host.querySelector('[data-action="cancel-usb-wait"]'))
+  assert.doesNotMatch(f.host.textContent, /plusConnectionFailed|retry/)
+})
+
+test('Android USB waiting cancels pending playback and a fresh document starts with input disabled', async t => {
+  const old = await audioFixture(t)
+  await old.click('androidSoundEnable')
+  await act(async () => old.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'waiting' }))
+  const next = await fixture(t, 'android', 'usb', {}, { state: 'starting' })
+  await act(async () => old.reads[0]({ volume: 50, muted: false }))
+  assert.deepEqual(old.calls, [false])
+  assert.equal(old.closed.length, 1)
+  assert.equal(old.listeners.has('androidRecordingState'), false)
+  assert.equal(next.opens.length, 1)
+  assert.equal(next.host.querySelector('textarea'), null)
+  const home = next.host.querySelector('[aria-label=home]')
+  assert.ok(home.disabled)
+  await act(async () => home.click())
+  assert.deepEqual(next.inputs, [])
+  const canvas = next.host.querySelector('canvas')
+  canvas.getContext = () => ({ drawImage() {} })
+  await act(async () => next.listeners.get('nativeMirrorFrame')({
+    sessionId: 'owned-session', sequence: 1, timestamp: 0, data: new Uint8Array([1]), geometryEpoch: 2,
+  }))
+  assert.ok(home.disabled)
+  await act(async () => next.outputs[0]({ displayWidth: 480, displayHeight: 800, timestamp: 1, close() {} }))
+  await act(async () => next.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
+  await act(async () => home.click())
+  assert.deepEqual(next.inputs.map(message => [message.keyCode, message.display.geometryEpoch]), [[3, 2]])
+})
+
 test('an unconfirmed stop offers to retry the stop without opening another native backend', async t => {
   const f = await fixture(t, 'ios', 'usb')
   const stops = []

@@ -193,14 +193,18 @@ async function discover(): Promise<DeviceDiscovery> {
   const targets: ITarget[] = [], errors: string[] = []
   wireless = []
   let iphones: ITarget[] | undefined
+  let android: { partial?: boolean; canConfirmAbsence?: (key: string) => boolean } | undefined
   results.forEach((result, index) => {
     const { name } = providers[index]
     if (result.status === 'rejected' || result.value.isCurrent?.() === false) {
       errors.push(name)
       return
     }
-    const { targets: found, ownsTarget, partial, canConfirmAbsence } = result.value
-    if (name === 'android') wireless = result.value.wireless ?? []
+    const { targets: found, ownsTarget, partial } = result.value
+    if (name === 'android') {
+      wireless = result.value.wireless ?? []
+      android = result.value
+    }
     if (partial) errors.push(name)
     const items = found.filter(({ key }) => ownsTarget?.(key) !== false &&
       !(name === 'harmony' && inventoryInterruptions?.has(key)))
@@ -209,18 +213,19 @@ async function discover(): Promise<DeviceDiscovery> {
       reconcileTools?.(items)
       iphones = items
     }
-    const online = new Set(items.filter(target => target.state !== 'offline').map(target => target.key))
-    for (const session of mirrorSessions.list()) {
-      if (!session.wireless && session.platform === name && !online.has(session.deviceKey) && canConfirmAbsence?.(session.deviceKey) !== false) {
-        if (session.platform !== 'ios') void mirrorSessions.stop(session.id).catch(() => console.error('Disconnected session cleanup unconfirmed'))
-      }
-    }
   })
   protectIdentities(targets)
   current = new Map(targets.map(target => [target.key, target]))
   // A failed read also breaks wireless continuity. The endpoint can be reused
   // by a different phone, even if it is back on the very next poll.
-  for (const { id, deviceKey, wireless: binding } of mirrorSessions.list()) {
+  for (const { id, platform, deviceKey, wireless: binding } of mirrorSessions.list()) {
+    if (platform === 'android' && !binding) {
+      void mirrorSessions.reconcileAndroid(id, {
+        target: current.get(deviceKey),
+        complete: !!android && !android.partial,
+        confirmed: !!android && android.canConfirmAbsence?.(deviceKey) !== false,
+      }).catch(() => console.error('Android USB mirror cleanup unconfirmed'))
+    }
     if (binding && wirelessDevice(deviceKey, binding.attachment)?.connectionId !== binding.endpoint)
       void mirrorSessions.stop(id).catch(() => console.error('Wireless mirror cleanup unconfirmed'))
   }

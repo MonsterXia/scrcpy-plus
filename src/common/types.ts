@@ -24,7 +24,7 @@ type NonHdcTarget = DeviceProperties & { ohosVersion?: never; sdkVersion?: never
 export type ITarget =
   | HarmonyTarget
   // Continuous Android discovery, independent of short-lived tool leases.
-  | (NonHdcTarget & { platform: 'android'; androidAttachment?: number })
+  | (NonHdcTarget & { platform: 'android'; androidAttachment?: number; androidUsbSource?: 'adb' | 'direct' })
   | (NonHdcTarget & { platform: 'ios'; androidAttachment?: never })
 
 export interface MirrorHeading { name: string; detail: string }

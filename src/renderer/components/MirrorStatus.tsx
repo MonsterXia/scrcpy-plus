@@ -8,12 +8,13 @@ export function StatusIcon({ busy = false }: { busy?: boolean }) {
   </span>
 }
 
-export default function StatusCard({ title, description, busy, setup, onRetry, recovery }: {
+export default function StatusCard({ title, description, busy, setup, onRetry, recovery, actions }: {
   title: string
   description: string
   busy: boolean
   setup: boolean
   recovery?: React.ReactNode
+  actions?: React.ReactNode
   onRetry?: () => void
 }) {
   return <section className={Style.statusCard} role={onRetry ? 'alert' : 'status'} aria-labelledby="mirror-status-title">
@@ -30,6 +31,7 @@ export default function StatusCard({ title, description, busy, setup, onRetry, r
         <li>{t('plusIosSetupRunner')}</li>
       </ol>
     </details>}
+    {actions && <div className={Style.statusActions}>{actions}</div>}
     {onRetry && <div className={Style.statusActions}>
       {recovery}
       <button className={Style.retryButton} type="button" onClick={onRetry}>
