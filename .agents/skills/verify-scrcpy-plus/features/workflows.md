@@ -39,6 +39,8 @@ Preconditions:
 - **失败截图和报告预览**　再次载入示例，改用 `Android` 且不等待。勾选本次失败截图再运行，`example-failure` 中只有 iPhone 失败，现场图为 1080 × 2400，截图选项已复位。点 `flow-html`，`example-preview` 应按设备 1、2 展示，不含设备名称、标识、步骤参数或图片。按 Esc 后焦点回到导出按钮。本流程只验预览，不保存 HTML。
 - **重跑和返回**　只能勾选 iPhone，确认前不能重跑。确认并点 `flow-retry`，`example-retry` 指向原运行且只展示该台的断言失败，无截图。核对重跑只申请并释放了 iPhone 会话。两次示例及重跑均无输入或应用启动请求。点「返回设备」检查 `back-to-devices`。
 
+- **问题草稿分析**　英文浅色的 `analysis-preview-en` 仅选择模拟 iOS 失败步骤，`analysis-result-en` 显示资料不足和原步骤引用。中文深色的 `analysis-preview-zh` 在模拟 Android 失败后只选两行，核对遮挡、未选行未传、预览前后默认无授权。`analysis-result-zh` 核对事实、假设、建议与日志引用。两次都用独立本机模拟客户端验证读取一次、关闭恢复焦点、无额外设备请求。只使用测试文本。
+
 - **控件修复**　在同一临时配置中重新启动，选模拟 iPhone，用旧名称 Next 找不到按钮。中文深色的 `repair-local-zh` 比较本地候选 Continue，拒绝后检查原稿和输入计数不变。英文浅色下只勾选 Continue，`repair-share-en` 中复制的请求不得含其他控件、设备、变量值或脚本。模拟客户端回传候选 ID 和理由，核对 `repair-diff-en`。重名应阻止保存。改名另存副本，单独载入并重新勾选目标和填写变量，点击运行后 `repair-trial` 才能出现输入和通过结果。最后从脚本库载入原稿核对定位不变。
 
 ## Gotchas

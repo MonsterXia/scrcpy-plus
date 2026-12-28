@@ -83,7 +83,7 @@ try{
  const devices=['simulated:android','simulated:second']
  try {
    await suite.connect(embedded)
-   assert.equal((await suite.listTools()).tools.length,15)
+   assert.equal((await suite.listTools()).tools.length,16)
    async function call(name,args) {
      const result=await suite.callTool({name,arguments:args})
      assert.equal(result.structuredContent.ok,true,JSON.stringify(result.structuredContent))

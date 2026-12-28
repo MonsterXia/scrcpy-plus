@@ -20,6 +20,8 @@ import { WorkflowRetry } from './workflowRetry'
 import { parseSelections, WorkflowPerformance, type WorkflowSampler } from './workflowPerformance'
 import { WorkflowRepair } from './workflowRepair'
 import { CheckpointReview } from './checkpointReview'
+import { IssueAnalysis } from './issueAnalysis'
+import { analysisScope } from './analysisEvidence'
 import type { PhonePlatform } from '../../common/automation/phone'
 import { WorkflowExport, type LogScope, type WorkflowLogSource, type SaveReport } from './workflowExport'
 import { checkpointIdentity, CheckpointBaselines } from './checkpointBaselines'
@@ -51,6 +53,7 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 
 export class DesktopWorkflow {
   readonly reviews: CheckpointReview
+  readonly analyses: IssueAnalysis
   private comparison = new LayoutComparison()
   private transfer = new ProjectTransfer()
   private baselines?: CheckpointBaselines
@@ -64,6 +67,7 @@ export class DesktopWorkflow {
   private history?: LocalWorkflowHistory
   constructor(private deps: Dependencies) {
     this.reviews = new CheckpointReview(deps.reviewPlatforms)
+    this.analyses = new IssueAnalysis(deps.reviewPlatforms)
     if (deps.historyStore) this.history = new LocalWorkflowHistory(deps.historyStore)
     if (deps.baselineDirectory) {
       this.baselines = new CheckpointBaselines(deps.baselineDirectory)
@@ -81,6 +85,7 @@ export class DesktopWorkflow {
     this.visuals?.reset()
     this.comparison.reset()
     this.reviews.reset()
+    this.analyses.reset()
     this.transfer.clear()
     this.drafts.clear()
     this.checkpoint = undefined
@@ -100,6 +105,16 @@ export class DesktopWorkflow {
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'analysis-preview':
+          fields(value, 'runId', 'row', 'steps', 'logs', 'code')
+          return this.analyses.preview(value, this.exports.analysisEvidence(value))
+        case 'analysis-share':
+        case 'analysis-result':
+        case 'analysis-cancel':
+          fields(value, 'runId', 'row', 'id')
+          if (value.command === 'analysis-share') return this.analyses.share(value)
+          if (value.command === 'analysis-result') return this.analyses.result(value)
+          return this.analyses.cancel(value)
         case 'compare-layout':
           fields(value, 'requestId', 'project', 'app', 'anchor', 'controls', 'devices', 'connections')
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
@@ -211,6 +226,7 @@ export class DesktopWorkflow {
         }
         case 'issue-logs':
           fields(value, 'runId', 'row')
+          this.analyses.discard()
           return await this.exports.readLogs(value)
         case 'preview-issue':
         case 'save-issue':
@@ -248,6 +264,7 @@ export class DesktopWorkflow {
           this.retries.clear()
           this.repairs.clear()
           this.reviews.discard()
+          this.analyses.discard()
           this.checkpoint = undefined
           this.exports.clear()
           const source = this.deps.recordingSource
@@ -289,6 +306,7 @@ export class DesktopWorkflow {
           this.repairs.clear()
           const output = this.exports
           this.reviews.discard()
+          this.analyses.discard()
           this.checkpoint = undefined
           output.clear()
           const checkpoint: WorkflowCheckpoint | undefined = index === undefined ? undefined : {
@@ -345,7 +363,8 @@ export class DesktopWorkflow {
               ...(failureImages && { missingImages }),
             }
             output.capture(report, run.script.steps, runInfo, failureImages,
-              this.deps.logs && { scopes, source: this.deps.logs, project: run.script.project })
+              this.deps.logs && { scopes, source: this.deps.logs, project: run.script.project },
+              analysisScope(run, attempt.platforms))
             if (!abort.signal.aborted) {
               const rows = this.repairs.capture(run, report, runInfo, missingTargets)
               if (rows) runInfo.repairRows = rows

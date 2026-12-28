@@ -18,6 +18,7 @@ import {
 } from '../common/automation/workflow'
 import { parseDraft } from '../common/automation/workflowDraft'
 import { findingsSchema, parseFindings } from '../common/automation/reviewFindings'
+import { analysisSchema, parseAnalysis } from '../common/automation/failureAnalysis'
 import { createPhoneIdentity } from '../automation/clientIdentity'
 import { PhoneController } from '../automation/phone'
 import type { annotateFrame } from './phoneImage'
@@ -37,7 +38,8 @@ const recordTool = {
   required: ['command'],
 } as const
 const review = transportOperations['workflow.review']
-const reviewIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const analysis = transportOperations['workflow.analysis']
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 export function automationTools(policy: McpPolicy) {
   const step = stepSchema(policy.allow)
   const steps = { type: 'array', minItems: 1, maxItems: maxSteps, items: step }
@@ -87,8 +89,18 @@ export function automationTools(policy: McpPolicy) {
       parameters: {
         command: review.parameters.command,
         frame: review.parameters.frame,
-        reviewId: { ...review.parameters.reviewId, pattern: reviewIdPattern.source },
+        reviewId: { ...review.parameters.reviewId, pattern: uuidPattern.source },
         findings: findingsSchema,
+      },
+      required: ['command'],
+    },
+    phone_analyze_failure: {
+      description: analysis.description,
+      readOnly: analysis.readOnly,
+      parameters: {
+        command: analysis.parameters.command,
+        analysisId: { ...analysis.parameters.analysisId, pattern: uuidPattern.source },
+        analysis: analysisSchema,
       },
       required: ['command'],
     },
@@ -124,6 +136,10 @@ export class PhoneAutomation {
   // Neither a public client name nor a draft identifier can claim a review.
   private readonly reviewIdentity = createPhoneIdentity('workflow')
   private readonly reviewNonce = randomUUID()
+  private readonly analysisIdentity = createPhoneIdentity('workflow')
+  private readonly analysisNonce = randomUUID()
+  private readingAnalysis = false
+  private analysisOnly = false
   private readonly ids = { next: 1 }
   private readonly phones = new Map<string, PhoneController>()
   private readonly busy = new Set<string>()
@@ -197,7 +213,7 @@ export class PhoneAutomation {
     const keys = command === 'read' ? ['frame'] : command === 'submit' ? ['reviewId', 'findings'] : []
     if (Object.keys(params).some((key) => key !== 'command' && !keys.includes(key)))
       invalid('Unexpected review parameter')
-    if (command === 'submit' && (typeof reviewId !== 'string' || !reviewIdPattern.test(reviewId)))
+    if (command === 'submit' && (typeof reviewId !== 'string' || !uuidPattern.test(reviewId)))
       invalid('Submit requires the reviewId from read')
     const request = {
       command,
@@ -212,6 +228,39 @@ export class PhoneAutomation {
       deadline: Date.now() + duration,
       signal: AbortSignal.any([signal, this.shutdown.signal]),
     })
+  }
+
+  private async analyzeFailure(params: Record<string, unknown>, timeout: unknown, signal: AbortSignal) {
+    if (this.policy.mode !== 'automation' || !this.policy.allow.includes('view'))
+      throw new AutomationFault('UNAUTHORIZED', 'Analysis requires automation view access')
+    const { command, analysisId } = params
+    const keys = command === 'submit' ? ['command', 'analysisId', 'analysis'] : ['command']
+    if (Object.keys(params).some(key => !keys.includes(key))) invalid('Unexpected analysis parameter')
+    if (command === 'submit' && (typeof analysisId !== 'string' || !uuidPattern.test(analysisId)))
+      invalid('Submit requires the analysisId from read')
+    const request = {
+      command,
+      platforms: JSON.stringify(this.policy.platforms),
+      nonce: this.analysisNonce,
+      ...(command === 'submit' && { analysisId, analysis: JSON.stringify(parseAnalysis(params.analysis)) }),
+    }
+    const duration = validateParameters(analysis, request, timeout)
+    if (command === 'read' && this.active) throw new AutomationFault('BUSY', 'Stop recording before analysis')
+    // Prevent a concurrent recording start from stranding its stop command.
+    if (command === 'read') this.readingAnalysis = true
+    try {
+      const result = await this.call('workflow.analysis', request, {
+        ...this.analysisIdentity,
+        deadline: Date.now() + duration,
+        signal: AbortSignal.any([signal, this.shutdown.signal]),
+      })
+      // Once exposed to untrusted evidence, this connection stays isolated
+      // through submission, cancellation, subsequent failures and re-pairing.
+      if (command === 'read') this.analysisOnly = true
+      return result
+    } finally {
+      if (command === 'read') this.readingAnalysis = false
+    }
   }
 
   private async submitRecording(id: unknown, timeout: unknown, signal: AbortSignal) {
@@ -308,8 +357,12 @@ export class PhoneAutomation {
   }
 
   async run(name: string, params: Record<string, unknown>, timeout: unknown, signal: AbortSignal) {
+    if (this.readingAnalysis) throw new AutomationFault('BUSY', 'Wait for the analysis read')
+    if (this.analysisOnly && name !== 'phone_analyze_failure')
+      throw new AutomationFault('UNAUTHORIZED', 'This connection can only analyze failures')
     if (name === 'phone_record') return this.record(params, timeout, signal)
     if (name === 'phone_review') return this.review(params, timeout, signal)
+    if (name === 'phone_analyze_failure') return this.analyzeFailure(params, timeout, signal)
     if (name === 'phone_draft') {
       if (Object.keys(params).some((key) => key !== 'script')) invalid('Only script is accepted')
       return this.deliver(params.script, timeout, signal)

@@ -11,6 +11,7 @@ import type { WorkflowDraft } from './workflowDraft'
 import type { ProjectFileCommand, ProjectPreview } from './projectFiles'
 import type { RepairPreview } from './workflowRepair'
 import type { ReviewCommand, ReviewFinding, ReviewPreview } from './checkpointReview'
+import type { AnalysisEvidence, FailureAnalysis } from './failureAnalysis'
 import type { ReportLogs } from '../problemReport'
 import type { AndroidProcessSample, AndroidProcessTarget } from '../androidPerformance'
 
@@ -74,6 +75,15 @@ export type WorkflowVariableRow = {
 export type WorkflowCommand =
   | LayoutCommand
   | ReviewCommand
+  | {
+      command: 'analysis-preview'
+      runId: number
+      row: number
+      code: string
+      steps: number[]
+      logs?: { token: string; text: string; originals: string[] }
+    }
+  | { command: 'analysis-share' | 'analysis-result' | 'analysis-cancel'; runId: number; row: number; id: string }
   | ProjectFileCommand
   | { command: 'preview-repair'; runId: number; row: number; script: Workflow }
   | { command: 'save-repair'; runId: number; row: number; script: Workflow; id: string; name: string }
@@ -147,6 +157,8 @@ export interface WorkflowResponse {
   performance?: WorkflowTimeline[]
   review?: ReviewPreview
   findings?: ReviewFinding[]
+  analysisPreview?: { id: string; expiresAt: number; evidence: AnalysisEvidence[] }
+  analysis?: FailureAnalysis
   projectPreview?: ProjectPreview
   repair?: RepairPreview
   baselines?: BaselineEntry[]

@@ -97,6 +97,7 @@ export function initMcpDesktop(
     if (value !== undefined) {
       if (!validPreferences(value)) throw Error('Invalid MCP preferences')
       flows.reviews.reset()
+      flows.analyses.reset()
       settings.set('mcp', value)
     }
     const preferences = current()
@@ -149,6 +150,11 @@ export function initMcpDesktop(
     if (contents.isDestroyed() || contents.mainFrame.url !== url || context.clientRole !== 'workflow')
       throw new AutomationFault('UNAVAILABLE', 'Open the desktop workspace first')
     return flows.reviews.client(params, context.clientId)
+  })
+  register('workflow.analysis', async (params, context) => {
+    if (contents.isDestroyed() || contents.mainFrame.url !== url || context.clientRole !== 'workflow')
+      throw new AutomationFault('UNAVAILABLE', 'Open the desktop workspace first')
+    return flows.analyses.client(params, context.clientId)
   })
   const comparison = new MirrorComparison(controller)
   const deployment = desktopDeployment(contents)

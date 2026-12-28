@@ -18,6 +18,7 @@ import type { WorkflowReport, WorkflowStep } from '../../common/automation/workf
 import { mappedApp, mappedControl, type WorkflowProject } from '../../common/automation/workflowProject'
 import { isAssertion, reportSteps, skippedAssertions, workflowVerdict } from '../../common/automation/workflowVerdict'
 import { actionNames, reason, verdictLabel } from '../../common/automation/workflowLabels'
+import { type analysisScope, selectLines, selectSteps, snapshotLines } from './analysisEvidence'
 
 // Take only structured outcome fields. Never retain identifiers, names,
 // parameters, messages, images or hierarchy fragments for this export.
@@ -165,15 +166,19 @@ export class WorkflowExport {
   private originals?: Map<number, string>
   private reviewed?: string
   private logs?: Omit<RunLogs, 'project'>
-  private selection?: { row: number; token: string }
+  private selection?: { row: number; token: string; belongs: (line: string) => boolean }
+  private scope?: ReturnType<typeof analysisScope>
   private saving = false
   clear() {
     this.data = this.preview = undefined
     this.originals = this.reviewed = undefined
     this.logs = this.selection = undefined
+    this.scope = undefined
   }
-  capture(report: WorkflowReport, steps: WorkflowStep[], info: WorkflowRunInfo, images?: FailureImage[], logs?: RunLogs) {
+  capture(report: WorkflowReport, steps: WorkflowStep[], info: WorkflowRunInfo, images?: FailureImage[],
+    logs?: RunLogs, scope?: ReturnType<typeof analysisScope>) {
     this.clear()
+    this.scope = scope
     if (logs) {
       for (const [index, scope] of logs.scopes)
         scope.application = failureApp(report.results[index], steps, scope.target.platform, logs.project)
@@ -203,12 +208,32 @@ export class WorkflowExport {
     if (typeof snapshot === 'string') return { issueLogs: snapshot }
     if (this.logs !== logs || !logs.source.current(snapshot.token)) return { issueLogs: 'unavailable' }
     // Keep no raw log records or filters. Only the edited preview can be saved.
-    this.selection = { row, token: snapshot.token }
     const { traces, ...buffer } = snapshot
     // Keep a separate empty candidate list when the buffer has exceptions
     // but no app matches. Never silently switch to exporting unrelated logs.
     const candidates = traces?.length ? traces.filter(trace => matchesProcess(trace.processName, application)) : undefined
+    this.selection = { row, token: snapshot.token, belongs: snapshotLines({ rows: buffer.rows, traces: candidates }) }
     return { issueLogs: { ...buffer, start, end, application, traces: candidates } }
+  }
+
+  analysisEvidence({ runId, row, steps, logs }: Record<string, unknown>) {
+    const scope = this.scope
+    if (!scope || !this.data || this.data.id !== runId || typeof row !== 'number' || !Number.isInteger(row)) invalid()
+    const platform = scope.platforms[row]
+    const result = this.data.devices[row]
+    if (!platform || !result) invalid()
+    const evidence = selectSteps(steps, result.steps)
+    const selected = this.selection
+    if (logs !== undefined) {
+      if (!isRecord(logs) || Object.keys(logs).length !== 3 || !selected || row !== selected.row ||
+          selected.token !== logs.token || typeof logs.text !== 'string' || !this.logs?.source.current(selected.token))
+        invalid()
+      evidence.push(...selectLines(logs.text, logs.originals, selected.belongs, scope.filter))
+    }
+    const withLogs = logs !== undefined
+    const current = () => scope === this.scope && (!withLogs || !!selected && selected === this.selection &&
+      !!this.logs?.source.current(selected.token))
+    return { platform, evidence, current }
   }
 
   async issue(value: Record<string, unknown>, save?: SaveReport): Promise<WorkflowResponse> {

@@ -10,6 +10,7 @@ import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ScreenshotEditor from '../../../components/ScreenshotEditor'
 import ReportLogs, { type LogSelection } from '../../../components/ReportLogs'
 import IssueTemplates from '../../../components/IssueTemplates'
+import { WorkflowAnalysis } from './WorkflowAnalysis'
 import { WorkflowReproduction } from './WorkflowReproduction'
 import Style from '../../../components/ProblemReport.module.scss'
 
@@ -45,6 +46,8 @@ const Draft = observer(function Draft({
   const [source, setSource] = useState<string>()
   const [broken, setBroken] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [analyzing, setAnalyzing] = useState(false)
+  const analysisButton = useRef<HTMLButtonElement>(null)
   const [preview, setPreview] = useState<string>()
   const [issueId, setIssueId] = useState<string>()
   const [exporting, setExporting] = useState(false)
@@ -90,7 +93,7 @@ const Draft = observer(function Draft({
   }
 
   return <>
-    <Dialog suspended={editing} title={t(preview ? 'reportPreview' : 'reportTitle')}
+    <Dialog suspended={editing || analyzing} title={t(preview ? 'reportPreview' : 'reportTitle')}
       onDismiss={busy ? undefined : close} restoreFocus={restore} closeLabel={t('close')}
       footer={<DialogFooter>
         {preview ? <>
@@ -124,6 +127,9 @@ const Draft = observer(function Draft({
           <ReportLogs device={t('flowAnonymousDevice', { number: index + 1 })}
             failure={{ runId, row: index }} onChange={selectLogs} />
         </div>}
+        {failure && !preview && <button type="button" ref={analysisButton} data-action="flow-analysis"
+          aria-haspopup="dialog" disabled={logs?.missing === 'reportReading'}
+          onClick={() => setAnalyzing(true)}>{t('analysisTitle')}</button>}
         {screenshot && <img src={screenshot} alt={t('markApplied')} onLoad={() => setLoaded(true)}
           onError={() => { setLoaded(false); setStatus('failed') }} />}
         <IssueTemplates source={preview ? {
@@ -138,6 +144,8 @@ const Draft = observer(function Draft({
         {status === 'saved' && <p role="status">{t('reportSaved')}</p>}
       </fieldset>
     </Dialog>
+    {analyzing && <WorkflowAnalysis runId={runId} row={index} steps={row.steps} logs={logs}
+      close={() => setAnalyzing(false)} restore={() => analysisButton.current?.focus()} />}
     {editing && source && <ScreenshotEditor source={source} requireMask dismiss={() => setEditing(false)}
       apply={png => { setLoaded(false); attach(png); setEditing(false) }} />}
   </>

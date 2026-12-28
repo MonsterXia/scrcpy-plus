@@ -473,10 +473,10 @@ async function mcp({ page, disk, act, capture, profile, report }) {
   await checkJson('claude', 'simple', 'view,input,launch')
   await select(mode,'mode','automation')
   await checkJson('claude', 'automation', 'view,input,launch')
-  await test('mcp-automation', 15)
+  await test('mcp-automation', 16)
   await access(false)
   await checkJson('claude', 'automation', 'view')
-  await test('mcp-automation-view', 9, 'Open apps')
+  await test('mcp-automation-view', 10, 'Open apps')
   await access(true)
   await select(mode,'mode','full')
   for(const [name,key] of [[/Install or remove apps/,'manage'],[/Run arbitrary shell/,'shell']]) {
@@ -797,7 +797,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await flow.locator('[data-step="type"]').waitFor()
   await mirror.close()
   const taps = require('../../../test/fixtures/automation-electron/taps.cjs')({
-    page, flow, field, button, act, capture, audit, device, phone,
+    page, app, flow, field, button, act, capture, audit, device, phone,
   })
   const tapPlatform = flow.locator('[data-step="tap"] [data-flow="step-platform"]')
   await act(tapPlatform, 'selectOption', 'android')
@@ -896,6 +896,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await page.keyboard.press('Escape')
   await field('checkpoint-result').waitFor({ state: 'detached' })
   await checkReport('partial-failure', [...actions, 'assert_text'], { [phone]: 'ASSERTION_FAILED' })
+  await require('../../../test/fixtures/automation-electron/failure-analysis.cjs')({ page, app, act, capture, audit }, false)
   await act(button('clear'))
   await action('pause','10000')
   await act(button('run'))
