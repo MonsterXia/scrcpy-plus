@@ -22,7 +22,8 @@ function edit(values: Record<string, string>, key: string, value: string) {
 
 export function useWorkflowBindings(targets: ITarget[], devices: string[], names: string[]) {
   const identities = names.length ? devices.map(device => variableTarget(targets, device)) : []
-  const scope = JSON.stringify([devices, identities, names])
+  const scopeFor = (keys: string[], connections: typeof identities) => JSON.stringify([keys, connections, names])
+  const scope = scopeFor(devices, identities)
   const empty = (): WorkflowBindings => ({
     variables: {},
     ...(names.length && identities.every(id => id !== undefined) ? { variableTargets: identities } : {}),
@@ -32,7 +33,14 @@ export function useWorkflowBindings(targets: ITarget[], devices: string[], names
   const clear = () => update(empty())
   // Reset during rendering so switching away and back cannot revive old inputs,
   // even if a reconnect reuses the same device key.
-  if (scope !== draft.scope) clear()
+  if (scope !== draft.scope) {
+    const next = empty()
+    // A freshly typed single group can precede device selection. Once
+    // assigned, even deselecting the last device must discard those values.
+    if (draft.scope === scopeFor([], []) && next.variableTargets?.length && !draft.data.variableRows)
+      next.variables = draft.data.variables
+    update(next)
+  }
   const { data } = draft
   const { variables, variableRows } = data
   const error = names.length && !data.variableTargets ? 'device' :

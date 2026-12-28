@@ -67,6 +67,24 @@ const row = '[data-variable-row="0"] [data-row-variable="query"]'
 const rows = '[data-action="flow-rows"]'
 const run = '[data-action="flow-run"]'
 
+test('a fresh single group may precede the first selection but cannot follow a device change', async t => {
+  const { find, click, fill, calls, writes } = await editor(t)
+  await click('[data-action="flow-select"]')
+  await fill(shared, 'before selection')
+  assert.equal(find(run).disabled, true)
+  await click('[data-flow-device="android:first"]')
+  assert.equal(find(shared).value, 'before selection')
+  assert.equal(find(run).disabled, false)
+  await click('[data-flow-device="android:first"]')
+  await click('[data-flow-device="android:second"]')
+  assert.equal(find(shared).value, '')
+  assert.equal(find(run).disabled, true)
+  assert.deepEqual(calls, [])
+  await fill(shared, 'new value')
+  await click(run)
+  assert.deepEqual(writes, [[keys[1], 'new value']])
+})
+
 test('the mounted panel clears defaults and rows on reselection, reattachment and hiding', async t => {
   const { render, devices, find, click, fill, calls } = await editor(t)
   const populate = async () => {
