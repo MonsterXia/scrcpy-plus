@@ -49,7 +49,7 @@ export async function resumedActivity(adb: Adb, signal?: AbortSignal) {
   return { token, user, name }
 }
 
-async function foregroundActivity(adb: Adb, signal?: AbortSignal) {
+async function foregroundActivity(adb: Adb, signal?: AbortSignal, allowMissingProcesses = false) {
   const processes: { pid: number; uid: string; user: string; name: string; priority: number }[] = []
   const activity = await resumedActivity(adb, signal)
   if (!activity) return { name: '', processes }
@@ -58,7 +58,13 @@ async function foregroundActivity(adb: Adb, signal?: AbortSignal) {
   // including custom process names and apps that share a UID. Filter the user
   // separately because this dump spans all profiles.
   const command = `dumpsys activity processes ${name} | grep -E '^[[:space:]]*[*](APP|PERS)[*] UID |^[[:space:]]*- ActivityRecord'`
-  const list = (await readAndroidShellOutput(adb, command, 1024 * 1024, 8000, signal)).toString()
+  let list: string
+  try {
+    list = (await readAndroidShellOutput(adb, command, 1024 * 1024, 8000, signal)).toString()
+  } catch (error) {
+    if (allowMissingProcesses) return { name, processes }
+    throw error
+  }
   let current: typeof processes[number] | undefined
   for (const line of list.trim().split(/\r?\n/)) {
     const header = /^\s*\*(?:APP|PERS)\* UID (\d+) ProcessRecord\{\w+ (\d+):([^/\s]+)\//.exec(line)
@@ -85,7 +91,7 @@ export async function foregroundProcesses(adb: Adb, signal?: AbortSignal) {
 }
 
 export async function foregroundSampleTarget(adb: Adb, generation: number, signal: AbortSignal) {
-  const { name: bundle, processes } = await foregroundActivity(adb, signal)
+  const { name: bundle, processes } = await foregroundActivity(adb, signal, true)
   // A package can own several processes. Do not sample an arbitrary worker
   // if neither the activity owner nor a unique main process is identifiable.
   const [first, second] = processes

@@ -72,6 +72,7 @@ export class AndroidLab {
     const { key, attachment, controller } = column
     const cycle = new AbortController()
     const signal = AbortSignal.any([controller.signal, cycle.signal, AbortSignal.timeout(12000)])
+    let foreground: Pick<LabReading, 'bundle' | 'target'> = {}
     try {
       if (!column.lease) {
         column.lease = await acquireAndroidAdb({ key, androidAttachment: attachment }, signal)
@@ -79,7 +80,8 @@ export class AndroidLab {
         column.unsubscribe = onAndroidDisconnect(column.lease.adb, () => { void this.stop(id, column) })
       }
       const { adb, generation } = column.lease
-      const { bundle, target } = await foregroundSampleTarget(adb, generation, signal)
+      foreground = await foregroundSampleTarget(adb, generation, signal)
+      const { bundle, target } = foreground
       signal.throwIfAborted()
       if (!this.matches(column)) return missing('changed')
       if (!target) return { bundle, sample: { state: 'unavailable' } }
@@ -91,7 +93,8 @@ export class AndroidLab {
       if (!this.matches(column)) return missing('changed')
       return { bundle, target, sample: sample.state === 'ok' ? { ...sample, draws } : sample }
     } catch (error) {
-      return missing(error instanceof AndroidConnectionChanged || !this.matches(column) ? 'changed' : 'unavailable')
+      if (error instanceof AndroidConnectionChanged || !this.matches(column)) return missing('changed')
+      return { ...foreground, sample: { state: 'unavailable' } }
     } finally {
       // A failed process read must also retire its outstanding draw request.
       cycle.abort()

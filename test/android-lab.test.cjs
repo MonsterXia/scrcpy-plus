@@ -37,6 +37,7 @@ function fixture(t) {
         if (command.startsWith('dumpsys activity activities |'))
           return Buffer.from(`topResumedActivity=ActivityRecord{abc u10 ${bundle}/.Main t1}`)
         assert.ok(command.startsWith('dumpsys activity processes ' + bundle + ' |'))
+        if (device.noProcesses) throw Error('permission denied')
         return Buffer.from(device.rows ?? [
           `*APP* UID 10000 ProcessRecord{a 8:${bundle}/u0a0}`,
           `*APP* UID 1010000 ProcessRecord{b 10:${bundle}/u10a0}`,
@@ -140,6 +141,9 @@ test('permission errors, missing ownership and stale process or connection data 
   const denied = await Promise.all([request(read('a')), request(read('a'))])
   assert.deepEqual(denied.map(row => row.sample.state), ['unavailable', 'unavailable'])
   a.denied = false
+  a.noProcesses = true
+  assert.deepEqual(await request(read('a')), { bundle: 'test.app', sample: { state: 'unavailable' } })
+  delete a.noProcesses
   a.rows = '*APP* UID 1010000 ProcessRecord{c 12:unrelated.worker/u10a0}'
   assert.deepEqual(await request(read('a')), { bundle: 'test.app', sample: { state: 'unavailable' } })
   a.rows = [12, 13].map(pid => `*APP* UID 1010000 ProcessRecord{c ${pid}:test.app/u10a0}`).join('\n')
@@ -168,6 +172,8 @@ test('a failed process read cancels only its own draw and leaves both leases usa
   a.sample = () => { throw Error('permission denied') }
   const [denied, ok] = await Promise.all([request(read('a')), request(read('b'))])
   assert.equal(denied.sample.state, 'unavailable')
+  assert.equal(denied.bundle, 'test.app')
+  assert.equal(denied.target.pid, 12)
   assert.equal(ok.sample.draws.stream, b.key)
   assert.equal(cancelled, 1)
   delete a.draws
