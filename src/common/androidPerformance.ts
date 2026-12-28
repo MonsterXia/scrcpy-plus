@@ -32,3 +32,15 @@ export type AndroidProcessSample = {
 
 export type IpcProcessSample = (key: string, request: string, target?: AndroidProcessTarget) => Promise<AndroidProcessSample>
 export type IpcAndroidDraws = (request: string, sequence: number, count: number) => Promise<void>
+
+export type LabRequest =
+  | { command: 'read'; id: string; key: string; attachment: number }
+  | { command: 'stop'; id: string }
+
+export interface LabReading {
+  sample: AndroidProcessSample
+  bundle?: string
+  target?: AndroidProcessTarget
+}
+
+export type IpcAndroidLab = (request: LabRequest) => Promise<LabReading>

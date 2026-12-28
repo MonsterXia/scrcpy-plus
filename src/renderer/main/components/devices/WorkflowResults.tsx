@@ -12,6 +12,7 @@ import { actionNames, reason, verdictLabel } from 'common/automation/workflowLab
 import { WorkflowExport } from './WorkflowExport'
 import { ProjectIssues } from './WorkflowProject'
 import { WorkflowIssue } from './WorkflowIssue'
+import { WorkflowRepair } from './WorkflowRepair'
 import Style from './AutomationPanel.module.scss'
 
 function exampleAdvice(row: DeviceReport) {
@@ -61,21 +62,22 @@ const FailureDetails = observer(function FailureDetails({
 
 export const WorkflowResults = observer(function WorkflowResults({
   report,
-  steps,
-  project,
   platforms,
+  script,
+  onRepair,
   images,
   runInfo,
   name,
 }: {
   report: WorkflowReport
-  steps: WorkflowStep[]
-  project?: Workflow['project']
   platforms?: Map<string, PhonePlatform>
+  script: Workflow
+  onRepair?: () => void
   images?: FailureImage[]
   runInfo?: WorkflowRunInfo
   name: (device: string) => string
 }) {
+  const { steps } = script
   const [copied, setCopied] = useState<boolean>()
   const labels = actionNames()
   const checks = steps.some(isAssertion)
@@ -176,9 +178,13 @@ export const WorkflowResults = observer(function WorkflowResults({
           {skippedAssertions(row, steps) && <p>{t('flowUnchecked')}</p>}
           {!row.passed && advice && <p>{advice}</p>}
           {row.cleanupFailed && <p role="alert">{t('flowCleanup')}</p>}
+          {onRepair && runInfo?.repairRows?.includes(index) && (
+            <WorkflowRepair key={'repair-' + runInfo.id} script={script} runId={runInfo.id}
+              row={index} deviceName={name(row.device)} saved={onRepair} />
+          )}
           {runInfo && !row.passed && !row.noApplicableSteps && (
             <WorkflowIssue key={runInfo.id} runId={runInfo.id} index={index} row={row}
-              script={{ version: 1, steps, project }} platform={row.platform ?? platforms?.get(row.device) ?? 'unknown'}
+              script={script} platform={row.platform ?? platforms?.get(row.device) ?? 'unknown'}
               verdict={verdict} images={images} missingImages={runInfo.missingImages} />
           )}
         </details>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// node script/check-android-trends.cjs [--compare] after building main, preload and renderer. No device I/O.
+// node script/check-android-trends.cjs [--compare|--lab] after building main, preload and renderer. No device I/O.
 const assert = require('node:assert/strict')
 const { once } = require('node:events')
 const fs = require('node:fs/promises')
@@ -12,6 +12,56 @@ const pkg = require('../package.json')
 const root = path.resolve(__dirname, '..')
 const device = { key: 'android:trend', name: 'Pixel fixture', platform: 'android', transport: 'usb',
   state: 'ready', connectionGeneration: 1 }
+const labTargets = [
+  { key: 'android:one', name: 'Pixel One', platform: 'android', androidAttachment: 1 },
+  { key: 'android:two', name: 'Pixel Two', platform: 'android', androidAttachment: 2 },
+  { key: 'ios:fixture', name: 'iPhone fixture', platform: 'ios' },
+].map(target => ({ ...target, transport: 'usb', state: 'ready' }))
+
+function labReads() {
+  globalThis.labInventory = labTargets
+  const audit = globalThis.labAudit = { handles: [], unexpected: [] }
+  function unexpected(channel) {
+    audit.unexpected.push(channel)
+    throw Error('Unexpected device operation: ' + channel)
+  }
+  const reads = {
+    getDevices: () => ({ targets: globalThis.labInventory, errors: [] }),
+    getMirrorSessions: () => [],
+    getMirrorLayout: () => 'independent',
+    'android:lab'(_, { command, key, attachment, id }) {
+      let handle = audit.handles.find(item => item.id === id)
+      if (command === 'stop') {
+        if (!handle) return unexpected('stop without read')
+        handle.stopped = true
+        return { sample: { state: 'unavailable' } }
+      }
+      const device = globalThis.labInventory.find(target => target.key === key)
+      if (command !== 'read' || typeof id !== 'string' || !id || !key.startsWith('android:')) return unexpected('invalid read')
+      // A timer can fire between removing a fixture and refreshing discovery.
+      if (handle && !handle.stopped && !device) return { sample: { state: 'changed' } }
+      if (device?.androidAttachment !== attachment) return unexpected('wrong attachment')
+      if (!handle) {
+        handle = { id, key, attachment, count: 0, stopped: false }
+        audit.handles.push(handle)
+      }
+      if (handle.stopped || handle.key !== key || handle.attachment !== attachment) return unexpected('stale read')
+      const n = ++handle.count
+      const bundle = 'org.example.' + key.split(':')[1]
+      if (globalThis.labDenied === key) return { bundle: globalThis.labReplacement ?? bundle, sample: { state: 'unavailable' } }
+      return {
+        bundle, target: { name: bundle, pid: 71, uid: '10100', user: '0', generation: attachment + 100 },
+        sample: sample(2 * n, 50 * n * attachment, 128 / (2 ** (attachment - 1)), 20 * n * attachment),
+      }
+    },
+  }
+  for (const channel of ['showScreencast', 'openIosMirror', 'nativeMirrorOpen', 'nativeMirrorInput', 'syncTap',
+    'inputKey', 'installMirrorApk', 'android:beginInstall', 'android:installBundle', 'android:selectTools',
+    'android:sampleProcess', 'ios:workspace', 'phoneWorkflow', 'restoreMirrorGroup']) {
+    reads[channel] = () => unexpected(channel)
+  }
+  return reads
+}
 
 function boot() {
   const { app, ipcMain } = require('electron')
@@ -21,7 +71,7 @@ function boot() {
   const row = { name, pid: '71', uid: '10100', user: 'u0_a100', bundleName: name }
   const scope = { platform: 'android', androidUserId: '0', connectionGeneration: 1 }
   globalThis.samples = []
-  const reads = {
+  const reads = process.env.PLUS_TREND_SCENE === 'lab' ? labReads() : {
     getDevices: () => ({ targets: [device], errors: [] }),
     getDeviceOverview: () => ({ name: device.name, osVersion: 'Android 16' }),
     'android:selectTools': (_, key) => key === device.key ? device.connectionGeneration : undefined,
@@ -151,6 +201,95 @@ async function comparison({ page, profile, capture, restored }) {
   assert.ok(await opener.evaluate(node => node === document.activeElement))
 }
 
+async function lab({ app, page, report, capture, t }) {
+  const [one, two, ios] = labTargets
+  const opener = page.locator('#panel-devices[aria-hidden="false"] [data-action="lab"]')
+  const dialog = page.getByRole('dialog', { name: t.labTitle })
+  const action = name => dialog.locator('[data-action="lab-' + name + '"]')
+  const choice = target => dialog.locator('input[data-lab-choice="' + target.key + '"]')
+  const column = (target, state) => dialog.locator('[data-lab-column="' + target.key + '"]' +
+    (state ? '[data-state="' + state + '"]' : ''))
+  async function refresh(targets) {
+    await app.evaluate((_, inventory) => { globalThis.labInventory = inventory }, targets)
+    await action('refresh').click()
+  }
+  async function readings(target, cpu, memory, fps) {
+    const cell = column(target, 'running')
+    await cell.locator('svg[data-metric="cpu"] path[d*="L"]').first().waitFor({ state: 'attached', timeout: 12000 })
+    assert.ok((await cell.innerText()).includes('org.example.' + target.key.split(':')[1]))
+    assert.equal(await cell.locator('svg[data-metric]').count(), 3)
+    assert.deepEqual(await cell.locator('[data-reading]').allTextContents(), [cpu, memory, fps].map(n => n.toFixed(1)))
+  }
+  async function audit(active) {
+    const { handles, unexpected } = await app.evaluate(() => globalThis.labAudit)
+    assert.deepEqual(unexpected, [])
+    assert.deepEqual(handles.filter(h => !h.stopped).map(h => h.attachment).sort(), active)
+    return handles
+  }
+  let previous = 0
+  async function continuing() {
+    await page.waitForFunction(count =>
+      Number(document.querySelector('[data-lab-column="android:two"][data-state="running"]')?.dataset.labCount) > count,
+    previous)
+    await readings(two, 50, 64, 20)
+    previous = Number(await column(two).getAttribute('data-lab-count'))
+  }
+  await page.locator('[data-device-row="android:one"]').waitFor()
+  await opener.click()
+  await dialog.waitFor()
+  assert.equal(await dialog.locator('[data-lab-choice]:checked').count(), 0)
+  await choice(one).check()
+  assert.ok(await action('start').isDisabled())
+  await choice(two).check()
+  await choice(ios).check()
+  await audit([])
+  await capture('selection', dialog)
+  await action('start').click()
+  await column(ios, 'unsupported').waitFor()
+  assert.ok((await column(ios).innerText()).includes(t.labUnsupported))
+  assert.equal(await dialog.locator('[data-lab-column]').count(), 3)
+  assert.equal(await column(ios).locator('[data-trends]').count(), 0)
+  await readings(one, 25, 128, 10)
+  await continuing()
+  await audit([1, 2])
+  await capture('parallel', dialog)
+  await refresh([two, ios])
+  await column(one, 'offline').waitFor()
+  await continuing()
+  await audit([2])
+  await capture('offline', dialog)
+  await refresh([{ ...one, androidAttachment: 3 }, two, ios])
+  await readings(one, 75, 32, 30)
+  assert.ok((await column(one).locator('[data-peak="memory"]').textContent()).includes('32.0'))
+  await continuing()
+  await audit([2, 3])
+  await capture('reconnected', dialog)
+  await app.evaluate((_, key) => { globalThis.labDenied = key }, one.key)
+  await column(one, 'error').waitFor()
+  assert.ok((await column(one).innerText()).includes('org.example.one'))
+  assert.deepEqual(await column(one).locator('[data-reading]').allTextContents(), ['—', '—', '—'])
+  assert.ok((await column(one).locator('[data-peak="memory"]').textContent()).includes('32.0'))
+  await continuing()
+  await capture('permission', dialog)
+  await app.evaluate(() => { globalThis.labReplacement = 'org.example.replacement' })
+  await column(one, 'error').getByText('org.example.replacement', { exact: false }).waitFor()
+  for (const peak of await column(one).locator('[data-peak]').allTextContents()) assert.ok(peak.includes('—'))
+  await continuing()
+  await capture('replacement', dialog)
+  await column(one).locator('[data-action="lab-stop"]').click()
+  await column(one, 'stopped').waitFor()
+  await continuing()
+  await audit([2])
+  await capture('stopped', dialog)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  assert.ok(await opener.evaluate(node => document.activeElement === node))
+  const handles = await audit([])
+  assert.deepEqual(handles.map(h => h.attachment).sort(), [1, 2, 3])
+  assert.equal(await page.locator('[data-session-row]').count(), 0)
+  report.handles = handles
+}
+
 async function drive({ app, page, language, evidence, report, phase, profile }) {
   const t = require('../src/common/langs/' + language + '.json')
   const panel = page.locator('#panel-process[aria-hidden="false"] [data-sampling]')
@@ -180,8 +319,14 @@ async function drive({ app, page, language, evidence, report, phase, profile }) 
         })))
     }
     await fs.writeFile(prefix + '.aria.txt', snapshot)
-    report.steps.push({ stage, mode: await panel.getAttribute('data-sampling'), points: await panel.locator('[data-point]').count() })
+    if (phase === 'lab') {
+      const columns = await surface.locator('[data-lab-column]').evaluateAll(nodes => nodes.map(node => ({
+        key: node.dataset.labColumn, state: node.dataset.state, points: Number(node.dataset.labCount),
+      })))
+      report.steps.push({ stage, columns })
+    } else report.steps.push({ stage, mode: await panel.getAttribute('data-sampling'), points: await panel.locator('[data-point]').count() })
   }
+  if (phase === 'lab') return lab({ app, page, report, capture, t })
   if (phase === 'restore') {
     await page.locator('[data-navigation="process"][aria-current="page"]').waitFor()
     await panel.waitFor()
@@ -252,7 +397,7 @@ async function runWindow({ language, theme, evidence, profile, scratch, port, re
   const { _electron } = require('playwright-core')
   const { closeOwnedApplication } = await import('./lib/live-probe-lifecycle.mjs')
   const { waitForWindowVisible } = await import('./lib/smoke-window.mjs')
-  const env = { ...process.env, OHOS_HDC_SERVER_PORT: String(port) }
+  const env = { ...process.env, OHOS_HDC_SERVER_PORT: String(port), PLUS_TREND_SCENE: phase }
   delete env.ELECTRON_RUN_AS_NODE
   const initialPolls = report.hdcPolls
   const instance = { phase, confirmed: false }
@@ -288,7 +433,7 @@ async function runWindow({ language, theme, evidence, profile, scratch, port, re
   }
 }
 
-async function verify(language, theme, evidence, compare) {
+async function verify(language, theme, evidence, scenario) {
   const scratch = await fs.mkdtemp(path.join(await fs.realpath(tmpdir()), 'plus-trends-'))
   const profile = path.join(scratch, 'profile')
   const report = { language, theme, hdcPolls: 0, unexpectedHdcCommands: 0, steps: [], instances: [], passed: false }
@@ -301,7 +446,7 @@ async function verify(language, theme, evidence, compare) {
     await fs.writeFile(path.join(scratch, 'boot.cjs'), 'require(' + JSON.stringify(__filename) + ')')
     hdc.server.listen(0, '127.0.0.1')
     await once(hdc.server, 'listening')
-    for (const phase of compare ? ['compare', 'restore'] : ['trends']) {
+    for (const phase of scenario === 'compare' ? ['compare', 'restore'] : [scenario]) {
       await runWindow({ language, theme, evidence, profile, scratch, port: hdc.server.address().port, report, phase })
     }
   } catch (error) {
@@ -309,7 +454,7 @@ async function verify(language, theme, evidence, compare) {
     throw error
   } finally {
     await hdc.close()
-    if (!compare) Object.assign(report, report.instances[0])
+    if (scenario !== 'compare') Object.assign(report, report.instances[0])
     report.confirmed = report.instances.length > 0 && report.instances.every(instance => instance.confirmed)
     if (report.confirmed) {
       await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5 })
@@ -323,14 +468,14 @@ async function verify(language, theme, evidence, compare) {
 }
 
 async function main() {
-  const compare = process.argv[2] === '--compare'
-  assert.equal(process.argv.length, compare ? 3 : 2, 'Expected no arguments or --compare')
+  const scenario = process.argv[2] === '--compare' ? 'compare' : process.argv[2] === '--lab' ? 'lab' : 'trends'
+  assert.equal(process.argv.length, scenario === 'trends' ? 2 : 3, 'Expected no arguments, --compare or --lab')
   const base = path.join(root, '.device-regression/evidence')
   await fs.mkdir(base, { recursive: true })
-  const evidence = await fs.mkdtemp(path.join(base, compare ? 'android-comparison-' : 'android-trends-'))
+  const evidence = await fs.mkdtemp(path.join(base, 'android-' + (scenario === 'compare' ? 'comparison' : scenario) + '-'))
   console.log('Evidence:', evidence)
-  await verify('en-US', 'light', evidence, compare)
-  await verify('zh-CN', 'dark', evidence, compare)
+  await verify('en-US', 'light', evidence, scenario)
+  await verify('zh-CN', 'dark', evidence, scenario)
 }
 
 if (process.versions.electron) boot()

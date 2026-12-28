@@ -98,6 +98,7 @@ async function fixture(
       }),
       './MirrorToolsPanel': load('src/renderer/screencast/components/MirrorToolsPanel.tsx', {
         './MirrorOpacityControl': () => null,
+        './MirrorFrameControl': () => null,
         './Toolbar.module.scss': {}, '@scrcpy-plus/ui-toolbar/react': widgets,
       }, {}, true),
       './Toolbar.module.scss': {},

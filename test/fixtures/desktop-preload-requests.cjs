@@ -36,6 +36,7 @@ const args = {
   reportDetails: [], saveProblemReport: [{ text: 'Sample report' }],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start', true],
   sampleAndroidProcess: ['android:fixture', 'request'], androidDraws: ['request', 10, 3],
+  androidLab: [{ command: 'stop', id: 'lab-fixture' }],
   measureAndroidLaunch: ['android:fixture', 'request', {
     name: 'org.example.notes', activity: 'org.example.notes/.Main', field: 'text', value: 'Home',
     scope: { platform: 'android', androidUserId: '12', connectionGeneration: 7 },
@@ -49,6 +50,7 @@ const args = {
   nativeMirrorFit: [320, 640, 12, 8], showScreencast: [key], closeScreencast: [],
   fitScreencast: [500, 640, 32], mirrorPin: [42], getScreencastTarget: [], reportScreencastState: [1, 'starting'],
   mirrorOpacity: [{ windowId: 42, percent: 75 }],
+  mirrorFrame: [{ windowId: 42, action: 'enter' }],
   createCaptureSession: [key], getDisplaySize: [key], startCaptureScreen: [session, 0.5, 7, false, true],
   retryCaptureVideo: [session, 7, 2], finishCaptureVideo: [session, 7, 2, true], stopCaptureScreen: [session],
   inputKey: [key, 3], touchDown: [key, 2, 6], touchMove: [key, 3, 7], touchUp: [key, 4, 8],
@@ -66,6 +68,7 @@ const aliases = {
   recognizeScreenshot: 'screenshot:recognize', cancelScreenshotRecognition: 'screenshot:cancelRecognition',
   runIosWorkspace: 'ios:workspace', cancelIosWorkspace: 'ios:cancelWorkspace',
   sampleAndroidProcess: 'android:sampleProcess',
+  androidLab: 'android:lab',
   measureAndroidLaunch: 'android:measureApplication', cancelAndroidLaunch: 'android:cancelLaunch',
   selectAndroidTools: 'android:selectTools', inspectAndroidWebview: 'android:inspectWebview',
   resizeAndroidShell: 'android:resizeShell', beginAndroidInstall: 'android:beginInstall', endAndroidInstall: 'android:endInstall',
