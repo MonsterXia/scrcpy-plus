@@ -23,6 +23,98 @@ const origin = {
   platform: 'android', total: 5, indices: [1, 3, 4, 5], uncertain: true,
 }
 
+test('copied report hints match the actual device fields for ordinary and reproduction runs in both languages', async t => {
+  const { setup, React, load: render } = require('./helpers/workspace-renderer.cjs')
+  const createRoot = setup()
+  const util = load('src/common/util.ts')
+  const device = 'android:private-key'
+  const script = { version: 1, steps: [{ action: 'home' }] }
+  const report = {
+    total: 1, passed: false, succeeded: 0, elapsedMs: 8,
+    results: [{ device, passed: false, elapsedMs: 8, skipped: 0, steps: [
+      { index: 1, action: 'home', ok: false, elapsedMs: 8, code: 'TIMEOUT', message: 'private detail' },
+    ] }],
+  }
+  let json
+  let allowed = true
+  window.navigator.clipboard = { writeText: async data => {
+    if (!allowed) throw Error('Denied')
+    json = data
+  } }
+  const { WorkflowResults } = render('src/renderer/main/components/devices/WorkflowResults.tsx', { 'common/util': util })
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  t.after(() => React.act(async () => root.unmount()))
+  let id = 0
+  for (const language of ['en-US', 'zh-CN']) {
+    for (const numbered of [true, false]) {
+      const runInfo = { id: ++id, ...(numbered && { issueId: origin.issueId }) }
+      await React.act(async () => {
+        util.i18n.locale(language)
+        root.render(React.createElement(WorkflowResults, { report, script, runInfo, name: () => 'Demo' }))
+      })
+      const button = document.querySelector('[data-action="flow-report"]')
+      const status = () => document.querySelector('[data-flow="report"] > p[role="status"]')?.textContent
+      assert.equal(status(), undefined)
+      assert.equal(button.title, util.t(numbered ? 'flowNumberedReportHint' : 'flowReportHint'))
+      await React.act(async () => button.click())
+      const data = JSON.parse(json)
+      assert.equal(data.results[0].device, numbered ? util.t('flowAnonymousDevice', { number: 1 }) : device)
+      assert.equal(data.issueId, runInfo.issueId)
+      assert.equal(json.includes(device), !numbered)
+      assert.equal(json.includes('private detail'), !numbered)
+      assert.equal(data.results[0].steps[0].code, 'TIMEOUT')
+      assert.equal(status(), util.t(numbered ? 'flowNumberedReportCopied' : 'flowReportCopied'))
+      allowed = false
+      await React.act(async () => button.click())
+      assert.equal(status(), util.t('flowReportCopyFailed'))
+      allowed = true
+    }
+  }
+})
+
+test('a late clipboard response cannot override the latest copy of a numbered preflight report', async t => {
+  const { setup, React, load: render } = require('./helpers/workspace-renderer.cjs')
+  const createRoot = setup()
+  const util = load('src/common/util.ts')
+  const { WorkflowResults } = render('src/renderer/main/components/devices/WorkflowResults.tsx', { 'common/util': util })
+  const devices = ['android:private-one', 'ios:private-two']
+  const report = {
+    total: 2, passed: false, succeeded: 0, elapsedMs: 8,
+    results: devices.map(device => ({ device, passed: false, elapsedMs: 0, steps: [], skipped: 1 })),
+    preflight: [{ device: devices[1], reason: 'unsupported' }, { device: devices[0], reason: 'missing-app', key: 'demo' }],
+  }
+  const script = { version: 1, project: { apps: { demo: { harmony: 'org.example.demo' } } }, steps: [{ action: 'assert_app', app: 'demo' }] }
+  const first = Promise.withResolvers()
+  const writes = []
+  window.navigator.clipboard = { writeText: async text => {
+    writes.push(text)
+    if (writes.length === 1) await first.promise
+  } }
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  t.after(() => React.act(async () => root.unmount()))
+  await React.act(async () => {
+    root.render(React.createElement(WorkflowResults, {
+      report, script, runInfo: { id: 1, issueId: origin.issueId }, name: () => 'Demo',
+    }))
+  })
+  const button = document.querySelector('[data-action="flow-report"]')
+  const status = () => document.querySelector('[data-flow="report"] > p[role="status"]')?.textContent
+  await React.act(async () => {
+    button.click()
+    button.click()
+  })
+  assert.equal(writes.length, 2)
+  assert.equal(writes[0], writes[1])
+  assert.doesNotMatch(writes[1], /private-|demo/)
+  const data = JSON.parse(writes[1])
+  const numbered = [1, 2].map(number => util.t('flowAnonymousDevice', { number }))
+  assert.deepEqual(data.results.map(row => row.device), numbered)
+  assert.deepEqual(data.preflight.map(row => row.device), numbered.slice().reverse())
+  assert.equal(status(), util.t('flowNumberedReportCopied'))
+  await React.act(async () => first.resolve())
+  assert.equal(status(), util.t('flowNumberedReportCopied'))
+})
+
 test('selected original numbers keep assertions, shared input slots and only referenced project apps', () => {
   const snapshot = JSON.stringify(source)
   const file = reproductionScript(source, origin)
