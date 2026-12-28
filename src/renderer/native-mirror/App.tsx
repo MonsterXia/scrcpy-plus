@@ -62,6 +62,7 @@ export default observer(function App() {
   const touchEpoch = useRef<number | undefined>(undefined)
   const lastPoint = useRef({ x: 0, y: 0 })
   const android = info?.target.platform === 'android'
+  const wireless = !!info?.wireless
   const iosUsb = info?.target.platform === 'ios' && info.target.transport === 'usb'
   const interactive = android || iosUsb
   const canType = interactive && status === 'running' && !setupDialog && !cleanupOnly && error !== 'plusNativeDecodeError'
@@ -91,7 +92,7 @@ export default observer(function App() {
   }
   useEffect(() => {
     inputFlow.current = createInputFlow()
-    const frames = new AutomationFrameSource(main, () => canvas.current)
+    let frames: AutomationFrameSource | undefined
     let active = true, id: string | undefined, usbInput = false, androidInput = false
     let connectionState: MirrorSession['state'] = 'starting'
     let pendingVideoPaint = false, videoPainted = false
@@ -120,7 +121,7 @@ export default observer(function App() {
       }
       generation++; display.current = undefined; hasFrame = false; format = ''
       decoder?.destroy(); decoder = undefined; frameTail = Promise.resolve()
-      frames.reset(state)
+      frames?.reset(state)
     }
     invalidateFrames.current = invalidate
     const fitCanvas = () => {
@@ -151,7 +152,7 @@ export default observer(function App() {
       // Retire old observations and end the Android gesture at its last point.
       drawSequence = 0
       display.current = undefined
-      frames.reset()
+      frames?.reset()
       if (androidInput) release()
     }
     const pausePresentation = () => {
@@ -185,7 +186,7 @@ export default observer(function App() {
             painted = true
             void main.nativeMirrorAck(frame.timestamp, true).catch(() => {})
           }
-          frames.presented(displayed)
+          frames?.presented(displayed)
         }
       } finally { frame.close() }
     }, error => {
@@ -204,7 +205,7 @@ export default observer(function App() {
       return instance
     }
     const unsubscribeDraws = main.on('androidDrawRequest', (token: string) => {
-      if (active && androidInput)
+      if (active && androidInput && frames)
         void main.androidDraws(token, drawSequence, paints.current.count).catch(() => {})
     })
     const unsubscribeFrame = main.on('nativeMirrorFrame', (packet: NativeMirrorFrame) => {
@@ -219,7 +220,7 @@ export default observer(function App() {
           format = nextFormat
           if (!pendingVideoPaint) {
             keyboard.current?.cancel()
-            display.current = undefined; frames.reset(); decoder?.destroy(); decoder = undefined
+            display.current = undefined; frames?.reset(); decoder?.destroy(); decoder = undefined
           }
         }
         rotation = packet.rotation || 0
@@ -235,16 +236,16 @@ export default observer(function App() {
               context.drawImage(bitmap, 0, 0); hasFrame = true; fitCanvas()
               presented.current = true; setError(current => current === 'plusNativeDecodeError' ? '' : current)
               const geometryEpoch = packet.geometryEpoch
-              if (usbInput && display.current && geometryEpoch !== display.current.geometryEpoch) frames.reset()
+              if (usbInput && display.current && geometryEpoch !== display.current.geometryEpoch) frames?.reset()
               const displayed = present({ width: bitmap.width, height: bitmap.height, rotation, ...(geometryEpoch && { geometryEpoch }) })
               paintedPng = true
-              frames.presented(displayed, png)
+              frames?.presented(displayed, png)
             }
           } finally { bitmap.close() }
         } else {
           if (packet.reset || !decoder || packet.geometryEpoch !== decoderGeometry) {
             if (androidInput) retirePresentation()
-            else frames.reset()
+            else frames?.reset()
             decoder?.destroy()
             decoderGeometry = packet.geometryEpoch
             decoder = createDecoder(decoderGeometry)
@@ -283,6 +284,7 @@ export default observer(function App() {
       try {
         const value = await main.nativeMirrorInfo()
         if (!active) return
+        if (!value.wireless) frames = new AutomationFrameSource(main, () => canvas.current)
         if (value.quality) setQuality(value.quality)
         setPreferenceStatus(value.preferenceStatus)
         connectionState = value.state
@@ -294,7 +296,7 @@ export default observer(function App() {
     })()
     window.addEventListener('blur', release)
     return () => {
-      active = false; invalidateFrames.current = null; frames.dispose(); release(); inputFlow.current?.dispose(); decoder?.destroy(); unsubscribeFrame(); unsubscribeState()
+      active = false; invalidateFrames.current = null; frames?.dispose(); release(); inputFlow.current?.dispose(); decoder?.destroy(); unsubscribeFrame(); unsubscribeState()
       unsubscribeDraws()
       observer?.disconnect()
       window.removeEventListener('blur', release)
@@ -364,6 +366,7 @@ export default observer(function App() {
     onDrop={event => {
       if (!android || event.defaultPrevented || !event.dataTransfer.files.length) return
       event.preventDefault()
+      if (wireless) return
       const apks = Array.from(event.dataTransfer.files).filter(file => file.name.toLowerCase().endsWith('.apk'))
       if (!apks.length) notify(t('apkDropUnsupported'), { icon: 'error' })
       else if (status !== 'running') notify(t('apkDropNotConnected'), { icon: 'error' })
@@ -374,7 +377,7 @@ export default observer(function App() {
       onClose={() => setSetupDialog(undefined)} onReady={() => { setSetupDialog(undefined); void reconnect() }} />}
     {!setupDialog && (!interactive || status !== 'running' || decoding) && <div className={!interactive && status === 'running' && !decoding ? undefined : StatusStyle.statusOverlay}>
       {interactive || status !== 'running' || decoding ? <StatusCard title={statusTitle}
-        description={android && failed && quality.failure ?
+        description={wireless && failed ? t('plusWirelessReselect') : android && failed && quality.failure ?
           t(quality.failure === 'timeout' ? 'androidQualityTimeout' : 'androidQualityFailed', { name: presetLabel(quality.requested) }) :
           decoding ? t('plusNativeDecodeError') : failed || status === 'authorizing' || status === 'waiting' ? statusLabel(status, connectionIssue, presented.current) : t('plusConnectionWaiting')}
         busy={!failed} setup={setup}
@@ -385,7 +388,7 @@ export default observer(function App() {
           {android && failed && quality.requested !== 'default' && <button className={StatusStyle.retryButton}
             type="button" disabled={resetting} onClick={resetPreference}>{t('mirrorPreferenceReset')}</button>}
         </>}
-        onRetry={failed ? () => connectionIssue === 'ios-wda-stalled' ? setSetupDialog('recovery') : void reconnect() : undefined} /> :
+        onRetry={failed && !wireless ? () => connectionIssue === 'ios-wda-stalled' ? setSetupDialog('recovery') : void reconnect() : undefined} /> :
         <div className={Style.receiverStatus} role={failed ? 'alert' : 'status'}>
           <strong>{info?.target.name || t('screencast')}</strong>
           <p>{statusLabel(status, connectionIssue, presented.current)}</p>
@@ -395,9 +398,9 @@ export default observer(function App() {
     {error === 'plusNativeInputError' && status === 'running' && <div className={Style.inputNotice} role="alert">
       <StatusIcon />
       <span>{t('plusNativeInputError')}</span>
-      <button className={StatusStyle.retryButton} type="button" onClick={() => void reconnect(true)}>{t('plusReconnectControl')}</button>
+      {wireless ? <span>{t('plusWirelessReselect')}</span> : <button className={StatusStyle.retryButton} type="button" onClick={() => void reconnect(true)}>{t('plusReconnectControl')}</button>}
     </div>}
-    {android && <Toolbar capture={reportFrame} quality={quality} qualityReset={qualityReset} paints={paints} toggle={toolsToggle}
+    {android && <Toolbar wireless={wireless} capture={reportFrame} quality={quality} qualityReset={qualityReset} paints={paints} toggle={toolsToggle}
       preferenceStatus={preferenceStatus} resetting={resetting} resetPreference={resetPreference}
       connected={status === 'running'} onKey={keyCode => send({ type: 'key', keyCode })} />}
     {iosUsb && <Toolbar capture={reportFrame} toggle={toolsToggle} mode={videoMode} busy={videoBusy || resetting}

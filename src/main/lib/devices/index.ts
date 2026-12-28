@@ -3,13 +3,35 @@ import { app } from 'electron'
 import type { DeviceDiscovery, HarmonyTarget, ITarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { deviceEvents, diagnoseHdc, getHarmonyTargetSnapshot, getHarmonyOverview } from '../hdc'
-import { diagnoseAndroid, discoverAndroid, getAndroidOverview } from './android'
+import { diagnoseAndroid, discoverAndroid, getAndroidOverview, isCurrentWirelessAndroid } from './android'
 import { diagnoseIos, discoverIos, getIosOverview, isCurrentIos } from './ios-usbmux'
 import { nativeMirrors } from '../../window/nativeMirror'
 import * as screencast from '../../window/screencast'
 
 export const mirrorSessions = nativeMirrors
 let current = new Map<string, ITarget>()
+// Wireless ADB is an explicit, temporary GUI choice, never a tool or saved target.
+let wireless: ITarget[] = []
+
+function wirelessDevice(key: string, attachment: number) {
+  if (!Number.isSafeInteger(attachment) || attachment <= 0 || current.has(key)) return
+  const matches = wireless.filter(device => device.key === key)
+  const target = matches[0]
+  if (matches.length === 1 && target.platform === 'android' && target.transport === 'network' &&
+      target.state === 'ready' && !target.ambiguousIdentity && target.androidAttachment === attachment &&
+      target.connectionId && key === 'android:wireless:' + target.connectionId) return target
+}
+
+export async function openWirelessMirror(owner: { signal: AbortSignal }, key: string, attachment: number) {
+  owner.signal.throwIfAborted()
+  if (!wirelessDevice(key, attachment) || !await isCurrentWirelessAndroid(key, attachment))
+    throw Error('Wireless connection unavailable')
+  owner.signal.throwIfAborted()
+  const selected = wirelessDevice(key, attachment)
+  if (!selected || mirrorSessions.list().some(session => session.deviceKey === key))
+    throw Error('Wireless connection changed')
+  await mirrorSessions.start(selected)
+}
 
 // Removing one of two identical serials does not reveal which phone remains.
 const conflicts = new Set<string>()
@@ -152,6 +174,7 @@ async function discover(): Promise<DeviceDiscovery> {
     name: 'harmony' | 'android' | 'ios'
     run: () => Promise<{
       targets: ITarget[]
+      wireless?: ITarget[]
       isCurrent?: () => boolean
       ownsTarget?: (key: string) => boolean
       partial?: boolean
@@ -168,6 +191,7 @@ async function discover(): Promise<DeviceDiscovery> {
   ]
   const results = await Promise.allSettled(providers.map(provider => provider.run()))
   const targets: ITarget[] = [], errors: string[] = []
+  wireless = []
   let iphones: ITarget[] | undefined
   results.forEach((result, index) => {
     const { name } = providers[index]
@@ -176,6 +200,7 @@ async function discover(): Promise<DeviceDiscovery> {
       return
     }
     const { targets: found, ownsTarget, partial, canConfirmAbsence } = result.value
+    if (name === 'android') wireless = result.value.wireless ?? []
     if (partial) errors.push(name)
     const items = found.filter(({ key }) => ownsTarget?.(key) !== false &&
       !(name === 'harmony' && inventoryInterruptions?.has(key)))
@@ -186,13 +211,19 @@ async function discover(): Promise<DeviceDiscovery> {
     }
     const online = new Set(items.filter(target => target.state !== 'offline').map(target => target.key))
     for (const session of mirrorSessions.list()) {
-      if (session.platform === name && !online.has(session.deviceKey) && canConfirmAbsence?.(session.deviceKey) !== false) {
+      if (!session.wireless && session.platform === name && !online.has(session.deviceKey) && canConfirmAbsence?.(session.deviceKey) !== false) {
         if (session.platform !== 'ios') void mirrorSessions.stop(session.id).catch(() => console.error('Disconnected session cleanup unconfirmed'))
       }
     }
   })
   protectIdentities(targets)
   current = new Map(targets.map(target => [target.key, target]))
+  // A failed read also breaks wireless continuity. The endpoint can be reused
+  // by a different phone, even if it is back on the very next poll.
+  for (const { id, deviceKey, wireless: binding } of mirrorSessions.list()) {
+    if (binding && wirelessDevice(deviceKey, binding.attachment)?.connectionId !== binding.endpoint)
+      void mirrorSessions.stop(id).catch(() => console.error('Wireless mirror cleanup unconfirmed'))
+  }
   // Reconnecting mirrors must observe this discovery's generation and conflict flags.
   if (iphones) void mirrorSessions.reconcileIos(iphones)
   return { targets, errors }
@@ -257,7 +288,10 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
     for (const session of screencast.listSessions()) screencast.reconcileConnection(session.deviceKey)
   })
   reconcileTools = onIosDiscovery
-  handleEvent('getDevices', getDevices)
+  handleEvent('getDevices', async () => {
+    const inventory = await getDevices()
+    return wireless.length ? { ...inventory, wireless } : inventory
+  })
   handleEvent('diagnoseDevices', async (platform: string) => {
     if (platform === 'android') return diagnoseAndroid()
     if (platform === 'ios') return diagnoseIos(inspectIosServices, (key, generation) =>

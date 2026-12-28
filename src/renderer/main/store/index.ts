@@ -35,6 +35,7 @@ function isHarmonyDevice(target: ITarget): target is HarmonyTarget {
 
 class Store extends BaseStore {
   targets: ITarget[] = []
+  wireless: ITarget[] = []
   harmonyTarget: ITarget | null = null
   mirrorTarget: ITarget | null = null
   overviewTarget: ITarget | null = null
@@ -59,6 +60,7 @@ class Store extends BaseStore {
     super()
     makeObservable<this, 'pendingTargets' | 'iosToolsRoute'>(this, {
       targets: observable,
+      wireless: observable.shallow,
       pendingTargets: observable.shallow,
       iosToolsRoute: observable.ref,
       harmonyTarget: observable,
@@ -153,6 +155,7 @@ class Store extends BaseStore {
     const devices = inventory?.targets ?? []
     runInAction(() => {
       this.targets = devices
+      this.wireless = inventory?.wireless ?? []
       this.targetsError = inventory === undefined
       this.discoveryErrors = inventory?.errors ?? []
       void setMemStore('targets', devices)

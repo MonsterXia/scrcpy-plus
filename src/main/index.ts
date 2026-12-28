@@ -18,7 +18,7 @@ import { initDeviceFiles } from './lib/devices/deviceFiles'
 import { initIosWdaTools } from './lib/devices/ios-wda-tools-ipc'
 import { initIosWorkspace } from './lib/devices/ios-workspace'
 import { init as initHdc } from './lib/hdc'
-import { initHarmonyToolDocument } from './lib/hdc/toolDocument'
+import { initHarmonyToolDocument, registerHarmonyToolHandler } from './lib/hdc/toolDocument'
 import { init as initMenu } from './lib/menu'
 import { initScreenshotOcr } from './lib/screenshotOcr'
 import { init as initScreencastPreparation } from './lib/screencastPreparation'
@@ -69,6 +69,7 @@ app.on('ready', () => {
   const disposeVideo = initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller,
     runtime.recordingSource, runtime.taps, runtime.register, () => createAndroidLab(devices.getCurrentDevice))
   initHarmonyToolDocument(webContents)
+  registerHarmonyToolHandler('openWirelessMirror', devices.openWirelessMirror)
   registerWorkspaceShortcuts()
   registerProblemReports()
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)

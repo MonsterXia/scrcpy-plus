@@ -97,19 +97,27 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
       AdbDaemonTransport: { authenticate: async options => { authentications.push(options.serial); await devices.find(device => device.serial === options.serial)?.authorize?.(); return { serial: options.serial } } },
       Adb: class { constructor(transport) { this.transport = transport; this.serial = transport.serial } async close() {} },
     },
-    '@yume-chan/adb-daemon-webusb': { AdbDaemonWebUsbDeviceManager: class { async getDevices() { return devices } } },
+    '@yume-chan/adb-daemon-webusb': { AdbDaemonWebUsbDeviceManager: class {
+      async getDevices() { if (devices.failed) throw Error('USB interrupted'); return devices }
+    } },
     '@yume-chan/adb-scrcpy': {
       AdbScrcpyOptions3_3_3: class { constructor(value) { this.value = value } },
       AdbScrcpyClient: {
         async pushServer(_adb, stream) { const reader = stream.getReader(); assert.equal((await reader.read()).value.toString(), 'source-built-server-fixture') },
         async start(adb, _path, options) {
           assert.equal(options.value.videoCodec, 'h264'); assert.equal(options.value.audio, false)
-          const client = { serial: adb.serial, options: options.value, calls: [], closed: false,
+          // Simulate a live wireless video channel separately from ADB and control.
+          const videoEnd = adb.transport.wireless ? Promise.withResolvers() : undefined
+          const client = { serial: adb.serial, options: options.value, calls: [], closed: false, videoEnd,
             output: { pipeTo: async () => {} }, videoStream: Promise.resolve({ width: 1000, height: 2000,
               metadata: {}, stream: devices.find(device => device.serial === adb.serial)?.video ??
-                { async *[Symbol.asyncIterator]() { yield { type: 'configuration', data: config }; yield { type: 'data', data: key, keyframe: true, pts: 10n } } } }),
+                { async *[Symbol.asyncIterator]() {
+                  yield { type: 'configuration', data: config }
+                  yield { type: 'data', data: key, keyframe: true, pts: 10n }
+                  if (videoEnd) await videoEnd.promise
+                } } }),
             controller: { injectTouch: async input => client.calls.push(input), injectKeyCode: async input => client.calls.push(input), setClipboard: async input => client.calls.push(input) },
-            async close() { this.closed = true },
+            async close() { this.closed = true; videoEnd?.resolve() },
           }; clients.push(client); return client
         },
       },
@@ -198,13 +206,14 @@ function attachmentFixture(t, withUsb = false) {
         await state.onList?.(readBrands)
         return devices
       },
-      async connectLocalAdb(serial, _connector, selected) {
+      async connectLocalAdb(serial, _connector, selected, wireless) {
         opens.push(selected)
+        state.onOpen?.(serial, selected, !!wireless)
         if (state.openError) throw Error('lost local transport')
-        const transportId = state.openTransport ?? state.local[0]?.transportId
+        const transportId = state.openTransport ?? state.local.find(device => device.serial === serial)?.transportId
         const gone = Promise.withResolvers()
         state.disconnect = gone.resolve
-        return { serial, transport: { serial, transportId }, disconnected: gone.promise, close: async () => gone.resolve() }
+        return { serial, transport: { serial, transportId, wireless: !!wireless }, disconnected: gone.promise, close: async () => gone.resolve() }
       },
     },
   })
@@ -389,6 +398,183 @@ test('an interrupted scan blocks automated mirror input but preserves touch clea
   await resumed.close()
 })
 
+function networkRow(serial = '192.0.2.10:5555', transportId = 74n) {
+  return { serial, transportId, model: 'Phone', state: 'device', wireless: true }
+}
+
+test('wireless Android mirrors isolate two ports and the USB peer while denying ordinary tool leases', async t => {
+  const f = attachmentFixture(t, true)
+  const first = networkRow(), second = networkRow('192.0.2.10:5556', 75n)
+  const opened = []
+  f.state.onOpen = (...args) => opened.push(args)
+  f.state.local.push(first, second)
+  const { targets, wireless } = await f.android.discoverAndroid()
+  assert.deepEqual(Array.from(targets, item => item.key), ['android:a'])
+  assert.deepEqual(Array.from(wireless, item => item.key), [first, second].map(row => 'android:wireless:' + row.serial))
+  for (const [i, device] of wireless.entries()) {
+    assert.equal(device.connectionId, [first, second][i].serial)
+    assert.equal(device.transport, 'network')
+    assert.ok(device.transientIdentity && device.state === 'ready' && device.androidAttachment > 0)
+    assert.doesNotMatch(JSON.stringify(device), /transportId|raw/)
+  }
+  const diagnostic = await f.diagnoseAndroid()
+  assert.equal(diagnostic.find(step => step.stage === 'adb').count, 1)
+  assert.doesNotMatch(JSON.stringify(diagnostic), /wireless|192\.0\.2/)
+  const [usb, one, two] = [...targets, ...wireless].map(target => new f.AndroidMirror(target))
+  t.after(() => Promise.all([usb.close(), one.close(), two.close()]))
+  const displays = await Promise.all([startPainted(usb), startPainted(one), startPainted(two)])
+  assert.deepEqual(opened.sort(), [['a', 73n, false], [first.serial, 74n, true], [second.serial, 75n, true]].sort())
+  assert.equal(f.authentications.length, 0)
+  for (const target of [wireless[0].key, wireless[0], { key: wireless[0].key, connectionGeneration: one.lease.generation }])
+    await assert.rejects(f.acquireAndroidAdb(target), f.AndroidConnectionChanged)
+  await assert.rejects(f.start(wireless[0]), f.AndroidConnectionChanged)
+  await assert.rejects(f.getAndroidOverview(wireless[0]), f.AndroidConnectionChanged)
+  assert.deepEqual(f.commands, [])
+  assert.equal(one.reportAdb, undefined)
+  assert.equal(one.ownsLogConnection(one.lease.adb), false)
+  assert.throws(() => one.playbackAdb(), /unavailable/)
+  assert.equal(one.canInstallApks, false)
+  assert.throws(() => one.getInstallUser(), /unavailable/)
+  await assert.rejects(one.installApk('ignored.apk'), /unavailable/)
+  await one.close()
+  assert.ok(!one.hasPaintedDisplay(displays[1]))
+  await usb.input({ type: 'text', text: 'USB' }, displays[0])
+  await two.input({ type: 'text', text: 'second port' }, displays[2])
+  const client = serial => f.clients.find(client => client.serial === serial)
+  assert.equal(client(first.serial).closed, true)
+  assert.equal(client('a').calls[0].content, 'USB')
+  assert.equal(client(second.serial).calls[0].content, 'second port')
+  f.devices.failed = true
+  const next = await f.android.discoverAndroid()
+  assert.equal(next.partial, true)
+  assert.equal(next.wireless[1].androidAttachment, wireless[1].androidAttachment)
+  await two.input({ type: 'key', keyCode: 4 }, displays[2])
+})
+
+test('wireless Android requires an exact selection and never probes or falls back to a same-name USB peer', async t => {
+  const f = attachmentFixture(t, true)
+  const row = networkRow('adb-handset-random._adb-tls-connect._tcp')
+  f.devices[0].serial = f.devices[0].raw.serialNumber = row.serial
+  f.devices[0].raw.close = async () => { f.devices[0].closes++ }
+  f.state.local = [row]
+  const { targets, wireless: [selected] } = await f.android.discoverAndroid()
+  assert.notEqual(targets[0].key, selected.key)
+  assert.notEqual(targets[0].androidAttachment, selected.androidAttachment)
+  assert.equal(await f.android.isCurrentWirelessAndroid(targets[0].key, targets[0].androidAttachment), false)
+  assert.equal(await f.android.isCurrentWirelessAndroid(selected.key, selected.androidAttachment), true)
+  assert.equal(await f.android.isCurrentWirelessAndroid(selected.key, targets[0].androidAttachment), false)
+  for (const override of [{ transport: 'usb' }, { androidAttachment: undefined }, { connectionId: 'other' },
+    { state: 'offline' }, { androidAttachment: targets[0].androidAttachment }]) {
+    const mirror = new f.AndroidMirror({ ...selected, ...override })
+    await assert.rejects(mirror.start(assert.fail, () => {}), f.AndroidConnectionChanged)
+  }
+  assert.deepEqual(f.opens, [])
+  f.state.openError = true
+  await assert.rejects(new f.AndroidMirror(selected).start(assert.fail, () => {}), f.AndroidConnectionChanged)
+  assert.equal(f.devices[0].connects, 0)
+  assert.deepEqual(f.opens, [row.transportId])
+  assert.equal(await f.android.isCurrentWirelessAndroid(selected.key, selected.androidAttachment), false)
+  f.state.openError = false
+  const direct = await f.acquireAndroidAdb(targets[0].key)
+  assert.equal(f.devices[0].connects, 1)
+  assert.deepEqual(f.opens, [row.transportId])
+  await direct.release()
+})
+
+test('wireless Android rejects queued manual input and stale cleanup on loss, ambiguity, or replacement', async t => {
+  for (const mode of ['missing', 'failed', 'disconnect', 'offline', 'unauthorized', 'duplicate', 'conflict', 'hidden', 'changed', 'model']) {
+    const f = attachmentFixture(t), row = networkRow()
+    f.state.local = [row]
+    const scan = async () => (await f.android.discoverAndroid()).wireless[0]
+    const target = await scan()
+    const mirror = new f.AndroidMirror(target)
+    const display = await startPainted(mirror)
+    await mirror.input({ type: 'touch', action: 'down', x: .5, y: .5 }, display)
+    const pending = Promise.withResolvers()
+    mirror.inputTail = pending.promise
+    const text = mirror.input({ type: 'text', text: 'queued' }, display, undefined, assert.fail)
+    const release = mirror.input({ type: 'touch', action: 'up' }, undefined, undefined, assert.fail)
+    let cleanups = 0
+    mirror.pendingServerPath = '/data/local/tmp/fixture.jar'
+    mirror.lease.adb.subprocess = { noneProtocol: { spawn() { cleanups++; throw Error('stale shell') } } }
+    if (mode === 'missing') f.state.local = []
+    if (mode === 'failed') f.state.failed = true
+    if (mode === 'disconnect') { f.state.disconnect(); await new Promise(setImmediate) }
+    if (mode === 'offline' || mode === 'unauthorized') f.state.local = [{ ...row, state: mode }]
+    if (mode === 'duplicate') f.state.local.push({ ...row, transportId: 75n })
+    if (mode === 'conflict') f.state.local.push({ ...f.local, transportId: row.transportId })
+    if (mode === 'hidden') f.state.local = [{ ...row, ambiguous: true }]
+    if (mode === 'changed') f.state.local = [{ ...row, transportId: 75n }]
+    if (mode === 'model') f.state.local = [{ ...row, model: 'Other' }]
+    const current = await scan()
+    if (['changed', 'disconnect', 'model'].includes(mode)) assert.notEqual(current.androidAttachment, target.androidAttachment)
+    else assert.equal(current?.androidAttachment, undefined, mode)
+    if (mode === 'offline' || mode === 'unauthorized') assert.equal(current.state, mode)
+    if (['duplicate', 'hidden', 'conflict'].includes(mode)) assert.equal(current.state, 'unavailable')
+    assert.equal(mirror.hasPaintedDisplay(display), false)
+    pending.resolve()
+    await Promise.all([text, release].map(request => assert.rejects(request, f.AndroidConnectionChanged)))
+    assert.equal(f.clients[0].calls.length, 1)
+    await mirror.close()
+    assert.equal(cleanups, 0)
+    f.state.local = [row]
+    f.state.failed = false
+    const fresh = await scan()
+    assert.notEqual(fresh.androidAttachment, target.androidAttachment)
+    await assert.rejects(new f.AndroidMirror(target).start(assert.fail, () => {}), f.AndroidConnectionChanged)
+    const resumed = new f.AndroidMirror(fresh)
+    await startPainted(resumed)
+    await resumed.close()
+  }
+})
+
+for (const end of ['disconnected', 'error']) test('wireless Android blocks queued input after video alone ends with ' + end, async t => {
+  const f = attachmentFixture(t), states = []
+  f.state.local = [networkRow()]
+  const { wireless: [target] } = await f.android.discoverAndroid()
+  const mirror = new f.AndroidMirror(target)
+  t.after(() => mirror.close())
+  const display = await startPainted(mirror, state => states.push(state))
+  assert.equal(states.at(-1), 'connected')
+  await mirror.input({ type: 'touch', action: 'down', x: .5, y: .5 }, display)
+  const pending = Promise.withResolvers()
+  mirror.inputTail = pending.promise
+  const queued = Promise.allSettled([
+    mirror.input({ type: 'text', text: 'queued' }, display),
+    mirror.input({ type: 'key', keyCode: 4 }, display),
+    mirror.input({ type: 'touch', action: 'up' }),
+  ])
+  const client = f.clients[0]
+  if (end === 'error') client.videoEnd.reject(Error('video lost'))
+  else client.videoEnd.resolve()
+  await new Promise(setImmediate)
+  assert.equal(states.at(-1), end)
+  pending.resolve()
+  const results = await queued
+  assert.equal(client.calls.length, 1)
+  assert.ok(results.every(result => result.status === 'rejected'))
+  mirror.framePainted(display.geometryEpoch)
+  assert.equal(mirror.hasPaintedDisplay(display), false)
+  assert.equal(client.closed, true)
+  assert.equal(await f.android.isCurrentWirelessAndroid(target.key, target.androidAttachment), true)
+})
+
+test('wireless Android rechecks an unobserved descriptor change before a startup cleanup shell', async t => {
+  const f = attachmentFixture(t), row = networkRow()
+  f.state.local = [row]
+  const { wireless: [target] } = await f.android.discoverAndroid()
+  const mirror = new f.AndroidMirror(target)
+  await startPainted(mirror)
+  let cleanups = 0
+  mirror.lease.adb.subprocess = { noneProtocol: { spawn() { cleanups++; throw Error('stale shell') } } }
+  mirror.pendingServerPath = '/data/local/tmp/fixture.jar'
+  f.state.local = [{ ...row, product: 'other' }]
+  await mirror.close()
+  assert.equal(cleanups, 0)
+  await assert.rejects(new f.AndroidMirror(target).start(assert.fail, () => {}), f.AndroidConnectionChanged)
+  assert.deepEqual(f.opens, [row.transportId])
+})
+
 test('an attachment or active user change while checking the app user stops the launch', async t => {
   for (const mode of ['transport', 'rescan', 'final-read', 'user']) {
     const f = attachmentFixture(t)
@@ -553,9 +739,9 @@ test('Android mirroring asks the USB scrcpy server to stay awake with cleanup en
   assert.equal(f.clients[0].closed, true)
 })
 
-async function startPainted(mirror) {
+async function startPainted(mirror, onState = () => {}) {
   const frames = []
-  await mirror.start(frame => frames.push(frame), () => {})
+  await mirror.start(frame => frames.push(frame), onState)
   await new Promise(setImmediate)
   const { width, height, geometryEpoch, keyFrame } = frames.at(-1)
   assert.ok(keyFrame && geometryEpoch > 0)

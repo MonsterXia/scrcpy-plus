@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: MIT
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { EventEmitter } = require('node:events')
+const load = require('./helpers/load-automation.cjs')
+const nativeWindow = require('./helpers/native-mirror-window.cjs')
+
+const endpoint = '192.0.2.10:37547'
+const usb = { platform: 'android', name: 'Phone', model: 'Pixel', transport: 'usb',
+  state: 'ready', connectionId: 'serial', key: 'android:serial', androidAttachment: 4 }
+const wifi = { ...usb, transport: 'network', transientIdentity: true, connectionId: endpoint,
+  key: 'android:wireless:' + endpoint, androidAttachment: 7 }
+
+function inventory(t) {
+  const handlers = {}
+  const f = nativeWindow()
+  const owner = new AbortController()
+  let wireless = [wifi]
+  const api = load('src/main/lib/devices/index.ts', {
+    electron: { app: { on(_, handler) {
+      t.after(() => handler({ preventDefault() {} }))
+    }, quit() {} } },
+    'share/main/lib/util': { handleEvent(name, fn) { handlers[name] = fn } },
+    '../ios-provisioning': { disposeIosSetup() {} },
+    '../hdc': { deviceEvents: new EventEmitter(), getHarmonyTargetSnapshot: async () => ({ targets: [] }) },
+    './ios-usbmux': { discoverIos: async () => [] },
+    './android': {
+      discoverAndroid: async () => {
+        if (wireless instanceof Error) throw wireless
+        return { targets: [usb], wireless }
+      },
+      isCurrentWirelessAndroid: async (key, attachment) => Array.isArray(wireless) &&
+        wireless.some(row => row.key === key && row.androidAttachment === attachment),
+    },
+    '../../window/nativeMirror': f,
+    '../../window/screencast': { listSessions: () => [], closeSession: () => false, dispose() {} },
+  })
+  api.init()
+  return { ...f, api, handlers, update: rows => { wireless = rows }, owner,
+    start: (attachment = 7) => api.openWirelessMirror(owner, wifi.key, attachment) }
+}
+
+test('the workspace alone receives wireless targets, and start checks the selected attachment again', async t => {
+  const { api, handlers, update, start, owner, windows } = inventory(t)
+  assert.deepEqual(await api.getDevices(), { targets: [usb], errors: [] })
+  assert.deepEqual((await handlers.getDevices()).wireless, [wifi])
+  assert.equal(api.getCurrentDevice(wifi.key), undefined)
+  assert.equal(api.getMirrorPreferenceDevice(wifi.key), undefined)
+  await assert.rejects(api.startSelected(wifi.key))
+  await assert.rejects(handlers.getDeviceOverview(wifi.key))
+  for (const invalid of [0, -1, 8, NaN, '7']) await assert.rejects(start(invalid))
+  update([{ ...wifi, androidAttachment: 8 }])
+  await assert.rejects(start())
+  assert.equal(windows.length, 0)
+  await handlers.getDevices()
+  const pending = start(8)
+  owner.abort()
+  await assert.rejects(pending)
+  assert.equal(windows.length, 0)
+})
+
+test('a disappearing, ambiguous, offline or replaced wireless endpoint retires only its old session', async t => {
+  const { api, handlers, update, start, nativeMirrors, windows } = inventory(t)
+  await handlers.getDevices()
+  await api.startSelected(usb.key)
+  for (const rows of [[], [wifi, wifi], [{ ...wifi, ambiguousIdentity: true }], [{ ...wifi, state: 'offline' }],
+    [{ ...wifi, state: 'unauthorized' }], [{ ...wifi, androidAttachment: 8 }], new Error('server gone')]) {
+    update([wifi])
+    await handlers.getDevices()
+    await start()
+    await assert.rejects(start())
+    assert.equal(nativeMirrors.list().length, 2)
+    update(rows)
+    await handlers.getDevices()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(windows.at(-1).isDestroyed(), true)
+    assert.equal(windows[0].isDestroyed(), false)
+    await assert.rejects(start())
+    assert.deepEqual(Array.from(nativeMirrors.list(), s => s.deviceKey), [usb.key])
+  }
+  update([{ ...wifi, androidAttachment: 9 }])
+  await handlers.getDevices()
+  assert.equal(nativeMirrors.list().length, 1)
+  await start(9)
+  const session = nativeMirrors.list().find(s => s.wireless)
+  assert.equal(session.wireless.attachment, 9)
+  await handlers.stopMirrorSession(session.id)
+  assert.equal(windows.at(-1).isDestroyed(), true)
+  assert.equal(windows[0].isDestroyed(), false)
+})
+
+test('wireless windows allow manual input only and cannot reconnect, install, record or join layouts', async t => {
+  const { nativeMirrors, windows, backends, invoke, recorder } = nativeWindow()
+  t.after(() => nativeMirrors.dispose())
+  nativeMirrors.setAutomationHooks(() => assert.fail('wireless window registered with automation'))
+  recorder.observe = () => assert.fail('wireless input reached recording')
+  await assert.rejects(nativeMirrors.start(wifi, false))
+  await assert.rejects(nativeMirrors.start({ ...wifi, androidAttachment: undefined }))
+  await nativeMirrors.start(wifi)
+  const win = windows[0]
+  const call = (name, ...args) => invoke(name, win, ...args)
+  const info = await call('nativeMirrorInfo')
+  assert.ok(info.target.mirrorTitle.includes(endpoint))
+  assert.equal(info.wireless.endpoint, endpoint)
+  assert.equal(nativeMirrors.getWindows().length, 0)
+  assert.equal(nativeMirrors.getSources().length, 0)
+  assert.equal(nativeMirrors.getSources(8).length, 0)
+  assert.equal(nativeMirrors.getSources(7)[0].window, win)
+  await call('nativeMirrorOpen')
+  const sender = win.mirrorView.webContents
+  assert.throws(() => nativeMirrors.inputBackend(wifi.key))
+  assert.throws(() => nativeMirrors.reportSource({ sender, senderFrame: sender.mainFrame }))
+  for (const args of [['beginMirrorApkBatch'], ['androidQuality', 'detail'], ['androidAudio', true],
+    ['androidRecording', 'start', false], ['nativeMirrorOpen'], ['nativeMirrorOpen', true]]) {
+    await assert.rejects(call(...args))
+  }
+  const key = { type: 'key', keyCode: 4, display: { width: 720, height: 1280, rotation: 0, geometryEpoch: 1 } }
+  backends[0].state('authorizing')
+  assert.equal(nativeMirrors.getSources(7)[0].window, win)
+  backends[0].state('connected')
+  await call('nativeMirrorInput', key)
+  assert.equal(backends[0].inputs.length, 1)
+  backends[0].state('disconnected')
+  assert.equal(nativeMirrors.getSources(7).length, 0)
+  await assert.rejects(call('nativeMirrorInput', key))
+  await assert.rejects(call('nativeMirrorOpen'))
+  assert.equal(backends.length, 1)
+  assert.equal(backends[0].inputs.length, 1)
+})

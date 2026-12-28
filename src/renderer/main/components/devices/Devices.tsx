@@ -10,7 +10,7 @@ import DeviceIcon from './DeviceIcon'
 import Diagnostics from './Diagnostics'
 import DeviceGroups from './DeviceGroups'
 import DeviceLab from './DeviceLab'
-import { deviceLabels, loadProfiles, type Profile } from './deviceProfiles'
+import { deviceLabels, loadProfiles, originalName, type Profile } from './deviceProfiles'
 import ProfileEditor from './ProfileEditor'
 import AutomationPanel from './AutomationPanel'
 import CompareScreens from './CompareScreens'
@@ -20,6 +20,11 @@ import { TapGroupDialog } from './TapGroupDialog'
 
 type StartFailure = 'blocked' | 'failed'
 const ready = (device: ITarget) => device.transport !== 'receiver' && device.state === 'ready'
+function wirelessAttachment(device: ITarget) {
+  const id = device.androidAttachment
+  if (device.platform === 'android' && device.transport === 'network' && device.connectionId &&
+      ready(device) && !device.ambiguousIdentity && id && id > 0 && Number.isSafeInteger(id)) return id
+}
 const platformName = (platform: ITarget['platform']) => platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'HarmonyOS'
 function sessionStatus({ state, cleanupOnly }: MirrorSession) {
   if (cleanupOnly && state === 'error') return t('plusSessionStopFailed')
@@ -52,7 +57,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
   const [workflowBusy, setWorkflowBusy] = useState(false)
   const [profilesReady, setProfilesReady] = useState(false)
   const [editing, setEditing] = useState<{ profile: Profile; original: string }>()
-  const [sessions, setSessions] = useState<MirrorSession[]>([])
+  const [allSessions, setSessions] = useState<MirrorSession[]>([])
   const [selected, setSelected] = useState<string[]>([])
   const [failures, setFailures] = useState(new Map<string, StartFailure>())
   const [busy, setBusy] = useState('')
@@ -66,17 +71,38 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
   const discovered = store.targets.filter(device => device.transport !== 'receiver')
   const labels = deviceLabels(discovered)
   const favorite = (key: string) => Number(!!labels.get(key)?.favorite)
-  const running = new Set(sessions.filter(session => session.state === 'running').map(session => session.deviceKey))
-  const byDevice = new Map(sessions.map(session => [session.deviceKey, session]))
+  // Wireless ADB belongs only to individual rows, never to layout, group or tool inputs.
+  const sessions = allSessions.filter(session => !session.wireless)
+  const wireless = store.wireless ?? []
+  const wirelessByKey = new Map(wireless.filter(wirelessAttachment).map(device => [device.key, device]))
+  const sessionRows = allSessions.map((session): MirrorSession => {
+    if (!session.wireless || session.state === 'stopping' || session.state === 'error') return session
+    const device = wirelessByKey.get(session.deviceKey)
+    return device && device.connectionId === session.wireless.endpoint && device.androidAttachment === session.wireless.attachment
+      ? session : { ...session, state: 'disconnected' }
+  })
+  const allDevices = [...discovered, ...wireless]
+  const running = new Set(sessionRows.filter(session => session.state === 'running').map(session => session.deviceKey))
+  const byDevice = new Map(sessionRows.map(session => [session.deviceKey, session]))
+  const runningInLayout = sessions.filter(session => session.state === 'running').length
   const layoutCount = sessions.filter(session => !session.cleanupOnly && session.state !== 'stopping').length
   const available = discovered.filter(device => !byDevice.has(device.key))
+  const wirelessAvailable = wireless.filter(device => !byDevice.has(device.key))
   available.sort((a, b) => favorite(b.key) - favorite(a.key))
   const selectable = available.filter(ready).map(device => device.key)
+  const readyCount = selectable.length + wirelessAvailable.filter(wirelessAttachment).length
   const selection = selected.filter(key => selectable.includes(key))
   // While the previous window is closing, keep the checkmark for the next
   // explicit attempt, but never submit that device to other batch actions.
   const selectionScope = JSON.stringify([...connected.keys()].filter(key =>
     !byDevice.has(key) || mirrorStartAction(byDevice.get(key)) === 'blocked'))
+
+  function sessionSource(session: MirrorSession) {
+    if (session.wireless) return `Android · ${t('plusWireless')} · ${session.wireless.endpoint}`
+    const hasWireless = wireless.length > 0 || allSessions.length !== sessions.length
+    if (hasWireless && session.platform === 'android' && connected.get(session.deviceKey)?.transport === 'usb') return 'Android · USB'
+    return platformName(session.platform)
+  }
 
   useEffect(() => {
     alive.current = true
@@ -170,7 +196,10 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
       {t(failure === 'blocked' ? 'plusDeviceStartBlocked' : 'plusDeviceStartFailed')}
     </small>
   }
-  const focus = (key: string) => run('focus', 'plusFocusFailed', () => main.focusMirror(key))
+  const startWireless = (key: string, attachment: number) => run('wireless', 'plusWirelessStartFailed', () =>
+    main.openWirelessMirror(key, attachment))
+  const focus = ({ deviceKey, wireless }: MirrorSession) => run('focus', 'plusFocusFailed', () =>
+    wireless ? main.focusMirror(deviceKey, wireless.attachment) : main.focusMirror(deviceKey))
   const stop = (id: string) => run(`stop:${id}`, 'plusStopFailed', () => {
     lastStopId.current = id
     return main.stopMirrorSession(id)
@@ -182,6 +211,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
 
   const errorMessages: Record<string, string> = {
     plusSessionRefreshFailed: t('plusSessionRefreshFailed'), plusStartFailed: t('plusStartFailed'),
+    plusWirelessStartFailed: t('plusWirelessStartFailed'),
     targetNotConnected: t('targetNotConnected'), plusFocusFailed: t('plusFocusFailed'),
     plusStopFailed: t('plusStopFailed'), plusLayoutFailed: t('plusLayoutFailed'), targetRefreshFailed: t('targetRefreshFailed'),
   }
@@ -215,17 +245,17 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
       present={[...labels.values()].some(item => item.id === editing.profile.id)} dismiss={() => setEditing(undefined)} />}
     <section aria-labelledby="available-devices-heading" className={Style.section}>
       <div className={Style.sectionHeading}>
-        <h2 id="available-devices-heading">{t('plusAvailableDevices')}<span className={Style.count}>{selectable.length}</span></h2>
+        <h2 id="available-devices-heading">{t('plusAvailableDevices')}<span className={Style.count}>{readyCount}</span></h2>
         <div className={Style.rowActions}>
-          <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: discovered.length, running: running.size })}</span>
+          <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: allDevices.length, running: running.size })}</span>
           {activePanel && <DeviceGroups sessions={sessions} selection={selection} busy={!!busy} run={run} />}
           {activePanel && <DeviceLab disabled={!!busy || workflowBusy} />}
           <Diagnostics targets={store.targets} sessions={sessions} active={activePanel} />
         </div>
       </div>
       <div className={Style.deviceList}>
-        {!available.length && <DeviceGuidance found={discovered.length} demo={() => setDemo(true)}
-          allRunning={discovered.every(device => running.has(device.key))} />}
+        {!available.length && !wirelessAvailable.length && <DeviceGuidance found={allDevices.length} demo={() => setDemo(true)}
+          allRunning={allDevices.every(device => running.has(device.key))} />}
         {available.map(device => <div key={device.key} className={`${Style.deviceRow} ${selection.includes(device.key) ? Style.selected : ''}`} data-device-row={device.key}>
           <input type="checkbox" checked={selection.includes(device.key)} disabled={!!busy || !ready(device)}
             aria-label={t('plusSelectDevice', { name: labels.get(device.key)!.detail })} onChange={() => toggle(device.key)} />
@@ -238,6 +268,23 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
           <span className={`${Style.status} ${ready(device) ? Style.connected : ''}`}><i />{deviceStatus(device)}</span>
           <button type="button" data-action="start-device" disabled={!!busy || !ready(device)} onClick={() => void start([device.key])}>{t('workspaceStartMirroring')}</button>
         </div>)}
+        {wirelessAvailable.map(device => {
+          // Capture the rendered attachment. A rediscovered endpoint needs a fresh click.
+          const { key, connectionId } = device
+          const attachment = wirelessAttachment(device)
+          const status = device.ambiguousIdentity ? t('plusWirelessConflict')
+            : !attachment && ready(device) ? t('plusDeviceUnavailable') : deviceStatus(device)
+          return <div key={`${key}:${attachment}`} className={Style.deviceRow} data-device-row={key}>
+            <DeviceIcon device={attachment ? device : undefined} />
+            <div className={Style.identity}><strong>{originalName(device)}</strong>
+              <small>{platformName(device.platform)} · {t('plusWireless')} · {connectionId}</small>
+              <small>{t('plusWirelessHint')}</small>
+            </div>
+            <span className={`${Style.status} ${attachment ? Style.connected : ''}`}><i />{status}</span>
+            <button type="button" data-action="start-device" disabled={!!busy || !attachment}
+              onClick={() => attachment && void startWireless(key, attachment)}>{t('workspaceStartMirroring')}</button>
+          </div>
+        })}
       </div>
       <div className={Style.selectionBar}><span>{t('plusSelectedCount', { count: selection.length })}</span>
         <button type="button" data-action="start-selected" className={Style.primary} disabled={!!busy || !selection.length} onClick={() => void start(selection)}>
@@ -247,11 +294,12 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     </section>
     <section aria-labelledby="mirror-sessions-heading" className={Style.section}>
       <div className={Style.sectionHeading}>
-        <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{sessions.length}</span></h2>
-        <div className={Style.layoutControls}><span>{t('plusLayoutScope', { count: layoutCount })}</span>
-          {layout === 'merged' && <button type="button" data-action="merged-video" disabled={!!busy || running.size < 2}
+        <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{sessionRows.length}</span></h2>
+        <div className={Style.layoutControls}><span>{sessionRows.length !== sessions.length
+          ? t('plusLayoutWithoutWireless') : t('plusLayoutScope', { count: layoutCount })}</span>
+          {layout === 'merged' && <button type="button" data-action="merged-video" disabled={!!busy || runningInLayout < 2}
             onClick={() => setVideo(true)}>{t('mergedVideoTitle')}</button>}
-          {layout === 'merged' && <button type="button" data-action="sync-tap" disabled={!!busy || running.size < 2}
+          {layout === 'merged' && <button type="button" data-action="sync-tap" disabled={!!busy || runningInLayout < 2}
             onClick={() => setSync({ key: '' })}>{t('tapGroupTitle')}</button>}
           {activePanel && <CompareScreens sessions={sessions} disabled={!!busy} />}
           <div className={Style.segmented} role="group" aria-label={t('plusLayoutMode')}>
@@ -262,17 +310,21 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
           </div>
         </div>
       </div>
-      {!sessions.length && <p className={Style.empty}>{t('plusNoSessions')}</p>}
-      {[...sessions].sort((a, b) => favorite(b.deviceKey) - favorite(a.deviceKey)).map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}>
-        <DeviceIcon device={session.state === 'running' ? connected.get(session.deviceKey) : undefined} />
-        <div className={Style.identity}><strong>{labels.get(session.deviceKey)?.detail || session.name}</strong><small>{platformName(session.platform)}</small>
-          {startFailure(session.deviceKey)}
+      {!sessionRows.length && <p className={Style.empty}>{t('plusNoSessions')}</p>}
+      {sessionRows.sort((a, b) => favorite(b.deviceKey) - favorite(a.deviceKey)).map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}>
+        <DeviceIcon device={session.state === 'running' ? (session.wireless ? wirelessByKey : connected).get(session.deviceKey) : undefined} />
+        <div className={Style.identity}><strong>{labels.get(session.deviceKey)?.detail || session.name}</strong>
+          <small>{sessionSource(session)}</small>
+          {session.wireless
+            ? mirrorStartAction(session) === 'retry' && <small>{t('plusWirelessRestartHint')}</small>
+            : startFailure(session.deviceKey)}
         </div>
-        {profileButton(session.deviceKey)}
+        {!session.wireless && profileButton(session.deviceKey)}
         <span className={`${Style.status} ${session.state === 'running' ? Style.connected : ['error', 'disconnected'].includes(session.state) ? Style.error : ''}`}><i />{sessionStatus(session)}</span>
         <div className={Style.rowActions}>
-          {mirrorStartAction(session) === 'retry' && <button type="button" data-action="retry" disabled={!!busy || !store.targets.some(device => device.key === session.deviceKey && ready(device))} onClick={() => void start([session.deviceKey])}>{t('plusRetry')}</button>}
-          <button type="button" data-action="focus" disabled={!!busy || session.state === 'stopping' || session.cleanupOnly} onClick={() => void focus(session.deviceKey)}>{t('plusOpenWindow')}</button>
+          {!session.wireless && mirrorStartAction(session) === 'retry' && <button type="button" data-action="retry" disabled={!!busy || !store.targets.some(device => device.key === session.deviceKey && ready(device))} onClick={() => void start([session.deviceKey])}>{t('plusRetry')}</button>}
+          <button type="button" data-action="focus" disabled={!!busy || session.state === 'stopping' || session.cleanupOnly ||
+            (!!session.wireless && ['disconnected', 'error'].includes(session.state))} onClick={() => void focus(session)}>{t('plusOpenWindow')}</button>
           <button type="button" data-action="stop" className={Style.quiet} disabled={!!busy || session.state === 'stopping'} onClick={() => void stop(session.id)}>{t('stop')}</button>
         </div>
       </div>)}

@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: MIT
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { observable, runInAction } = require('mobx')
+const { setup, load, React } = require('./helpers/workspace-renderer.cjs')
+const createRoot = setup()
+const { act } = React
+
+const usb = { key: 'android:usb1', platform: 'android', name: 'Pixel 8', transport: 'usb', state: 'ready' }
+function wireless(port, androidAttachment) {
+  const connectionId = '192.0.2.1:' + port
+  return { ...usb, key: 'android:wireless:' + connectionId, transport: 'network', connectionId, androidAttachment }
+}
+function session(device) {
+  return {
+    id: 'session-' + (device.androidAttachment ?? 'usb'), deviceKey: device.key,
+    platform: device.platform, name: device.name, state: 'running',
+    wireless: device.transport === 'network' ? { endpoint: device.connectionId, attachment: device.androidAttachment } : undefined,
+  }
+}
+
+async function render(t, targets, devices, sessions = []) {
+  const store = observable({ panel: 'devices', targets, wireless: devices, discoveryErrors: [], refreshTargets: async () => {} })
+  const calls = []
+  const main = {
+    getMainStore: async () => [], getMirrorLayout: async () => 'merged', getMirrorSessions: async () => sessions.slice(),
+    showScreencast: async key => calls.push(['regular', key]),
+    openWirelessMirror: async (key, attachment) => {
+      calls.push(['wireless', key, attachment])
+      sessions.push(session(store.wireless.find(device => device.key === key)))
+    },
+    focusMirror: async (...args) => calls.push(['focus', ...args]),
+    stopMirrorSession: async id => {
+      calls.push(['stop', id])
+      sessions = sessions.filter(session => session.id !== id)
+    },
+  }
+  const language = require('./helpers/load-automation.cjs')('src/common/util.ts', { mobx: require('mobx') })
+  const Devices = load('src/renderer/main/components/devices/Devices.tsx', {
+    '../../store': store, 'common/util': language,
+  }, { main }).default
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  t.after(async () => { await act(async () => root.unmount()) })
+  await act(async () => root.render(React.createElement(Devices)))
+  const query = selector => host.querySelector(selector)
+  const row = (device, kind = 'device') => query(`[data-${kind}-row="${device.key}"]`)
+  const click = el => act(async () => { el.click() })
+  return { store, calls, main, language, query, row, click }
+}
+
+test('wireless rows distinguish ports and transport states in both languages and never enter batch selection', async t => {
+  const a = wireless(5555, 1), b = wireless(5556, 2)
+  const offline = { ...wireless(5557), state: 'offline' }
+  const locked = { ...wireless(5558), state: 'unauthorized' }
+  const conflict = { ...wireless(5559, 3), ambiguousIdentity: true }
+  const unbound = wireless(5560)
+  const harmony = { key: 'hdc', platform: 'harmony', transport: 'network', name: 'Other', state: 'ready' }
+  const { calls, language, query, row, click } = await render(t, [usb, harmony], [a, b, offline, locked, conflict, unbound])
+  assert.match(row(usb).textContent, /USB/)
+  assert.equal(row(harmony).querySelector('input').disabled, false)
+  for (const locale of ['zh-CN', 'en-US']) {
+    await act(async () => language.i18n.locale(locale))
+    assert.equal(query('[data-device-counts]').textContent, language.t('plusDeviceCounts', { found: 8, running: 0 }))
+    for (const [item, key] of [
+      [a, 'plusReadyToMirror'], [b, 'plusReadyToMirror'], [offline, 'plusDeviceOffline'],
+      [locked, 'plusAuthorizationRequired'], [conflict, 'plusWirelessConflict'], [unbound, 'plusDeviceUnavailable'],
+    ]) {
+      const device = row(item)
+      assert.ok(device.textContent.includes('Android · ' + language.t('plusWireless') + ' · ' + item.connectionId))
+      assert.ok(device.textContent.includes(language.t(key)))
+      assert.ok(!device.querySelector('input, [data-action="edit-profile"]'))
+      assert.equal(device.querySelector('[data-action="start-device"]').disabled, key !== 'plusReadyToMirror')
+    }
+  }
+  await click(row(usb).querySelector('input'))
+  await click(query('[data-action="start-selected"]'))
+  assert.deepEqual(calls, [['regular', usb.key]])
+  await click(row(b).querySelector('[data-action="start-device"]'))
+  assert.deepEqual(calls[1], ['wireless', b.key, 2])
+  assert.ok(row(a))
+  assert.ok(!row(b))
+  assert.ok(row(b, 'session').textContent.includes(b.connectionId))
+})
+
+test('an independent wireless session cannot participate in a merged layout or follow a replacement attachment', async t => {
+  const a = wireless(5555, 11), replacement = wireless(5555, 12)
+  const { calls, language, query, row, click, store } = await render(t, [usb], [a], [session(usb), session(a)])
+  const mirror = () => row(a, 'session')
+  assert.ok(!mirror().querySelector('[data-action="edit-profile"]'))
+  assert.match(row(usb, 'session').textContent, /USB/)
+  assert.ok(query('section[aria-labelledby=mirror-sessions-heading]').textContent.includes(language.t('plusLayoutWithoutWireless')))
+  assert.equal(query('[data-action="compare"]').disabled, true)
+  assert.equal(query('[data-action="merged-video"]').disabled, true)
+  assert.equal(query('[data-action="sync-tap"]').disabled, true)
+  assert.equal(query('[data-device-counts]').textContent, language.t('plusDeviceCounts', { found: 2, running: 2 }))
+  await click(mirror().querySelector('[data-action="focus"]'))
+  await act(async () => runInAction(() => store.wireless.replace([replacement])))
+  assert.ok(mirror().textContent.includes(language.t('plusSessionStopped')))
+  assert.ok(mirror().textContent.includes(language.t('plusWirelessRestartHint')))
+  assert.equal(mirror().querySelector('[data-action="focus"]').disabled, true)
+  assert.ok(!mirror().querySelector('[data-action="retry"]'))
+  assert.ok(!row(replacement))
+  await click(mirror().querySelector('[data-action="stop"]'))
+  assert.ok(row(usb, 'session'))
+  assert.ok(!mirror())
+  assert.deepEqual(calls, [['focus', a.key, 11], ['stop', 'session-11']])
+  await click(row(replacement).querySelector('[data-action="start-device"]'))
+  assert.deepEqual(calls[2], ['wireless', a.key, 12])
+})
+
+test('wireless-only sessions stay out of layouts and automation and stop individually after a disconnect', async t => {
+  const a = wireless(5555, 21), b = wireless(5556, 22)
+  const { store, calls, language, row, query, click } = await render(t, [], [a, b], [session(a), session(b)])
+  for (const selector of ['[data-layout="independent"]', '[data-layout="merged"]', '[data-action="compare"]',
+    '[data-action="sync-tap"]', '[data-action="merged-video"]', '[data-action="start-selected"]']) {
+    assert.equal(query(selector).disabled, true, selector)
+  }
+  await click(query('[data-action="automation"]'))
+  assert.ok(!query('[data-flow-device]'))
+  assert.equal(query('[data-action="flow-record"]').disabled, true)
+  await click(query('[data-action="automation"]'))
+  await act(async () => runInAction(() => store.wireless.replace([b])))
+  assert.equal(query('[data-device-counts]').textContent, language.t('plusDeviceCounts', { found: 1, running: 1 }))
+  assert.equal(row(a, 'session').querySelector('[data-action="focus"]').disabled, true)
+  await click(row(a, 'session').querySelector('[data-action="stop"]'))
+  await click(row(b, 'session').querySelector('[data-action="focus"]'))
+  assert.deepEqual(calls, [['stop', 'session-21'], ['focus', b.key, 22]])
+})
+
+test('a stale start cannot be retargeted and a rejected binding never falls back to another device', async t => {
+  const a = wireless(5555, 1)
+  const { main, calls, store, query, row, click, language } = await render(t, [], [a])
+  assert.ok(!query('[data-action="comparison-demo"]'))
+  const start = () => row(a).querySelector('[data-action="start-device"]')
+  const stale = start()
+  await act(async () => runInAction(() => { store.wireless[0].androidAttachment = 2 }))
+  await click(stale)
+  assert.deepEqual(calls, [])
+  main.openWirelessMirror = async (...args) => { calls.push(args); throw Error('attachment changed') }
+  await click(start())
+  assert.deepEqual(calls, [[a.key, 2]])
+  assert.equal(query('[role="alert"]').textContent, language.t('plusWirelessStartFailed'))
+  await act(async () => runInAction(() => store.wireless.clear()))
+  assert.ok(query('[data-action="comparison-demo"]'))
+})
