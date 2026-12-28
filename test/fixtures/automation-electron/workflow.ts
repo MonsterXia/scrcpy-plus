@@ -44,6 +44,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
     )
   })
   const runner = new DesktopWorkflow({
+    baselineDirectory: path.join(scratch, 'profile', 'data', 'checkpoint-baselines'),
     historyStore: new JsonFileStore(path.join(scratch, 'profile', 'data', 'phone-workflow-history.json')),
     recorder: mirrorRecording,
     readCheckpoint: async (id, c) => {

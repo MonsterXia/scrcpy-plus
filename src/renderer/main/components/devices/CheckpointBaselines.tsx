@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: MIT
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { observer } from 'mobx-react-lite'
+import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
+import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
+import { t } from 'common/util'
+import type { WorkflowCheckpoint } from 'common/automation/desktopWorkflow'
+import {
+  baselineLimit, baselineMatch, noteLimit, type BaselineEntry, type BaselineImage, type BaselineInfo,
+} from 'common/automation/checkpointBaseline'
+import Style from './CheckpointBaselines.module.scss'
+
+const reasons = {
+  missing: () => t('baselineUnavailable'),
+  compatible: () => t('baselineCompatible'),
+  checkpoint: () => t('baselineCheckpoint'),
+  size: () => t('baselineSize'),
+  platform: () => t('baselinePlatform'),
+  orientation: () => t('baselineOrientation'),
+} as const
+
+function details({ platform, width, height, rotation, capturedAt }: Omit<BaselineInfo, 'identity' | 'index' | 'note'>) {
+  return [platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'HarmonyOS',
+    width + ' × ' + height, rotation + '°', new Date(capturedAt).toLocaleString()].join(' · ')
+}
+
+function Preview({ png, name, side, failed }: {
+  png: Uint8Array; name: string; side: 'saved' | 'current'; failed: () => void
+}) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    const next = URL.createObjectURL(new Blob([new Uint8Array(png)], { type: 'image/png' }))
+    setUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [png])
+  return url ? <img data-baseline={side} src={url} alt={name} onError={failed} /> : null
+}
+
+export const CheckpointBaselines = observer(function CheckpointBaselines({ checkpoint, names, close }: {
+  checkpoint?: WorkflowCheckpoint
+  names: Map<string, string>
+  close: () => void
+}) {
+  const [entries, setEntries] = useState<BaselineEntry[]>([])
+  const [selected, setSelected] = useState('')
+  const [saved, setSaved] = useState<BaselineImage>()
+  const [frame, setFrame] = useState('')
+  const [note, setNote] = useState('')
+  const [pending, setPending] = useState(true)
+  const [writing, setWriting] = useState(false)
+  const [error, setError] = useState(false)
+  const [broken, setBroken] = useState(false)
+  const [confirm, setConfirm] = useState<'replace' | 'delete'>()
+  const savedPicker = useRef<HTMLSelectElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    // A disabled or removed action can drop keyboard focus onto the document.
+    if (!pending && !writing && document.activeElement === document.body) {
+      const target = savedPicker.current ?? closeButton.current
+      target?.focus()
+    }
+  }, [pending, writing])
+  const row = frame !== '' ? checkpoint?.frames[Number(frame)] : undefined
+  const current = !broken && row?.shot.status === 'captured' ? row.shot : undefined
+  const match = checkpoint && saved && row && (current ? baselineMatch(saved.info, checkpoint, Number(frame)) : 'missing')
+  const ready = !pending && !!current && !!note.trim()
+  const full = entries.length >= baselineLimit
+  const label = entries.find(entry => entry.id === selected)?.info?.note ?? t('baselineMissing')
+
+  async function select(id: string) {
+    setSelected(id)
+    setSaved(undefined)
+    if (!id) return
+    setPending(true)
+    try {
+      const result = await main.phoneWorkflow({ command: 'baseline-read', id })
+      setSaved(result.baseline)
+    } finally { setPending(false) }
+  }
+
+  useEffect(() => {
+    void main.phoneWorkflow({ command: 'baseline-list' }).then(async result => {
+      if (!result.baselines) throw Error()
+      setEntries(result.baselines)
+      await select(result.baselines[0]?.id ?? '')
+    }).catch(() => setError(true)).finally(() => setPending(false))
+  }, [])
+
+  async function update(action: 'save' | 'replace' | 'delete') {
+    setConfirm(undefined)
+    setWriting(true)
+    setPending(true)
+    setError(false)
+    try {
+      const others = entries.filter(entry => entry.id !== selected)
+      if (action === 'delete') {
+        const result = await main.phoneWorkflow({ command: 'baseline-delete', id: selected })
+        if (result.error) throw Error()
+        setEntries(others)
+        await select(others[0]?.id ?? '')
+      } else if (checkpoint && ready) {
+        const { baseline } = await main.phoneWorkflow({ command: 'baseline-save', frame: Number(frame), note,
+          runId: checkpoint.runId, ...(action === 'replace' && { replace: selected }) })
+        if (!baseline) throw Error()
+        setEntries([{ id: baseline.id, info: baseline.info }, ...(action === 'replace' ? others : entries)])
+        setSelected(baseline.id)
+        setSaved(baseline)
+      }
+      setNote('')
+    } catch { setError(true) } finally { setPending(false); setWriting(false) }
+  }
+
+  return <Dialog title={t('baselineTitle')} size="wide" onDismiss={writing ? undefined : close} closeLabel={t('close')}
+    footer={<DialogFooter><button type="button" ref={closeButton} disabled={writing} onClick={close}>{t('close')}</button></DialogFooter>}>
+    <div className={Style.body}>
+      <p>{t('baselinePrivacy')}</p>
+      {error && <p role="alert">{t('baselineError')}</p>}
+      <div className={Style.pair}>
+        <section>
+          <label>{t('baselineSelect')}
+            {!!entries.length && <select ref={savedPicker} data-flow="baseline-select" disabled={pending} value={selected}
+              onChange={e => void select(e.target.value).catch(() => setError(true))}>
+              {entries.map(({ id, info }) => <option key={id} value={id}>
+                {info ? t('baselineStep', { index: info.index, note: info.note }) : t('baselineMissing')}
+              </option>)}
+            </select>}
+          </label>
+          {saved ? <>
+            <Preview key={saved.id + saved.info.capturedAt} side="saved" png={saved.png} name={saved.info.note}
+              failed={() => setSaved(undefined)} />
+            <small>{details(saved.info)}</small>
+          </> : pending ? <p>{t('workspaceLoading')}</p> : selected ? <p role="alert">{t('baselineMissing')}</p>
+            : !error && <p data-flow="baseline-empty">{t('baselineNone')}</p>}
+        </section>
+        {checkpoint && <section>
+          <label>{t('baselineFrame', { index: checkpoint.index })}
+            <select data-flow="baseline-frame" value={frame} disabled={pending}
+              onChange={e => { setFrame(e.target.value); setBroken(false); setNote('') }}>
+              <option value="">{t('baselineChoose')}</option>
+              {checkpoint.frames.map(({ device, shot }, i) => <option key={device} value={i}>
+                {i + 1} · {names.get(device)}{shot.status !== 'captured' && ' · ' + t('baselineUnavailable')}
+              </option>)}
+            </select>
+          </label>
+          {current && row?.platform ? <>
+            <Preview key={frame} side="current" png={current.png} name={names.get(row.device) ?? t('baselineChoose')}
+              failed={() => setBroken(true)} />
+            <small>{details({ ...current.metadata, platform: row.platform })}</small>
+          </> : row && !match && <p>{t('baselineUnavailable')}</p>}
+        </section>}
+      </div>
+      {match && <p role="status" data-baseline-match={match}>{reasons[match]()}</p>}
+      {full && <p>{t('baselineLimit', { count: baselineLimit })}</p>}
+      <div className={Style.actions}>
+        {current && <>
+          <label>{t('baselineNote')}
+            <input data-flow="baseline-note" disabled={pending} maxLength={noteLimit} value={note}
+              onChange={e => setNote(e.target.value)} />
+          </label>
+          <button type="button" data-action="baseline-save" disabled={!ready || full}
+            onClick={() => void update('save')}>{t('baselineSave')}</button>
+          {selected && <button type="button" data-action="baseline-replace" disabled={!ready}
+            onClick={() => setConfirm('replace')}>{t('baselineReplace')}</button>}
+        </>}
+        {selected && <button type="button" data-action="baseline-delete" disabled={pending}
+          onClick={() => setConfirm('delete')}>{t('baselineDelete')}</button>}
+      </div>
+    </div>
+    {confirm && <ConfirmDialog visible title={t(confirm === 'delete' ? 'baselineDelete' : 'baselineReplace')}
+      message={t(confirm === 'delete' ? 'baselineDeleteConfirm' : 'baselineReplaceConfirm', { note: label })}
+      confirmLabel={t(confirm === 'delete' ? 'flowDelete' : 'flowReplace')}
+      onCancel={() => setConfirm(undefined)} onConfirm={() => void update(confirm)} />}
+  </Dialog>
+})

@@ -18,7 +18,7 @@ function simulation() {
       if (key === devices[1]) now = Date.now()
       return { name: 'app.other' }
     }
-  }, undefined, undefined, {
+  }, undefined, undefined, undefined, {
     read: async target => {
       reads.push(target)
       if (target.device !== devices[1] || target.generation !== 13) return 'unavailable'
@@ -93,7 +93,7 @@ test('a project alias confirms the same attachment after lease acquisition and r
       if (op === 'devices.list' && confirmed && ++checks === 2 && replaced)
         state.devices[0].androidAttachment++
       if (op === 'apps.top') return { name: 'app.other' }
-    }, undefined, undefined, {
+    }, undefined, undefined, undefined, {
       read: async target => {
         calls.push(target.generation)
         return { token: 'bound', source: 'Logcat', conditions: '', rows: [] }

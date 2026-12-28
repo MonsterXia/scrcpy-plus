@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -24,7 +24,9 @@ import { mirrorRecording } from './mirrorRecording'
 import { MirrorComparison } from './comparison'
 import type { AutomationController } from './controller'
 import type { TapGroup } from './tapGroup'
-import { getMergedMirrorWindow, mergedDeviceKey, mergedTapChoices } from '../window/mergedMirrors'
+import { getMergedMirrorWindow, mergedDeviceKey, mergedTapChoices, pinMergedTile } from '../window/mergedMirrors'
+import { MergedVideo } from './mergedVideo'
+import { t } from 'common/util'
 import type { RecordingSource } from './recordingLayout'
 
 export function initMcpDesktop(
@@ -113,6 +115,7 @@ export function initMcpDesktop(
     }
   })
   const flows = new DesktopWorkflow({
+    baselineDirectory: getUserDataPath('data/checkpoint-baselines'),
     ready,
     logs: workflowLogSource(contents),
     draftAccess: () => {
@@ -135,6 +138,46 @@ export function initMcpDesktop(
   })
   const comparison = new MirrorComparison(controller)
   const workspace = BrowserWindow.fromWebContents(contents)
+  const recordingTiles = new Set<WebContents>()
+  const video = new MergedVideo({
+    async choose() {
+      if (!workspace?.isVisible() || workspace.isMinimized()) throw Error('Workspace unavailable')
+      const result = await dialog.showSaveDialog(workspace, {
+        defaultPath: 'scrcpy-plus.webm',
+        filters: [{ name: t('mergedVideoFile'), extensions: ['webm'] }],
+        properties: ['showOverwriteConfirmation'],
+      })
+      if (!result.canceled && workspace.isVisible() && !workspace.isMinimized()) return result.filePath
+    },
+    pin({ key, id }) {
+      const tile = pinMergedTile(key)
+      const column = controller.videoColumn(key, id)
+      if (!tile || !column) return
+      const sender = column.contents
+      return {
+        current: () => tile() && column.current() && mergedDeviceKey(sender) === key,
+        read: column.read,
+        indicate(active) {
+          if (active) recordingTiles.add(sender)
+          else recordingTiles.delete(sender)
+          if (!sender.isDestroyed()) sender.send('mergedVideoActive', active)
+        },
+      }
+    },
+  })
+  ipcMain.handle('mergedVideo', (event, request) => {
+    owner(event)
+    return video.handle(request)
+  })
+  const stopVideo = () => {
+    if (recordingTiles.size && !contents.isDestroyed()) contents.send('finishMergedVideo')
+  }
+  const hideVideo = () => { void video.hide(stopVideo).catch(() => {}) }
+  workspace?.on('hide', hideVideo)
+  workspace?.on('minimize', hideVideo)
+  ipcMain.handle('stopMergedVideo', event => {
+    if (event.senderFrame === event.sender.mainFrame && recordingTiles.has(event.sender)) stopVideo()
+  })
   let host: BrowserWindow | undefined
   const stopTaps = () => {
     host?.removeListener('close', stopTaps)
@@ -169,6 +212,7 @@ export function initMcpDesktop(
   })
   const reset = () => {
     stopTaps()
+    void video.reset().catch(() => {})
     comparison.reset()
     flows.reset()
   }
@@ -210,4 +254,5 @@ export function initMcpDesktop(
       testing = false
     }
   })
+  return () => video.reset()
 }

@@ -79,6 +79,16 @@ async function openWindowPage() {
     })
     button.addEventListener('click', () => void main.chooseTapPrimary())
     document.body.append(button)
+    const stop = document.createElement('button')
+    stop.id = 'merged-video-stop'
+    stop.type = 'button'
+    stop.hidden = true
+    autorun(() => { stop.textContent = t('mergedVideoStop') })
+    stop.addEventListener('click', () => void main.stopMergedVideo())
+    main.on('mergedVideoActive', (active: boolean) => { stop.hidden = !active })
+    const position = () => (document.fullscreenElement ?? document.body).append(stop)
+    document.addEventListener('fullscreenchange', position)
+    position()
   }
   autorun(() => preload.setTitle(page.title()))
   const Page = lazy(page.load)

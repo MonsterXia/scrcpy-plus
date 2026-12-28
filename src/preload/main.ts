@@ -7,6 +7,7 @@ import type { MeasureAndroidLaunch } from 'common/androidLaunch'
 import type { IpcAndroidAudio, IpcAndroidAudioAck } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
+import type { IpcMergedVideo } from 'common/mergedVideo'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
 import type { CompareMirror, FrameResponse, FrameState } from 'common/automation/frames'
@@ -81,6 +82,8 @@ const named = bindNamed({
   getMirrorSessions: invoke<Desktop.IpcGetMirrorSessions>,
   chooseTapPrimary: invoke<() => void>,
   syncTap: invoke<IpcSyncTap>,
+  mergedVideo: invoke<IpcMergedVideo>,
+  stopMergedVideo: invoke<() => void>,
   restoreMirrorGroup: invoke<IpcRestoreGroup>,
   compareMirror: invoke<CompareMirror>,
   getMirrorLayout: invoke<Desktop.IpcGetMirrorLayout>,
