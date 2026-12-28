@@ -5,6 +5,7 @@ import { t } from 'common/util'
 import { maxSaved, type SavedWorkflow, type WorkflowCommand, type WorkflowFolder } from 'common/automation/desktopWorkflow'
 import type { Workflow } from 'common/automation/workflow'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
+import { WorkflowShare } from './WorkflowShare'
 import { deletionMessage, libraryPaths, parentOf, WorkflowLibraryEditor, type Entry, type Library } from './WorkflowLibraryEditor'
 import Style from './AutomationPanel.module.scss'
 import Layout from './WorkflowLibrary.module.scss'
@@ -16,6 +17,7 @@ interface Props {
 }
 
 type Prompt =
+  | { kind: 'share' }
   | { kind: 'edit'; entry?: Entry }
   | { kind: 'remove'; entry: WorkflowFolder }
   | { kind: 'replace' }
@@ -34,11 +36,11 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
   const [name, setName] = useState('')
   const [pending, setPending] = useState(true)
   const [prompt, setPrompt] = useState<Prompt>()
-  const [saved, setSaved] = useState(false)
+  const [notice, setNotice] = useState<'flowSaved' | 'flowShareWritten' | 'flowShareImported'>()
   const [error, setError] = useState<keyof typeof errors>()
   const reset = (next?: Prompt) => {
     setError(undefined)
-    setSaved(false)
+    setNotice(undefined)
     setPrompt(next)
   }
   const navigate = (id: string) => {
@@ -49,7 +51,7 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
   }
   const update = async (request: WorkflowCommand, destination?: string) => {
     setError(undefined)
-    setSaved(false)
+    setNotice(undefined)
     setPending(true)
     try {
       const result = await main.phoneWorkflow(request)
@@ -60,7 +62,7 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
       setLibrary({ saved: result.saved, folders: result.folders })
       if (destination !== undefined) navigate(destination)
       if (request.command === 'save') {
-        setSaved(true)
+        setNotice('flowSaved')
         setSearch('')
       }
       setPrompt(undefined)
@@ -98,6 +100,8 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
         </select>
         <button type="button" data-action="flow-new-folder" aria-haspopup="dialog"
           onClick={() => reset({ kind: 'edit' })}>{t('deviceFilesNewFolder')}</button>
+        <button type="button" data-action="flow-share-project" aria-haspopup="dialog"
+          onClick={() => reset({ kind: 'share' })}>{t('flowShareProject')}</button>
         <input type="search" data-flow="search" placeholder={t('flowLibrarySearch')} aria-label={t('flowLibrarySearch')}
           value={search} onChange={e => { setSearch(e.currentTarget.value); reset() }} />
       </div>
@@ -114,7 +118,8 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
       {scripts.length >= maxSaved && <p>{t('flowSavedLimit')}</p>}
       {conflict && <p role="alert">{t('flowNameTaken')}</p>}
       {message && prompt?.kind !== 'edit' && <p role="alert">{message}</p>}
-      {saved && <p role="status">{t('flowSaved')}</p>}
+      {notice && <p role="status">{notice === 'flowSaved' ? t('flowSaved')
+        : t(notice === 'flowShareWritten' ? 'flowShareWritten' : 'flowShareImported')}</p>}
       {query && !visible.length && <p role="status">{t('flowLibraryEmpty')}</p>}
       {visible.map(item => {
         const directory = 'id' in item
@@ -159,6 +164,13 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
           </div>
         )
       })}
+      {active && prompt?.kind === 'share' && <WorkflowShare library={library} paths={paths} folder={folder}
+        close={() => reset()} onExport={() => { reset(); setNotice('flowShareWritten') }}
+        onImport={(next, destination) => {
+          setLibrary(next)
+          navigate(destination)
+          setNotice('flowShareImported')
+        }} />}
       {active && prompt?.kind === 'edit' && <WorkflowLibraryEditor library={library} paths={paths}
         parent={prompt.entry ? parentOf(prompt.entry) : folder} entry={prompt.entry}
         close={() => reset()} pending={pending} error={message} save={update} />}

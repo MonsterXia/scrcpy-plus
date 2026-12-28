@@ -6,6 +6,7 @@ import type { PhonePlatform } from './phone'
 import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpointBaseline'
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
+import type { ProjectFileCommand, ProjectPreview } from './projectFiles'
 
 export interface SavedWorkflow {
   name: string
@@ -35,6 +36,7 @@ export function folderSubtree(folders: readonly WorkflowFolder[], id: string) {
 }
 export const maxSaved = 30
 export type WorkflowCommand =
+  | ProjectFileCommand
   | BaselineCommand
   | { command: 'drafts' }
   | { command: 'reject-draft'; id: string }
@@ -92,6 +94,7 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  projectPreview?: ProjectPreview
   baselines?: BaselineEntry[]
   baseline?: BaselineImage
   drafts?: WorkflowDraft[]

@@ -19,6 +19,7 @@ import { WorkflowExport } from './workflowExport'
 import { checkpointIdentity, CheckpointBaselines } from './checkpointBaselines'
 import { WorkflowDrafts } from './workflowDraft'
 import type { workflowFiles } from './workflowFiles'
+import { ProjectTransfer } from './projectTransfer'
 import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
 import { workflowLibrary, type LibraryStore } from './workflowLibrary'
 
@@ -39,6 +40,7 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 }
 
 export class DesktopWorkflow {
+  private transfer = new ProjectTransfer()
   private baselines?: CheckpointBaselines
   private checkpoint?: WorkflowCheckpoint
   private drafts: WorkflowDrafts
@@ -57,6 +59,7 @@ export class DesktopWorkflow {
   }
 
   reset() {
+    this.transfer.clear()
     this.drafts.clear()
     this.checkpoint = undefined
     this.exports = new WorkflowExport()
@@ -74,6 +77,12 @@ export class DesktopWorkflow {
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'project-preview-export':
+        case 'project-preview-import':
+        case 'project-save-export':
+        case 'project-save-import':
+        case 'project-discard':
+          return await this.transfer.handle(value, this.deps.store, files)
         case 'checkpoint-discard':
           fields(value, 'runId')
           if (!Number.isSafeInteger(value.runId)) invalid()

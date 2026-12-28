@@ -140,9 +140,25 @@ export function workflowLibrary(store: LibraryStore, value: Record<string, unkno
     default:
       invalid()
   }
+  return writeLibrary(store, library)
+}
+
+function writeLibrary(store: LibraryStore, library: Library) {
   checkLayout(library)
   store.set('scripts', library.folders.length
     ? { version: 2, folders: library.folders, entries: library.saved }
     : library.saved)
   return library
+}
+
+// Re-read at confirmation. A collision or invalid name rejects the whole import
+// before the single store write, including changes made since preview.
+export function importScripts(store: LibraryStore, folder: unknown, names: unknown, scripts: SavedWorkflow[]) {
+  if (!Array.isArray(names) || !scripts.length || names.length !== scripts.length) invalid()
+  const library = workflowLibrary(store, { command: 'list' })
+  const parent = location(folder)
+  scripts.forEach(({ script }, i) => {
+    library.saved.push({ name: itemName(names[i]), script: parseWorkflow(script), ...(parent && { folder: parent }) })
+  })
+  return writeLibrary(store, library)
 }
