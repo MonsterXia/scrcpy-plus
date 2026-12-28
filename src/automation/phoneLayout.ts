@@ -36,7 +36,7 @@ export interface PhoneLayout {
   // Every visible control can block a tap, including disabled controls and
   // those beyond the numbering limit. Absent if the geometry is unreliable.
   hitboxes?: Bounds[]
-  // Only requested for synchronized taps. Includes disabled and co-located targets.
+  // Used for synchronized taps and project mappings. Includes disabled and co-located targets.
   regions?: NodeInfo[]
   text: string[]
   truncated: boolean

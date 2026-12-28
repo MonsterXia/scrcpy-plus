@@ -2,7 +2,7 @@
 import type { McpAccess } from './mcp'
 import { AutomationFault, invalid, isRecord, validateParameters } from './protocol'
 import type { ErrorCode, Outcome, ParameterSchema } from './protocol'
-import { checkProjectKey, parseProject, projectKey, type ProjectIssue, type WorkflowProject } from './workflowProject'
+import { androidId, checkProjectKey, parseProject, projectKey, type ProjectIssue, type WorkflowProject } from './workflowProject'
 
 export const maxDevices = 8
 export const maxSteps = 100
@@ -20,6 +20,7 @@ export type WorkflowStep = { delayMs?: number } & (
   | { action: 'observe' | 'home' | 'back' }
   | { action: 'tap'; label: string; role?: string }
   | { action: 'tap'; resourceId: string }
+  | { action: 'tap'; control: string }
   | ({ action: 'tap' } & Point)
   | { action: 'swipe'; direction: Direction }
   | ({ action: 'swipe'; toX: number; toY: number; durationMs: number } & Point)
@@ -71,7 +72,6 @@ export interface WorkflowReport {
 }
 
 const text: ParameterSchema = { type: 'string', minLength: 1, maxLength: 255 }
-const androidId = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+:id\/[A-Za-z_][A-Za-z0-9_.]*$/
 const resourceId = { ...text, pattern: androidId.source }
 const unit: ParameterSchema = { type: 'number', minimum: 0, maximum: 1 }
 const delta: ParameterSchema = { type: 'number', minimum: -1, maximum: 1 }
@@ -123,6 +123,7 @@ const rules = [
   rule('pause', 'view', { ms: integer(30000) }),
   rule('tap', 'input', { label: text }, { role: text }),
   rule('tap', 'input', { resourceId }),
+  rule('tap', 'input', { control: projectKey }),
   rule('tap', 'input', point, { orientation }),
   rule('swipe', 'input', { direction: { type: 'string', enum: directions } }),
   rule('swipe', 'input', { ...point, toX: unit, toY: unit, durationMs: integer(10000) }, { orientation }),
@@ -149,7 +150,7 @@ export function stepPermission(action: unknown) {
 export function stepSchema(allow: readonly McpAccess[], project = true) {
   return {
     oneOf: rules
-      .filter((r) => allow.includes(r.access) && (project || !r.parameters.app))
+      .filter((r) => allow.includes(r.access) && (project || (!r.parameters.app && !r.parameters.control)))
       .map((r) => ({
         type: 'object',
         properties: r.parameters,
@@ -168,6 +169,7 @@ export function parseStep(value: unknown, allow: readonly McpAccess[]): Workflow
   if (!allow.includes(selected.access)) throw new AutomationFault('UNAUTHORIZED', 'Step permission disabled')
   validateParameters({ ...selected, description: '', readOnly: false }, value)
   if (Object.hasOwn(value, 'app')) checkProjectKey(value.app)
+  if (Object.hasOwn(value, 'control')) checkProjectKey(value.control)
   for (const field of Object.values(value))
     if (typeof field === 'string' && (!field.trim() || field.includes('\0'))) invalid('Invalid step text')
   if (value.action === 'type' && !isVariableName(value.variable))

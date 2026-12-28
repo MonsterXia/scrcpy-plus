@@ -3,7 +3,7 @@ import { iosKeyCodes, type PhonePlatform } from '../common/automation/phone'
 import { checkContext, isRecord, type AutomationContext } from '../common/automation/protocol'
 import type { WorkflowRun } from '../common/automation/workflow'
 import { bindWorkflowTarget } from '../common/automation/workflowRetry'
-import { missingMappings, type ProjectIssue } from '../common/automation/workflowProject'
+import { mappedControl, missingMappings, type ProjectIssue } from '../common/automation/workflowProject'
 import { malformed, type PhoneRequest } from './phoneSession'
 
 export interface WorkflowTarget {
@@ -43,6 +43,11 @@ function supported({ script, image }: WorkflowRun, platform: PhonePlatform, capa
     if ('resourceId' in step) {
       if (platform !== 'android') return false
       operations.add('apps.top').add('layout.dump')
+    }
+    if ('control' in step) {
+      const selector = mappedControl(script.project, step.control, platform)
+      operations.add('layout.dump')
+      if (selector && 'resourceId' in selector) operations.add('apps.top')
     }
     if (step.action === 'tap' || step.action === 'swipe' || step.action === 'scroll' || step.action === 'type') {
       operations.add('screen.capture').add(step.action === 'type' ? 'input.text' : 'input.' + step.action)

@@ -299,7 +299,8 @@ export class PhoneAutomation {
       : params.recording
     if (script === undefined) invalid('No recording available. Provide a recording or stop one first.')
     const run = parseRun(script, { image: interactive, ...params }, this.policy.allow)
-    if (interactive && 'app' in run.script.steps[0]) invalid('Use phone_test for project steps')
+    if (interactive && ('app' in run.script.steps[0] || 'control' in run.script.steps[0]))
+      invalid('Use phone_test for project steps')
     const deadline =
       Date.now() +
       validateParameters(

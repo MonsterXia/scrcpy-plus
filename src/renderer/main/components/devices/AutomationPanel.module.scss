@@ -206,6 +206,37 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 10px;
 }
+.controlFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 14px;
+  legend {
+    font-weight: 600;
+    padding: 0;
+  }
+  label {
+    margin-top: 6px;
+  }
+  textarea {
+    resize: vertical;
+  }
+}
+.controlRows {
+  max-height: 200px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+  > div {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 5fr);
+    gap: 12px;
+    padding-block: 8px;
+    border-top: 1px solid var(--workspace-line);
+  }
+  span:last-child {
+    white-space: pre-wrap;
+  }
+}
 .danger {
   overflow-wrap: anywhere;
 }
@@ -268,7 +299,8 @@
   .order {
     display: flex;
     gap: 2px;
-    button[data-action='flow-edit-tap'] {
+    button[data-action='flow-edit-tap'],
+    button[data-action='flow-edit-control'] {
       width: auto;
       padding-inline: 6px;
       font-size: inherit;
