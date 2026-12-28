@@ -32,7 +32,7 @@ test('iOS tools bind to the ready USB phone and main frame, validate operations 
     await assert.rejects(f.handlers.get('ios:workspace')(event, f.key, { op: 'apps' }, 'id'), /protocol/)
   }
   await assert.rejects(f.handlers.get('ios:workspace')(f.event, 'ios:airplay-receiver', { op: 'apps' }, 'id'), /disconnected/)
-  const rows = await f.read({ op: 'apps', udid: 'another', path: '/' })
+  const rows = await f.read({ op: 'apps', udid: 'another', path: '/', expectedDeviceId: 99, bundleId: 'org.example.other' })
   assert.deepEqual(JSON.parse(JSON.stringify(seen)), [['verified', '01234567', { op: 'apps' }]])
   assert.equal(rows[0].name, 'Demo')
 })
@@ -43,10 +43,11 @@ test('install uses only a native chooser path and drops cancelled selections bef
     count++
     assert.equal(req.path, '/local/Chosen.ipa')
     assert.equal(req.stagingRoot, undefined)
+    assert.equal(req.expectedDeviceId, undefined)
     assert.equal(root, require('node:path').join('/synthetic', 'ios-ipa-staging'))
   },
     () => new Promise(resolve => { reply = resolve }))
-  const install = () => f.read({ op: 'install', path: '/unexpected/Other.ipa', stagingRoot: '/unexpected' })
+  const install = () => f.read({ op: 'install', path: '/unexpected/Other.ipa', stagingRoot: '/unexpected', expectedDeviceId: 99 })
   const first = install()
   await assert.rejects(f.read({ op: 'uninstall', bundleId: 'example.app' }, 'two'), /busy/)
   const pickFirst = reply
@@ -100,6 +101,12 @@ test('device helper runner accepts fragmented NDJSON, rejects incomplete output 
   await assert.rejects(stream('verified','01234567',{op:'logs'},controller.signal, () => controller.abort(Error('cancelled'))), /cancelled/)
   const lostInstall = runner(head + "console.log(JSON.stringify({installDispatched:true})); process.exitCode=1 })")
   await assert.rejects(lostInstall('verified', '01234567', { op: 'install' }, new AbortController().signal, () => {}), /install-outcome-unknown/)
+  const project = { op: 'install', expectedDeviceId: 13 }
+  const signal = new AbortController().signal
+  await assert.rejects(lostInstall('verified', '01234567', project, signal, () => {}), /install-outcome-unknown/)
+  const rejected = runner(head + "if (JSON.parse(input).expectedDeviceId !== 13) process.exit(1);" +
+    "console.log(JSON.stringify({installDispatched:true})); console.log(JSON.stringify({error:'signature-invalid'})) })")
+  await assert.rejects(rejected('verified', '01234567', project, signal, () => {}), /signature-invalid/)
 })
 
 test('discovery retries only registered IPA files for this profile and device after reconnect or restart', async t => {

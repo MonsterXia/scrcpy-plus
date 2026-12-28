@@ -6,7 +6,8 @@ type Row = IosWorkspaceRows[keyof IosWorkspaceRows]
 // The frozen device helper emits one JSON record per line. Keep streams and
 // terminal operations on the selected USB device for the life of this process.
 export async function runIosHelper(
-  executable: string, udid: string, request: (IosWorkspaceRequest & { path?: string }) | { op: 'cleanupStaging' },
+  executable: string, udid: string,
+  request: (IosWorkspaceRequest & { path?: string; expectedDeviceId?: number }) | { op: 'cleanupStaging' },
   signal: AbortSignal, onRow: (row: Row) => void, stagingRoot?: string, onLogReady?: () => void,
 ) {
   signal.throwIfAborted()
@@ -54,7 +55,9 @@ export async function runIosHelper(
     if (!installDispatched) signal.throwIfAborted()
     if (code !== 0 || !done || pending.trim()) throw Error('device-error')
   } catch (error) {
-    if (installDispatched && !(error instanceof Error && error.message === 'install-failed')) {
+    const rejected = error instanceof Error && (error.message === 'install-failed' ||
+      (request.op === 'install' && request.expectedDeviceId !== undefined && error.message === 'signature-invalid'))
+    if (installDispatched && !rejected) {
       throw Error('install-outcome-unknown', { cause: error })
     }
     throw error

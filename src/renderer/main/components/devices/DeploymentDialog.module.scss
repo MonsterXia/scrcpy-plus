@@ -28,7 +28,8 @@
   align-items: flex-end;
   flex-wrap: wrap;
   gap: 10px;
-  label { display: grid; flex: 1 1 200px; min-width: 0; gap: 4px; }
+  label { display: grid; flex: 1 1 100%; min-width: 0; gap: 4px; }
+  button { flex: 1 1 auto; }
   select { width: 100%; }
 }
 .device { font-size: 14px; }
