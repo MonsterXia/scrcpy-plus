@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Build preload and renderer, then run: node script/check-harmony-mirror.mjs
-// Optionally set MIRROR_TEST_EVIDENCE to save simulated failure cards and issue previews.
+// Optionally set MIRROR_TEST_EVIDENCE to save failure cards, issue and rewind previews.
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createRequire } from 'node:module'
 import { _electron } from 'playwright-core'
 import { Desktop } from '../test/device-regression/desktop.mjs'
+import { verifyRewind } from '../test/fixtures/report-rewind.mjs'
 
 const require = createRequire(import.meta.url)
 
@@ -213,7 +214,7 @@ try {
       await page.getByText(labels.reportRecording, { exact: true }).waitFor({ timeout: 5000 })
       await app.evaluate((_, ids) => global.mirrorFixture.actions(...ids), [first.id, second.id])
     }
-    await page.getByRole('button', { name: labels.reportTitle }).click()
+    await page.getByRole('button', { name: labels.reportTitle, exact: true }).click()
     const dialog = page.getByRole('dialog')
     const button = name => dialog.getByRole('button', { name, exact: true })
     const preview = dialog.locator('pre')
@@ -339,6 +340,10 @@ try {
   }
   console.log('Offline reports match both previews with device info, PNG, selected logs and confirmed actions, cancellation and removal')
   console.log('GitHub, Jira and ZenTao previews match isolated keyboard copies in both languages without changing the report')
+  for (const [channel, target] of [first, second].entries()) {
+    const labels = require(`../src/common/langs/${target.language}.json`)
+    await verifyRewind(app, profile, target, labels, channel)
+  }
   const initial = await calls()
   const starts = initial.filter(call => call.channel === 'startCaptureScreen')
   assert.deepEqual(starts.map(call => [call.key, call.args[1]]), [['mirror-a', 0.5], ['mirror-b', 0.5]])
@@ -394,7 +399,7 @@ try {
   const labels = require('../src/common/langs/zh-CN.json')
   await reopened.page.locator('[aria-controls="screencast-tools"]').click()
   await reopened.page.getByText(labels.mirrorPreferenceRetry, { exact: true }).waitFor()
-  await reopened.page.getByRole('button', { name: labels.reportTitle }).click()
+  await reopened.page.getByRole('button', { name: labels.reportTitle, exact: true }).click()
   const noFrame = reopened.page.getByRole('dialog')
   await noFrame.getByRole('button', { name: labels.reportAddImage }).click()
   await noFrame.locator('pre').filter({ hasText: labels.reportNoFrame }).waitFor()

@@ -7,6 +7,8 @@ import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ScreenshotEditor from './ScreenshotEditor'
 import ReportSteps, { describeStep } from './ReportSteps'
 import ReportLogs, { type LogSelection } from './ReportLogs'
+import ReportClip, { seconds } from './ReportClip'
+import { frameEnd, trimRewind, type RewindClip } from '../lib/rewindBuffer'
 import IssueTemplates from './IssueTemplates'
 import Style from './ProblemReport.module.scss'
 
@@ -14,9 +16,12 @@ interface Props {
   capture: () => HTMLCanvasElement | undefined
   dismiss: () => void
   restoreFocus: () => void
+  rewind?: { token: string; clip: RewindClip }
+  rewindFailed: boolean
+  discardRewind: () => void
 }
 
-export default observer(function ProblemReport({ capture, dismiss, restoreFocus }: Props) {
+export default observer(function ProblemReport({ capture, dismiss, restoreFocus, rewind, rewindFailed, discardRewind }: Props) {
   const [stamp] = useState(() => new Date().toISOString())
   const [details, setDetails] = useState<ReportDetails>()
   const [removed, setRemoved] = useState<string[]>([])
@@ -27,6 +32,8 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
   const [unavailable, setUnavailable] = useState(false)
   const [steps, setSteps] = useState<ReportAction[]>([])
   const [logs, setLogs] = useState<LogSelection>()
+  const [selection, select] = useState({ first: 0, last: (rewind?.clip.frames.length ?? 1) - 1, attached: false })
+  const attachment = selection.attached && rewind
   const [status, setStatus] = useState<'idle' | 'saving' | 'failed' | 'saved' | 'expired'>('idle')
   const saving = status === 'saving'
   useEffect(() => {
@@ -70,6 +77,8 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
       : t(details?.history ? 'reportNoActions' : 'reportNotRecording'), '',
     logs?.missing ? logStatus[logs.missing] : logs ? t('reportLogSection') + '\n' + logs.text : t('reportNoLogs'), '',
     image ? t(annotated ? 'markApplied' : 'screenshot') : t(unavailable ? 'reportNoFrame' : 'reportNoImage'),
+    ...attachment ? [t('rewindIncluded', { duration: seconds(frameEnd(attachment.clip, selection.last)
+      - attachment.clip.frames[selection.first].ms) })] : [],
   ].join('\n')
   const preview: ReportPreview = { text, screenshot: image, logToken: logs?.token,
     actionToken: steps.length ? details?.history?.token : undefined }
@@ -90,6 +99,10 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
   async function save() {
     setStatus('saving')
     try {
+      if (attachment) {
+        const { webm } = trimRewind(attachment.clip, selection.first, selection.last)
+        preview.rewind = { token: attachment.token, webm }
+      }
       const result = await main.saveProblemReport(preview)
       setStatus(result === 'expired' ? 'expired' : result ? 'saved' : 'idle')
     } catch {
@@ -122,6 +135,9 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
         else selectImage()
       }}>{t(image ? 'reportRemoveImage' : 'reportAddImage')}</button>
       {image && <button type="button" onClick={() => setEditing(true)}>{t('markTitle')}</button>}
+      {rewindFailed && <p role="alert">{t('rewindUnavailable')}</p>}
+      {rewind && <ReportClip clip={rewind.clip} selection={selection} change={select}
+        discard={() => { setStatus('idle'); discardRewind() }} />}
       {details?.history?.steps.length ? <ReportSteps history={details.history} onChange={setSteps} /> : null}
       <ReportLogs device={details?.model || t('reportCurrentPane')} onChange={setLogs} />
       <h3>{t('reportPreview')}</h3>
@@ -129,7 +145,7 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus 
       {image && <img src={image} alt={t('screenshot')} />}
       <IssueTemplates disabled={!details || logs?.missing === 'reportReading'} source={{
         steps: [description, ...steps.map(describeStep)].filter(Boolean).join('\n'),
-        environment, hasLogs: !!logs?.token, editedImage: !!image && annotated,
+        environment, hasLogs: !!logs?.token, editedImage: !!image && annotated, hasRewind: !!attachment,
       }} />
       {status === 'expired' && <p role="alert">{t('reportExpired')}</p>}
       {status === 'failed' && <p role="alert">{t('reportFailed')}</p>}

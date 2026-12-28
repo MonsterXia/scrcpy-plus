@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { LaunchRequest, LaunchResult } from 'common/androidLaunch'
 import { withAndroidAdb } from './android'
 import { androidStartBundle, currentUser, isActivity, packageArgument, shell, uniquePackageUid } from './androidApps'
-import { androidDumpLayout, resumedActivity } from './androidInspection'
+import { androidDumpLayout, AndroidHierarchyFileMissing, resumedActivity } from './androidInspection'
 
 async function priorState(adb: Adb, user: string, name: string, signal: AbortSignal): Promise<LaunchResult['before']> {
   const uid = await uniquePackageUid(adb, user, name, signal)
@@ -79,12 +79,15 @@ export async function measureLaunch(key: string, request: LaunchRequest, cancel:
         lease.assertCurrent()
         await currentUser(adb, signal, user)
         const foreground = await resumedActivity(adb, signal)
-        // Activity transitions can briefly leave no resumed record.
-        if (!foreground) {
+        // Retry the whole observation, including identity checks, on a transient missing dump.
+        const xml = foreground && await androidDumpLayout(target, 4 * 1024 * 1024, signal).catch((error: unknown) => {
+          if (error instanceof AndroidHierarchyFileMissing) return undefined
+          throw error
+        })
+        if (!foreground || !xml) {
           await delay(250, undefined, { signal })
           continue
         }
-        const xml = await androidDumpLayout(target, 4 * 1024 * 1024, signal)
         const match = hasTarget(xml, request)
         const after = await resumedActivity(adb, signal)
         await currentUser(adb, signal, user)

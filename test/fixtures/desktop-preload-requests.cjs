@@ -32,7 +32,7 @@ const args = {
   restoreMirrorGroup: [{ layout: 'merged', members: [{ id: 'android/android:fixture' }] }],
   compareMirror: [{ command: 'capture', requestId: 'test', mirrorId: 'mirror', deviceKey: key }],
   applyMirrorLayout: [{ layout: 'side-by-side', deviceKeys: [key] }], showMergedMirrors: [],
-  setReportRecording: [false], reportLogs: [], replyReportLogs: ['request', 'unavailable'],
+  setReportRecording: [false], setReportRewind: [false], reportLogs: [], replyReportLogs: ['request', 'unavailable'],
   reportDetails: [], saveProblemReport: [{ text: 'Sample report' }],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start', true],
   resetMirrorPreference: [], harmonyQuality: [1, 0.5],
