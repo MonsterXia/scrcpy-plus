@@ -21,6 +21,7 @@ Object.assign(window, {
   main: {
     getLanguage: async () => 'zh-CN',
     mirrorPin: async () => emit('mirrorPinChanged', { windowId: 1, pinned: false }),
+    mirrorFrame: async () => emit('mirrorFrameChanged', { windowId: 1, borderless: false }),
     mirrorOpacity: async change => emit('mirrorOpacityChanged', { windowId: 1, percent: change?.percent ?? 100 }),
     on(channel: string, handler: (...args: unknown[]) => void) {
       const forward = (event: Event) => handler(...(event as CustomEvent<unknown[]>).detail)

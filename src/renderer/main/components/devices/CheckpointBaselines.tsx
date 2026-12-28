@@ -9,10 +9,11 @@ import {
   baselineLimit, baselineMatch, noteLimit, type BaselineEntry, type BaselineImage, type BaselineInfo,
 } from 'common/automation/checkpointBaseline'
 import Style from './CheckpointBaselines.module.scss'
+import { VisualCheck } from './VisualCheck'
+import { RegionEditor } from './RegionEditor'
 
 const reasons = {
   missing: () => t('baselineUnavailable'),
-  compatible: () => t('baselineCompatible'),
   checkpoint: () => t('baselineCheckpoint'),
   size: () => t('baselineSize'),
   platform: () => t('baselinePlatform'),
@@ -25,7 +26,7 @@ function details({ platform, width, height, rotation, capturedAt }: Omit<Baselin
 }
 
 function Preview({ png, name, side, failed }: {
-  png: Uint8Array; name: string; side: 'saved' | 'current'; failed: () => void
+  png: Uint8Array; name: string; side: 'saved' | 'current' | 'editor'; failed: () => void
 }) {
   const [url, setUrl] = useState('')
   useEffect(() => {
@@ -50,12 +51,14 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
   const [writing, setWriting] = useState(false)
   const [error, setError] = useState(false)
   const [broken, setBroken] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState<'replace' | 'delete'>()
   const savedPicker = useRef<HTMLSelectElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     // A disabled or removed action can drop keyboard focus onto the document.
-    if (!pending && !writing && document.activeElement === document.body) {
+    const active = document.activeElement
+    if (!pending && !writing && (active === document.body || active?.matches(':disabled'))) {
       const target = savedPicker.current ?? closeButton.current
       target?.focus()
     }
@@ -129,7 +132,7 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
             <Preview key={saved.id + saved.info.capturedAt} side="saved" png={saved.png} name={saved.info.note}
               failed={() => setSaved(undefined)} />
             <small>{details(saved.info)}</small>
-          </> : pending ? <p>{t('workspaceLoading')}</p> : selected ? <p role="alert">{t('baselineMissing')}</p>
+          </> : pending ? <p>{t('workspaceLoading')}</p> : selected ? <p role="alert" data-visual-verdict="unavailable">{t('baselineMissing')}</p>
             : !error && <p data-flow="baseline-empty">{t('baselineNone')}</p>}
         </section>
         {checkpoint && <section>
@@ -147,13 +150,18 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
             <Preview key={frame} side="current" png={current.png} name={names.get(row.device) ?? t('baselineChoose')}
               failed={() => setBroken(true)} />
             <small>{details({ ...current.metadata, platform: row.platform })}</small>
-          </> : row?.shot.status === 'platform' ? <p role="status">{t('checkpointPlatform')}</p>
+          </> : row?.shot.status === 'platform' ? <p role="status" data-visual-verdict="unavailable">{t('checkpointPlatform')}</p>
             : row && !match && <p>{t('baselineUnavailable')}</p>}
         </section>}
       </div>
-      {match && row?.shot.status !== 'platform' && <p role="status" data-baseline-match={match}>{reasons[match]()}</p>}
+      {match === 'compatible' ? saved && current && <div inert={writing} data-baseline-match={match} title={t('baselineCompatible')}>
+        <VisualCheck saved={saved} current={current.png} />
+      </div> : match && row?.shot.status !== 'platform' && <p role="status" data-visual-verdict="unavailable"
+        data-baseline-match={match}>{reasons[match]()}</p>}
       {full && <p>{t('baselineLimit', { count: baselineLimit })}</p>}
       <div className={Style.actions}>
+        {saved && <button type="button" data-action="baseline-regions" disabled={pending}
+          onClick={() => setEditing(true)}>{t('regionTitle', { count: saved.info.regions?.length ?? 0 })}</button>}
         {current && <>
           <label>{t('baselineNote')}
             <input data-flow="baseline-note" disabled={pending} maxLength={noteLimit} value={note}
@@ -168,6 +176,16 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
           onClick={() => setConfirm('delete')}>{t('baselineDelete')}</button>}
       </div>
     </div>
+    {editing && saved && <RegionEditor saved={saved} close={() => setEditing(false)} applied={next => {
+      setSaved(next)
+      setEntries(entries.map(item => item.id === next.id ? { id: next.id, info: next.info } : item))
+      setEditing(false)
+    }}>
+      <Preview side="editor" png={saved.png} name={saved.info.note} failed={() => {
+        setEditing(false)
+        setSaved(undefined)
+      }} />
+    </RegionEditor>}
     {confirm && <ConfirmDialog visible title={t(confirm === 'delete' ? 'baselineDelete' : 'baselineReplace')}
       message={t(confirm === 'delete' ? 'baselineDeleteConfirm' : 'baselineReplaceConfirm', { note: label })}
       confirmLabel={t(confirm === 'delete' ? 'flowDelete' : 'flowReplace')}
