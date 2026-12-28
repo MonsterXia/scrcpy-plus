@@ -56,6 +56,30 @@ test('untrusted issue references cannot carry extra data, invalid IDs or out-of-
   assert.equal(calls.length, 0)
 })
 
+test('a platform skip and the failing assertion retain their separate original step numbers', async () => {
+  const { run, handle } = fixture(['android:sample'], async op => {
+    if (op === 'apps.top') return { name: 'org.other' }
+  })
+  const script = { version: 1, steps: [
+    { action: 'pause', ms: 1 },
+    { action: 'tap', label: 'private', platform: 'ios' },
+    { action: 'assert_app', name: 'org.expected', platform: 'android' },
+  ] }
+  const { runInfo, report } = await run(script.steps)
+  const result = report.results[0]
+  assert.deepEqual(result.platformSkips.map(step => step.index), [2])
+  assert.deepEqual(result.steps.map(step => step.index), [1, 3])
+  const { issueText, issueId } = await handle({
+    command: 'preview-issue', runId: runInfo.id, row: 0, description: '',
+  })
+  assert.match(issueText, /Failed step 3/)
+  const selected = reproductionScript(script, { issueId, total: 3, platform: result.platform,
+    indices: result.steps.map(step => step.index), uncertain: false })
+  assert.deepEqual(parseWorkflow(selected).steps, [script.steps[0], script.steps[2]])
+  assert.deepEqual(selected.reproduction.indices, [1, 3])
+  assert.doesNotMatch(JSON.stringify(selected), /private|android:sample/)
+})
+
 test('a reviewed issue, a fresh-profile failure and a verified fix share a reference but no bindings', async () => {
   const steps = [{ action: 'type', variable: 'privateInput' }, { action: 'assert_app', name: 'org.expected' }]
   let fixed = false
