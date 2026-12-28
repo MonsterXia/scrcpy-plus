@@ -29,6 +29,7 @@ interface BundleDump {
     label?: unknown
     isSystemApp?: unknown
     versionName?: unknown
+    versionCode?: unknown
     apiTargetVersion?: unknown
     vendor?: unknown
   }
@@ -268,7 +269,9 @@ function appRoute(key: string, scope: HarmonyAppScope) {
   return bindHdcRoute(key, scope.connectionGeneration)
 }
 
-async function installDesktopPackage(key: string, file: string, scope: HarmonyAppScope): Promise<InstallResult> {
+export async function installDesktopPackage(
+  key: string, file: string, scope: HarmonyAppScope, beforeDispatch?: () => void,
+): Promise<InstallResult> {
   let route: AppRoute
   let dispatched = false
   try {
@@ -278,6 +281,7 @@ async function installDesktopPackage(key: string, file: string, scope: HarmonyAp
     await target.install(file, () => {
       // Mixed-case HAPs may have been copied asynchronously since the last check.
       route.assertCurrent()
+      beforeDispatch?.()
       dispatched = true
     })
   } catch (error) {
@@ -314,7 +318,8 @@ export function init(c: DeviceClient) {
     const owner = appRoute(key, scope)
     return { names: await getBundles(key, system, undefined, owner.shell), scope }
   })
-  handleEvent('installBundle', installDesktopPackage)
+  handleEvent('installBundle', (key: string, file: string, scope: HarmonyAppScope) =>
+    installDesktopPackage(key, file, scope))
   handleEvent('uninstallBundle', uninstallDesktopPackage)
   handleEvent('getBundleInfos', async (key: string, names: string[], scope: HarmonyAppScope) =>
     getBundleInfos(key, names, undefined, appRoute(key, scope)))
