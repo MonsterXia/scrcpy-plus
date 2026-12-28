@@ -8,6 +8,16 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
 
 $pkg = Get-Content package.json -Raw | ConvertFrom-Json
 $installer = (Resolve-Path "release/$($pkg.version)/$($pkg.productName)-$($pkg.version)-win-x64.exe").Path
+. "$PSScriptRoot/lib/windows-signature.ps1"
+$signing = $env:WINDOWS_SIGNING ?? 'unsigned'
+if ($env:GITHUB_JOB -eq 'windows-signed-release' -and $signing -cne 'required') {
+  throw 'The Windows signing job cannot accept unsigned artifacts'
+}
+$receipt = Get-VerifiedWindowsArtifact $installer $signing $env:WINDOWS_PUBLISHER $pkg.version
+if ($receipt.productVersion -cne $pkg.version) { throw 'NSIS installer version mismatch' }
+$unpacked = Join-Path (Split-Path $installer) "win-unpacked/$($pkg.productName).exe"
+$receipt.application = Get-VerifiedWindowsArtifact $unpacked $signing $env:WINDOWS_PUBLISHER $pkg.version
+Write-Host "Windows signing: $signing. Installer and application: $($receipt.authenticodeStatus)"
 $installDir = Join-Path $env:RUNNER_TEMP ('Scrcpy Harmony Installed ' + [guid]::NewGuid())
 $executable = Join-Path $installDir "$($pkg.productName).exe"
 function Install-AtTestPath([string]$package, [string]$mode = 'currentuser', [string]$options = '') {
@@ -22,6 +32,10 @@ function Install-AtTestPath([string]$package, [string]$mode = 'currentuser', [st
   }
   # Do not compare the historical upgrade baseline against current resource pins.
   if ($package -eq $installer) {
+    $installed = Get-VerifiedWindowsArtifact $executable $signing $env:WINDOWS_PUBLISHER $pkg.version
+    if ($installed.sha256 -cne $receipt.application.sha256) { throw 'Installed application hash mismatch' }
+    $uninstaller = Join-Path $installDir "Uninstall $($pkg.productName).exe"
+    $receipt.uninstaller = Get-VerifiedWindowsArtifact $uninstaller $signing $env:WINDOWS_PUBLISHER $pkg.version
     # Check on fresh installation, after an upgrade, and in both installation modes.
     foreach ($name in @('d3dcompiler_47.dll', 'StdUtils.dll')) {
       $localCopies = @(Get-ChildItem -LiteralPath $installDir -Filter $name -Recurse -Force)
@@ -73,7 +87,6 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Installed Android USB package check failed' }
   node script/check-ui-package.mjs (Join-Path $installDir 'resources')
   if ($LASTEXITCODE -ne 0) { throw 'Installed UI asset check failed' }
-  Write-Host "Installer Authenticode: $((Get-AuthenticodeSignature -LiteralPath $installer).Status)"
   if ($env:IOS_SIGN_RELEASE_DIR) {
     & $env:IOS_PYTHON script/ios-sign/kit.py seal $env:IOS_SIGN_RELEASE_DIR (Join-Path $installDir 'resources/ios-provisioning') $installer
     if ($LASTEXITCODE -ne 0) { throw 'Installed signing helper differs from its source kit' }
@@ -159,3 +172,12 @@ foreach ($link in $userLinks) {
   if (Test-Path -LiteralPath $link) { throw "Per-machine install wrote per-user shortcut $link" }
 }
 Uninstall-FromTestPath 'allusers'
+
+$receipt.sourceCommit = $env:GITHUB_SHA
+$receipt.runUrl = "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+$receipt.installer = Split-Path $installer -Leaf
+$receipt.version = $pkg.version
+$receipt.signing = $signing
+$receipt.nsis7zSha256 = $extractorHash
+$receipt.installationAndStartup = 'passed'
+$receipt | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path (Split-Path $installer) 'verification-win-x64.json')

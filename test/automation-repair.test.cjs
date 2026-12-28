@@ -118,6 +118,23 @@ test('review and rejection are read-only, saving keeps the original and only a s
   assert.deepEqual(f.calls.filter(item => item.op.startsWith('input.')).map(item => item.op), ['input.tap', 'input.text'])
 })
 
+test('platform skips preserve the original repair index and scope of the saved copy', async t => {
+  const f = setup(t)
+  f.script.steps[0].platform = 'ios'
+  f.script.steps[1].platform = 'android'
+  const { report, runInfo } = await f.run()
+  assert.equal(report.results[0].platformSkips[0].index, 1)
+  assert.equal(report.results[0].steps[0].index, 2)
+  assert.deepEqual(runInfo.repairRows, [0])
+  const { repair } = await f.preview()
+  assert.equal(repair.index, 2)
+  const { saved } = await f.save(repair.choices[0].id)
+  const expected = structuredClone(f.script)
+  expected.steps[1].label = 'Submit'
+  assert.deepEqual(saved, [{ name: 'copy', script: expected }])
+  assert.ok(!f.calls.some(({ op }) => op.startsWith('input.')))
+})
+
 test('repair copies preserve project mappings and reject a changed application', async t => {
   const f = setup(t)
   f.phone.capabilities = Object.fromEntries(
