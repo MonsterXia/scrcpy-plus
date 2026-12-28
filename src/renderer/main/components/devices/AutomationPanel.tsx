@@ -651,7 +651,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
                 // implicitly selected for a trial of the saved copy.
                 clearResults()
                 setSelected([])
-                setValues({})
+                bindings.clear()
                 setPanel('library')
                 setNotice(t('repairSaved'))
                 requestAnimationFrame(() => libraryButton.current?.focus())

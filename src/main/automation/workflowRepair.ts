@@ -106,7 +106,9 @@ export class WorkflowRepair {
     // Keep only per-run input tags and the validated script digest, never
     // bindings, screen data or a device lease from the failed execution.
     const filter = new Recording()
-    for (const value of Object.values(run.variables)) filter.excludeInput(value)
+    // A shared screen can echo another device's input as well as its own.
+    for (const bindings of run.variablesByDevice?.values() ?? [run.variables])
+      for (const value of Object.values(bindings)) filter.excludeInput(value)
     this.previous = { id: info.id, version: scriptVersion(run.script), failures, filter }
     return [...failures.keys()]
   }
