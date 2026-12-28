@@ -12,16 +12,49 @@ interface Session extends ReportHistory {
 }
 
 const sessions = new WeakMap<WebContents, Session>()
+const rewinds = new WeakMap<WebContents, { token: string; current: () => boolean; controller: AbortController }>()
 
 function active(sender: WebContents) {
   const session = sessions.get(sender)
   if (!session || session.current()) return session
-  stop(sender)
+  stopRecording(sender)
 }
 
-function stop(sender: WebContents) {
+function stopRecording(sender: WebContents) {
   if (!sessions.delete(sender)) return
   if (!sender.isDestroyed()) sender.send('reportRecordingStopped')
+}
+
+// Frames remain in the mirror. Each opt-in authorizes only that connection
+// and document, even if the same WebContents is re-enabled immediately.
+function setRewind(sender: WebContents, current?: () => boolean) {
+  const previous = rewinds.get(sender)
+  if (previous) {
+    rewinds.delete(sender)
+    previous.controller.abort()
+    if (!sender.isDestroyed()) sender.send('reportRewindStopped', previous.token)
+  }
+  if (!current?.()) return
+  const token = randomUUID()
+  rewinds.set(sender, { token, current, controller: new AbortController() })
+  return token
+}
+
+function rewindFor(sender: WebContents, token: string) {
+  const rewind = rewinds.get(sender)
+  if (!rewind || token !== rewind.token) return
+  const { signal } = rewind.controller
+  const valid = () => {
+    if (!signal.aborted && !rewind.current()) setRewind(sender)
+    return !signal.aborted
+  }
+  return { valid, signal }
+}
+
+// A retiring mirror invalidates both independent toolbar controls.
+function stop(sender: WebContents) {
+  setRewind(sender)
+  stopRecording(sender)
 }
 
 function start(sender: WebContents, current: () => boolean) {
@@ -99,4 +132,6 @@ function harmonyInput(sender: WebContents, input: ScreencastInputAction) {
   return entry(sender, 'input')
 }
 
-export const reportActions = { start, stop, valid, snapshot, native, touch, harmonyInput, harmonyKey }
+export const reportActions = {
+  start, stop, stopRecording, setRewind, rewindFor, valid, snapshot, native, touch, harmonyInput, harmonyKey,
+}

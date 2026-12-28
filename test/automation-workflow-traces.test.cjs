@@ -99,7 +99,8 @@ test('candidates are unselected and time bounded, and only checked edits join th
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   t.after(() => React.act(async () => root.unmount()))
   await React.act(async () => root.render(React.createElement(WorkflowIssue,
-    { index: 0, runId: 6, row, verdict: 'assertionFailed' })))
+    { index: 0, runId: 6, row, verdict: 'assertionFailed', platform: 'android',
+      script: { version: 1, project, steps } })))
   const find = q => document.querySelector(q)
   const click = el => React.act(async () => el.click())
   const set = (el, value) => React.act(async () => {
@@ -146,6 +147,7 @@ test('candidates are unselected and time bounded, and only checked edits join th
   await preview()
   assert.match(body(), /my note[\s\S]+match A\n    at <frame>/)
   assert.doesNotMatch(body(), /sensitive|match B|outside|late last line|other app|private/)
+  assert.ok(find('[data-flow="reproduction"]'))
   await click(find('[data-action="flow-issue-save"]'))
   assert.equal(new JSDOM(written).window.document.querySelector('pre').textContent, body())
   await revise()

@@ -22,6 +22,8 @@ export async function androidScreencap(key: string, attachment?: number) {
   return (await captureAndroidPng(key, undefined, undefined, attachment)).toString('base64')
 }
 
+export class AndroidHierarchyFileMissing extends Error {}
+
 export function androidDumpLayout(key: AndroidTarget, maxBytes = 16 * 1024 * 1024, signal?: AbortSignal) {
   return withAndroidAdb(key, async adb => {
     const file = `/data/local/tmp/scrcpy-plus-ui-${randomUUID()}.xml`
@@ -30,6 +32,10 @@ export function androidDumpLayout(key: AndroidTarget, maxBytes = 16 * 1024 * 102
     // Return only the captured XML and clean up on normal exit or interruption.
     const command = `trap 'rm -f ${file}' EXIT; uiautomator dump ${file} >/dev/null 2>&1 && cat ${file}`
     const xml = (await readAndroidShellOutput(adb, command, maxBytes, 30000, signal)).toString('utf8').trim()
+    // During an activity transition dump can exit successfully without writing its file.
+    if (xml === `cat: ${file}: No such file or directory`) {
+      throw new AndroidHierarchyFileMissing('Android did not return a UI Automator hierarchy')
+    }
     if (!/^(?:<\?xml[^?]*\?>\s*)?<hierarchy\b/.test(xml) || !xml.endsWith('</hierarchy>')) {
       throw new Error('Android did not return a UI Automator hierarchy')
     }

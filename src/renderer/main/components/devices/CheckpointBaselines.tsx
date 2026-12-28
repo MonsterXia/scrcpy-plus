@@ -10,6 +10,7 @@ import {
 } from 'common/automation/checkpointBaseline'
 import Style from './CheckpointBaselines.module.scss'
 import { VisualCheck } from './VisualCheck'
+import { RegionEditor } from './RegionEditor'
 
 const reasons = {
   missing: () => t('baselineUnavailable'),
@@ -25,7 +26,7 @@ function details({ platform, width, height, rotation, capturedAt }: Omit<Baselin
 }
 
 function Preview({ png, name, side, failed }: {
-  png: Uint8Array; name: string; side: 'saved' | 'current'; failed: () => void
+  png: Uint8Array; name: string; side: 'saved' | 'current' | 'editor'; failed: () => void
 }) {
   const [url, setUrl] = useState('')
   useEffect(() => {
@@ -50,6 +51,7 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
   const [writing, setWriting] = useState(false)
   const [error, setError] = useState(false)
   const [broken, setBroken] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [confirm, setConfirm] = useState<'replace' | 'delete'>()
   const savedPicker = useRef<HTMLSelectElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -158,6 +160,8 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
         data-baseline-match={match}>{reasons[match]()}</p>}
       {full && <p>{t('baselineLimit', { count: baselineLimit })}</p>}
       <div className={Style.actions}>
+        {saved && <button type="button" data-action="baseline-regions" disabled={pending}
+          onClick={() => setEditing(true)}>{t('regionTitle', { count: saved.info.regions?.length ?? 0 })}</button>}
         {current && <>
           <label>{t('baselineNote')}
             <input data-flow="baseline-note" disabled={pending} maxLength={noteLimit} value={note}
@@ -172,6 +176,16 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
           onClick={() => setConfirm('delete')}>{t('baselineDelete')}</button>}
       </div>
     </div>
+    {editing && saved && <RegionEditor saved={saved} close={() => setEditing(false)} applied={next => {
+      setSaved(next)
+      setEntries(entries.map(item => item.id === next.id ? { id: next.id, info: next.info } : item))
+      setEditing(false)
+    }}>
+      <Preview side="editor" png={saved.png} name={saved.info.note} failed={() => {
+        setEditing(false)
+        setSaved(undefined)
+      }} />
+    </RegionEditor>}
     {confirm && <ConfirmDialog visible title={t(confirm === 'delete' ? 'baselineDelete' : 'baselineReplace')}
       message={t(confirm === 'delete' ? 'baselineDeleteConfirm' : 'baselineReplaceConfirm', { note: label })}
       confirmLabel={t(confirm === 'delete' ? 'flowDelete' : 'flowReplace')}

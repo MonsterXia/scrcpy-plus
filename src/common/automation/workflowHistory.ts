@@ -7,6 +7,7 @@ export type OutcomeCounts = Record<(typeof outcomes)[number], number>
 
 export interface HistoryEntry extends OutcomeCounts {
   id: number
+  issueId?: string
   // A retry can outlive the original summary or start after retention was enabled.
   retryOf?: number | null
   version: string

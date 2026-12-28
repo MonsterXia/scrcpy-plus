@@ -65,6 +65,26 @@ test('a project keeps its platform mappings across desktop export and fresh-prof
   assert.deepEqual(await desktop()(read), { imported: script })
 })
 
+test('a reproduction is a standalone JSON file with no sidecar, imported and validated offline', async t => {
+  const { file, dir, handle, desktop } = await fixture(t)
+  const reproduction = {
+    issueId: '5eb76774-bac3-44c6-a538-6f305bd38604', platform: 'android',
+    total: 3, indices: [1, 3], uncertain: true,
+  }
+  const reviewed = { ...script, reproduction }
+  assert.deepEqual(await handle({ command: 'export-file', script: reviewed }), { exportStatus: 'saved' })
+  assert.deepEqual(await fs.readdir(dir), [path.basename(file)])
+  assert.deepEqual(await desktop()(read), { imported: reviewed })
+  let output = ''
+  const result = await runCli(['workflow', 'validate', '--file', file, '--profile', dir, '--json'], {
+    signal: new AbortController().signal, stdout: s => { output += s }, stderr: assert.fail,
+  })
+  assert.equal(result, 0)
+  assert.deepEqual(JSON.parse(output).data, { version: 1, steps: 2, variables: ['input1'] })
+  await fs.writeFile(file, JSON.stringify({ ...reviewed, reproduction: { ...reproduction, input: 'private' } }))
+  assert.deepEqual(await desktop()(read), invalid)
+})
+
 test('one desktop file previews in a fresh profile and passes CLI and MCP validation offline', async t => {
   const { dir, file, handle, desktop, calls } = await fixture(t)
   assert.deepEqual(await handle(save), { exportStatus: 'saved' })

@@ -16,6 +16,7 @@ export interface ReportHistory {
   steps: ReportAction[]
 }
 export type IpcSetReportRecording = (enabled: boolean) => Promise<boolean>
+export type IpcSetReportRewind = (enabled: boolean) => Promise<string | undefined>
 
 export interface ReportDetails extends ReportEnvironment {
   client: string
@@ -29,6 +30,7 @@ export interface ReportPreview {
   screenshot?: string
   logToken?: string
   actionToken?: string
+  rewind?: { token: string; webm: Uint8Array }
 }
 
 export type IpcReportDetails = () => Promise<ReportDetails>

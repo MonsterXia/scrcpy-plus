@@ -125,6 +125,7 @@ global.mirrorFixture = {
     reportActions.harmonyInput(a, { type: 'text', text: 'fixture-private-passcode' })?.()
   },
   retireLogs() { stream.generation++ },
+  retireReport(id) { reportActions.stop(documents.get(id).win.webContents) },
   enableSaving(id) { documents.get(id).save = true },
   generation(id) { return documents.get(id).generation ?? 0 },
   close(id) { documents.get(id).win.close() },

@@ -8,6 +8,87 @@ function mirror() {
 }
 const key = (keyCode = 3) => ({ type: 'key', keyCode })
 
+test('rewind consent belongs to one connection and expires on replacement or device retirement', () => {
+  const a = mirror(), b = mirror()
+  assert.equal(actions.setRewind(a, () => false), undefined)
+  let connected = true
+  const first = actions.setRewind(a, () => connected)
+  const other = actions.setRewind(b, () => true)
+  assert.equal(actions.rewindFor(b, first), undefined)
+  const original = actions.rewindFor(a, first)
+  assert.ok(original.valid())
+  connected = false
+  assert.equal(original.valid(), false)
+  assert.ok(original.signal.aborted)
+  connected = true
+  assert.equal(actions.rewindFor(a, first), undefined)
+  const next = actions.setRewind(a, () => true)
+  const lease = actions.rewindFor(a, next)
+  const replacement = actions.setRewind(a, () => true)
+  assert.equal(lease.valid(), false)
+  assert.ok(actions.rewindFor(a, replacement).valid())
+  actions.stop(a)
+  actions.stop(a)
+  assert.equal(actions.rewindFor(a, replacement), undefined)
+  assert.deepEqual(a.sent, [first, next, replacement].map(token => ['reportRewindStopped', token]))
+  assert.ok(actions.rewindFor(b, other).valid())
+  assert.deepEqual(b.sent, [])
+})
+
+test('stopping action recording or rewind leaves the other running', () => {
+  const a = mirror()
+  actions.start(a, () => true)
+  const token = actions.setRewind(a, () => true)
+  actions.stopRecording(a)
+  assert.ok(actions.rewindFor(a, token).valid())
+  actions.start(a, () => true)
+  actions.native(a, key())()
+  actions.setRewind(a)
+  assert.equal(actions.rewindFor(a, token), undefined)
+  assert.deepEqual(actions.snapshot(a).steps.map(s => s.kind), ['home'])
+  assert.deepEqual(a.sent, [['reportRecordingStopped'], ['reportRewindStopped', token]])
+})
+
+test('native disconnect stops only the affected merged view, then close stops its neighbor', async t => {
+  const f = require('./helpers/native-mirror-window.cjs')()
+  t.after(() => f.nativeMirrors.dispose())
+  const host = { webContents: { mainFrame: {} } }
+  const leases = []
+  for (const id of ['a', 'b']) {
+    await f.nativeMirrors.start({ key: 'android:' + id, connectionId: id, name: 'Phone', platform: 'android' })
+    const win = f.windows.at(-1)
+    await f.invoke('nativeMirrorOpen', win)
+    win.mirrorHost = host
+    const sender = win.mirrorView.webContents
+    const source = f.nativeMirrors.reportSource({ sender, senderFrame: sender.mainFrame })
+    const token = f.reportActions.setRewind(sender, source.connected)
+    leases.push(f.reportActions.rewindFor(sender, token))
+  }
+  f.backends[0].state('disconnected')
+  assert.ok(leases[0].signal.aborted)
+  assert.ok(leases[1].valid())
+  f.windows[1].destroy()
+  assert.ok(leases[1].signal.aborted)
+})
+
+test('Harmony USB replacement retires rewind even when the original window survives', t => {
+  const h = require('./helpers/screencast-main.cjs').screencastMain()
+  const phone = { key: 'synthetic-target', platform: 'harmony', name: 'Phone', connectionGeneration: 1, state: 'ready' }
+  h.show(phone)
+  t.after(() => h.close())
+  const sender = h.current().webContents
+  const token = h.reportActions.setRewind(sender, () => true)
+  const lease = h.reportActions.rewindFor(sender, token)
+  h.reconcileConnection(phone.key)
+  assert.ok(lease.signal.aborted)
+  const next = { ...phone, connectionGeneration: 2 }
+  h.reconcileConnection(phone.key, next)
+  h.reconcileConnection(phone.key, next)
+  assert.equal(h.current().webContents, sender)
+  assert.equal(h.listSessions()[0].state, 'starting')
+  assert.equal(h.reportActions.rewindFor(sender, token), undefined)
+})
+
 test('recording requires consent on each live mirror and late acknowledgements cannot cross generations', () => {
   const a = mirror(), b = mirror()
   assert.equal(actions.native(a, key()), undefined)
