@@ -1076,6 +1076,7 @@ test('a hidden device log panel replies with frozen, complete matches for the cu
   f.listeners.get('requestReportLogs')('request', 'A')
   const frozen = replies.pop()
   assert.equal(frozen.stream, 'log')
+  assert.equal(Object.hasOwn(frozen, 'traces'), false)
   assert.match(frozen.conditions, /processName · :worker/)
   assert.doesNotMatch(frozen.conditions, /bundleName/)
   assert.match(frozen.conditions, /stack/)
@@ -1087,6 +1088,90 @@ test('a hidden device log panel replies with frozen, complete matches for the cu
   await act(async () => button(f.host, 'clear').click())
   f.listeners.get('requestReportLogs')('request', 'A')
   assert.equal(replies.pop().rows.length, 0)
+})
+
+test('workflow traces preserve the full time span and exclude filtered records, partial stacks and stray text', async t => {
+  const replies = []
+  const f = await logFixture(t, { replyReportLogs: async (_, data) => replies.push(data) })
+  await act(async () => f.opens[0].resolve('log'))
+  const emit = (ms, message, pid = 42, processName = 'com.app:worker') => {
+    f.listeners.get('deviceLogEntry')('log', {
+      date: new Date(ms), pid, tid: 7, level: 6, tag: 'Runtime', processName, message,
+    })
+  }
+  const read = () => {
+    f.listeners.get('requestReportLogs')('request', 'A', true)
+    return JSON.parse(JSON.stringify(replies.pop()))
+  }
+  const error = 'TypeError: keep'
+  const frame = '    at keep (Index.ets:42:7)'
+  await act(async () => {
+    emit(1000, error)
+    emit(1010, 'unrelated', 43, 'other.app')
+    emit(1020, frame)
+    // A hidden middle frame invalidates the whole second stack.
+    emit(1100, error)
+    emit(1110, '    at hidden (Index.ets:1:1)')
+    emit(1120, frame)
+    // Only the exception lines of a matching multiline record are candidates.
+    emit(1200, ['sensitive', error, frame, 'unrelated', 'FATAL EXCEPTION: main'].join('\n'))
+    // A message cannot override the process attached to the HiLog record.
+    emit(1250, ['FATAL EXCEPTION: main', 'Process: other.app, PID: 42', error, frame].join('\n'))
+    emit(1300, error)
+  })
+  await act(async () => button(f.host, 'pause').click())
+  await act(async () => button(f.host, 'resume').click())
+  await act(async () => emit(1301, frame))
+  await setLogFilter(f.host, 'deviceLogSearchMessage', 'keep')
+  const snapshot = read()
+  assert.equal(snapshot.rows.length, 8)
+  const trace = { kind: 'stack', processName: 'com.app:worker', lines: [error, frame] }
+  assert.deepEqual(snapshot.traces, [
+    { ...trace, time: 1000, end: 1020 },
+    { ...trace, time: 1200, end: 1200 },
+  ])
+})
+
+test('workflow traces isolate multiple Logcat crashes in one record and require PID-bound process evidence', async t => {
+  const replies = []
+  const f = await logFixture(t, { replyReportLogs: async (_, data) => replies.push(data) })
+  await act(async () => runInAction(() => {
+    f.store.toolDevice = { key: 'android:A', platform: 'android', name: 'Phone' }
+  }))
+  const id = 'android:logcat:1'
+  await act(async () => f.opens[1].resolve(id))
+  const crash = (name, pid) => [
+    'FATAL EXCEPTION: main', 'Process: ' + name + ', PID: ' + pid,
+    'java.lang.Exception: ' + name, '    at example.Main.start(Main.java:42)',
+  ]
+  const first = crash('com.example', 42)
+  const second = crash('other.app', 42)
+  await act(async () => f.listeners.get('deviceLogEntry')(id, {
+    date: new Date(2000), pid: 42, tid: 7, level: 7, tag: 'AndroidRuntime',
+    message: [...first, ...second, ...crash('wrong.pid', 77)].join('\n'),
+  }))
+  f.listeners.get('requestReportLogs')('request', 'android:A', true)
+  const snapshot = JSON.parse(JSON.stringify(replies.pop()))
+  assert.equal(snapshot.rows.length, 1)
+  assert.deepEqual(snapshot.traces, [
+    { time: 2000, end: 2000, kind: 'crash', processName: 'com.example', lines: first },
+    { time: 2000, end: 2000, kind: 'crash', processName: 'other.app', lines: second },
+  ])
+})
+
+test('workflow traces share the original log character budget only when explicitly requested', async t => {
+  const replies = []
+  const f = await logFixture(t, { replyReportLogs: async (_, data) => replies.push(data) })
+  await act(async () => f.opens[0].resolve('log'))
+  await act(async () => f.listeners.get('deviceLogEntry')('log', {
+    date: new Date(1000), pid: 42, tid: 7, level: 6, tag: 'Runtime', processName: 'com.app',
+    message: 'TypeError: ' + 'x'.repeat(1024 * 1024) + '\n    at main (Index.ets:42:7)',
+  }))
+  const request = f.listeners.get('requestReportLogs')
+  request('request', 'A', 'true')
+  assert.equal(replies.pop().rows.length, 1)
+  request('request', 'A', true)
+  assert.equal(replies.pop(), 'tooLarge')
 })
 
 test('device logs: filtering exposes no results while Save still exports hidden records', async (t) => {

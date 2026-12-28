@@ -93,7 +93,8 @@ const Draft = observer(function Draft({
             setPreview(undefined)
             setStatus(undefined)
           }}>{t('sheetEdit')}</button>
-        </> : <button type="button" disabled={busy || logs?.missing === 'reportReading' || (!!image && !source && !broken)}
+        </> : <button type="button" disabled={busy || logs?.missing === 'reportReading' ||
+          logs?.tooLong || (!!image && !source && !broken)}
           data-tone="primary" data-action="flow-issue-preview"
           onClick={() => void request('preview-issue')}>{t('reportPreview')}</button>}
         <button type="button" disabled={busy} onClick={close}>{t('close')}</button>

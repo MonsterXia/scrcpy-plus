@@ -8,12 +8,14 @@ import { AutomationFault, invalid, isRecord } from '../../common/automation/prot
 import type { ReportLogs } from '../../common/problemReport'
 import type { WorkflowLogTarget } from '../../common/automation/workflowRetry'
 import type {
+  FailureApp,
   FailureImage,
   ReportPreview,
   WorkflowResponse,
   WorkflowRunInfo,
 } from '../../common/automation/desktopWorkflow'
 import type { WorkflowReport, WorkflowStep } from '../../common/automation/workflow'
+import { mappedApp, type WorkflowProject } from '../../common/automation/workflowProject'
 import { isAssertion, reportSteps, skippedAssertions, workflowVerdict } from '../../common/automation/workflowVerdict'
 import { actionNames, reason, verdictLabel } from '../../common/automation/workflowLabels'
 
@@ -114,11 +116,39 @@ export interface LogScope {
   target: WorkflowLogTarget
   start: number
   end: number
+  application?: FailureApp
 }
 interface RunLogs {
   source: WorkflowLogSource
   scopes: Map<number, LogScope>
+  project?: WorkflowProject
 }
+
+// Follow the actual trace, including original step numbers after platform
+// skips. A scripted target is evidence for a candidate, not a crash diagnosis.
+function failureApp(row: WorkflowReport['results'][number], steps: WorkflowStep[],
+  platform: WorkflowLogTarget['platform'], project?: WorkflowProject): FailureApp | undefined {
+  for (let i = row.steps.length - 1; i >= 0; i--) {
+    const { index } = row.steps[i]
+    const step = steps[index - 1]
+    if (step.action === 'home' || step.action === 'back' || step.action === 'key') return
+    let name: string | undefined
+    if (step.action === 'open_app' || step.action === 'assert_app')
+      name = 'app' in step ? mappedApp(project, step.app, platform) : step.name
+    else if (platform === 'android' && 'resourceId' in step) name = step.resourceId.split(':')[0]
+    else continue
+    if (name && /^[a-zA-Z]\w*(?:\.\w+)+$/.test(name)) return { name, index }
+    return
+  }
+}
+
+function matchesProcess(processName: string, application?: FailureApp) {
+  if (!application) return false
+  const { name } = application
+  return processName === name || (processName.startsWith(name + ':') &&
+    /^[\w-]+(?:\.[\w-]+)*$/.test(processName.slice(name.length + 1)))
+}
+
 export type SaveReport = (html: string, checkLogs?: () => void) => Promise<boolean>
 
 export class WorkflowExport {
@@ -126,7 +156,7 @@ export class WorkflowExport {
   private preview?: ReportPreview
   private originals?: Map<number, string>
   private reviewed?: string
-  private logs?: RunLogs
+  private logs?: Omit<RunLogs, 'project'>
   private selection?: { row: number; token: string }
   private saving = false
   clear() {
@@ -136,7 +166,11 @@ export class WorkflowExport {
   }
   capture(report: WorkflowReport, steps: WorkflowStep[], info: WorkflowRunInfo, images?: FailureImage[], logs?: RunLogs) {
     this.clear()
-    this.logs = logs
+    if (logs) {
+      for (const [index, scope] of logs.scopes)
+        scope.application = failureApp(report.results[index], steps, scope.target.platform, logs.project)
+      this.logs = { scopes: logs.scopes, source: logs.source }
+    }
     this.data = redact(report, steps, info)
     if (!images) return
     const originals = new Map<number, string>()
@@ -156,13 +190,17 @@ export class WorkflowExport {
     const logs = this.logs
     const scope = logs?.scopes.get(row)
     if (!logs || !scope) return { issueLogs: 'unavailable' }
-    const { target, start, end } = scope
+    const { target, start, end, application } = scope
     const snapshot = await logs.source.read(target)
     if (typeof snapshot === 'string') return { issueLogs: snapshot }
     if (this.logs !== logs || !logs.source.current(snapshot.token)) return { issueLogs: 'unavailable' }
     // Keep no raw log records or filters. Only the edited preview can be saved.
     this.selection = { row, token: snapshot.token }
-    return { issueLogs: { ...snapshot, start, end } }
+    const { traces, ...buffer } = snapshot
+    // Keep a separate empty candidate list when the buffer has exceptions
+    // but no app matches. Never silently switch to exporting unrelated logs.
+    const candidates = traces?.length ? traces.filter(trace => matchesProcess(trace.processName, application)) : undefined
+    return { issueLogs: { ...buffer, start, end, application, traces: candidates } }
   }
 
   async issue(value: Record<string, unknown>, save?: SaveReport): Promise<WorkflowResponse> {

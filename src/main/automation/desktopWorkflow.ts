@@ -255,7 +255,7 @@ export class DesktopWorkflow {
               ...(failureImages && { missingImages }),
             }
             output.capture(report, run.script.steps, runInfo, failureImages,
-              this.deps.logs && { scopes, source: this.deps.logs })
+              this.deps.logs && { scopes, source: this.deps.logs, project: run.script.project })
             if (this.baselines && output === this.exports) this.checkpoint = checkpoint
             let historyFailed = false
             try {

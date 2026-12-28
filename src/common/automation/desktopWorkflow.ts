@@ -8,6 +8,11 @@ import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
 import type { ReportLogs } from '../problemReport'
 
+export interface FailureApp {
+  name: string
+  index: number
+}
+
 export interface SavedWorkflow {
   name: string
   script: Workflow
@@ -103,7 +108,7 @@ export interface WorkflowResponse {
   currentVersion?: string
   historyFailed?: boolean
   issueText?: string
-  issueLogs?: (ReportLogs & { start: number; end: number }) | 'unavailable' | 'tooLarge'
+  issueLogs?: (ReportLogs & { start: number; end: number; application?: FailureApp }) | 'unavailable' | 'tooLarge'
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo

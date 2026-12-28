@@ -5,9 +5,9 @@ const load = require('./helpers/load-automation.cjs')
 
 function fixture() {
   const handlers = {}, requests = []
-  const frame = { send(channel, id, key) {
+  const frame = { send(channel, id, key, includeTraces) {
     assert.equal(channel, 'requestReportLogs')
-    requests.push({ id, key })
+    requests.push({ id, key, includeTraces })
   } }
   const workspace = { isDestroyed: () => false, mainFrame: frame }
   const mirror = { isDestroyed: () => false, mainFrame: {} }
@@ -33,6 +33,7 @@ function fixture() {
   const reply = (index, stream, senderFrame = frame, sender = workspace) =>
     handlers.replyReportLogs({ sender, senderFrame }, requests[index].id, {
       stream, conditions: 'Error', rows: [{ time: 250, text: 'crash\n  at frame' }],
+      traces: [{ kind: 'crash', time: 250, end: 250, processName: 'com.example', lines: ['crash', '  at frame'] }],
     })
   const logs = api.workflowLogSource(workspace)
   return { api, logs, device, owner, workspace, mirror, streams, requests, reply, handlers }
@@ -70,7 +71,7 @@ test('workflow log replies require the same target, live connection and workspac
 })
 
 test('only the newest workflow snapshot survives, independently of mirror report logs', async () => {
-  const { logs, device, workspace, mirror, streams, reply, api, handlers } = fixture()
+  const { logs, device, workspace, mirror, streams, reply, api, handlers, requests } = fixture()
   const stale = logs.read(device)
   const latest = logs.read(streams.hilog)
   const other = handlers.reportLogs({ sender: mirror, senderFrame: mirror.mainFrame })
@@ -78,8 +79,11 @@ test('only the newest workflow snapshot survives, independently of mirror report
   reply(1, 'hilog')
   reply(0, 'first')
   assert.equal(await stale, 'unavailable')
-  const { token } = await latest
+  const { token, traces } = await latest
   const mirrorSnapshot = await other
+  assert.deepEqual(requests.map(request => request.includeTraces), [true, true, false])
+  assert.equal(traces[0].processName, 'com.example')
+  assert.equal(Object.hasOwn(mirrorSnapshot, 'traces'), false)
   assert.ok(logs.current(token))
   assert.ok(!logs.current(mirrorSnapshot.token))
   assert.ok(api.logsCurrent(mirror, mirrorSnapshot.token))

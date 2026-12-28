@@ -3,11 +3,14 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ReportLogs as Snapshot } from 'common/problemReport'
+import type { FailureApp } from 'common/automation/desktopWorkflow'
+import ReportTraces from './ReportTraces'
 
 export interface LogSelection {
   token?: string
   text: string
   missing?: 'reportLogsEmpty' | 'reportLogsLarge' | 'reportLogsUnavailable' | 'reportReading'
+  tooLong?: boolean
 }
 
 export function timeField(time: number) {
@@ -20,7 +23,7 @@ export function selectLogs(snapshot: Snapshot, from: string, to: string) {
   return snapshot.rows.filter(row => row.time >= start && row.time <= end)
 }
 
-type BufferSnapshot = Snapshot & { start?: number; end?: number }
+type BufferSnapshot = Snapshot & { start?: number; end?: number; application?: FailureApp }
 
 export default observer(function ReportLogs({ device, onChange, failure }: {
   device: string; onChange: (data: LogSelection | undefined) => void
@@ -33,6 +36,7 @@ export default observer(function ReportLogs({ device, onChange, failure }: {
   const [to, setTo] = useState('')
   const [selected, setSelected] = useState('')
   const [edited, setEdited] = useState(false)
+  const [stacks, setStacks] = useState(false)
   const { runId, row } = failure ?? {}
 
   useEffect(() => {
@@ -56,19 +60,24 @@ export default observer(function ReportLogs({ device, onChange, failure }: {
       const last = timeField(result.end === undefined ? Math.max(...times) : result.end + 2000)
       setFrom(first)
       setTo(last)
-      setSelected(selectLogs(result, first, last).map(row => row.text).join('\n'))
+      const candidates = result.traces !== undefined
+      setStacks(candidates)
+      setSelected(candidates ? '' : selectLogs(result, first, last).map(row => row.text).join('\n'))
     }).catch(() => { if (alive) setError('unavailable') })
     return () => { alive = false }
   }, [enabled, runId, row])
 
   useLayoutEffect(() => {
     if (!enabled) onChange(undefined)
+    else if (selected.length > 2097152) onChange({ text: '', tooLong: true })
     else if (snapshot && selected.trim()) onChange({ token: snapshot.token, text: selected })
     else onChange({ text: '', missing: snapshot ? 'reportLogsEmpty' :
       error === 'tooLarge' ? 'reportLogsLarge' : error ? 'reportLogsUnavailable' : 'reportReading' })
   }, [onChange, enabled, snapshot, selected, error])
 
   const rows = snapshot ? selectLogs(snapshot, from, to) : []
+  const traces = snapshot?.traces?.filter(trace =>
+    trace.time >= Date.parse(from + 'Z') && trace.end <= Date.parse(to + 'Z'))
   const times = snapshot?.rows.map(row => row.time) ?? []
   const start = times.length ? timeField(Math.min(...times)) : ''
   const end = times.length ? timeField(Math.max(...times)) : ''
@@ -76,7 +85,7 @@ export default observer(function ReportLogs({ device, onChange, failure }: {
     if (!snapshot) return
     setFrom(first)
     setTo(last)
-    setSelected(selectLogs(snapshot, first, last).map(row => row.text).join('\n'))
+    setSelected(stacks ? '' : selectLogs(snapshot, first, last).map(row => row.text).join('\n'))
   }
   return <div>
     <label><input type="checkbox" checked={enabled} onChange={event => {
@@ -84,6 +93,7 @@ export default observer(function ReportLogs({ device, onChange, failure }: {
       setSnapshot(undefined)
       setError(undefined)
       setEdited(false)
+      setStacks(false)
       setSelected('')
     }} />{t('reportAttachLogs')}</label>
     {enabled && (!snapshot ? <p role="status">{error === 'tooLarge' ? t('reportLogsLarge') :
@@ -100,11 +110,24 @@ export default observer(function ReportLogs({ device, onChange, failure }: {
         <label>{t('reportTo')}<input type="datetime-local" step="0.001" value={to}
           min={failure ? undefined : start} max={failure ? undefined : end}
           disabled={edited} onChange={e => range(from, e.currentTarget.value)} /></label>
-        {!!rows.length && <label>{t('reportEditLogs')}
+        {traces && <label>{t('flowTraceMode')}
+          <select disabled={edited} value={stacks ? 'traces' : 'logs'} onChange={event => {
+            const useTraces = event.currentTarget.value === 'traces'
+            setStacks(useTraces)
+            setSelected(useTraces ? '' : rows.map(row => row.text).join('\n'))
+          }}>
+            <option value="traces">{t('flowTraceCandidates')}</option>
+            <option value="logs">{t('flowTraceRaw')}</option>
+          </select>
+        </label>}
+        {stacks && traces ? <ReportTraces key={from + '/' + to} application={snapshot.application}
+          traces={traces} onEdit={text => { setSelected(text); setEdited(true) }} /> :
+          !!rows.length && <label>{t('reportEditLogs')}
           <textarea rows={5} value={selected} maxLength={2097152}
             onChange={e => { setSelected(e.currentTarget.value); setEdited(true) }} />
         </label>}
         {edited && <p>{t('reportLogsLocked')}</p>}
+        {selected.length > 2097152 && <p role="alert">{t('flowTraceTooLong')}</p>}
       </>}
       {!rows.length && <p role="status">{t('reportLogsEmpty')}</p>}
     </>)}
