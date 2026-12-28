@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { folderSubtree, maxSaved } from '../../common/automation/desktopWorkflow'
 import type { SavedWorkflow, WorkflowFolder } from '../../common/automation/desktopWorkflow'
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
-import { parseWorkflow } from '../../common/automation/workflow'
+import { parseWorkflow, type Workflow } from '../../common/automation/workflow'
+import { validGroupId } from '../../common/mirrorGroup'
 
 export interface LibraryStore {
   get(key: string): unknown
@@ -29,6 +30,11 @@ function folderId(value: unknown) {
 
 function location(value: unknown) {
   return value === '' ? '' : folderId(value)
+}
+
+function scriptEntry(name: string, folder: string, script: Workflow, groupId: unknown): SavedWorkflow {
+  if (groupId !== undefined && !validGroupId(groupId)) invalid()
+  return { name, script, ...(folder && { folder }), ...(groupId && { groupId }) }
 }
 
 function checkLayout({ saved, folders }: Library) {
@@ -64,9 +70,9 @@ function read(value: unknown): Library {
   })
   const saved = data.entries.map(entry => {
     if (!isRecord(entry)) invalid()
-    only(entry, 'name', 'script', 'folder')
+    only(entry, 'name', 'script', 'folder', 'groupId')
     const folder = entry.folder === undefined ? '' : location(entry.folder)
-    return { name: itemName(entry.name), script: parseWorkflow(entry.script), ...(folder && { folder }) }
+    return scriptEntry(itemName(entry.name), folder, parseWorkflow(entry.script), entry.groupId)
   })
   checkLayout({ saved, folders })
   return { saved, folders }
@@ -77,9 +83,9 @@ function editScript(saved: SavedWorkflow[], value: Record<string, unknown>) {
   const folder = value.folder === undefined && value.command !== 'edit-script' ? '' : location(value.folder)
   const index = saved.findIndex(item => item.name === name && (item.folder ?? '') === folder)
   if (value.command === 'save') {
-    only(value, 'command', 'name', 'script', 'replace', 'folder')
+    only(value, 'command', 'name', 'script', 'replace', 'folder', 'groupId')
     if (value.replace !== undefined && typeof value.replace !== 'boolean') invalid()
-    const item = { name, script: parseWorkflow(value.script), ...(folder && { folder }) }
+    const item = scriptEntry(name, folder, parseWorkflow(value.script), value.groupId)
     if (index === -1) saved.push(item)
     else if (value.replace === true) saved[index] = item
     else throw new AutomationFault('BUSY', 'Name in use')
@@ -92,11 +98,8 @@ function editScript(saved: SavedWorkflow[], value: Record<string, unknown>) {
   } else {
     only(value, 'command', 'name', 'folder', 'newName', 'destination')
     const destination = location(value.destination)
-    saved[index] = {
-      name: itemName(value.newName),
-      script: saved[index].script,
-      ...(destination && { folder: destination }),
-    }
+    const { script, groupId } = saved[index]
+    saved[index] = scriptEntry(itemName(value.newName), destination, script, groupId)
   }
 }
 

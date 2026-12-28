@@ -2,10 +2,12 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const load = require('./helpers/load-automation.cjs')
-const { readGroups, matchMember } = load('src/common/mirrorGroup.ts')
+const { readGroups, matchMember, linkMirrorGroup, validGroupId } = load('src/common/mirrorGroup.ts')
 const { restoreGroup } = load('src/main/window/restoreGroup.ts')
 const phone = (id, extra) => ({ platform: 'android', name: 'Phone', key: 'android:' + id, state: 'ready', ...extra })
 const id = suffix => 'android/android:' + suffix
+const groupId = '90fa81b6-83de-428b-8ae6-c3721ae8a990'
+const otherId = '10c4a05d-8d21-4212-9842-57c114215647'
 const session = (suffix, state = 'running') => ({
   platform: 'android', deviceKey: 'android:' + suffix, id: 'window-' + suffix, state,
 })
@@ -16,6 +18,41 @@ test('group storage restores only a validated name, unique IDs and layout', () =
     { ids: ['ios/android:b'] }, { name: ' ' }, { name: 'X'.repeat(41) }, { layout: 'side-by-side' }]
   assert.deepEqual(readGroups([null, ...bad.map(entry => ({ ...group, ...entry })),
     { ...group, token: 'never', session: 'never', inputs: ['never'] }, group]), [{ ...group, name: 'Pair' }])
+})
+
+test('explicit linking assigns one local UUID without rewriting unrelated or filtered group data', () => {
+  const pair = { name: ' Pair ', ids: [id('a'), id('b')], layout: 'merged', extra: 'preserve' }
+  const raw = [null, { invalid: true }, pair, { name: 'Other', ids: [id('c')], layout: 'independent', id: otherId }]
+  const before = structuredClone(raw)
+  const [group] = readGroups(raw)
+  const linked = linkMirrorGroup(raw, group, groupId)
+  assert.deepEqual(raw, before)
+  assert.deepEqual(linked, [null, raw[1], { ...pair, id: groupId }, raw[3]])
+  assert.deepEqual(readGroups(linked), [{ ...group, id: groupId }, raw[3]])
+  assert.equal(linkMirrorGroup(linked, readGroups(linked)[0], groupId), linked)
+  assert.equal(readGroups([{ ...linked[2], name: 'Renamed' }])[0].id, groupId)
+})
+
+test('a stale, ambiguous, deleted or recreated group cannot acquire the old reference', () => {
+  const pair = { name: 'Pair', ids: [id('a'), id('b')], layout: 'independent' }
+  const linked = { ...pair, id: groupId }
+  const other = { ...linked, name: 'Other' }
+  assert.equal(validGroupId(groupId), true)
+  for (const invalid of [null, 1, {}, 'Pair', groupId + 'x', '00000000-0000-0000-0000-000000000000']) {
+    assert.equal(validGroupId(invalid), false)
+    assert.deepEqual(readGroups([{ ...pair, id: invalid }]), [pair])
+    assert.throws(() => linkMirrorGroup([pair], pair, invalid))
+  }
+  for (const raw of [null, [], [other], [pair], [{ ...pair, id: otherId }],
+    [{ ...linked, layout: 'merged' }], [{ ...linked, ids: pair.ids.toReversed() }],
+    [linked, { ...pair, name: ' Pair ' }], [linked, other]]) {
+    assert.throws(() => linkMirrorGroup(raw, linked, groupId))
+  }
+  assert.throws(() => linkMirrorGroup([linked], linked, otherId))
+  assert.throws(() => linkMirrorGroup([linked], pair, groupId))
+  assert.throws(() => linkMirrorGroup([pair, other], pair, groupId))
+  assert.deepEqual(readGroups([linked, other]).map(group => group.id), [undefined, undefined])
+  assert.deepEqual(readGroups([linked, { ...pair, name: ' Pair ' }]), [pair])
 })
 
 test('matching never substitutes the same model or treats incomplete or occupied devices as startable', () => {

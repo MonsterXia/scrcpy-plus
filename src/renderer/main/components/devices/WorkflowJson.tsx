@@ -11,6 +11,7 @@ interface Props {
   active: boolean
   script: Workflow
   change: (script: Workflow) => void
+  imported: (script: Workflow) => void
   close: () => void
 }
 
@@ -27,7 +28,7 @@ const messages = {
 
 type Preview = { mode: 'import' | 'export'; script: Workflow }
 
-export const WorkflowJson = observer(function WorkflowJson({ active, script, change, close }: Props) {
+export const WorkflowJson = observer(function WorkflowJson({ active, script, change, imported, close }: Props) {
   const [value, setValue] = useState(() => JSON.stringify(script, null, 2))
   const [message, setMessage] = useState<keyof typeof messages>()
   const [preview, setPreview] = useState<Preview>()
@@ -124,7 +125,11 @@ export const WorkflowJson = observer(function WorkflowJson({ active, script, cha
                 data-tone="primary"
                 data-action={importing ? 'flow-confirm-import' : 'flow-confirm-export'}
                 disabled={pending}
-                onClick={() => importing ? replace(preview.script) : void saveFile(preview.script)}
+                onClick={() => {
+                  if (!importing) return void saveFile(preview.script)
+                  imported(preview.script)
+                  close()
+                }}
               >
                 {t(importing ? 'flowConfirmImport' : 'flowConfirmExport')}
               </button>

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
-import { bindWorkflowTarget, canRetryFailure, type WorkflowLogTarget } from '../../common/automation/workflowRetry'
+import { AutomationFault, invalid, isRecord, type AutomationContext } from '../../common/automation/protocol'
+import { bindWorkflowTarget, canRetryFailure, groupConnection, type WorkflowLogTarget } from '../../common/automation/workflowRetry'
 import type { WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
 import type { WorkflowRun, WorkflowReport } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
 
 // Only the latest execution can authorize a retry. Retain neither variable
-// bindings nor screen or hierarchy data. The renderer never supplies identity.
+// bindings nor screen or hierarchy data. Only service discovery grants identity.
 export class WorkflowRetry {
   private previous?: { info: WorkflowRunInfo; script: string }
   private sequence = 0
@@ -16,7 +16,12 @@ export class WorkflowRetry {
     this.sequence++
   }
 
-  begin(run: WorkflowRun, retryOf: unknown, call: PhoneRequest) {
+  begin(run: WorkflowRun, retryOf: unknown, call: PhoneRequest, groupConnections?: unknown) {
+    if (groupConnections !== undefined && (!Array.isArray(groupConnections) ||
+        groupConnections.length !== run.devices.length ||
+        Array.from(groupConnections).some(c => typeof c !== 'string' || !c.trim() || c.length > 4096)))
+      invalid('Invalid group selection')
+    const expected: string[] | undefined = Array.isArray(groupConnections) ? [...groupConnections] : undefined
     const script = JSON.stringify(run.script)
     const previous = this.previous
     const allowed = new Map(previous?.info.eligible.map(({ device, identity }) => [device, identity]))
@@ -32,9 +37,23 @@ export class WorkflowRetry {
     const id = this.sequence
     const identities = new Map<string, string>()
     const logTargets = new Map<string, WorkflowLogTarget>()
+    const bindings = new Map<string, NonNullable<ReturnType<typeof bindWorkflowTarget>>>()
+    // Compare the whole selection before leasing any device. Both project
+    // preflight and queued workers must retain the same service-side snapshot.
+    const checkGroup = async (context: AutomationContext) => {
+      if (!expected) return
+      const result = await call('devices.list', {}, context)
+      const inventory = isRecord(result) ? result.devices : undefined
+      for (const [i, device] of run.devices.entries()) {
+        const binding = bindWorkflowTarget(inventory, device)
+        if (!binding || groupConnection(inventory, device) !== expected[i])
+          throw new AutomationFault('NOT_FOUND', 'Group connection changed')
+        bindings.set(device, binding)
+      }
+    }
     const requestFor = (device: string): PhoneRequest => {
       const devices = (inventory: unknown) => isRecord(inventory) ? inventory.devices : undefined
-      let initial: ReturnType<typeof bindWorkflowTarget>
+      let initial = bindings.get(device)
       const changed = (): never => {
         identities.delete(device)
         logTargets.delete(device)
@@ -60,7 +79,7 @@ export class WorkflowRetry {
         // A later step may follow a long wait. Check again immediately
         // before a retry sends input or launches an app by device key.
         const writing = operation.startsWith('input.') || operation === 'apps.start'
-        if (retryOf !== undefined && writing) {
+        if ((retryOf !== undefined || expected) && writing) {
           identities.delete(device)
           confirm(await call('devices.list', {}, context))
         }
@@ -80,6 +99,11 @@ export class WorkflowRetry {
           else initial = bindWorkflowTarget(devices(result), device)
           if (retryOf !== undefined && (initial?.status !== 'stable' || initial.connection !== allowed.get(device)))
             changed()
+        } else if (expected && (operation === 'sessions.get' || operation === 'layout.dump' ||
+          operation === 'apps.top' || operation === 'apps.list' || operation === 'apps.info')) {
+          // A reused session and a by-key lookup can outlive the selected
+          // attachment. Discard the observation before it can pass a check.
+          confirm(await call('devices.list', {}, context))
         } else if (operation === 'sessions.wait' && initial) {
           // Session start performs its own discovery. Bind the first run
           // and retries to the same target on both sides of acquisition.
@@ -97,6 +121,6 @@ export class WorkflowRetry {
       if (id === this.sequence) this.previous = { info, script }
       return info
     }
-    return { id, requestFor, finish, logTargets }
+    return { id, requestFor, finish, logTargets, checkGroup }
   }
 }

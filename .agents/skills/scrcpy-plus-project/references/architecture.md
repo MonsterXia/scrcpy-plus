@@ -191,7 +191,7 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 主窗口的[设备快捷键](../../../../docs/scrcpy-plus/workspace-shortcuts.md)由 `workspace/WorkspaceShortcuts.tsx` 在当前文档监听，保存到本机 `workspaceShortcuts`。经 `runWorkspaceShortcut` 将绑定和按键时的设备快照传给 `main/window/workspaceShortcuts.ts`。主进程复查主窗口文档、已保存的目标、稳定身份和连接状态。应用启动还要核对收藏和 Android 用户，重新解析启动入口。
 
-投屏组合由 `devices/DeviceGroups.tsx` 通过主窗口存储 `mirrorGroups` 管理，每组只保存名称、稳定身份和独立或合并布局。预览使用 `common/mirrorGroup.ts`，确认后刷新清单并经 `restoreMirrorGroup` 调用 `main/window/restoreGroup.ts`。主进程只接受预览中明确可用的成员，再核对当前身份、连接代次和会话编号。已占用窗口不重启，其他成员可部分成功。布局锁定该批窗口。合并会将组外窗口拆出，独立会拆开整个当前合并窗口，均不停止其他投屏。模拟步骤见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
+投屏组合由 `devices/DeviceGroups.tsx` 通过主窗口存储 `mirrorGroups` 管理，每组保存名称、稳定身份和独立或合并布局。首次在自动化面板显式关联时，`useWorkflowGroup.ts` 给旧组合补本机 UUID。`workflowLibrary.ts` 仅在脚本库条目上保存 `groupId`，`workflowGroupSelection.ts` 按身份预选，`workflowRetry.ts` 复核本次勾选的连接快照。关联和载入不调用投屏恢复。预览使用 `common/mirrorGroup.ts`，确认后刷新清单并经 `restoreMirrorGroup` 调用 `main/window/restoreGroup.ts`。主进程只接受预览中明确可用的成员，再核对当前身份、连接代次和会话编号。已占用窗口不重启，其他成员可部分成功。布局锁定该批窗口。合并会将组外窗口拆出，独立会拆开整个当前合并窗口，均不停止其他投屏。模拟步骤见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
 
