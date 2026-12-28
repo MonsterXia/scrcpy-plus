@@ -73,6 +73,7 @@ function load(cleanup = {}, windowAvailable = true) {
     },
     './window/problemReport': () => ({ registerProblemReports() {} }),
     './window/mirrorPin': () => ({ initMirrorPin() {} }),
+    './window/workspaceShortcuts': () => ({ registerWorkspaceShortcuts: emit('shortcuts') }),
     './window/mirrorOpacity': () => ({ initMirrorOpacity() {} }),
     './window/androidPlaybackPreferences': () => ({ initAndroidPlaybackPreferences() {} }),
     electron: () => ({ app }),
@@ -200,7 +201,7 @@ test('desktop entry consumes the profile before shared imports and wires startup
   assert.equal(desktop.events[0][1], 'app ready')
   assert.deepEqual(desktop.events.slice(1), [
     'updater', 'terminal', 'HDC', 'create UUID', 'create automation runtime',
-    'attach automation lifecycle', 'prepare screencast', 'show window', 'GUI workspace',
+    'attach automation lifecycle', 'prepare screencast', 'show window', 'shortcuts', 'GUI workspace',
     'Android and Harmony files', 'WDA tools', 'devices', 'Android tools', 'menu',
   ])
   assert.equal(await desktop.start(), desktop.server)

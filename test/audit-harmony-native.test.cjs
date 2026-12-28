@@ -25,6 +25,16 @@ test('Windows audits current installations, skips the old upgrade baseline and p
     $ErrorActionPreference = 'Stop'
     $installer = 'current.exe'
     $installDir = Join-Path $PWD 'Fixture App'
+    $pkg = @{ productName = 'Fixture App' }
+    $executable = Join-Path $installDir 'Fixture App.exe'
+    $receipt = @{ application = @{ sha256 = 'expected' } }
+    $digest = 'expected'
+    $verified = 0
+    function Get-VerifiedWindowsArtifact($File) {
+      if ($File -notin @($executable, (Join-Path $installDir 'Uninstall Fixture App.exe'))) { throw 'Unexpected binary' }
+      $script:verified++
+      return @{ sha256 = $digest }
+    }
     $calls = 0
     $usb = 0
     $notices = 0
@@ -58,15 +68,24 @@ test('Windows audits current installations, skips the old upgrade baseline and p
       $file = Join-Path $installDir $member
       [IO.File]::WriteAllText($file, 'fixture')
       Install-AtTestPath 'baseline.exe'
+      if ($verified) { throw 'Applied current signature policy to historical baseline' }
       try { Install-AtTestPath $installer 'currentuser' '--updated'; throw 'Ignored retained DLL' } catch {
         if ($_.Exception.Message -notmatch 'Unexpected installed or retained file') { throw }
       }
       Remove-Item -LiteralPath $file
+      $verified = 0
     }
+    $digest = 'replaced'
+    try { Install-AtTestPath $installer; throw 'Accepted a replaced executable' } catch {
+      if ($_.Exception.Message -notmatch 'Installed application hash mismatch') { throw }
+    }
+    $digest = 'expected'
+    $verified = 0
     if ($calls -or $usb -or $notices) { throw 'Checked a historical build against current pins' }
     Install-AtTestPath $installer
     Install-AtTestPath $installer 'currentuser' '--updated'
     Install-AtTestPath $installer 'allusers'
+    if ($verified -ne 6) { throw 'Missing installed signature checks' }
     if ($calls -ne 3 -or $usb -ne 3 -or $notices -ne 3) { throw 'Missing audit' }
     $noticeCode = 1
     try { Install-AtTestPath $installer; throw 'Ignored notice audit failure' } catch {
