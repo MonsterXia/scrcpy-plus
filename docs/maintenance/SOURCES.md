@@ -1,5 +1,21 @@
 # 维护来源记录
 
+## 投屏恢复、进程采样与工作流验收
+
+本轮 8 张工单对应 9 个 PR。[#531](https://github.com/MonsterXia/scrcpy-plus/issues/531) 分两次合入，先支持从手动操作生成草稿，再修正报告复制反馈。独立审查列链接至最终送审提交的复核意见，CI 列按作业记录应用单测通过数和跳过数。各次测试针对不同提交，不能相加。整合验证、模拟读数对照和真机待办见[维护记录](../../RUNBOOK.md#投屏恢复进程采样与工作流验收2026-12-28)。
+
+| 工单 | 功能与验证入口 | PR | 独立审查 | CI 通过 / 跳过 |
+| --- | --- | --- | --- | --- |
+| [#426](https://github.com/MonsterXia/scrcpy-plus/issues/426) | [无线连接与独立投屏](../../test/android-wireless-mirror.test.cjs) | [#601](https://github.com/MonsterXia/scrcpy-plus/pull/601) | [`1e5899d3`](https://github.com/MonsterXia/scrcpy-plus/pull/601#issuecomment-8153947456) | [4,231 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52316594099/job/161801336725) |
+| [#492](https://github.com/MonsterXia/scrcpy-plus/issues/492) | [USB 断连等待与原位恢复](../../test/android-usb-reconnect.test.cjs) | [#607](https://github.com/MonsterXia/scrcpy-plus/pull/607) | [`0502fe22`](https://github.com/MonsterXia/scrcpy-plus/pull/607#issuecomment-8155051483) | [4,312 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52323629009/job/161824547205) |
+| [#523](https://github.com/MonsterXia/scrcpy-plus/issues/523) | [视觉历史与离线报告](../../test/automation-visual-history.test.cjs) | [#600](https://github.com/MonsterXia/scrcpy-plus/pull/600) | [`23ef68f5`](https://github.com/MonsterXia/scrcpy-plus/pull/600#issuecomment-8153926921) | [4,244 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52317043958/job/161802011766) |
+| [#524](https://github.com/MonsterXia/scrcpy-plus/issues/524) | [跨平台控件与布局对比](../../test/automation-layout-comparison.test.cjs) | [#599](https://github.com/MonsterXia/scrcpy-plus/pull/599) | [`98145369`](https://github.com/MonsterXia/scrcpy-plus/pull/599#issuecomment-8153722679) | [4,232 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52315815392/job/161797819258) |
+| [#531](https://github.com/MonsterXia/scrcpy-plus/issues/531) | [手动操作转复现草稿](../../test/mirror-reproduction.test.cjs) | [#603](https://github.com/MonsterXia/scrcpy-plus/pull/603) | [`bebad60b`](https://github.com/MonsterXia/scrcpy-plus/pull/603#issuecomment-8153842534) | [4,218 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52316395862/job/161799789696) |
+| [#531](https://github.com/MonsterXia/scrcpy-plus/issues/531) | [复现报告编号与复制反馈](../../test/automation-workflow-reproduction.test.cjs) | [#604](https://github.com/MonsterXia/scrcpy-plus/pull/604) | [`4541c2cf`](https://github.com/MonsterXia/scrcpy-plus/pull/604#issuecomment-8154739266) | [4,285 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52320754369/job/161814813084) |
+| [#535](https://github.com/MonsterXia/scrcpy-plus/issues/535) | [选择日志并授权分析](../../test/automation-issue-analysis.test.cjs) | [#602](https://github.com/MonsterXia/scrcpy-plus/pull/602) | [`b5b097f5`](https://github.com/MonsterXia/scrcpy-plus/pull/602#issuecomment-8153988851) | [4,250 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52317292690/job/161802915747) |
+| [#540](https://github.com/MonsterXia/scrcpy-plus/issues/540) | [鸿蒙进程常驻内存采样](../../test/harmony-performance.test.cjs) | [#605](https://github.com/MonsterXia/scrcpy-plus/pull/605) | [`b392ed67`](https://github.com/MonsterXia/scrcpy-plus/pull/605#issuecomment-8154875123) | [4,294 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52322867878/job/161821941857) |
+| [#541](https://github.com/MonsterXia/scrcpy-plus/issues/541) | [USB iPhone 进程常驻内存采样](../../test/ios-workspace-ipc.test.cjs) | [#606](https://github.com/MonsterXia/scrcpy-plus/pull/606) | [`985d0875`](https://github.com/MonsterXia/scrcpy-plus/pull/606#issuecomment-8154909823) | [4,284 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52322363787/job/161822237864) |
+
 ## 多端投屏与离线工作流验收
 
 2026-12-27 至 28 日，49 张工单对应的 51 个 PR 已合入主干。按工单查找测试或复测记录。独立审查列用最终送审提交的前 8 位标识链接到审查结论。CI 列链接到实际执行的作业，列出各 PR 合入前应用单测的通过数和跳过数。各次检查针对不同版本，不能把次数相加。文档 PR #586 只执行了仓库的文档检查。
