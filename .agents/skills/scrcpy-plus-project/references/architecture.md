@@ -151,6 +151,8 @@ React 组件 / MobX store
 
 鸿蒙操作中的 `connectKey` 对应 HDC 设备键。需要校验连接的操作还会传入 `connectionGeneration`。`hdc/base.ts` 提供 shell、端口与按设备分组的运行时缓存。
 
+工作区的[截图选区识别](../../../../docs/scrcpy-plus/screenshot-ocr.md)由 `Screenshot` 和 `IosWdaTools` 共享 `screenshot/ScreenshotOcr.tsx`。渲染器按原图像素裁剪，`screenshot:recognize` 仅接受工作区主文档发来的选区 PNG 和请求 ID。主进程 `lib/screenshotOcr.ts` 限制大小并重编码，`lib/ocrEngine.ts` 通过标准输入调用本地 Tesseract 或系统 Vision。`screenshot:cancelRecognition` 按 ID 终止任务，重试等待旧进程退出。文本只回到编辑框，用户确认后才复制。
+
 工作区的[长截图](../../../../docs/scrcpy-plus/scroll-capture.md)由 `Workspace` 顶栏挂载 `screenshot/ScrollCapture.tsx`，设备面板重新挂载时仍可报告连接中断。连续采集使用 `screencap(key, connection)` 绑定 Android 的 `androidAttachment` 或鸿蒙的 `connectionGeneration`，iPhone 用 `ios:wdaSnapshot` 第四个参数核对 USB DeviceID。`stitch.ts` 仅从同尺寸的原图估算相邻内容重叠，歧义留给手工校正。预览画布交给 `ios:saveWdaScreenshot` 的 `scroll` 变体另存 PNG。
 
 三端截图工具和问题报告共用 `renderer/components/ScreenshotEditor.tsx`，`annotations.ts` 将指针或键盘选区换算到原始像素。合成副本在新画布上绘制。工作区复用 `ios:saveWdaScreenshot` 的主文档检查、保存对话框与原子写入，`annotated` 选项使用独立文件名。投屏中的编辑器只将 PNG 交回报告草稿。
