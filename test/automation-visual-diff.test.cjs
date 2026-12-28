@@ -32,6 +32,31 @@ test('a 3 by 2 rectangle and an alpha-only change mark exactly seven pixels', ()
   }
 })
 
+test('overlapping clock masks exclude each pixel once, leaving the changed button outside visible', () => {
+  const before = pixels(6, 3)
+  const after = structuredClone(before)
+  const regions = [
+    { x: 0, y: 0, width: 3, height: 2 },
+    { x: 2, y: 0, width: 2, height: 2 },
+  ]
+  after.data[0] = 255
+  after.data[4 * 16] = 255
+  const counts = highlightChanges(before, after, regions)
+  assert.deepEqual(counts, { changed: 1, total: 10 })
+  assert.deepEqual(visualVerdict(counts, '9.99'), { percent: 10, passed: false })
+  assert.deepEqual([...after.data.slice(0, 4)], [48, 122, 214, 255])
+  assert.deepEqual([...after.data.slice(64, 68)], [235, 40, 90, 255])
+  assert.ok(before.data.every(value => value === 0))
+})
+
+test('ignoring every pixel has no visual verdict even at the maximum threshold', () => {
+  const counts = highlightChanges(pixels(3, 2), pixels(3, 2), [
+    { x: 0, y: 0, width: 3, height: 1 }, { x: 0, y: 1, width: 3, height: 1 },
+  ])
+  assert.deepEqual(counts, { changed: 0, total: 0 })
+  assert.equal(visualVerdict(counts, '100'), undefined)
+})
+
 test('empty, truncated and equal-area but differently shaped buffers cannot be compared', () => {
   const truncated = { ...pixels(2, 3), data: new Uint8ClampedArray(20) }
   for (const [before, after] of [
@@ -122,10 +147,15 @@ test('strips include the last partial row and cancellation stops subsequent writ
   assert.deepEqual(await render(), { changed: 1, total: width * height })
   assert.deepEqual(writes, [[0, 512, 0], [512, 1, 235]])
   assert.deepEqual(closed.sort(), [1, 2])
+  const masked = await renderDifference(canvas, [1], [2], width, height, controller.signal,
+    [{ x: 0, y: 511, width: 2, height: 2 }])
+  assert.deepEqual(masked, { changed: 0, total: width * height - 4 })
+  assert.deepEqual(writes.at(-1), [512, 1, 48])
+  closed.length = 0
   canvas.putImageData = () => {
     assert.equal(controller.signal.aborted, false)
     controller.abort()
   }
   await assert.rejects(render(), { name: 'AbortError' })
-  assert.deepEqual(closed.sort(), [1, 1, 2, 2])
+  assert.deepEqual(closed.sort(), [1, 2])
 })
