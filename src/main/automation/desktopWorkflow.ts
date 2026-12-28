@@ -277,7 +277,7 @@ export class DesktopWorkflow {
               ...(failureImages && { missingImages }),
             }
             output.capture(report, run.script.steps, runInfo, failureImages,
-              this.deps.logs && { scopes, source: this.deps.logs })
+              this.deps.logs && { scopes, source: this.deps.logs, project: run.script.project })
             if (!abort.signal.aborted) {
               const rows = this.repairs.capture(run, report, runInfo, missingTargets)
               if (rows) runInfo.repairRows = rows
