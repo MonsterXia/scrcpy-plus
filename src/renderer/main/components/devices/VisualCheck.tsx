@@ -20,6 +20,8 @@ export const VisualCheck = observer(function VisualCheck({ saved, current }: Pai
   const oversized = width * height > maxVisualPixels
   useEffect(() => {
     const target = canvas.current
+    // Discard counts along with their canvas, including a quick A → B → A.
+    setResult(undefined)
     if (oversized || !target) return
     const abort = new AbortController()
     void renderDifference(target, saved.png, current, width, height, abort.signal).then(counts => {
