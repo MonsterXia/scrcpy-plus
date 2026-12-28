@@ -4,7 +4,7 @@ import type { IpcSetReportRecording, IpcReplyReportLogs, IpcReportLogs, IpcRepor
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidDraws, IpcProcessSample } from 'common/androidPerformance'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
-import type { IpcAndroidAudio, IpcAndroidAudioAck } from 'common/androidAudio'
+import type { IpcAndroidAudio, IpcAndroidAudioAck, IpcAndroidPlaybackPreferences } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
 import type { IpcMergedVideo } from 'common/mergedVideo'
@@ -105,6 +105,7 @@ const named = bindNamed({
   androidDraws: invoke<IpcAndroidDraws>,
   androidAudio: invoke<IpcAndroidAudio>,
   androidAudioAck: invoke<IpcAndroidAudioAck>,
+  androidPlaybackPreferences: invoke<IpcAndroidPlaybackPreferences>,
   androidRecording: invoke<IpcAndroidRecording>,
   androidQuality: invoke<Desktop.IpcAndroidQuality>,
   nativeMirrorOpen: invoke<Desktop.IpcNativeMirrorOpen>,

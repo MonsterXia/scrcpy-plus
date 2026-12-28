@@ -27,6 +27,7 @@ import { registerProblemReports } from './window/problemReport'
 import { initMirrorPin } from './window/mirrorPin'
 import { registerWorkspaceShortcuts } from './window/workspaceShortcuts'
 import { initMirrorOpacity } from './window/mirrorOpacity'
+import { initAndroidPlaybackPreferences } from './window/androidPlaybackPreferences'
 import { showWin } from './window/main'
 
 const logger = log('main')
@@ -51,6 +52,7 @@ app.on('ready', () => {
   initScreencastPreparation()
   initMirrorPin()
   initMirrorOpacity()
+  initAndroidPlaybackPreferences(devices.getCurrentDevice)
   showWin()
   const webContents = getWin('main')?.webContents
   if (!webContents) throw new Error('Main window unavailable after startup')

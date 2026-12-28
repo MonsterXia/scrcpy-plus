@@ -75,6 +75,7 @@ function load(cleanup = {}, windowAvailable = true) {
     './window/mirrorPin': () => ({ initMirrorPin() {} }),
     './window/workspaceShortcuts': () => ({ registerWorkspaceShortcuts: emit('shortcuts') }),
     './window/mirrorOpacity': () => ({ initMirrorOpacity() {} }),
+    './window/androidPlaybackPreferences': () => ({ initAndroidPlaybackPreferences() {} }),
     electron: () => ({ app }),
     'node:crypto': () => ({ randomUUID() {
       events.push('create UUID')
