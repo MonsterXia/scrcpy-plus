@@ -23,6 +23,50 @@ const origin = {
   platform: 'android', total: 5, indices: [1, 3, 4, 5], uncertain: true,
 }
 
+test('copied report hints match the actual device fields for ordinary and reproduction runs in both languages', async t => {
+  const { setup, React, load: render } = require('./helpers/workspace-renderer.cjs')
+  const createRoot = setup()
+  const util = load('src/common/util.ts')
+  const device = 'android:private-key'
+  const script = { version: 1, steps: [{ action: 'home' }] }
+  const report = {
+    total: 1, passed: true, elapsedMs: 8,
+    results: [{ device, passed: true, elapsedMs: 8, steps: [{ index: 1, action: 'home', ok: true, elapsedMs: 8 }] }],
+  }
+  let json
+  let allowed = true
+  const { WorkflowResults } = render('src/renderer/main/components/devices/WorkflowResults.tsx', {
+    'common/util': util,
+    'share/renderer/lib/clipboard': { copyText: async data => { json = data; return allowed } },
+  })
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  t.after(() => React.act(async () => root.unmount()))
+  let id = 0
+  for (const language of ['en-US', 'zh-CN']) {
+    for (const numbered of [true, false]) {
+      const runInfo = { id: ++id, ...(numbered && { issueId: origin.issueId }) }
+      await React.act(async () => {
+        util.i18n.locale(language)
+        root.render(React.createElement(WorkflowResults, { report, script, runInfo, name: () => 'Demo' }))
+      })
+      const button = document.querySelector('[data-action="flow-report"]')
+      const status = () => document.querySelector('[data-flow="report"] > p[role="status"]')?.textContent
+      assert.equal(status(), undefined)
+      assert.equal(button.title, util.t(numbered ? 'flowNumberedReportHint' : 'flowReportHint'))
+      await React.act(async () => button.click())
+      const data = JSON.parse(json)
+      assert.equal(data.results[0].device, numbered ? util.t('flowAnonymousDevice', { number: 1 }) : device)
+      assert.equal(data.issueId, runInfo.issueId)
+      assert.equal(json.includes(device), !numbered)
+      assert.equal(status(), util.t(numbered ? 'flowNumberedReportCopied' : 'flowReportCopied'))
+      allowed = false
+      await React.act(async () => button.click())
+      assert.equal(status(), util.t('flowReportCopyFailed'))
+      allowed = true
+    }
+  }
+})
+
 test('selected original numbers keep assertions, shared input slots and only referenced project apps', () => {
   const snapshot = JSON.stringify(source)
   const file = reproductionScript(source, origin)

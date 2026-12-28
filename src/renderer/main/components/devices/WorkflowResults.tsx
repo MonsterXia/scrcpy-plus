@@ -78,7 +78,9 @@ export const WorkflowResults = observer(function WorkflowResults({
   name: (device: string) => string
 }) {
   const { steps } = script
-  const [copied, setCopied] = useState<boolean>()
+  const [copyResult, setCopyResult] = useState<{ runId?: number; ok: boolean }>()
+  const numbered = !!runInfo?.issueId
+  const copied = copyResult?.runId === runInfo?.id ? copyResult?.ok : undefined
   const labels = actionNames()
   const checks = steps.some(isAssertion)
   const example = !!exampleText(steps)
@@ -92,7 +94,7 @@ export const WorkflowResults = observer(function WorkflowResults({
   )
   const copy = async () => {
     const data = { ...report, runId: runInfo?.id, retryOf: runInfo?.retryOf, issueId: runInfo?.issueId }
-    if (runInfo?.issueId) {
+    if (numbered) {
       data.results = report.results.map((row, i) => ({
         ...row, device: t('flowAnonymousDevice', { number: i + 1 }),
         steps: row.steps.map(({ index, action, ok, elapsedMs, code, outcome }) =>
@@ -103,7 +105,7 @@ export const WorkflowResults = observer(function WorkflowResults({
         reason,
       }))
     }
-    setCopied(await copyText(JSON.stringify(data, null, 2)))
+    setCopyResult({ runId: runInfo?.id, ok: await copyText(JSON.stringify(data, null, 2)) })
   }
   return (
     <section className={Style.results} data-flow="report">
@@ -119,7 +121,7 @@ export const WorkflowResults = observer(function WorkflowResults({
         </span>
         <button
           type="button"
-          title={t('flowReportHint')}
+          title={t(numbered ? 'flowNumberedReportHint' : 'flowReportHint')}
           data-action="flow-report"
           onClick={() => void copy()}
         >
@@ -135,7 +137,9 @@ export const WorkflowResults = observer(function WorkflowResults({
         </p>
       )}
       {runInfo?.issueId && <p>{t('reproIssue', { id: runInfo.issueId })}</p>}
-      {copied !== undefined && <p role="status">{t(copied ? 'flowReportCopied' : 'flowCopyFailed')}</p>}
+      {copied !== undefined && <p role="status">
+        {copied ? t(numbered ? 'flowNumberedReportCopied' : 'flowReportCopied') : t('flowReportCopyFailed')}
+      </p>}
       {!!report.preflight?.length && <ProjectIssues issues={report.preflight} name={name} stopped />}
       {rows.map(({ row, verdict, advice }, index) => (
         <details
