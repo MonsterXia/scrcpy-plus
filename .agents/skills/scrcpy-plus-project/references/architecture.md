@@ -347,6 +347,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 `main/automation/workflowRepair.ts` 在最近一次可核实的失败上处理主窗口 `phoneWorkflow` 的 `preview-repair`、`reject-repair` 和 `save-repair`。预览和另存时只读检查设备与控件。`WorkflowRepair.tsx` 使用 `common/automation/workflowRepair.ts` 限定用户主动复制的请求并验证回复，确认后仅新增脚本副本。见[复核找不到的点击目标](../../../../docs/scrcpy-plus/automation/workflows.md#复核找不到的点击目标)。
 
+检查点人工复核经 `CheckpointResults.tsx` 进入 `CheckpointReview.tsx`。主窗口独占的 `phoneWorkflow` IPC 处理 `review-preview`、`review-share`、`review-result` 和 `review-cancel`。主进程 `checkpointReview.ts` 仅按当前运行的检查点索引处理图片。配对、逐图一次性读取和只交回结构化结论走私有 `workflow.review`，受桌面和 `phone_review` 所在 stdio 连接的平台范围约束，不进入脚本执行器。人工修改留在本地结果页。
+
 `common/automation/workflow.ts` 负责版本 1 脚本和每一步的白名单、变量与权限校验。`mcp/workflowTools.ts` 维护每个 stdio 连接的多机观察、录制和并发占用。`phone_draft` 和 `phone_record` 的 `submit` 只通过已鉴权的内部 `workflow.draft` 投递。录制 ID 限当前连接一次提交，`source: 'recording'` 只作界面提示。主进程 `workflowDraft.ts` 按连接暂存并复核权限，主窗口 `WorkflowDrafts.tsx` 经 `phoneWorkflow` 的 `drafts`、`reject-draft` 和 `save-draft` 复核、拒绝或另存。桌面 `desktopWorkflow.ts` 保留重跑身份复核、进度和检查点读取，`cli/workflow.ts` 负责文件输入、JUnit 和退出码。三者调用 `src/automation/workflowRunner.ts` 的 `runWorkflow`，每台设备有独立脚本控制器。执行器在取消和超时后停止排队步骤，按请求顺序返回结果，统一限制每次运行的画面总量为 32 MiB，并在诊断结束后释放本次租约。`phone_parallel` 通过 `runParallelStep` 借用交互控制器，脚本结束不会释放既有交互租约。
 
 步骤的可选 `platform` 来自 `common/automation/phone.ts` 的枚举。先校验整份脚本的权限和变量，再按已授权设备清单确定平台，执行前与实际租约复核。跳过记录 `platformSkips` 和执行记录 `steps` 均保留原编号。`workflowVerdict.ts` 合并展示顺序，桌面和 HTML 按适用断言判定结果。检查点的 `platform` 状态没有图像。无适用步骤时 `noApplicableSteps` 对应未执行设备，不能发起失败重跑。

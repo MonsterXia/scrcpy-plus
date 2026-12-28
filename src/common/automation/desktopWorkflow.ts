@@ -7,6 +7,7 @@ import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpoint
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
 import type { RepairPreview } from './workflowRepair'
+import type { ReviewCommand, ReviewFinding, ReviewPreview } from './checkpointReview'
 import type { ReportLogs } from '../problemReport'
 
 export interface SavedWorkflow {
@@ -37,6 +38,7 @@ export function folderSubtree(folders: readonly WorkflowFolder[], id: string) {
 }
 export const maxSaved = 30
 export type WorkflowCommand =
+  | ReviewCommand
   | { command: 'preview-repair'; runId: number; row: number; script: Workflow }
   | { command: 'save-repair'; runId: number; row: number; script: Workflow; id: string; name: string }
   | { command: 'reject-repair'; runId: number; row: number }
@@ -99,6 +101,8 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  review?: ReviewPreview
+  findings?: ReviewFinding[]
   repair?: RepairPreview
   baselines?: BaselineEntry[]
   baseline?: BaselineImage

@@ -2,6 +2,7 @@
 // Temporary desktop verification package only. Use the production workflow
 // engine with synthetic device I/O, never the host's USB or HDC devices.
 import { app, BrowserWindow, ipcMain } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import { PNG } from 'pngjs'
@@ -44,6 +45,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
     )
   })
   const runner = new DesktopWorkflow({
+    reviewPlatforms: () => ['android', 'ios'],
     baselineDirectory: path.join(scratch, 'profile', 'data', 'checkpoint-baselines'),
     historyStore: new JsonFileStore(path.join(scratch, 'profile', 'data', 'phone-workflow-history.json')),
     recorder: mirrorRecording,
@@ -137,6 +139,18 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
         default:
           throw Error('Unexpected device operation')
       }
+    },
+  })
+  // A test-only local client sees no original images or renderer state.
+  const client = 'phone.workflow.' + randomUUID()
+  const nonce = randomUUID()
+  Object.assign(globalThis, {
+    simulatedReview(params: Record<string, unknown>) {
+      const response = runner.reviews.client({ ...params, nonce, platforms: '["android","ios"]' }, client)
+      if (!('bytes' in response)) return response
+      const { bytes, ...fields } = response
+      const image = PNG.sync.read(Buffer.from(bytes))
+      return { ...fields, topLeft: image.data.readUInt32BE(0) }
     },
   })
   return {

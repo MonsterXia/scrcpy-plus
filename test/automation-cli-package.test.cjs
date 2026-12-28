@@ -118,6 +118,7 @@ test('built CLI package runs outside repository with no application or native de
     'src/automation/phoneHit.ts', 'src/automation/phoneLayout.ts', 'src/automation/phoneSession.ts', 'src/mcp/phoneTools.ts',
     'src/cli/workflow.ts', 'src/cli/junit.ts', 'src/common/automation/recording.ts', 'src/common/automation/workflow.ts',
     'src/common/automation/workflowDraft.ts',
+    'src/common/automation/checkpointReview.ts', 'src/common/automation/reviewFindings.ts',
     'src/automation/phoneClient.ts', 'src/automation/phoneSteps.ts', 'src/automation/workflowRunner.ts', 'src/mcp/workflowTools.ts',
     'src/automation/projectPreflight.ts', 'src/common/automation/workflowProject.ts',
     'src/common/automation/workflowRetry.ts', 'src/common/deviceIdentity.ts',
