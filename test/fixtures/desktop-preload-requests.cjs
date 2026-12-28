@@ -22,6 +22,7 @@ const args = {
   getHarmonyWebviewBundle: [key], inspectHarmonyWebview: [key, 123, 'page', 1],
   getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], focusMirror: [key],
   chooseTapPrimary: [], syncTap: [{ command: 'status', group: 'test' }],
+  mergedVideo: [{ command: 'read', token: 'test' }], stopMergedVideo: [],
   restoreMirrorGroup: [{ layout: 'merged', members: [{ id: 'android/android:fixture' }] }],
   compareMirror: [{ command: 'capture', requestId: 'test', mirrorId: 'mirror', deviceKey: key }],
   applyMirrorLayout: [{ layout: 'side-by-side', deviceKeys: [key] }], showMergedMirrors: [],

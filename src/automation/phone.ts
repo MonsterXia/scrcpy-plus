@@ -105,7 +105,7 @@ export class PhoneController {
       checkContext(c)
       const result = await read(lease.session, c)
       checkContext(c)
-      return result
+      return { ...result, platform: lease.platform }
     })
   }
   async failureImage(device: string, deadline: number, signal: AbortSignal) {
