@@ -17,6 +17,7 @@ import {
   type Workflow,
 } from '../common/automation/workflow'
 import { parseDraft } from '../common/automation/workflowDraft'
+import { findingsSchema, parseFindings } from '../common/automation/reviewFindings'
 import { createPhoneIdentity } from '../automation/clientIdentity'
 import { PhoneController } from '../automation/phone'
 import type { annotateFrame } from './phoneImage'
@@ -35,6 +36,8 @@ const recordTool = {
   },
   required: ['command'],
 } as const
+const review = transportOperations['workflow.review']
+const reviewIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 export function automationTools(policy: McpPolicy) {
   const step = stepSchema(policy.allow)
   const steps = { type: 'array', minItems: 1, maxItems: maxSteps, items: step }
@@ -78,6 +81,17 @@ export function automationTools(policy: McpPolicy) {
       parameters: { script: recording },
       required: ['script'],
     },
+    phone_review: {
+      description: review.description,
+      readOnly: review.readOnly,
+      parameters: {
+        command: review.parameters.command,
+        frame: review.parameters.frame,
+        reviewId: { ...review.parameters.reviewId, pattern: reviewIdPattern.source },
+        findings: findingsSchema,
+      },
+      required: ['command'],
+    },
     phone_parallel: {
       description: descriptions.phone_parallel,
       readOnly: false,
@@ -107,6 +121,9 @@ interface Submission {
 }
 export class PhoneAutomation {
   private readonly draftIdentity = createPhoneIdentity('workflow')
+  // Neither a public client name nor a draft identifier can claim a review.
+  private readonly reviewIdentity = createPhoneIdentity('workflow')
+  private readonly reviewNonce = randomUUID()
   private readonly ids = { next: 1 }
   private readonly phones = new Map<string, PhoneController>()
   private readonly busy = new Set<string>()
@@ -168,6 +185,30 @@ export class PhoneAutomation {
     // Never start the desktop or acquire a device lease to deliver a draft.
     return this.call('workflow.draft', draft, {
       ...this.draftIdentity,
+      deadline: Date.now() + duration,
+      signal: AbortSignal.any([signal, this.shutdown.signal]),
+    })
+  }
+
+  private review(params: Record<string, unknown>, timeout: unknown, signal: AbortSignal) {
+    if (this.policy.mode !== 'automation' || !this.policy.allow.includes('view'))
+      throw new AutomationFault('UNAUTHORIZED', 'Review requires automation view access')
+    const { command, frame, reviewId, findings } = params
+    const keys = command === 'read' ? ['frame'] : command === 'submit' ? ['reviewId', 'findings'] : []
+    if (Object.keys(params).some((key) => key !== 'command' && !keys.includes(key)))
+      invalid('Unexpected review parameter')
+    if (command === 'submit' && (typeof reviewId !== 'string' || !reviewIdPattern.test(reviewId)))
+      invalid('Submit requires the reviewId from read')
+    const request = {
+      command,
+      platforms: JSON.stringify(this.policy.platforms),
+      nonce: this.reviewNonce,
+      ...(command === 'read' && { frame }),
+      ...(command === 'submit' && { reviewId, findings: JSON.stringify(parseFindings(findings)) }),
+    }
+    const duration = validateParameters(review, request, timeout)
+    return this.call('workflow.review', request, {
+      ...this.reviewIdentity,
       deadline: Date.now() + duration,
       signal: AbortSignal.any([signal, this.shutdown.signal]),
     })
@@ -268,6 +309,7 @@ export class PhoneAutomation {
 
   async run(name: string, params: Record<string, unknown>, timeout: unknown, signal: AbortSignal) {
     if (name === 'phone_record') return this.record(params, timeout, signal)
+    if (name === 'phone_review') return this.review(params, timeout, signal)
     if (name === 'phone_draft') {
       if (Object.keys(params).some((key) => key !== 'script')) invalid('Only script is accepted')
       return this.deliver(params.script, timeout, signal)

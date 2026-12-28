@@ -8,6 +8,7 @@ import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
 import type { ProjectFileCommand, ProjectPreview } from './projectFiles'
 import type { RepairPreview } from './workflowRepair'
+import type { ReviewCommand, ReviewFinding, ReviewPreview } from './checkpointReview'
 import type { ReportLogs } from '../problemReport'
 
 export interface FailureApp {
@@ -45,6 +46,7 @@ export function folderSubtree(folders: readonly WorkflowFolder[], id: string) {
 }
 export const maxSaved = 30
 export type WorkflowCommand =
+  | ReviewCommand
   | ProjectFileCommand
   | { command: 'preview-repair'; runId: number; row: number; script: Workflow }
   | { command: 'save-repair'; runId: number; row: number; script: Workflow; id: string; name: string }
@@ -109,6 +111,8 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  review?: ReviewPreview
+  findings?: ReviewFinding[]
   projectPreview?: ProjectPreview
   repair?: RepairPreview
   baselines?: BaselineEntry[]

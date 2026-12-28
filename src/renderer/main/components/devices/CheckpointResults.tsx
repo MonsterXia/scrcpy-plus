@@ -5,6 +5,7 @@ import type { ITarget } from 'common/types'
 import type { WorkflowCheckpoint } from 'common/automation/desktopWorkflow'
 import { t } from 'common/util'
 import { Results, type Column } from './CompareScreens'
+import { CheckpointReview } from './CheckpointReview'
 import Style from './AutomationPanel.module.scss'
 
 // A checkpoint may outlive its device. Bare keys and network addresses belong to HDC.
@@ -33,6 +34,8 @@ export const CheckpointResults = observer(function CheckpointResults({ result, t
         count: result.frames.filter(row => row.shot.status === 'captured').length, total: result.frames.length })}</strong>
       <button type="button" data-action="flow-compare" disabled={!frames.length}
         onClick={() => setOpen(true)}>{t('comparePages')}</button>
+      <CheckpointReview checkpoint={result} names={result.frames.map(({ device }) =>
+        targets.find(item => item.key === device)?.name ?? device)} />
       <button type="button" onClick={discard}>{t('checkpointDiscard')}</button>
     </div>
     {result.frames.length > 3 && <div className={Style.bar}>

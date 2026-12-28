@@ -30,6 +30,7 @@ Preconditions:
 - **保存与加载**　追加 `assert_text` 断言 `Ready`，打开 `flow-library`，以 `Smoke test` 保存。`library-saved` 应有同名行，磁盘重读结果包含点击、输入变量 `input1` 和文字断言，没有输入原文、运行绑定或设备键。清空、载入后复制 JSON，`script-copied` 应显示成功提示，复制内容应与保存的脚本相同。
 - **校验导入**　在 `[data-flow="json"]` 填写 `{"version":2,"steps":[]}`，点 `flow-apply`。`invalid-script` 应显示脚本格式错误并禁用运行。恢复原脚本，再选 iPhone，设并行数为 2。填写 `input1`，将「成功后截图」选为第 3 步，检查 `script`。
 - **回放和检查点**　点 `flow-run`，两台均应通过，变量清空，截图选择复位为关闭。展开 Pixel 核对三步。为下次运行选择第 1 步，再点 `flow-compare`。在 `checkpoint` 中按 Pixel、iPhone 的顺序查看本次第 3 步的两幅画面，历史截图不能重试。按 Esc 丢弃画面，第 1 步仍选中。点 `flow-report` 复制，`report-copied` 应有两台标识，不含截图。
+- **AI 一致性检查**　在第 3 步双端成功时，用隔离模拟客户端配对。英文浅色下检查 `review-mask-en` 中 Android 顶部 300 像素为纯黑、`review-preview-en` 两图分别确认，确认前客户端无法读取。模拟客户端逐张独取，iOS 保持原像素。用 `review-human-en` 核对 AI 存疑与人工预期差异并列，Esc 后焦点返回入口，重开并复制到隔离剪贴板，未泄露图像、标识或变量。核对无新增设备命令。中文深色在平台跳过时检查 `review-missing-zh` 禁止勾选缺失画面。该场景只验证模拟客户端，不连接外部模型。
 - **部分失败**　追加仅 Pixel 满足的 `Android` 断言，截图改为第 4 步，重填变量并运行。打开对比，`checkpoint-failed` 应有一张截图和一栏失败。按 Esc 丢弃后再复制报告，`partial-failure` 应只有 iPhone 在第 4 步返回 `ASSERTION_FAILED`。
 - **停止运行**　清空后添加 10000 毫秒暂停步骤。两台都开始后点 `flow-cancel`，两条结果都应显示已停止。复制报告，`cancelled` 应为两台在第 1 步暂停时返回 `CANCELLED`。核对 `audit.commands` 中两台各释放三次会话，没有多余输入。
 - **删除和重载**　在脚本库点 `flow-delete`，`library-confirm` 时磁盘仍有脚本。点 `flow-delete-confirm` 后，`library-deleted` 中列表为空，报告的 `savedNames` 应为 `[]`。切换到中文深色后返回，确认两台仍选中。以中文重载修改后的脚本并回放。删去类型使文字重名，再改为不存在的目标，在 `tap-ambiguous` 和 `tap-missing` 分别核对失败原因、后续跳过两步和零输入。
