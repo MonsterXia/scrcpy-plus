@@ -88,6 +88,8 @@ export const WorkflowDrafts = observer(function WorkflowDrafts({
 })
 
 function stepDetails(step: WorkflowStep) {
+  if ('control' in step)
+    return <p data-draft-locator="control">{t('flowProjectControl', { control: step.control })}</p>
   if ('label' in step)
     return (
       <dl>

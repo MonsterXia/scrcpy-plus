@@ -9,10 +9,12 @@ import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
 import Diagnostics from './Diagnostics'
 import DeviceGroups from './DeviceGroups'
+import DeviceLab from './DeviceLab'
 import { deviceLabels, loadProfiles, type Profile } from './deviceProfiles'
 import ProfileEditor from './ProfileEditor'
 import AutomationPanel from './AutomationPanel'
 import CompareScreens from './CompareScreens'
+import ComparisonDemo from './ComparisonDemo'
 import MergedVideoDialog from './MergedVideoDialog'
 import { TapGroupDialog } from './TapGroupDialog'
 
@@ -43,6 +45,7 @@ function deviceStatus(device: ITarget) {
 export default observer(function Devices({ primary }: { primary?: { key: string } }) {
   const [sync, setSync] = useState<{ key: string }>()
   const [video, setVideo] = useState(false)
+  const [demo, setDemo] = useState(false)
   useEffect(() => { if (primary) setSync(previous => previous || primary) }, [primary])
   const [editor, setEditor] = useState<{ visible: boolean; initial: string[] }>()
   const automation = !!editor?.visible
@@ -85,7 +88,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     setSelected(previous => previous.filter(key => keys.includes(key)))
   }, [selectionScope])
   useEffect(() => {
-    if (!activePanel) { setSync(undefined); return }
+    if (!activePanel) { setSync(undefined); setDemo(false); return }
     let cancelled = false, timer: ReturnType<typeof setTimeout>
     const poll = async () => {
       if (!operation.current) {
@@ -200,6 +203,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     {store.targetsError && <p className={Style.notice} role="alert">{t('targetRefreshFailed')}</p>}
     {error && <p className={Style.notice} role="alert">{errorMessages[error]}</p>}
     {video && <MergedVideoDialog sessions={sessions} close={() => setVideo(false)} />}
+    {activePanel && demo && <ComparisonDemo close={() => setDemo(false)} />}
     {activePanel && sync && layout === 'merged' && <TapGroupDialog sessions={sessions}
       initial={sync.key} close={() => setSync(undefined)} />}
     {editor && <div hidden={!automation}>
@@ -215,11 +219,13 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
         <div className={Style.rowActions}>
           <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: discovered.length, running: running.size })}</span>
           {activePanel && <DeviceGroups sessions={sessions} selection={selection} busy={!!busy} run={run} />}
+          {activePanel && <DeviceLab disabled={!!busy || workflowBusy} />}
           <Diagnostics targets={store.targets} sessions={sessions} active={activePanel} />
         </div>
       </div>
       <div className={Style.deviceList}>
-        {!available.length && <DeviceGuidance found={discovered.length} allRunning={discovered.every(device => running.has(device.key))} />}
+        {!available.length && <DeviceGuidance found={discovered.length} demo={() => setDemo(true)}
+          allRunning={discovered.every(device => running.has(device.key))} />}
         {available.map(device => <div key={device.key} className={`${Style.deviceRow} ${selection.includes(device.key) ? Style.selected : ''}`} data-device-row={device.key}>
           <input type="checkbox" checked={selection.includes(device.key)} disabled={!!busy || !ready(device)}
             aria-label={t('plusSelectDevice', { name: labels.get(device.key)!.detail })} onChange={() => toggle(device.key)} />

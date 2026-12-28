@@ -86,6 +86,22 @@ export async function verifyRewind(app, profile, target, labels, channel) {
       await page.screenshot({ path: path.join(process.env.MIRROR_TEST_EVIDENCE, 'badges-' + language + '.png') })
     }
   }
+  // The borderless tools must also leave the stacked badges reachable.
+  const frame = borderless => app.evaluate(({ webContents, BrowserWindow }, [id, borderless]) => {
+    const sender = webContents.fromId(id)
+    sender.send('mirrorFrameChanged', { windowId: BrowserWindow.fromWebContents(sender).id, borderless })
+  }, [id, borderless])
+  await frame(true)
+  const strip = page.locator('[data-exit-borderless]')
+  await strip.waitFor()
+  await toggle.press('Enter')
+  const panel = page.locator('#screencast-tools')
+  await panel.waitFor()
+  assert.ok(await panel.evaluate(el => el.getBoundingClientRect().bottom <=
+    document.querySelector('[data-report-recording]').getBoundingClientRect().top))
+  await page.keyboard.press('Escape')
+  await frame(false)
+  await strip.waitFor({ state: 'detached' })
   await page.setViewportSize(viewport)
   await app.evaluate(({ webContents }, id) => webContents.fromId(id).send('mergedVideoActive', false), id)
   await stop.waitFor({ state: 'hidden' })

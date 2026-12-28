@@ -48,7 +48,9 @@ function installFixture() {
   window.main = {
     on: (key, fn) => { listeners.set(key, fn); return () => listeners.delete(key) },
     getLanguage: async () => 'en-US',
-    mirrorPin: async () => ({ windowId: 1, pinned: false }),
+    mirrorPin: async () => listeners.get('mirrorPinChanged')({ windowId: 1, pinned: false }),
+    mirrorFrame: async () => listeners.get('mirrorFrameChanged')({ windowId: 1, borderless: false }),
+    mirrorOpacity: async change => listeners.get('mirrorOpacityChanged')({ windowId: 1, percent: change?.percent ?? 100 }),
     showContextMenu: async (_x, _y, items) => { clipboard.menu = items[0] },
     nativeMirrorInfo: async () => session,
     nativeMirrorInput: async input => inputs.push(input.text ?? input.keyCode ?? input.type),

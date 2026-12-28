@@ -358,7 +358,14 @@ export async function acquireAndroidAdb(target: AndroidTarget, signal?: AbortSig
       if (signal) await waitForAndroidOperation(signal, verifyAttachment)
       else await verifyAttachment()
     }
-    return { adb, release, live, current, assertCurrent, verifyAttachment, generation: owner.generation,
+    // A workspace stream may have opened by key alone. Verify that it is
+    // still using the exact transport selected by a workflow, even after
+    // discovery observes another device with the same serial.
+    const matchesAttachment = (id: number) => {
+      const observed = attachments.get(key)
+      return !!observed && observed.id === id && current() && owner.matchesAttachment(observed)
+    }
+    return { adb, release, live, current, assertCurrent, verifyAttachment, matchesAttachment, generation: owner.generation,
       installUser: (signal: AbortSignal) => apkUser(adb, signal),
       installApk: (filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string,
         beforeUpload?: () => void) =>

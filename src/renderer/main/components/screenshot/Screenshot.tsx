@@ -20,6 +20,7 @@ import { notify } from 'share/renderer/lib/util'
 import { toPng, writeImageClipboard } from '../../lib/util'
 import store from '../../store'
 import ScreenshotEditor from '../../../components/ScreenshotEditor'
+import ScreenshotOcr from './ScreenshotOcr'
 import styles from './Screenshot.module.scss'
 
 const formats = {
@@ -106,7 +107,7 @@ const ScreenshotPanel = observer(function ScreenshotPanel({
     phase: 'idle',
     frame: null,
   })
-  const [editing, setEditing] = useState<Frame>()
+  const [editing, setEditing] = useState<{ frame: Frame; mode: 'annotate' | 'ocr' }>()
   const [copying, setCopying] = useState(false)
   const activeSession = useRef<Session>(null)
   const viewer = useRef<ImageViewer>(null)
@@ -238,9 +239,18 @@ const ScreenshotPanel = observer(function ScreenshotPanel({
               type="button"
               data-action="annotate"
               disabled={!frame || busy}
-              onClick={() => { if (frame) setEditing(frame) }}
+              onClick={() => { if (frame) setEditing({ frame, mode: 'annotate' }) }}
             >
               {t('markTitle')}
+            </button>
+            <button
+              className={styles.action}
+              type="button"
+              data-action="ocr"
+              disabled={!frame || busy}
+              onClick={() => { if (frame) setEditing({ frame, mode: 'ocr' }) }}
+            >
+              {t('ocrTitle')}
             </button>
           </div>
           <div
@@ -273,8 +283,10 @@ const ScreenshotPanel = observer(function ScreenshotPanel({
         )}
       </div>
 
-      {editing && editing === frame && !busy && (
-        <ScreenshotEditor source={editing.source} dismiss={() => setEditing(undefined)} />
+      {editing && editing.frame === frame && !busy && (
+        editing.mode === 'ocr'
+          ? <ScreenshotOcr source={frame.source} dismiss={() => setEditing(undefined)} />
+          : <ScreenshotEditor source={frame.source} dismiss={() => setEditing(undefined)} />
       )}
       <div className={styles.stage}>
         {frame ? (

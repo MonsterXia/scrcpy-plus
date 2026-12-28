@@ -20,12 +20,15 @@ import { initIosWorkspace } from './lib/devices/ios-workspace'
 import { init as initHdc } from './lib/hdc'
 import { initHarmonyToolDocument } from './lib/hdc/toolDocument'
 import { init as initMenu } from './lib/menu'
+import { initScreenshotOcr } from './lib/screenshotOcr'
 import { init as initScreencastPreparation } from './lib/screencastPreparation'
 import { init as initUpdater } from './lib/updater'
 import { registerProblemReports } from './window/problemReport'
 import { initMirrorPin } from './window/mirrorPin'
 import { registerWorkspaceShortcuts } from './window/workspaceShortcuts'
 import { initMirrorOpacity } from './window/mirrorOpacity'
+import { initMirrorFrame } from './window/mirrorFrame'
+import { initAndroidPlaybackPreferences } from './window/androidPlaybackPreferences'
 import { showWin } from './window/main'
 
 const logger = log('main')
@@ -50,6 +53,8 @@ app.on('ready', () => {
   initScreencastPreparation()
   initMirrorPin()
   initMirrorOpacity()
+  initMirrorFrame()
+  initAndroidPlaybackPreferences(devices.getCurrentDevice)
   showWin()
   const webContents = getWin('main')?.webContents
   if (!webContents) throw new Error('Main window unavailable after startup')
@@ -60,6 +65,7 @@ app.on('ready', () => {
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
   const disposeDeviceFiles = initDeviceFiles(webContents, devices.getCurrentDevice, refreshAndroidWorkspace)
   const reconcileWda = initIosWdaTools(devices.getCurrentDevice)
+  const disposeOcr = initScreenshotOcr(webContents)
 
   devices.init(async () => {
     const cleanups = [
@@ -69,6 +75,7 @@ app.on('ready', () => {
       disposeDeviceFiles,
       () => runtime.usbPorts.dispose(),
       () => runtime.iosWorkspace.dispose(),
+      disposeOcr,
     ]
     const results = await Promise.allSettled(cleanups.map(async cleanup => cleanup()))
     const failure = results.find(result => result.status === 'rejected')
@@ -80,6 +87,6 @@ app.on('ready', () => {
     runtime.usbPorts.reconcileIos(targets)
   })
 
-  initAndroidTools(webContents)
+  initAndroidTools(webContents, devices.getCurrentDevice)
   initMenu()
 })

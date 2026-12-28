@@ -30,7 +30,7 @@ export default observer(function ReportRecording({ rewinding }: { rewinding: boo
     <ToolbarIcon icon={enabled ? 'pause' : 'list'} title={t(enabled ? 'reportStop' : 'reportStart')}
       pressed={enabled} disabled={busy} onClick={toggle} />
     {failed && <span role="alert">{t('reportDisconnected')}</span>}
-    {(enabled || rewinding) && createPortal(<div className={Style.indicators}>
+    {(enabled || rewinding) && createPortal(<div className={Style.indicators} data-report-recording="">
       {enabled && <span role="status">{t('reportRecording')}</span>}
       {rewinding && <span className={Style.rewinding} role="status">{t('rewindRecording')}</span>}
     </div>, host)}
