@@ -39,6 +39,16 @@ export function workflowFiles(contents: WebContents, checkOwner: () => void) {
   }
   const filters = () => [{ name: t('flowJsonFile'), extensions: ['json'] }]
   return {
+    checkOwner,
+    async selectProject(importing: boolean) {
+      const { canceled, filePaths } = await dialog.showOpenDialog(parent(), importing
+        ? { properties: ['openFile'], filters: filters() }
+        : { properties: ['openDirectory', 'createDirectory'] })
+      if (canceled) return
+      checkOwner()
+      if (filePaths.length !== 1 || !filePaths[0]) throw Error('No project selected')
+      return filePaths[0]
+    },
     async importFile(): Promise<WorkflowResponse> {
       const { canceled, filePaths } = await dialog.showOpenDialog(parent(), {
         properties: ['openFile'],
