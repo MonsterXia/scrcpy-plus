@@ -36,8 +36,16 @@ export function registerProblemReports() {
   ipcMain.handle('setReportRecording', (event, enable: boolean) => {
     const origin = source(event)
     if (enable === true) return reportActions.start(event.sender, origin.connected)
-    reportActions.stop(event.sender)
+    reportActions.stopRecording(event.sender)
     return false
+  })
+  ipcMain.handle('setReportRewind', (event, enable: boolean) => {
+    const { sender, senderFrame } = event
+    if (!senderFrame || sender.mainFrame !== senderFrame || !mirrorOwner(sender)) throw Error('Invalid report sender')
+    const origin = source(event)
+    return reportActions.setRewind(sender, enable === true
+      ? () => !sender.isDestroyed() && sender.mainFrame === senderFrame && origin.connected()
+      : undefined)
   })
   ipcMain.handle('reportDetails', async (event): Promise<ReportDetails> => {
     const origin = source(event)
@@ -58,7 +66,10 @@ export function registerProblemReports() {
     const owner = mirrorOwner(event.sender)
     const frame = event.senderFrame
     if (!owner || !frame || frame !== event.sender.mainFrame) throw Error('Invalid report sender')
-    if (!reportActions.valid(event.sender, preview.actionToken) || !logsCurrent(event.sender, preview.logToken)) return 'expired'
+    const rewind = preview.rewind && reportActions.rewindFor(event.sender, preview.rewind.token)
+    const current = () => (preview.rewind === undefined || rewind?.valid()) &&
+      reportActions.valid(event.sender, preview.actionToken) && logsCurrent(event.sender, preview.logToken)
+    if (!current()) return 'expired'
     const html = reportDocument(preview)
     const { filePath, canceled } = await dialog.showSaveDialog(owner.mirrorHost ?? owner, {
       defaultPath: 'scrcpy-plus-report.html',
@@ -66,8 +77,13 @@ export function registerProblemReports() {
       properties: ['showOverwriteConfirmation'],
     })
     if (canceled || !filePath || mirrorOwner(event.sender) !== owner || frame !== event.sender.mainFrame) return false
-    if (!reportActions.valid(event.sender, preview.actionToken) || !logsCurrent(event.sender, preview.logToken)) return 'expired'
-    await writeFileAtomically(filePath, html)
+    if (!current()) return 'expired'
+    try {
+      await writeFileAtomically(filePath, html, rewind?.signal)
+    } catch (error) {
+      if (rewind?.signal.aborted) return 'expired'
+      throw error
+    }
     return true
   })
 }

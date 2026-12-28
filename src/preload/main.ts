@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { webUtils } from 'electron'
-import type { IpcSetReportRecording, IpcReplyReportLogs, IpcReportLogs, IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
+import type { IpcSetReportRecording, IpcSetReportRewind, IpcReplyReportLogs, IpcReportLogs, IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidDraws, IpcAndroidLab, IpcProcessSample } from 'common/androidPerformance'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
@@ -98,6 +98,7 @@ const named = bindNamed({
   showMergedMirrors: invoke<Desktop.IpcShowMergedMirrors>,
   stopMirrorSession: invoke<Desktop.IpcStopMirrorSession>,
   setReportRecording: invoke<IpcSetReportRecording>,
+  setReportRewind: invoke<IpcSetReportRewind>,
   reportLogs: invoke<IpcReportLogs>,
   replyReportLogs: invoke<IpcReplyReportLogs>,
   reportDetails: invoke<IpcReportDetails>,

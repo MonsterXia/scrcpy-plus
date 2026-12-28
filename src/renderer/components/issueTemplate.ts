@@ -11,6 +11,7 @@ export interface ReviewedIssue {
   failure?: string
   hasLogs?: boolean
   editedImage?: boolean
+  hasRewind?: boolean
 }
 
 interface Fields extends ReviewedIssue {
@@ -21,13 +22,14 @@ interface Fields extends ReviewedIssue {
 
 // A path may contain spaces. Omit the rest of that line rather than guessing
 // where the private filename ends. Keep other lines and their indentation.
-const privatePath = /(?:file:\/\/|\b[a-z]:[\\/]|\\\\[^\\]|(?:~|\$HOME|%USERPROFILE%)[\\/]|\/(?:users|home|private|volumes|tmp|var\/folders|storage|sdcard|data\/user)\/|data:image\/).*/gi
+const privatePath = /(?:file:\/\/|\b[a-z]:[\\/]|\\\\[^\\]|(?:~|\$HOME|%USERPROFILE%)[\\/]|\/(?:users|home|private|volumes|tmp|var\/folders|storage|sdcard|data\/user)\/|data:(?:image|video)\/).*/gi
 const assignment = /(?:(?:password|token|secret|api[_-]?key)[ \t]*:|\b[a-z_][a-z_0-9]*[ \t]*=(?![=>])).*/gi
 
 export function issueTemplate(format: IssueFormat, fields: Fields) {
   const attachments = [
     fields.hasLogs && t('issueLogs'),
     fields.editedImage && t('issueImage'),
+    fields.hasRewind && t('issueRewind'),
   ].filter(Boolean).map(label => '- ' + label)
   function section(label: string, value: string) {
     const redact = () => t('issueRedacted')

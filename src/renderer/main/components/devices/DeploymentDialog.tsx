@@ -24,6 +24,7 @@ const messages: Record<DeploymentRow['status'], () => string> = {
   'user-changed': () => t('deployUserChanged'),
   installing: () => t('deployInstalling'),
   rejected: () => t('deployRejected'),
+  signature: () => t('deploySignature'),
   changed: () => t('deployChanged'),
   unknown: () => t('deployUnknown'),
   cancelled: () => t('deployCancelled'),
@@ -101,7 +102,7 @@ export default observer(function DeploymentDialog({ project, targets, close }: P
   }
 
   const rows: DeploymentRow[] = preview?.rows ?? targets.map(({ key, platform }) => ({
-    key, platform, expected: project.apps[app][platform], status: platform === 'android' ? 'missing' : 'unsupported',
+    key, platform, expected: project.apps[app][platform], status: platform === 'ios' ? 'unsupported' : 'missing',
   }))
   return <Dialog title={t('deployTitle')} size="normal" contentClassName={Style.content}
     onDismiss={busy ? undefined : close}
@@ -129,6 +130,10 @@ export default observer(function DeploymentDialog({ project, targets, close }: P
       {!finished && rows.some(row => row.platform === 'android') &&
         <button type="button" disabled={!!busy} data-choose="android" onClick={() => void choose('android')}>
           {t('deployChooseApk')}
+        </button>}
+      {!finished && rows.some(row => row.platform === 'harmony') &&
+        <button type="button" disabled={!!busy} data-choose="harmony" onClick={() => void choose('harmony')}>
+          {t('deployChooseHap')}
         </button>}
     </div>
     <p role="status">{finished ? t('deployFinished', {
