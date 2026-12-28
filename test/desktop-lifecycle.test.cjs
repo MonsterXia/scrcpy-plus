@@ -127,7 +127,7 @@ function load(cleanup = {}, windowAvailable = true) {
     } }),
     './lib/screencastPreparation': () => ({ init: emit('prepare screencast') }),
     './window/main': () => ({ showWin: emit('show window') }),
-    'share/main/lib/window': () => ({ getWin(name) {
+    'share/main/lib/window': () => ({ setDefaultOptions() {}, getWin(name) {
       assert.equal(name, 'main')
       return windowAvailable ? { webContents: contents } : undefined
     } }),

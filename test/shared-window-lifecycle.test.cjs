@@ -5,9 +5,9 @@ const vm = require('node:vm')
 const { EventEmitter } = require('node:events')
 const { transformSync } = require('esbuild')
 
-function fixture({ store = new Map(), platform = 'darwin', development = false, theme = 'light' } = {}) {
+function fixture({ store = new Map(), platform = 'darwin', development = false, theme = 'light', displays } = {}) {
   const display = { workArea: { x: 0, y: 0, width: 1600, height: 1000 } }
-  const screen = { getDisplayMatching: () => display, getPrimaryDisplay: () => display, getAllDisplays: () => [display] }
+  const screen = displays ?? { getDisplayMatching: () => display, getPrimaryDisplay: () => display, getAllDisplays: () => [display] }
   class Contents extends EventEmitter {
     messages = []
     send(...args) { this.messages.push(args) }
@@ -26,6 +26,10 @@ function fixture({ store = new Map(), platform = 'darwin', development = false, 
     constructor(options) {
       super()
       this.options = options
+      if (options.x !== undefined) {
+        const { x, y, width, height } = options
+        this.bounds = { x, y, width, height }
+      }
       this.destroyed = false
       this.shows = 0
       this.webContents = new Contents()
@@ -36,8 +40,11 @@ function fixture({ store = new Map(), platform = 'darwin', development = false, 
     contentView = { addChildView() {} }
     getContentSize() { return [400, 600] }
     setMinimumSize(width, height) { this.minimumSize = [width, height] }
+    getMinimumSize() { return this.minimumSize }
+    setBounds(bounds) { this.bounds = bounds; this.emit('resize') }
     isDestroyed() { return this.destroyed }
     isMaximized() { return !!this.maximized }
+    isMinimized() { return !!this.minimized }
     isFocused() { return !!this.focused }
     isFullScreen() { if (this.destroyed) throw Error('Object has been destroyed'); return !!this.fullscreen }
     show() { if (this.destroyed) throw Error('Object has been destroyed'); this.shows++ }
@@ -50,6 +57,7 @@ function fixture({ store = new Map(), platform = 'darwin', development = false, 
     'node:process': { platform },
     'custom-electron-titlebar/main': { attachTitlebarToWindow: win => { win.attachedTitlebar = true } },
     'common/theme': { colorBgContainer: '#fff', colorBgContainerDark: '#000' },
+    'common/deviceIdentity': require('./helpers/load-automation.cjs')('src/common/deviceIdentity.ts'),
     './util': { getTheme: () => theme },
     '../../common/util': { isDev: () => development },
     '../../common/log': () => ({ debug() {}, info() {} }),
@@ -61,6 +69,118 @@ function fixture({ store = new Map(), platform = 'darwin', development = false, 
       require: id => Object.hasOwn(mocks, id) ? mocks[id] : require(id) })
   return module.exports
 }
+
+function mirrorDesktop() {
+  const primary = { workArea: { x: 10, y: 20, width: 1200, height: 820 } }
+  const left = { workArea: { x: -1280, y: -150, width: 1280, height: 960 } }
+  const displays = Object.assign(new EventEmitter(), {
+    left, primary, getPrimaryDisplay: () => primary,
+    getDisplayMatching: rect => rect.x < 0 && displays.left || primary,
+  })
+  const store = new Map()
+  const api = fixture({ store, displays, platform: 'win32' })
+  const open = (id, flags) => {
+    const target = { platform: 'android', name: 'Same', key: 'android:' + id, transport: 'usb', connectionId: id, ...flags }
+    const win = api.create({ name: 'native-mirror-' + encodeURIComponent(target.key), mirrorTarget: target,
+      minWidth: 320, minHeight: 400, width: 480, height: 800, detachable: true })
+    win.emit('ready-to-show')
+    return win
+  }
+  return { store, open, displays, api }
+}
+
+test('same model windows retain independent sizes on a negative display in either order, including a pending save during merge', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { open, store, displays } = mirrorDesktop()
+  const a = open('one'), b = open('two')
+  const first = { x: -600, y: -110, width: 390, height: 690 }
+  const second = { x: 560, y: 120, width: 525, height: 350 }
+  a.mirrorRatio = 0.6
+  a.setBounds(first)
+  b.setBounds(second)
+  a.mirrorHost = {}
+  a.setBounds({ x: 10, y: 40, width: 1024, height: 750 })
+  t.mock.timers.tick(1010)
+  a.destroy(); b.destroy()
+  assert.equal(store.size, 2)
+  const right = open('two'), left = open('one')
+  assert.deepEqual({ ...right.getBounds() }, second)
+  assert.deepEqual({ ...left.getBounds() }, first)
+  assert.ok(right.minimumSize[1] <= second.height)
+  const earlySplit = left.holdMirrorPlacement()
+  left.mirrorHost = {}
+  left.mirrorRatio = 0.6
+  left.mirrorHost = undefined
+  earlySplit()
+  assert.equal(left.useMirrorPlacement(0.6), true)
+  assert.equal(left.useMirrorPlacement(0.6), false)
+  left.destroy(); right.destroy()
+  assert.equal(displays.listenerCount('display-removed'), 0)
+  assert.equal(displays.listenerCount('display-metrics-changed'), 0)
+})
+
+test('suspect, temporary and network identities ignore legacy positions and never overwrite them', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { open, store, api } = mirrorDesktop()
+  const key = 'native-mirror-android%3Aone'
+  const saved = { maximized: true, bounds: { x: 200, y: 100, width: 520, height: 500 } }
+  store.set(key, saved)
+  for (const flags of [{ transientIdentity: true }, { ambiguousIdentity: true }, { transport: 'network' },
+    { transport: 'receiver' }, { connectionId: 'other' }]) {
+    const win = open('one', flags)
+    assert.equal(win.isMaximized(), false)
+    assert.equal(win.options.width, 480)
+    assert.equal(win.options.height, 800)
+    win.setBounds({ x: 20, y: 30, width: 440, height: 550 })
+    win.destroy()
+    assert.deepEqual(store.get(key), saved)
+  }
+  const other = open('unknown')
+  other.emit('move'); other.destroy()
+  assert.equal(store.size, 1)
+  let conflict
+  api.setDefaultOptions({ hasMirrorConflict: id => id === conflict })
+  const live = open('new')
+  live.emit('move')
+  conflict = 'android/android:new'
+  live.destroy()
+  assert.equal(store.size, 1)
+})
+
+test('split, lost displays, scaling and stale coordinates keep mirror chrome within the work area', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { open, displays, store } = mirrorDesktop()
+  const win = open('one')
+  const first = { x: -830, y: -120, width: 450, height: 700 }
+  win.setBounds(first)
+  const restore = win.holdMirrorPlacement()
+  win.mirrorHost = {}
+  win.setBounds({ x: 100, y: 100, width: 1100, height: 610 })
+  win.mirrorHost = undefined
+  restore()
+  assert.deepEqual({ ...win.getBounds() }, first)
+  displays.left = undefined
+  displays.emit('display-removed')
+  const moved = { ...first, x: 10, y: 20 }
+  assert.deepEqual({ ...win.getBounds() }, moved)
+  const area = { x: 30, y: 55, width: 290, height: 265 }
+  displays.primary.workArea = area
+  displays.emit('display-metrics-changed')
+  assert.deepEqual({ ...win.getBounds() }, area)
+  assert.deepEqual(win.minimumSize, [290, 265])
+  win.destroy()
+  store.set('native-mirror-android%3Aone', { bounds: first })
+  const stale = open('one')
+  assert.deepEqual({ ...stale.getBounds() }, area)
+  stale.destroy()
+  const uncertain = open('two', { ambiguousIdentity: true })
+  assert.deepEqual({ ...uncertain.getBounds() }, area)
+  uncertain.destroy()
+  store.set('native-mirror-android%3Aone', { bounds: { x: 0, y: 0, width: 1, height: 1 }, mirrorRatio: 0.6 })
+  const tiny = open('one')
+  assert.deepEqual({ ...tiny.getBounds() }, { ...area, width: 240, height: 240 })
+  tiny.destroy()
+})
 
 test('a queued window position save does not access a destroyed native window', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })

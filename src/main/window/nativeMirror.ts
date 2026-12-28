@@ -8,7 +8,8 @@ import { reportActions } from '../automation/reportActions'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
 import { AndroidAudio } from '../lib/devices/androidAudio'
 import { AndroidRecording } from '../lib/devices/androidRecording'
-import { dialog, ipcMain, screen } from 'electron'
+import { dialog, ipcMain } from 'electron'
+import { fitNativeMirror } from './screencastBounds'
 import { randomUUID } from 'node:crypto'
 import type { Adb } from '@yume-chan/adb'
 import type { MirrorDraws } from 'common/androidPerformance'
@@ -209,7 +210,7 @@ class NativeMirrors {
     const id = randomUUID()
     // Chromium can withhold VideoDecoder from file pages with web security disabled.
     const win = windows.create({
-      name: `native-mirror-${encodeURIComponent(key)}`, webSecurity: true, detachable: true,
+      name: `native-mirror-${encodeURIComponent(key)}`, mirrorTarget: target, webSecurity: true, detachable: true,
       width: 480, height: 800, minWidth: 320, minHeight: 400,
     })
     const contents = win.mirrorView?.webContents ?? win.webContents
@@ -789,23 +790,7 @@ class NativeMirrors {
         : session.automation.input(undefined, run)
     })
     ipcMain.handle('nativeMirrorFit', (event, width: number, height: number, verticalInset: number, horizontalInset: number) => {
-      const win = this.owner(event).window
-      if (![width, height].every(value => Number.isInteger(value) && value > 0 && value <= 16384) ||
-        ![verticalInset, horizontalInset].every(value => Number.isFinite(value) && value >= 0 && value <= 512)) throw new Error('Invalid mirror dimensions')
-      win.mirrorRatio = width / height
-      if (win.mirrorHost || win.isMaximized() || win.isFullScreen()) return
-      const bounds = win.getBounds(), content = win.getContentBounds()
-      const area = screen.getDisplayMatching(bounds).workArea
-      const insetX = bounds.width - content.width + horizontalInset
-      const insetY = bounds.height - content.height + verticalInset
-      const ratio = width / height
-      const videoArea = Math.max(1, content.width - horizontalInset) * Math.max(1, content.height - verticalInset)
-      const videoWidth = Math.min(Math.sqrt(videoArea * ratio), Math.max(1, area.width - insetX), Math.max(1, area.height - insetY) * ratio)
-      const fittedWidth = Math.round(videoWidth + insetX), fittedHeight = Math.round(videoWidth / ratio + insetY)
-      win.setMinimumSize(Math.min(280, fittedWidth), Math.min(320, fittedHeight))
-      win.setAspectRatio(ratio, { width: insetX, height: insetY })
-      win.setBounds({ x: Math.round(Math.max(area.x, Math.min(bounds.x, area.x + area.width - fittedWidth))),
-        y: Math.round(Math.max(area.y, Math.min(bounds.y, area.y + area.height - fittedHeight))), width: fittedWidth, height: fittedHeight })
+      fitNativeMirror(this.owner(event).window, width, height, verticalInset, horizontalInset)
     })
     ipcMain.handle('androidDraws', (event, token: string, sequence: number, count: number) => {
       const session = this.owner(event)

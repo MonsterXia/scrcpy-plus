@@ -261,6 +261,7 @@ export function showWin(target: HarmonyTarget, gui = true) {
   const details = createMirrorTarget(target, Array.from(devices.values(), entry => entry.target.mirrorTitle))
   const win = create({
     name: 'screencast-' + encodeURIComponent(target.key),
+    mirrorTarget: target,
     width: 500, height: 640, minWidth: 320, minHeight: 320, detachable: true,
   })
   restoreHarmonyPin(win)
