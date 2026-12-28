@@ -17,12 +17,10 @@ function boot() {
   const load = require('../test/helpers/load-automation.cjs')
   const profile = process.env.SCRCPY_PLUS_PROFILE
   require('node:assert/strict').equal(path.resolve(app.getPath('userData')), path.resolve(profile))
-  const Store = load('src/main/lib/JsonFileStore.ts').default
-  const store = new Store(path.join(profile, 'data/main.json'))
   const devices = new Map()
   const { initAndroidPlaybackPreferences } = load('src/main/window/androidPlaybackPreferences.ts', {
     electron: require('electron'),
-    '../lib/store': { getMainStore: () => store },
+    'share/main/lib/util': { getUserDataPath: suffix => path.join(profile, suffix) },
     './nativeMirror': { nativeMirrors: { reportSource: ({ sender }) => ({
       target: devices.get(BrowserWindow.fromWebContents(sender)), connected: () => true,
     }) } },
@@ -63,6 +61,7 @@ function fixture({ locale, serial }) {
     nativeMirrorOpen: async () => {},
     nativeMirrorFit: async () => {},
     mirrorPin: async () => ({ windowId: 1, pinned: false }),
+    mirrorOpacity: async () => ({ windowId: 1, percent: 100 }),
     automationFrameState: async () => {},
     automationFrameResult: async () => {},
     nativeMirrorInput: async () => audit.forbidden.push('device input'),
@@ -98,6 +97,7 @@ async function verify() {
         executablePath: require('electron'), args: [__filename], env, timeout: 15000,
       }))
       cleanup = false
+      const child = app.process()
       async function start(page, serial) {
         page.setDefaultTimeout(5000)
         await page.addInitScript(fixture, { locale, serial })
@@ -161,11 +161,11 @@ async function verify() {
       } finally {
         await closeOwnedApplication(app)
         cleanup = true
-        assert.equal(app.process().exitCode, 0)
+        assert.equal(child.exitCode, 0)
       }
-      const saved = JSON.parse(await fs.readFile(path.join(profile, 'data/main.json'), 'utf8'))
-      assert.deepEqual(saved['androidPlayback/android/android:first'], phase === 0 ? { volume: 25, muted: true } : null)
-      assert.deepEqual(saved['androidPlayback/android/android:second'], { volume: 80, muted: false })
+      const saved = JSON.parse(await fs.readFile(path.join(profile, 'data/android-playback.json'), 'utf8'))
+      assert.deepEqual(saved['android/android:first'], phase === 0 ? { volume: 25, muted: true } : null)
+      assert.deepEqual(saved['android/android:second'], { volume: 80, muted: false })
       console.log('PASS', locale, ['set', 'restore and reset one', 'verify reset'][phase])
     }
   } finally {

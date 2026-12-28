@@ -3,7 +3,7 @@ import { ipcMain } from 'electron'
 import { defaultPlayback, type AndroidPlaybackPreferences } from 'common/androidAudio'
 import { deviceId } from 'common/deviceIdentity'
 import type { ITarget } from 'common/types'
-import { getMainStore } from '../lib/store'
+import { getAndroidPlaybackStore } from '../lib/store'
 import { nativeMirrors } from './nativeMirror'
 
 function preferences(value: unknown): AndroidPlaybackPreferences | undefined {
@@ -20,15 +20,15 @@ export function initAndroidPlaybackPreferences(currentDevice: (key: string) => I
     if (target.platform !== 'android' || !connected()) return null
     const live = currentDevice(target.key)
     const id = deviceId(target, [target])
-    if (!id || !live || live.state !== 'ready' || live.androidAttachment !== target.androidAttachment ||
+    if (!id || !live || live.state !== 'ready' || target.androidAttachment === undefined ||
+      live.androidAttachment !== target.androidAttachment ||
       deviceId(live, [live]) !== id) return null
 
-    const key = 'androidPlayback/' + id
-    const store = getMainStore()
-    if (next === undefined) return preferences(store.get(key)) ?? defaultPlayback
+    const store = getAndroidPlaybackStore()
+    if (next === undefined) return preferences(store.get(id)) ?? defaultPlayback
     const value = next === null ? null : preferences(next)
     if (value === undefined) throw new TypeError('Invalid playback preferences')
-    store.set(key, value)
+    store.set(id, value)
     return value ?? defaultPlayback
   })
 }

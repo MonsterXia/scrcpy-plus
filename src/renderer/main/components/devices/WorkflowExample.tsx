@@ -4,7 +4,7 @@ import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { exampleText, textExample } from 'common/automation/workflowExample'
-import type { WorkflowStep } from 'common/automation/workflow'
+import type { Workflow, WorkflowStep } from 'common/automation/workflow'
 import Style from './AutomationPanel.module.scss'
 
 export const WorkflowExample = observer(function WorkflowExample({
@@ -13,7 +13,7 @@ export const WorkflowExample = observer(function WorkflowExample({
   close,
 }: {
   steps: WorkflowStep[]
-  load: (steps: WorkflowStep[]) => void
+  load: (script: Workflow) => void
   close: () => void
 }) {
   const existing = exampleText(steps)
@@ -24,7 +24,7 @@ export const WorkflowExample = observer(function WorkflowExample({
   const apply = () => {
     try {
       const script = textExample(text, wait)
-      load(script.steps)
+      load(script)
       close()
     } catch {
       setInvalid(true)

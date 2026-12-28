@@ -13,12 +13,15 @@ import type {
   WorkflowRunInfo,
 } from 'common/automation/desktopWorkflow'
 import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automation/workflow'
+import { missingMappings } from 'common/automation/workflowProject'
 import { isAssertion } from 'common/automation/workflowVerdict'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
 import { CheckpointResults } from './CheckpointResults'
+import { CheckpointBaselines } from './CheckpointBaselines'
 import { actionNames } from 'common/automation/workflowLabels'
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowExample } from './WorkflowExample'
+import { ProjectEditor, ProjectIssues } from './WorkflowProject'
 import { WorkflowDrafts } from './WorkflowDrafts'
 import { WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowJson } from './WorkflowJson'
@@ -72,12 +75,13 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     initial.filter((key) => keys.includes(key)).slice(0, maxDevices),
   )
   const devices = selected.filter((key) => keys.includes(key))
-  const [steps, setSteps] = useState<WorkflowStep[]>([])
+  const [script, setScript] = useState<Workflow>({ version: 1, steps: [] })
+  const { steps } = script
   // Keep suggestions outside the script. Object identity follows reordering
   // and undo but cannot transfer to an imported or replaced step.
   const suggestions = useRef(new WeakMap<WorkflowStep, { label: string; role: string }>())
-  const [undo, setUndo] = useState<WorkflowStep[]>()
-  const [panel, setPanel] = useState<'json' | 'library' | 'example' | 'drafts'>()
+  const [undo, setUndo] = useState<Workflow>()
+  const [panel, setPanel] = useState<'json' | 'library' | 'example' | 'project' | 'drafts'>()
   const [values, setValues] = useState<Record<string, string>>({})
   const [parallelism, setParallelism] = useState(maxParallel)
   const [recording, setRecording] = useState<RecordingStatus>()
@@ -94,6 +98,13 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     targets: Pick<ITarget, 'key' | 'name' | 'platform'>[]
   }>()
   const keepCheckpoint = useRef(false)
+  const [showBaselines, setShowBaselines] = useState(false)
+  useEffect(() => {
+    const runId = captured?.result.runId
+    return () => {
+      if (runId !== undefined) releaseCheckpoint(runId)
+    }
+  }, [captured])
   const clearCheckpoint = () => {
     setCheckpoint(0)
     setCaptured(undefined)
@@ -116,10 +127,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const libraryButton = useRef<HTMLButtonElement>(null)
   const draftButton = useRef<HTMLButtonElement>(null)
   const runArea = useRef<HTMLDivElement>(null)
-  const script: Workflow = { version: 1, steps }
   const names = variableNames(steps)
   const busy = !!(running || recording || pending)
-  const editing = panel === 'json'
+  const editing = panel === 'json' || panel === 'project'
   const labels = deviceLabels(targets)
   const name = (key: string) => {
     const item = labels.get(key)
@@ -132,13 +142,14 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     setHistoryFailed(false)
     setError(undefined)
   }
-  const change = (next: WorkflowStep[]) => {
+  const replace = (next: Workflow) => {
     reset()
     clearResults()
-    setUndo(steps)
-    setSteps(next)
+    setUndo(script)
+    setScript(next)
     setValues({})
   }
+  const change = (steps: WorkflowStep[]) => replace({ ...script, steps })
   function valid(result: WorkflowResponse) {
     if (!result.error) return true
     setError(result.error === 'BUSY' ? 'busy' : result.error === 'INVALID_ARGUMENT' ? 'invalid' : 'unavailable')
@@ -232,6 +243,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         setRunInfo(result.runInfo)
         if (captureRequested.current) setImages(result.failureImages)
         if (keepCheckpoint.current && result.checkpoint) setCaptured({ result: result.checkpoint, targets: participants })
+        else if (result.checkpoint) releaseCheckpoint(result.checkpoint.runId)
       }
     } catch {
       setError('uncertain')
@@ -258,6 +270,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }, [scope])
   useEffect(() => {
     if (!active) {
+      setShowBaselines(false)
       setShowHistory(false)
       clearCheckpoint()
       setValues({})
@@ -305,7 +318,10 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const all = devices.length === Math.min(keys.length, maxDevices)
   const canRecord = !busy && !editing && devices.length === 1 && steps.length < maxSteps
   const bindingsReady = names.every((key) => Object.hasOwn(values, key) && !!values[key])
-  const canRun = !busy && !editing && steps.length > 0 && !!devices.length && bindingsReady
+  const missing = ready.filter(target => devices.includes(target.key)).flatMap(target =>
+    missingMappings(script, target.platform).map(key => ({ device: target.key, key, reason: 'missing-app' as const })),
+  )
+  const canRun = !busy && !editing && steps.length > 0 && !!devices.length && bindingsReady && !missing.length
   const runName = (key: string) => runNames.get(key) ?? key
 
   return (
@@ -413,12 +429,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             {t('flowSteps')} <span className={Style.count}>{steps.length}</span>
           </h2>
           {undo && !editing && (
-            <button type="button" data-action="flow-undo" onClick={() => change(undo)}>
+            <button type="button" data-action="flow-undo" onClick={() => replace(undo)}>
               {t('flowUndo')}
             </button>
           )}
-          {!!steps.length && !editing && (
-            <button type="button" data-action="flow-clear" onClick={() => change([])}>
+          {(!!steps.length || !!script.project) && !editing && (
+            <button type="button" data-action="flow-clear" onClick={() => replace({ version: 1, steps: [] })}>
               {t('flowClear')}
             </button>
           )}
@@ -453,17 +469,27 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           </button>
           <button
             type="button"
+            data-action="flow-project"
+            disabled={panel === 'json'}
+            aria-pressed={panel === 'project'}
+            onClick={() => setPanel(panel === 'project' ? undefined : 'project')}
+          >
+            {t('flowProject')}
+          </button>
+          <button
+            type="button"
             data-action="flow-json"
-            aria-pressed={editing}
-            onClick={() => setPanel(editing ? undefined : 'json')}
+            disabled={panel === 'project'}
+            aria-pressed={panel === 'json'}
+            onClick={() => setPanel(panel === 'json' ? undefined : 'json')}
           >
             {t('flowRaw')}
           </button>
         </div>
         {panel === 'example' && (
-          <WorkflowExample steps={steps} load={change} close={() => setPanel(undefined)} />
+          <WorkflowExample steps={steps} load={replace} close={() => setPanel(undefined)} />
         )}
-        {panel === 'library' && <WorkflowLibrary active={active} script={script} change={change} />}
+        {panel === 'library' && <WorkflowLibrary active={active} script={script} change={replace} />}
         {panel === 'drafts' && active && (
           <WorkflowDrafts
             close={(saved) => {
@@ -476,8 +502,10 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         {!editing && !!steps.length && !steps.some(isAssertion) && (
           <p data-flow="unverified">{t('flowNoAssertions')}</p>
         )}
-        {editing ? (
-          <WorkflowJson active={active} script={script} change={change} close={() => setPanel(undefined)} />
+        {panel === 'project' ? (
+          <ProjectEditor script={script} change={replace} close={() => setPanel(undefined)} />
+        ) : panel === 'json' ? (
+          <WorkflowJson active={active} script={script} change={replace} close={() => setPanel(undefined)} />
         ) : (
           <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current} />
         )}
@@ -502,6 +530,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         )}
       </fieldset>
       <div ref={runArea} className={Style.execution}>
+        {!busy && !editing && !!missing.length && <ProjectIssues issues={missing} name={name} />}
         {historyFailed && <p role="alert">{t('historyWriteFailed')}</p>}
         <div className={Style.bar}>
           <label>
@@ -576,8 +605,14 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             ))}
           </section>
         )}
-        {captured && !editing && active && <CheckpointResults key={captured.result.runId} result={captured.result}
-          targets={captured.targets} discard={() => setCaptured(undefined)} />}
+        {active && !editing && !busy && <div className={Style.bar}>
+          {captured && <CheckpointResults key={captured.result.runId} result={captured.result}
+            targets={captured.targets} discard={() => setCaptured(undefined)} />}
+          <button type="button" data-action="flow-baselines" aria-haspopup="dialog"
+            onClick={() => setShowBaselines(true)}>{t('baselineTitle')}</button>
+        </div>}
+        {active && showBaselines && <CheckpointBaselines checkpoint={captured?.result} names={runNames}
+          close={() => { setShowBaselines(false); setCaptured(undefined) }} />}
         {report && !editing && (
           <>
             <WorkflowResults report={report} steps={steps} images={images} name={runName} runInfo={runInfo} />
@@ -598,3 +633,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     </div>
   )
 })
+
+function releaseCheckpoint(runId: number) {
+  void main.phoneWorkflow({ command: 'checkpoint-discard', runId }).catch(() => {})
+}

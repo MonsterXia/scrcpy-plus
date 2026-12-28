@@ -22,6 +22,7 @@ try {
     const state={id:'ios:test',state:'running',target:{name:'iPhone USB — SIMULATED',platform:'ios',transport:'usb'}};
     window.main={on:(name,fn)=>{listeners.set(name,fn);return()=>listeners.delete(name)},
       mirrorPin:async()=>window.emit('mirrorPinChanged',{windowId:1,pinned:false}),
+      mirrorOpacity:async change=>window.emit('mirrorOpacityChanged',{windowId:1,percent:change?.percent??100}),
       nativeMirrorInfo:async()=>state,nativeMirrorOpen:async restart=>{window.opens.push(restart);window.emit('nativeMirrorState',state)},nativeMirrorFit:async()=>{},
       nativeMirrorInput:async input=>{window.inputs.push(input);if(window.failInput){window.failInput=false;throw Error('simulated input failure')}},nativeMirrorAck:async (n,painted)=>{window.acks.push(n);if(painted)window.painted.push([n,painted])},
       automationFrameState:async s=>window.states.push(s),automationFrameResult:async(id,result)=>{window.observed={id,...result}},iosSetup:async()=>window.setup,

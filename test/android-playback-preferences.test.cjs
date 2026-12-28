@@ -19,7 +19,7 @@ function fixture() {
       if (!target) throw Error('Wrong document')
       return { target, connected: () => !target.disconnected }
     } } },
-    '../lib/store': { getMainStore: () => data },
+    '../lib/store': { getAndroidPlaybackStore: () => data },
   })
   initAndroidPlaybackPreferences(key => live.get(key))
   return { invoke, first, second, live, data }
@@ -56,6 +56,8 @@ test('conflicts, transient identity, disconnected and replaced owners cannot rea
     }
   }
   assert.equal(invoke({ ...first, disconnected: true }, null), null)
+  live.set(first.key, { ...first, androidAttachment: undefined })
+  assert.equal(invoke(live.get(first.key), null), null)
   live.delete(first.key)
   assert.equal(invoke(first, null), null)
   live.set(first.key, { ...first, state: 'offline' })

@@ -173,6 +173,7 @@ const Review = observer(function Review({
     version: t('draftVersion'),
     steps: t('draftStepCount'),
     fields: t('draftFields'),
+    project: t('draftProject'),
     invalid: t('draftInvalidStep'),
     variable: t('draftVariable'),
     permission: t('draftDenied'),

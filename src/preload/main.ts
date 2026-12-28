@@ -3,9 +3,11 @@ import { webUtils } from 'electron'
 import type { IpcSetReportRecording, IpcReplyReportLogs, IpcReportLogs, IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
 import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidDraws, IpcProcessSample } from 'common/androidPerformance'
+import type { MeasureAndroidLaunch } from 'common/androidLaunch'
 import type { IpcAndroidAudio, IpcAndroidAudioAck, IpcAndroidPlaybackPreferences } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
+import type { IpcMergedVideo } from 'common/mergedVideo'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
 import type { CompareMirror, FrameResponse, FrameState } from 'common/automation/frames'
@@ -13,6 +15,7 @@ import type { IpcIosSetup } from 'common/iosProvisioning'
 import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreenshot } from 'common/iosWdaTools'
 import type { RunIosWorkspace } from 'common/iosWorkspace'
 import type * as Desktop from 'common/types'
+import type { IpcMirrorOpacity } from 'common/mirrorOpacity'
 import type { IpcRestoreGroup } from 'common/mirrorGroup'
 import type { IpcGetStore, IpcSetStore } from 'share/common/types'
 import shared from 'share/preload/main'
@@ -79,6 +82,8 @@ const named = bindNamed({
   getMirrorSessions: invoke<Desktop.IpcGetMirrorSessions>,
   chooseTapPrimary: invoke<() => void>,
   syncTap: invoke<IpcSyncTap>,
+  mergedVideo: invoke<IpcMergedVideo>,
+  stopMergedVideo: invoke<() => void>,
   restoreMirrorGroup: invoke<IpcRestoreGroup>,
   compareMirror: invoke<CompareMirror>,
   getMirrorLayout: invoke<Desktop.IpcGetMirrorLayout>,
@@ -114,6 +119,7 @@ const named = bindNamed({
   getScreencastTarget: invoke<() => Promise<Desktop.ScreencastTarget>>,
   reportScreencastState: invoke<(documentGeneration: number, state: Desktop.ScreencastState) => void>,
   mirrorPin: invoke<Desktop.IpcMirrorPin>,
+  mirrorOpacity: invoke<IpcMirrorOpacity>,
   createCaptureSession: invoke<Desktop.IpcCreateCaptureSession>,
   getDisplaySize: invoke<Desktop.IpcGetDisplaySize>,
   startCaptureScreen: invoke<Desktop.IpcStartCaptureScreen>,
@@ -144,6 +150,8 @@ export default {
   saveIosWdaScreenshot: invoke<IpcSaveIosWdaScreenshot>('ios:saveWdaScreenshot'),
   cancelIosWdaSnapshot: invoke<IpcCancelIosWdaSnapshot>('ios:cancelWdaSnapshot'),
   sampleAndroidProcess: invoke<IpcProcessSample>('android:sampleProcess'),
+  measureAndroidLaunch: invoke<MeasureAndroidLaunch>('android:measureApplication'),
+  cancelAndroidLaunch: invoke<(id: string) => Promise<void>>('android:cancelLaunch'),
   selectAndroidTools: invoke<(key: string | null) => Promise<number | undefined>>('android:selectTools'),
   beginAndroidInstall: invoke<(key: string) => Promise<Desktop.AndroidInstallBatch>>('android:beginInstall'),
   endAndroidInstall: invoke<(batch: number) => Promise<void>>('android:endInstall'),

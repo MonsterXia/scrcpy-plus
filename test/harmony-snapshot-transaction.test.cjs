@@ -140,6 +140,7 @@ async function fixture(options = {}) {
   return {
     calls, staged, removed, reads, warnings, scoped, protocol, capture: hdc.captureDeviceJpeg,
     screencap: handlers.get('screencap'),
+    generation: () => base.bindHdcRoute(key).generation,
     automation: load('src/main/automation/adapters/harmonyTools.ts', {
       '../../../common/automation/protocol': protocol,
     }).createDeviceToolHandlers({
@@ -149,6 +150,15 @@ async function fixture(options = {}) {
     })['screen.snapshot'],
   }
 }
+
+test('scroll capture rejects a stale generation and a switch during download', async () => {
+  const f = await fixture({ afterDispatch: changeServer => changeServer() })
+  const generation = f.generation()
+  await assert.rejects(f.screencap(key, generation + 1), /lifetime changed/)
+  assert.equal(f.calls.length, 0)
+  await assert.rejects(f.screencap(key, generation), /changed/)
+  assert.deepEqual(f.removed, f.staged)
+})
 
 for (const desktop of [true, false]) {
   test('pins capture, download and cleanup to one endpoint for ' + (desktop ? 'desktop' : 'automation'), async () => {

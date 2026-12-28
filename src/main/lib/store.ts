@@ -15,6 +15,12 @@ try {
 let mainStore: JsonFileStore | undefined
 let screencastStore: JsonFileStore | undefined
 let settingsStore: JsonFileStore | undefined
+let playbackStore: JsonFileStore | undefined
+
+// Only the owning mirror may access these values. Keep them off the generic store IPC and broadcasts.
+export function getAndroidPlaybackStore() {
+  return (playbackStore ??= new JsonFileStore(join(dataDirectory, 'android-playback.json')))
+}
 
 export function getMainStore() {
   return (mainStore ??= new JsonFileStore(join(dataDirectory, 'main.json')))

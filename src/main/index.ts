@@ -24,6 +24,7 @@ import { init as initScreencastPreparation } from './lib/screencastPreparation'
 import { init as initUpdater } from './lib/updater'
 import { registerProblemReports } from './window/problemReport'
 import { initMirrorPin } from './window/mirrorPin'
+import { initMirrorOpacity } from './window/mirrorOpacity'
 import { initAndroidPlaybackPreferences } from './window/androidPlaybackPreferences'
 import { showWin } from './window/main'
 
@@ -48,11 +49,12 @@ app.on('ready', () => {
 
   initScreencastPreparation()
   initMirrorPin()
+  initMirrorOpacity()
   initAndroidPlaybackPreferences(devices.getCurrentDevice)
   showWin()
   const webContents = getWin('main')?.webContents
   if (!webContents) throw new Error('Main window unavailable after startup')
-  initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller, runtime.recordingSource, runtime.taps, runtime.register)
+  const disposeVideo = initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller, runtime.recordingSource, runtime.taps, runtime.register)
   initHarmonyToolDocument(webContents)
   registerProblemReports()
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
@@ -61,6 +63,7 @@ app.on('ready', () => {
 
   devices.init(async () => {
     const cleanups = [
+      disposeVideo,
       () => workspace.stopAll(),
       disposeAndroidTools,
       disposeDeviceFiles,

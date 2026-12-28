@@ -9,6 +9,7 @@ import brandLight from '../../../assets/icon.png'
 import brandDark from '../../../assets/icon-dark.png'
 import StartMirrorIcon from './StartMirrorIcon'
 import MultiMirrorIcon from './MultiMirrorIcon'
+import ScrollCapture from '../screenshot/ScrollCapture'
 import WorkspaceSearch from './WorkspaceSearch'
 import { pageLabel } from './pageLabel'
 import { ApplicationJump, connectionKey, type AppDestination } from '../application/appSearch'
@@ -156,7 +157,11 @@ export default observer(function Workspace({
             <span className={Style.currentPage}>{label(visiblePage)}</span>
           </div>
           <WorkspaceSearch onJump={setJump} />
-          {isToolPage(panel) && <StartMirroring ready={ready} device={mirrorDevice} />}
+          <div className={Style.actions}>
+            <ScrollCapture active={panel === 'screenshot'} className={Style.secondaryButton}
+              device={ready && !store.iosToolsInterrupted ? mirrorDevice : null} />
+            {isToolPage(panel) && <StartMirroring ready={ready} device={mirrorDevice} />}
+          </div>
         </header>
         <div>{feedback}</div>
         <div className={Style.content}>
