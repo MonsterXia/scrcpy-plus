@@ -17,17 +17,20 @@ for (const mode of ['clean installation', 'upgrade', 'release installation']) {
     const argv = mode === 'release installation' ? ['--release'] : []
     const env = {
       GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted', EXPECTED_ARCH: 'arm64',
-      RUNNER_TEMP: '/fixture path', SCRCPY_PLUS_UPGRADE_BASELINE: upgrade ? 'old.dmg' : '', APPLE_TEAM_ID: 'FIXTURE001',
+      RUNNER_TEMP: path.resolve('fixture path'), SCRCPY_PLUS_UPGRADE_BASELINE: upgrade ? 'old.dmg' : '', APPLE_TEAM_ID: 'FIXTURE001',
     }
-    const helper = path.join(env.RUNNER_TEMP, 'Installed Apps/Fixture App.app/Contents/Resources/ios-provisioning/device/ios-device')
+    const root = path.join(env.RUNNER_TEMP, 'scrcpy-harmony-dmg-000000')
+    const helper = path.join(root, 'Installed Apps/Fixture App.app/Contents/Resources/ios-provisioning/device/ios-device')
     const calls = []
     const run = (failure, auditFailure) => vm.runInNewContext(`(async () => { ${mac} })()`, {
       assert, path, URL, constants: fs.constants,
       process: { platform: 'darwin', arch: 'arm64', argv, execPath: 'node', env },
-      realpath: value => value, mkdtemp: () => env.RUNNER_TEMP,
+      realpath: value => value, mkdtemp: () => root,
+      rm: file => { assert.equal(file, root); calls.push({ command: 'remove', args: [file] }) },
+      lstat: async file => { assert.equal(file, root); throw Object.assign(new Error(), { code: 'ENOENT' }) },
       mkdir() {}, access() {}, validateIosProvisioning() {}, stat: () => ({ size: 1 }),
       readFile: file => file instanceof URL ? '{"productName":"Fixture App","version":"1"}' : Buffer.from('icon'),
-      verifyTrustedMacArtifact() {}, runSigningCommand: () => 'CDHash=abcd',
+      verifyTrustedMacArtifact() {}, runSigningCommand: () => argv.includes('--release') ? 'CDHash=abcd' : 'Signature=adhoc',
       verifyMacUpdateMetadata: () => ({ updateArchive: { file: 'update.zip' } }), writeFile() {},
       execFileSync(command, args, options) {
         calls.push({ command, args: [...args], timeout: options.timeout })
@@ -45,10 +48,12 @@ for (const mode of ['clean installation', 'upgrade', 'release installation']) {
     const audit = calls.findIndex(c => c.args[0] === 'script/audit-harmony-native.mjs')
     assert.ok(audit > installed && audit < calls.findIndex(c => c.args[0] === 'script/check-host-libusb.mjs'))
     assert.deepEqual(calls[audit].args.slice(1), [
-      path.join(env.RUNNER_TEMP, 'Installed Apps/Fixture App.app/Contents/Resources'),
+      path.join(root, 'Installed Apps/Fixture App.app/Contents/Resources'),
       'darwin-arm64', '--signed-hdc', 'resources/hdc/hdc',
     ])
     assert.ok(calls.findIndex(c => c.args[0] === 'script/smoke-app.mjs') > probe)
+    assert.equal(calls.at(-2).args[0], 'kill')
+    assert.equal(calls.at(-1).command, 'remove')
     calls.length = 0
     await assert.rejects(run(undefined, new Error('unexpected HDC')), /unexpected HDC/)
     assert.equal(calls.at(-1).args[0], 'script/audit-harmony-native.mjs')

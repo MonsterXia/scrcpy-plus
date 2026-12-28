@@ -7,6 +7,7 @@ import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpoint
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
 import type { RepairPreview } from './workflowRepair'
+import type { ReportLogs } from '../problemReport'
 
 export interface SavedWorkflow {
   name: string
@@ -48,11 +49,13 @@ export type WorkflowCommand =
   | { command: 'history'; script?: Workflow }
   | { command: 'set-history-limit'; limit: HistoryLimit }
   | { command: 'clear-history' }
+  | { command: 'issue-logs'; runId: number; row: number }
   | {
       command: 'preview-issue' | 'save-issue'
       runId: number
       row: number
       description: string
+      logs?: { token: string; text: string }
       screenshot?: string
       omitted?: 'released' | 'broken'
     }
@@ -105,6 +108,7 @@ export interface WorkflowResponse {
   currentVersion?: string
   historyFailed?: boolean
   issueText?: string
+  issueLogs?: (ReportLogs & { start: number; end: number }) | 'unavailable' | 'tooLarge'
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo

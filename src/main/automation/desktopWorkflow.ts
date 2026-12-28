@@ -16,7 +16,7 @@ import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
 import { WorkflowRepair } from './workflowRepair'
-import { WorkflowExport } from './workflowExport'
+import { WorkflowExport, type LogScope, type WorkflowLogSource, type SaveReport } from './workflowExport'
 import { checkpointIdentity, CheckpointBaselines } from './checkpointBaselines'
 import { WorkflowDrafts } from './workflowDraft'
 import type { workflowFiles } from './workflowFiles'
@@ -24,6 +24,7 @@ import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workfl
 import { workflowLibrary, type LibraryStore } from './workflowLibrary'
 
 interface Dependencies {
+  logs?: WorkflowLogSource
   draftAccess?: () => readonly McpAccess[]
   historyStore?: HistoryStore
   baselineDirectory?: string
@@ -71,7 +72,7 @@ export class DesktopWorkflow {
 
   async handle(
     value: unknown,
-    saveReport?: (html: string) => Promise<boolean>,
+    saveReport?: SaveReport,
     files?: ReturnType<typeof workflowFiles>,
   ): Promise<WorkflowResponse> {
     const { recorder } = this.deps
@@ -149,9 +150,12 @@ export class DesktopWorkflow {
           if (!this.history) throw new AutomationFault('UNAVAILABLE', 'History unavailable')
           return { history: clear ? this.history.clear() : this.history.configure(value.limit) }
         }
+        case 'issue-logs':
+          fields(value, 'runId', 'row')
+          return await this.exports.readLogs(value)
         case 'preview-issue':
         case 'save-issue':
-          fields(value, 'runId', 'row', 'description', 'screenshot', 'omitted')
+          fields(value, 'runId', 'row', 'description', 'screenshot', 'omitted', 'logs')
           return await this.exports.issue(value, saveReport)
         case 'preview-report':
         case 'save-report':
@@ -239,6 +243,7 @@ export class DesktopWorkflow {
             if (!(await this.deps.ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
             const failureImages: FailureImage[] | undefined = value.captureFailures ? [] : undefined
             const missingImages: Record<number, MissingImage> = {}
+            const scopes = new Map<number, LogScope>()
             const startedAt = Date.now()
             const started = new Set<string>()
             const missingTargets = new Set<number>()
@@ -246,6 +251,10 @@ export class DesktopWorkflow {
               missingTargets,
               failureImages,
               missingImages,
+              onFailure: (index, start, end) => {
+                const target = attempt.logTargets.get(run.devices[index])
+                if (target && start <= end) scopes.set(index, { target, start, end })
+              },
               checkpoint: checkpoint && this.deps.readCheckpoint &&
                 { index: checkpoint.index, frames: checkpoint.frames, read: this.deps.readCheckpoint },
               deadline: Date.now() + 600000,
@@ -262,7 +271,8 @@ export class DesktopWorkflow {
               ...attempt.finish(report, abort.signal.aborted),
               ...(failureImages && { missingImages }),
             }
-            output.capture(report, run.script.steps, runInfo, failureImages)
+            output.capture(report, run.script.steps, runInfo, failureImages,
+              this.deps.logs && { scopes, source: this.deps.logs })
             if (!abort.signal.aborted) {
               const rows = this.repairs.capture(run, report, runInfo, missingTargets)
               if (rows) runInfo.repairRows = rows

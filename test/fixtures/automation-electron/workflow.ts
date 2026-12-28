@@ -176,8 +176,9 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
         const settings = JSON.parse(await readFile(file, 'utf8').catch(() => '{}'))
         i18n.locale(resolveLocale(settings.language) ?? resolveLocale(app.getLocale()) ?? 'en-US')
       }
-      return runner.handle(value, (html) => saveWorkflowReport(event.sender, html, () => {
+      return runner.handle(value, (html, checkLogs) => saveWorkflowReport(event.sender, html, () => {
         if (event.senderFrame !== event.sender.mainFrame) throw Error('Not the main document')
+        checkLogs?.()
       }))
     },
   }

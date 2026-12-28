@@ -143,12 +143,16 @@ test('repair copies preserve project mappings and reject a changed application',
   )
   const script = structuredClone(f.script)
   script.project = { apps: { check: { android: 'org.example', ios: 'org.example.ios' } } }
+  script.project.controls = { confirm: { android: target, ios: { label: 'Next' } } }
   script.steps.push({ action: 'assert_app', app: 'check' })
   await f.run(script)
   const preview = async () => (await f.preview({ script })).repair.choices[0].id
   const changed = structuredClone(script)
   changed.project.apps.check.ios = 'org.other'
   assert.equal((await f.save(await preview(), { script: changed })).error, 'INVALID_ARGUMENT')
+  const other = structuredClone(script)
+  other.project.controls.confirm.ios.label = 'Finish'
+  assert.equal((await f.save(await preview(), { script: other })).error, 'INVALID_ARGUMENT')
   assert.equal(f.store.size, 0)
   const { saved } = await f.save(await preview(), { script })
   const expected = structuredClone(script)

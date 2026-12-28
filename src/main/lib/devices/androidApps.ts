@@ -70,12 +70,16 @@ async function supportsCacheOnly(adb: Adb, signal?: AbortSignal) {
   return /^\s*(?:pm\s+)?clear\s+[^\n]*\[--cache-only\]/m.test(help)
 }
 
-function parseBundle(name: string, dump: string, user: string, supportsCleanCache: boolean): IBundleInfo {
+function packageBlock(name: string, dump: string) {
   const packages = dump.split(/^Packages:\s*$/m)[1]
   if (!packages) throw new Error('Missing Android package metadata')
   const block = packages.trimStart().split(/\n(?=\S| {2}Package \[)/)[0]
   if (!block.startsWith(`Package [${name}]`))
     throw new Error('Android package metadata does not match requested package')
+  return block
+}
+
+function parseBundle(name: string, block: string, user: string, supportsCleanCache: boolean): IBundleInfo {
   const users = block.split(/^\s*User (\d+):/m)
   const userIndex = users.findIndex((id, index) => index % 2 === 1 && id === user)
   const userState = userIndex > 0 ? users[userIndex + 1] : ''
@@ -92,6 +96,20 @@ function parseBundle(name: string, dump: string, user: string, supportsCleanCach
     installTime: installedAt ? Date.parse(installedAt.trim().replace(' ', 'T')) || 0 : 0,
     supportsCleanCache,
   }
+}
+
+// Verify directly on the lease that dispatched the install. No helper upload
+// or display-name fallback, and no package belonging only to another user.
+export async function verifyInstalledApk(adb: Adb, user: string,
+  { identifier, version, versionCode }: { identifier: string; version: string; versionCode?: string },
+  signal: AbortSignal) {
+  await currentUser(adb, signal, user)
+  const dump = await shell(adb, `dumpsys package ${packageArgument(identifier)}`, undefined, signal)
+  const block = packageBlock(identifier, dump)
+  const info = parseBundle(identifier, block, user, false)
+  const code = block.match(/^\s*versionCode=(\d+)\b/m)?.[1]
+  await currentUser(adb, signal, user)
+  return (!version || info.versionName === version) && (!versionCode || versionCode === code)
 }
 
 export function isActivity(name: string, component: string) {
@@ -161,7 +179,7 @@ export function androidGetBundleInfos(key: AndroidTarget, names: string[], signa
       for (const name of batch) {
         try {
           const dump = await shell(adb, `dumpsys package ${name}`, undefined, signal)
-          const info = parseBundle(name, dump, user, cacheOnly)
+          const info = parseBundle(name, packageBlock(name, dump), user, cacheOnly)
           info.launchEntry = await resolveActivity(adb, name, user, signal)
           infos.push(info)
         } catch {

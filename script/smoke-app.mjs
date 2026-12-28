@@ -8,13 +8,16 @@ import { _electron as electron } from 'playwright-core'
 import { desktopProbeOptions } from './lib/desktop-probe-profile.cjs'
 import { runtimeMaterials } from './lib/electron-runtime-notices.mjs'
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
 import { verifyRendererArchive, verifyWindowsChineseFont } from './lib/ui-asset-check.mjs'
 import { waitForWindowVisible } from './lib/smoke-window.mjs'
+import { checkInstalledAutomation, checkStandaloneClient } from './lib/installed-automation.mjs'
+import { assertFileDigest, cliArchivePath } from './lib/cli-archive.mjs'
 
 assert.ok(['win32', 'darwin'].includes(process.platform), 'Unsupported smoke check platform')
 assert.ok(process.argv[2], 'Pass the installed application executable path')
 const isWindows = process.platform === 'win32'
+const hosted = process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted'
 const evidenceDir = process.env.SCRCPY_PLUS_FONT_EVIDENCE
 const scale = Number(process.argv[3])
 if (evidenceDir && isWindows) assert.ok([1, 1.25, 1.5].includes(scale))
@@ -101,6 +104,7 @@ try {
     appPath: app.getAppPath(),
     executable: app.getPath('exe'),
     electron: process.versions.electron,
+    pid: process.pid,
     arch: process.arch,
     version: app.getVersion(),
     userData: app.getPath('userData'),
@@ -202,7 +206,14 @@ try {
   // Observe the actual window without forcing it to show or skipping the check.
   await waitForWindowVisible(browserWindow)
 
-  await page.locator('#app [data-action="settings"]').click()
+  if (hosted) {
+    runtime.automation = await checkInstalledAutomation(page, runtime, profile, runtimeEnvironment)
+    Object.assign(runtime.automation, checkStandaloneClient(runtime, profile))
+    if (!isWindows) await assertFileDigest(cliArchivePath(runtime.version), runtime.automation.cliSha256)
+  } else {
+    // The standalone smoke entry also accepts an unpacked local build without a release directory.
+    await page.locator('#app [data-action="settings"]').click()
+  }
   const settingsPage = page.locator('#app [data-panel="settings"] [data-settings]')
   await settingsPage.waitFor({ state: 'visible' })
   await settingsPage.getByRole('heading', { name: 'HDC', exact: true })
@@ -212,6 +223,8 @@ try {
       await browserWindow.evaluate(win => win.setContentSize(1200, 720))
       await page.waitForFunction(() => innerWidth >= 1100)
     }
+    // The connection test scrolls to the MCP card. Restore the original font probe viewport.
+    await settingsPage.locator('h1').scrollIntoViewIfNeeded()
     await verifyWindowsChineseFont(page, scale, evidenceDir)
   }
   // Retained errors cover early page failures before the listener was attached.
@@ -238,9 +251,22 @@ try {
       await rm(profile, {
         recursive: true, force: true, maxRetries: 5, retryDelay: 100,
       })
+      assert.ok(!existsSync(profile), 'Temporary desktop profile was not removed')
     } finally {
       clearTimeout(deadline)
     }
   }
 }
-console.log('Installed application smoke check passed:', JSON.stringify(runtime))
+const artifact = {}
+if (hosted) {
+  const suffix = isWindows ? 'win-x64.exe' : 'mac-arm64.dmg'
+  artifact.installer = [pkg.productName, pkg.version, suffix].join('-')
+  const hash = createHash('sha256')
+  for await (const bytes of createReadStream(path.join('release', pkg.version, artifact.installer))) hash.update(bytes)
+  artifact.sha256 = hash.digest('hex')
+}
+console.log('Installed application smoke check passed:', JSON.stringify({
+  sourceCommit: process.env.GITHUB_SHA, ...artifact,
+  version: runtime.version, electron: runtime.electron, arch: runtime.arch, automation: runtime.automation,
+  installedPathsVerified: true, profileRemoved: true,
+}))

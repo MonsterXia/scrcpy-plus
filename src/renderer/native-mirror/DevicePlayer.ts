@@ -4,8 +4,18 @@ export class DevicePlayer {
   private next = 0
   private nodes = new Set<AudioBufferSourceNode>()
   private muted = false
+  private readonly output: GainNode
 
-  constructor(private context: AudioContext) {}
+  constructor(private context: AudioContext) {
+    // Only the local playback graph sees the gain. Recording uses the original PCM.
+    this.output = context.createGain()
+    this.output.connect(context.destination)
+  }
+
+  volume(value: number) {
+    if (!Number.isInteger(value) || value < 0 || value > 100) throw new RangeError('Invalid playback volume')
+    this.output.gain.value = value / 100
+  }
 
   play(data: Uint8Array) {
     if (this.muted) return
@@ -21,7 +31,7 @@ export class DevicePlayer {
     }
     const source = this.context.createBufferSource()
     source.buffer = buffer
-    source.connect(this.context.destination)
+    source.connect(this.output)
     source.onended = () => { this.nodes.delete(source); source.disconnect() }
     this.nodes.add(source)
     if (this.next <= now) this.next = now + 0.06
@@ -46,6 +56,7 @@ export class DevicePlayer {
 
   close() {
     this.flush()
+    this.output.disconnect()
     void this.context.close().catch(() => {})
   }
 }

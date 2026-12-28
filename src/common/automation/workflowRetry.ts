@@ -3,6 +3,12 @@ import type { DeviceReport } from './workflow'
 import { AutomationFault, isRecord } from './protocol'
 import { deviceIdentityStatus } from '../deviceIdentity'
 
+export interface WorkflowLogTarget {
+  device: string
+  platform: 'android' | 'harmony'
+  generation: number
+}
+
 // A one-off selection can still be checked across lease acquisition even if
 // its serial is unsuitable for reusing a previous report.
 export function workflowConnection(inventory: unknown, device: string) {
@@ -26,7 +32,11 @@ export function workflowConnection(inventory: unknown, device: string) {
       (/^emulator-/i.test(connectionId) || !Number.isSafeInteger(androidAttachment) || androidAttachment < 1))
     status = 'unstable'
   const connection = JSON.stringify([platform, transport, connectionId, connectionGeneration, model, brand, androidAttachment])
-  return { connection, status }
+  const generation = platform === 'android' ? androidAttachment : connectionGeneration
+  const logTarget: WorkflowLogTarget | undefined = platform !== 'ios' && status !== 'conflict' &&
+    typeof generation === 'number' && Number.isSafeInteger(generation) && generation > 0
+    ? { device, platform, generation } : undefined
+  return { connection, status, logTarget }
 }
 
 // Capture immutable values, not an ITarget that a reconnect may update in place.

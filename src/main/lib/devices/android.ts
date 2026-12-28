@@ -358,10 +358,19 @@ export async function acquireAndroidAdb(target: AndroidTarget, signal?: AbortSig
       if (signal) await waitForAndroidOperation(signal, verifyAttachment)
       else await verifyAttachment()
     }
-    return { adb, release, live, current, assertCurrent, verifyAttachment, generation: owner.generation,
+    // A workspace stream may have opened by key alone. Verify that it is
+    // still using the exact transport selected by a workflow, even after
+    // discovery observes another device with the same serial.
+    const matchesAttachment = (id: number) => {
+      const observed = attachments.get(key)
+      return !!observed && observed.id === id && current() && owner.matchesAttachment(observed)
+    }
+    return { adb, release, live, current, assertCurrent, verifyAttachment, matchesAttachment, generation: owner.generation,
       installUser: (signal: AbortSignal) => apkUser(adb, signal),
-      installApk: (filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string) =>
-        owner.installApk(filePath, beforeInstall, signal, expectedUser) }
+      installApk: (filePath: string, beforeInstall?: () => void, signal?: AbortSignal, expectedUser?: string,
+        beforeUpload?: () => void) =>
+        owner.installApk(filePath, beforeInstall, signal, expectedUser,
+          beforeUpload && { beforeUpload, verifyAttachment }) }
   } catch (error) {
     if (error instanceof AndroidConnectionChanged) revokeAttachment(key, attachment)
     await release()
@@ -411,7 +420,7 @@ async function apkUser(adb: Adb, signal: AbortSignal, expected?: string) {
   return user
 }
 
-async function pushApk(adb: Adb, file: FileHandle, remote: string, signal: AbortSignal) {
+async function pushApk(adb: Adb, file: FileHandle, remote: string, signal: AbortSignal, beforeUpload?: () => void) {
   signal.throwIfAborted()
   const channel = adb.sync()
   const source = file.createReadStream()
@@ -419,6 +428,7 @@ async function pushApk(adb: Adb, file: FileHandle, remote: string, signal: Abort
     await waitForAndroidOperation(signal, async () => {
       const sync = await channel
       signal.throwIfAborted()
+      beforeUpload?.()
       // A local read error can precede ADB's DONE packet.
       await Promise.race([
         new Promise<never>((_, reject) => source.once('error', reject)),
@@ -527,7 +537,8 @@ class AndroidConnection {
     })
     return this.connecting
   }
-  installApk(filePath: string, beforeInstall?: () => void, ownerSignal?: AbortSignal, expectedUser?: string) {
+  installApk(filePath: string, beforeInstall?: () => void, ownerSignal?: AbortSignal, expectedUser?: string,
+    guard?: { beforeUpload(): void; verifyAttachment?: () => Promise<void> }) {
     const adb = this.adb
     if (this.closed || !adb) return Promise.reject(new Error('Android session unavailable'))
     if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || path.extname(filePath).toLowerCase() !== '.apk') {
@@ -543,16 +554,20 @@ class AndroidConnection {
       signal.throwIfAborted()
       this.check()
       const user = await selectedUser
+      // A project selection can expire while another install owns this queue.
+      if (guard?.verifyAttachment) await waitForAndroidOperation(signal, guard.verifyAttachment)
       await apkUser(adb, signal, user)
       const file = await open(filePath, constants.O_RDONLY | constants.O_NONBLOCK)
       try {
         if (!(await file.stat()).isFile()) throw new Error('Expected a regular APK file')
         this.check()
+        guard?.beforeUpload()
         const remote = `/data/local/tmp/scrcpy-plus-${randomUUID()}.apk`
         try {
-          await pushApk(adb, file, remote, signal)
+          await pushApk(adb, file, remote, signal, guard?.beforeUpload)
           signal.throwIfAborted()
           this.check()
+          if (guard?.verifyAttachment) await waitForAndroidOperation(signal, guard.verifyAttachment)
           await apkUser(adb, signal, user)
           this.check()
           beforeInstall?.()
