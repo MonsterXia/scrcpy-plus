@@ -9,10 +9,51 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
 import semver from 'semver'
+import { desktopProbeOptions } from './lib/desktop-probe-profile.cjs'
+import { checkInstalledAutomation } from './lib/installed-automation.mjs'
 
 const product = 'Scrcpy Plus'
 const repository = 'MonsterXia/scrcpy-plus'
 const releases = 'https://github.com/' + repository + '/releases'
+
+const preferences = { language: 'en-US', theme: 'dark' }
+const screencast = { scale: 0.5, alwaysOnTop: true }
+// 1.0.5 supports the screencast settings. The newer device alias is synthetic
+// and exercises round-tripping an additional preference through the old store.
+const deviceProfiles = [{ id: 'android/android:fixture', alias: 'Fixture', favorite: true }]
+
+export async function seedProfile(profile) {
+  const data = path.join(profile, 'data')
+  await mkdir(data, { recursive: true })
+  for (const [name, value] of Object.entries({
+    settings: { ...preferences, betaUpdate: false }, screencast, main: { deviceProfiles },
+  })) {
+    await writeFile(path.join(data, name + '.json'), JSON.stringify(value), { flag: 'wx' })
+  }
+}
+
+export async function checkProfile(profile, betaUpdate, page) {
+  const read = async name => JSON.parse(await readFile(path.join(profile, 'data', name + '.json'), 'utf8'))
+  const settings = await read('settings')
+  const expected = { ...preferences, betaUpdate }
+  for (const [name, value] of Object.entries(expected)) assert.equal(settings[name], value, 'Changed setting: ' + name)
+  assert.deepEqual((await read('main')).deviceProfiles, deviceProfiles, 'Changed device preferences')
+  // The screencast IPC is registered only when opening a device window.
+  const saved = await read('screencast')
+  for (const [name, value] of Object.entries(screencast)) assert.equal(saved[name], value, 'Changed screencast setting: ' + name)
+  if (page) {
+    await page.waitForFunction(() => !!window.main?.getSettingsStore && !!window.main.getMainStore,
+      undefined, { timeout: 15_000 })
+    const loaded = await page.evaluate(async () => ({
+      language: await window.main.getSettingsStore('language'),
+      theme: await window.main.getSettingsStore('theme'),
+      betaUpdate: await window.main.getSettingsStore('betaUpdate'),
+      deviceProfiles: await window.main.getMainStore('deviceProfiles'),
+    }))
+    assert.deepEqual(loaded, { ...expected, deviceProfiles }, 'Installed app did not reload the seeded profile')
+  }
+  return { ...expected, screencastOnDisk: screencast, syntheticDeviceProfiles: deviceProfiles.length }
+}
 
 export function expectedUpdate(current, latest) {
   assert.ok(semver.valid(current) && semver.valid(latest), 'Expected a valid update version')
@@ -47,13 +88,35 @@ export async function installerFromRelease(directory, target, sourceCommit) {
   assert.equal(evidence.installer, filename, 'Installer name does not match release artifact')
   assert.equal(evidence.sourceCommit, sourceCommit, 'Installer source commit does not match Release Build')
   assert.equal(evidence.installationAndStartup, 'passed', 'Installer did not pass release verification')
+  if (Object.hasOwn(evidence, 'version')) assert.equal(evidence.version, version, 'Unexpected installer version')
+  if (Object.hasOwn(evidence, 'architecture')) assert.equal(evidence.architecture, target.split('-')[1])
   const installer = path.join(root, filename)
   assert.ok((await lstat(installer)).isFile(), 'Installer must be a regular file')
   const hash = createHash('sha256')
   for await (const block of createReadStream(installer)) hash.update(block)
   const sha256 = hash.digest('hex')
   assert.equal(sha256, evidence.sha256, 'Installer hash does not match release evidence')
-  return { installer, version, sha256, sourceCommit }
+  return { installer, version, sha256, sourceCommit, releaseSignature: releaseSignature(evidence, target) }
+}
+
+// Only project the status from the matching Release Build receipt. This run
+// verifies the installer digest. Signature checks belong to the release job.
+export function releaseSignature(evidence, target) {
+  if (target === 'mac-arm64') {
+    const { developerIdSignature = 'not-recorded' } = evidence
+    assert.ok(['passed', 'not-recorded'].includes(developerIdSignature), 'Invalid Developer ID evidence')
+    return { developerIdSignature }
+  }
+  const { authenticodeStatus = 'not-recorded', signing } = evidence
+  assert.ok(['Valid', 'NotSigned', 'not-recorded'].includes(authenticodeStatus), 'Invalid Authenticode evidence')
+  // Earlier Windows reports, including 1.0.5, had no signing policy.
+  if (signing === undefined) return { authenticodeStatus }
+  assert.ok(['required', 'unsigned'].includes(signing), 'Invalid signing policy')
+  for (const item of [evidence, evidence.application, evidence.uninstaller]) {
+    assert.equal(item?.authenticodeStatus, signing === 'required' ? 'Valid' : 'NotSigned', 'Inconsistent signing status')
+    assert.equal(item.timestamped, signing === 'required', 'Inconsistent timestamp status')
+  }
+  return { signing, authenticodeStatus, timestamped: evidence.timestamped }
 }
 
 async function install(installer, root, upgrade) {
@@ -63,7 +126,7 @@ async function install(installer, root, upgrade) {
     run('pwsh', ['-NoProfile', '-Command', `
       $ErrorActionPreference = "Stop"
       $mode = if ($env:PLUS_UPGRADE -eq "1") { "--updated " } else { "" }
-      $installer = Start-Process -FilePath $env:PLUS_INSTALLER -ArgumentList ("/S /currentuser " + $mode + "/D=" + $env:PLUS_INSTALL_DIRECTORY) -PassThru
+      $installer = Start-Process -FilePath $env:PLUS_INSTALLER -ArgumentList ("/S /currentuser " + $mode + "/D=" + $env:PLUS_INSTALL_DIRECTORY) -WindowStyle Hidden -PassThru
       if (!$installer.WaitForExit(120000)) { Stop-Process -Id $installer.Id -Force; throw "NSIS timed out" }
       if ($installer.ExitCode -ne 0) { throw "NSIS failed: $($installer.ExitCode)" }
     `], { ...process.env, PLUS_INSTALLER: installer, PLUS_UPGRADE: upgrade ? '1' : '0', PLUS_INSTALL_DIRECTORY: location })
@@ -120,9 +183,10 @@ export async function closeInstalledDesktop(application, executable, {
   await application.close()
   assert.equal(child.exitCode, 0, 'Installed desktop did not exit cleanly')
   // HDC can outlive Electron and lock the installation directory during NSIS upgrades.
-  // Its server is shared, so only release it on disposable Windows runners.
-  if (platform === 'win32' && env.GITHUB_ACTIONS === 'true' && env.RUNNER_ENVIRONMENT === 'github-hosted') {
-    const hdc = path.join(path.dirname(executable), 'resources', 'hdc', 'hdc.exe')
+  // macOS can remove the app bundle even while HDC is still running.
+  // The server is shared, so only release it on disposable hosted runners.
+  if (['win32', 'darwin'].includes(platform) && env.GITHUB_ACTIONS === 'true' && env.RUNNER_ENVIRONMENT === 'github-hosted') {
+    const hdc = path.join(path.dirname(executable), platform === 'win32' ? 'resources/hdc/hdc.exe' : '../Resources/hdc/hdc')
     run(hdc, ['kill'], { timeout: 15_000, stdio: 'inherit' })
     console.log('Released installed HDC before replacing or removing files')
   }
@@ -131,14 +195,14 @@ export async function closeInstalledDesktop(application, executable, {
 export async function probe(executable, version, profile, expectations, report, output, stage, expectedBeta,
   checkCandidateDownload = true) {
   console.log(stage, 'start desktop', version)
-  const application = await electron.launch({
+  report[stage] = { closed: false, scenarios: [] }
+  const application = await electron.launch(desktopProbeOptions(profile, {
     executablePath: executable,
-    env: { ...process.env, SCRCPY_PLUS_PROFILE: profile },
     chromiumSandbox: true,
     timeout: 30_000,
-  })
+  }))
   try {
-    await application.firstWindow({ timeout: 30_000 })
+    const desktop = await application.firstWindow({ timeout: 30_000 })
     let updateWindows = 0
     application.on('window', () => { updateWindows++ })
     const runtime = await application.evaluate(({ app, Menu, session, shell }) => {
@@ -189,15 +253,29 @@ export async function probe(executable, version, profile, expectations, report, 
       shell.openExternal = async url => { state.handoffs.push(url) }
       return {
         packaged: app.isPackaged, version: app.getVersion(), arch: process.arch, profile: app.getPath('userData'),
+        executable: app.getPath('exe'), appPath: app.getAppPath(),
         beta: state.menu().find(item => item.id === 'beta-update')?.checked,
       }
     })
     assert.equal(runtime.packaged, true)
     assert.equal(runtime.version, version)
     assert.equal(runtime.arch, process.arch)
-    assert.equal(await realpath(runtime.profile), profile)
+    const resources = path.resolve(path.dirname(executable), process.platform === 'win32' ? 'resources' : '../Resources')
+    for (const [actual, expected] of [
+      [runtime.profile, profile], [runtime.executable, executable], [runtime.appPath, path.join(resources, 'app.asar')],
+    ]) {
+      assert.equal(path.relative(expected, await realpath(actual)), '', 'Unexpected installed application or profile path')
+    }
     assert.equal(runtime.beta, expectedBeta, 'Beta Update setting was not loaded from the shared profile')
-    report[stage] = { runtime, scenarios: [] }
+    const persisted = await checkProfile(profile, expectedBeta, desktop)
+    report[stage].runtime = {
+      packaged: runtime.packaged, version: runtime.version, arch: runtime.arch, beta: runtime.beta,
+      installedPathsVerified: true, persisted,
+    }
+    if (stage === 'restart') return
+    if (stage === 'candidate' && semver.gt(version, '1.0.5')) {
+      report[stage].automation = await checkInstalledAutomation(desktop, runtime, profile, process.env)
+    }
 
     async function open(beta, mode) {
       console.log(stage, 'checking', mode, beta ? 'beta' : 'stable')
@@ -326,12 +404,65 @@ export async function probe(executable, version, profile, expectations, report, 
   } finally {
     console.log(stage, 'closing')
     await closeInstalledDesktop(application, executable)
+    report[stage].closed = true
   }
 }
 
-async function main() {
-  assert.ok(process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted',
+function requireHostedRunner(env) {
+  assert.ok(env.GITHUB_ACTIONS === 'true' && env.RUNNER_ENVIRONMENT === 'github-hosted',
     'Installation requires a disposable GitHub-hosted runner')
+}
+
+async function assertRemoved(file) {
+  await assert.rejects(lstat(file), { code: 'ENOENT' }, 'Removal left ' + path.basename(file))
+}
+
+export async function cleanInstallation(root, report, {
+  platform = process.platform, env = process.env, run = execFileSync,
+} = {}) {
+  requireHostedRunner(env)
+  const temporary = await realpath(env.RUNNER_TEMP)
+  assert.equal(path.dirname(root), temporary, 'Unexpected temporary root')
+  assert.match(path.basename(root), /^plus-update-[a-zA-Z0-9]{6}$/)
+  assert.equal(await realpath(root), root, 'Unexpected redirected root')
+  // A failed launch or replacement may leave a process using the app,
+  // or a DMG mounted. Let the disposable runner reclaim it in that case.
+  assert.notEqual(report.installation, 'in-progress', 'Installation did not finish')
+  for (const stage of ['baseline', 'candidate', 'restart']) {
+    if (report[stage]) assert.equal(report[stage].closed, true, 'Unconfirmed desktop exit: ' + stage)
+  }
+  const location = path.join(root, 'Installed Apps')
+  if (report.installation === 'installed') {
+    report.cleanup.uninstall = 'failed'
+    if (platform === 'win32') {
+      const uninstaller = path.join(location, 'Uninstall ' + product + '.exe')
+      assert.ok((await lstat(uninstaller)).isFile() && await realpath(uninstaller) === uninstaller,
+        'Unexpected NSIS uninstaller')
+      run('pwsh', ['-NoProfile', '-Command', `
+        $ErrorActionPreference = "Stop"
+        $process = Start-Process -FilePath $env:PLUS_UNINSTALLER -ArgumentList "/S /currentuser" -WindowStyle Hidden -PassThru -Wait
+        if ($process.ExitCode -ne 0) { throw "NSIS uninstall failed: $($process.ExitCode)" }
+      `], { env: { ...env, PLUS_UNINSTALLER: uninstaller }, stdio: 'inherit', timeout: 150_000 })
+      await assertRemoved(uninstaller)
+      await assertRemoved(path.join(location, product + '.exe'))
+      await assertRemoved(path.join(location, 'resources', 'app.asar'))
+      report.cleanup.uninstall = 'NSIS currentuser'
+    } else {
+      assert.equal(platform, 'darwin')
+      const bundle = path.join(location, product + '.app')
+      assert.ok((await lstat(bundle)).isDirectory() && await realpath(bundle) === bundle, 'Unexpected app bundle')
+      await rm(bundle, { recursive: true })
+      await assertRemoved(bundle)
+      report.cleanup.uninstall = 'DMG copy removed'
+    }
+  }
+  await rm(root, { recursive: true, maxRetries: 5 })
+  await assertRemoved(root)
+  report.cleanup.scratchRemoved = true
+}
+
+async function main() {
+  requireHostedRunner(process.env)
   assert.equal(process.arch, process.env.EXPECTED_ARCH)
   const [target, baselineSha, candidateSha, stable, beta] = process.argv.slice(2)
   assert.equal(target, process.platform === 'win32' && process.arch === 'x64' ? 'win-x64'
@@ -343,36 +474,53 @@ async function main() {
   await mkdir(output, { recursive: true })
   const root = await mkdtemp(path.join(await realpath(process.env.RUNNER_TEMP), 'plus-update-'))
   const profile = path.join(root, 'profile')
-  const settings = path.join(profile, 'data/settings.json')
-  const report = { target, stable, beta, passed: false }
+  const report = {
+    target, stable, beta, passed: false, installation: 'not-started',
+    cleanup: { uninstall: 'not-attempted', scratchRemoved: false },
+  }
+  async function installVersion(installer, upgrade) {
+    report.installation = 'in-progress'
+    const executable = await install(installer, root, upgrade)
+    report.installation = 'installed'
+    return executable
+  }
+  let failure
   try {
     const input = path.resolve('release/plus-update-input')
     const baseline = await installerFromRelease(path.join(input, 'baseline'), target, baselineSha)
     const candidate = await installerFromRelease(path.join(input, 'candidate'), target, candidateSha)
     assert.ok(expectedUpdate(baseline.version, candidate.version), 'Candidate must be newer than the baseline')
     report.installers = [baseline, candidate].map(({ installer, ...entry }) => ({ file: path.basename(installer), ...entry }))
-    await mkdir(path.dirname(settings), { recursive: true })
-    await writeFile(settings, JSON.stringify({ language: 'en-US', theme: 'dark', betaUpdate: false }))
+    await seedProfile(profile)
     console.log('Install baseline')
-    const baselineExe = await install(baseline.installer, root, false)
+    const baselineExe = await installVersion(baseline.installer, false)
     await probe(baselineExe, baseline.version, profile, { stable, beta }, report, output, 'baseline', false)
+    await checkProfile(profile, true)
     console.log('Upgrade in place')
-    const candidateExe = await install(candidate.installer, root, true)
+    const candidateExe = await installVersion(candidate.installer, true)
     assert.equal(candidateExe, baselineExe)
-    const preserved = JSON.parse(await readFile(settings, 'utf8'))
-    assert.ok(preserved.language === 'en-US' && preserved.theme === 'dark' && preserved.betaUpdate === true,
-      'In-place installation changed the seeded profile')
+    await checkProfile(profile, true)
     await probe(candidateExe, candidate.version, profile, { stable, beta }, report, output, 'candidate', true,
       process.env.CANDIDATE_CHECK_ONLY !== 'true')
-    report.passed = true
-    console.log('All upgrade and update checks passed')
+    await checkProfile(profile, true)
+    await probe(candidateExe, candidate.version, profile, { stable, beta }, report, output, 'restart', true)
+    await checkProfile(profile, true)
   } catch (error) {
-    report.error = String(error)
+    failure = error
+    report.failure = 'verification'
+  }
+  try {
+    await cleanInstallation(root, report)
+    report.passed = !report.failure
+  } catch (error) {
+    report.failure = failure ? 'verification and cleanup' : 'cleanup'
+    if (failure) throw new AggregateError([failure, error], 'Upgrade verification and cleanup failed')
     throw error
   } finally {
     await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
-    await rm(root, { recursive: true, force: true, maxRetries: 5 })
   }
+  if (report.failure) throw failure
+  console.log('All upgrade, restart, update and cleanup checks passed')
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main()
