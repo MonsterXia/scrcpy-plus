@@ -25,7 +25,10 @@ function parse(output: string, pid: number, name: string): HarmonyProcessSample 
   const [first, status, argv, last, end] = parts
   if (parts.length !== 5 || end !== 'END') return { state: 'unavailable' }
   if (/(permission denied|operation not permitted)$/im.test(output)) return { state: 'denied' }
-  if (/no such (file or directory|process)$/im.test(output)) return { state: 'gone' }
+  // A device may hide status or cmdline while both stat reads still succeed.
+  const missing = /no such (file or directory|process)$/im
+  if (missing.test(first) || missing.test(last)) return { state: 'gone' }
+  if (missing.test(status) || missing.test(argv)) return { state: 'unavailable' }
   const a = stat(first, pid), b = stat(last, pid)
   if (a?.exited || b?.exited) return { state: 'gone' }
   if (!a || !b || !/^[^\n]+\n$/.test(argv)) return { state: 'unavailable' }
