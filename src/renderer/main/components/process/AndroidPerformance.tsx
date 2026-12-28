@@ -5,6 +5,7 @@ import type { AndroidProcessTarget } from 'common/androidPerformance'
 import { t } from 'common/util'
 import { PerformanceHistory, type Point } from './performanceHistory'
 import { metrics, timeAxis, trend } from './performanceTrend'
+import FrameDetails from './FrameDetails'
 import PerformanceComparison, { type Capture } from './PerformanceComparison'
 import Style from './AndroidPerformance.module.scss'
 
@@ -62,6 +63,7 @@ const Trends = observer(function Trends({ points, clock }: { points: Point[]; cl
       {clock.format(samples[samples.length - 1].time)}
     </div>
     <div>{t('processSampleTime')} {clock.format(current.time)} {note(current)}</div>
+    {current.frames && <FrameDetails frames={current.frames} fps={current.fps} />}
   </div>
 })
 
@@ -74,11 +76,12 @@ interface Props {
 
 export default observer(function AndroidPerformance({ device, model, target, bundle }: Props) {
   const [comparison, setComparison] = useState<{ capture?: Capture }>()
+  const [includeFrames, setIncludeFrames] = useState(false)
   const [run, setRun] = useState<{ target: AndroidProcessTarget; bundle: string; identity: string }>()
   const [mode, setMode] = useState<'running' | 'paused' | 'stopped'>('stopped')
   const [points, setPoints] = useState<Point[]>([])
   const history = useRef<PerformanceHistory>(undefined)
-  const identity = JSON.stringify(target)
+  const identity = JSON.stringify([target, bundle])
   const clock = useMemo(() => new Intl.DateTimeFormat(undefined, {
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
   }), [])
@@ -122,7 +125,7 @@ export default observer(function AndroidPerformance({ device, model, target, bun
     if (!target || !bundle) return
     history.current = new PerformanceHistory()
     setPoints([])
-    setRun({ target, bundle, identity })
+    setRun({ target: includeFrames ? { ...target, bundle } : target, bundle, identity })
     setMode('running')
   }
   function pause() {
@@ -141,6 +144,11 @@ export default observer(function AndroidPerformance({ device, model, target, bun
   <section className={Style.panel} data-sampling={mode} aria-label={t('processSampleTitle')}>
     <div className={Style.bar}>
       <strong>{t('processSampleTitle')}</strong>
+      <label className={Style.frameOption}>
+        <input type="checkbox" data-frames-enable checked={includeFrames} disabled={!!sampling}
+          onChange={event => setIncludeFrames(event.currentTarget.checked)} />
+        {t('appFrameOption')}
+      </label>
       {run && <span role="status">{t('processSampleTarget', { bundle: run.bundle, name: run.target.name,
         pid: run.target.pid, user: run.target.user })} · {t(mode === 'running' ? 'processSampleRunning' :
           mode === 'paused' ? 'processSamplePaused' : 'processSampleStopped')}</span>}
@@ -156,6 +164,7 @@ export default observer(function AndroidPerformance({ device, model, target, bun
       </div>
     </div>
     {!run && <p>{t('processSampleHint')}</p>}
+    {includeFrames && !sampling && (!target || !bundle) && <p>{t('appFrameUnlinked')}</p>}
     {run && <>
       {points.length > 0 && <Trends points={points} clock={clock} />}
       <p>{t('processSampleMethod')}</p>

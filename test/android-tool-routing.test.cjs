@@ -18,7 +18,7 @@ function connectedWorkspace(t) {
     './android': f.android, './androidShell': f.shell, './androidAppMetadata': {},
     '@xmldom/xmldom': require('@xmldom/xmldom'),
     './androidInspection': {}, './androidWebviews': {}, './androidStreams': { closeAndroidStreams: async () => {} },
-    '../../window/nativeMirror': {}, './androidPerformance': {},
+    '../../window/nativeMirror': {}, './androidPerformance': {}, './androidFrameProbe': {},
   })
   tools.initAndroidTools(sender)
   t.after(() => tools.disposeAndroidTools())
@@ -107,6 +107,7 @@ test('Android workspace IPC is restricted to the main workspace document and ret
     './androidApps': { androidGetBundleCatalog: async key => { calls.push(key); return { names: ['sample'], scope: { androidUserId: '12' } } } },
     './androidStreams': { closeAndroidStreams: async () => {} },
     '../../window/nativeMirror': { nativeMirrors: { androidDraws: async () => undefined } },
+    './androidFrameProbe': { withFrameStats: async (_adb, _target, sample) => ({ ...sample, frames: { state: 'denied' } }) },
     './androidPerformance': { readProcessSample: async (adb, target, signal) => {
       if (adb.pending) {
         adb.signal = signal
@@ -156,6 +157,8 @@ test('Android workspace IPC is restricted to the main workspace document and ret
   await next
   assert.equal((await sample(ev, 'android:b', 'other', target)).state, 'changed')
   assert.equal((await sample(ev, 'android:a', 'first', target)).state, 'ok')
+  assert.equal((await sample(ev, 'android:a', 'plain', target)).frames, undefined)
+  assert.equal((await sample(ev, 'android:a', 'frames', { ...target, bundle: 'app.example' })).frames.state, 'denied')
   const measuring = measure(ev, 'android:a', 'launch', launch)
   cancel(ev, 'stale')
   await Promise.resolve()

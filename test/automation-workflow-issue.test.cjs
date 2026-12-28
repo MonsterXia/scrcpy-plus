@@ -84,6 +84,22 @@ test('a single reviewed failure exports only its structured result, description 
   assert.match((await handle({ ...current, screenshot: undefined })).issueText, /were off/)
 })
 
+test('a platform exclusion cannot open an issue or hide a later failed step', async () => {
+  const { run, handle } = setup()
+  const excluded = { action: 'assert_text', text: 'private', platform: 'ios' }
+  const request = { command: 'preview-issue', row: 1, description: '' }
+  const skipped = await run([excluded])
+  assert.equal(skipped.report.results[1].noApplicableSteps, true)
+  assert.equal((await handle({ ...request, runId: skipped.runInfo.id })).error, 'INVALID_ARGUMENT')
+  const failed = await run([excluded, steps[1]], { captureFailures: true })
+  assert.equal(failed.failureImages[0].index, 2)
+  const { issueText } = await handle({ ...request, runId: failed.runInfo.id })
+  assert.match(issueText, /Failed step 2/)
+  assert.match(issueText, /ASSERTION_FAILED/)
+  assert.match(issueText, /Screenshot not selected/)
+  assert.doesNotMatch(issueText, /Failed step 1|private|android:/)
+})
+
 test('missing or mismatched images never substitute another step or device, including cleanup failures', async () => {
   const output = new WorkflowExport()
   const result = { device: 'one', passed: false, skipped: 1,
@@ -122,9 +138,39 @@ test('after leaving automation the draft and preview agree that the failure imag
   const note = () => document.querySelector('[data-flow="issue"]').textContent
   assert.match(note(), /cleared when you left/)
   assert.equal(button('-attach'), null)
+  assert.equal(document.querySelector('[data-issue-templates]'), null)
   await React.act(async () => button('-preview').click())
   assert.ok(button('-save'))
   assert.match(note(), /cleared when you left/)
   assert.doesNotMatch(note(), /private|android:/)
+  const templates = document.querySelector('[data-issue-templates]')
+  await React.act(async () => {
+    templates.open = true
+    templates.dispatchEvent(new window.Event('toggle'))
+  })
+  const template = templates.querySelector('[data-issue-preview]').textContent
+  assert.ok(template.includes('Run ' + runInfo.id))
+  assert.match(template, /Failed step 2/)
+  assert.match(template, /ASSERTION_FAILED/)
+  assert.match(template, /No attachments selected/)
+  assert.doesNotMatch(template, /private|android:|org.other|Device [13]|data:image/)
+
+  const change = (field, value) => React.act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value)
+    field.dispatchEvent(new window.Event(field.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+  })
+  await change(templates.querySelector('select'), 'jira')
+  for (const name of ['title', 'expected', 'actual'])
+    await change(templates.querySelector('[data-issue-field=' + name + ']'), 'draft ' + name)
+  await React.act(async () => button('-save').nextElementSibling.click())
+  assert.equal(document.querySelector('[data-issue-templates]'), null)
+  await change(document.querySelector('[data-flow="issue"] textarea'), 'updated description')
+  await React.act(async () => button('-preview').click())
+  const restored = document.querySelector('[data-issue-templates]')
+  assert.ok(restored.open)
+  assert.equal(restored.querySelector('select').value, 'jira')
+  const revised = restored.querySelector('[data-issue-preview]').textContent
+  for (const field of ['draft title', 'draft expected', 'draft actual', 'updated description'])
+    assert.ok(revised.includes(field), field)
   assert.equal(calls.length, before)
 })

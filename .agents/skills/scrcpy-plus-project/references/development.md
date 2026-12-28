@@ -23,7 +23,7 @@ Test-Path resources/uitestkit_sdk
 
 源码工具链支持 Node 22.22.2 或更新的 22.x、24.15.0 或更新的 24.x，以及 26 及以上版本。CI 使用 Node 22。`package-lock.json` 随仓库跟踪，日常安装使用 `npm ci`，postinstall 自动编译本地 HDC 客户端、工具库和 UI 组件。更改依赖时使用 `npm install` 并同时提交锁文件。Electron 固定为 45.0.0，标题栏依赖使用兼容它的 4.4.1 系列。
 
-发行目录以根锁文件为基准生成与精简清单配套的 `dist/package-lock.json`，并执行 `npm ci --omit=dev`。应用类型检查运行 `npm run check:types`，由 CI 和本地验证共用。Scrcpy Plus 的安装版更新验收使用 `.github/workflows/plus-update-acceptance.yml`，输入两次成功的发行构建及稳定、Beta 期望版本。候选版还会通过本地夹具检查下载失败、重试和发布页交接。验收早于应用内下载功能的历史候选版时，勾选 `candidate_check_only`。Windows 原位升级前与样本清理前，验收脚本在确认桌面正常退出后调用安装目录中的 HDC 释放文件。此操作限 GitHub 托管的一次性 Windows 运行器。
+发行目录以根锁文件为基准生成与精简清单配套的 `dist/package-lock.json`，并执行 `npm ci --omit=dev`。应用类型检查运行 `npm run check:types`，由 CI 和本地验证共用。Scrcpy Plus 的安装版更新验收使用 `.github/workflows/plus-update-acceptance.yml`，输入两次成功的发行构建及稳定、Beta 期望版本。候选版还会通过本地夹具检查下载失败、重试和发布页交接。验收早于应用内下载功能的历史候选版时，勾选 `candidate_check_only`。两平台托管安装验证从投屏入口载入只读示例，检查内置 CLI、MCP 和独立包。升级前与样本清理前，验收脚本在确认桌面正常退出后停止安装目录中的 HDC。升级、重启、卸载和临时配置清理限一次性托管运行器，见[安装版与自动化工具验收](../../../../docs/maintenance/installed-automation-acceptance.md)。
 
 根包的 npm overrides 用于开发和打包工具。`vendor/glob-legacy-api` 将 ASAR 与旧版 rimraf 的回调接口接到修复版 glob。Electron 原生模块重建使用支持 tar 8 流式 API 的 node-gyp，锁文件测试通过本地镜像验证空缓存下载和解包 Electron 头文件。修改解析规则后运行 `npm ci`、`npm audit`、`node --test test/desktop-production-lock.test.cjs` 和完整构建。发行清单省略这些开发期覆盖规则。
 
@@ -194,7 +194,7 @@ Windows 菜单状态回归：完整 build 后运行 `node script/check-beta-menu
 
 `macos-package-arm64` 使用固定 `macos-15` ARM runner 完成依赖安装、资源下载、build 和 DMG 打包。当前 Plus 不支持 Intel Mac，不再运行 x64 macOS 构建。`script/check-macos-install.mjs` 挂载 DMG，将 `.app` 复制到临时目录后卸载镜像，验证包内资源和可执行权限，再运行共享的启动检查。此检查校验实际架构，使用隔离用户配置并在退出后清理配置及 HDC 服务；只读仓库权限、不发布、不上传 artifact、不使用签名或公证 secrets。它不验证 Developer ID 签名、公证或从互联网下载后的 Gatekeeper 放行。
 
-`script/pack.mjs` 配置 Windows NSIS exe 和 macOS dmg。`.github/workflows/build.yml` 的 **Release Build** 仅手动触发，要求受保护的 `master`；Windows x64 与 macOS arm64 分为独立 job。Mac job 使用只允许 master 的 `macos-release` environment，时限 120 分钟，执行 `pack --no-publish --release`，强制 Developer ID、Hardened Runtime、app 与 DMG 公证及票据装订。任何凭据缺失、签名、公证、Gatekeeper 或安装启动失败都阻止该平台产物上传，不回退到 ad-hoc。`script/lib/macos-release.mjs` 在 DMG 装订后重建 blockmap，再交给 electron-builder 生成匹配最终字节的更新 YAML；安装检查再次核对 hash/size/blockmap，并输出 `verification-mac-arm64.json`。Windows 保留原未签名安装流程和 `verification-win-x64.json`。该 workflow 上传 Actions artifacts，不创建 GitHub Release；操作、Secret 名称和证据见 [CI 分发签名](../../../../docs/maintenance/macos-release-ci.md)。
+`script/pack.mjs` 配置 Windows NSIS exe 和 macOS dmg。`.github/workflows/build.yml` 的 **Release Build** 仅手动触发，要求受保护的 `master`；Windows x64 与 macOS arm64 分为独立 job。Mac job 使用只允许 master 的 `macos-release` environment，时限 120 分钟，执行 `pack --no-publish --release`，强制 Developer ID、Hardened Runtime、app 与 DMG 公证及票据装订。任何凭据缺失、签名、公证、Gatekeeper 或安装启动失败都阻止该平台产物上传，不回退到 ad-hoc。`script/lib/macos-release.mjs` 在 DMG 装订后重建 blockmap，再交给 electron-builder 生成匹配最终字节的更新 YAML；安装检查再次核对 hash/size/blockmap，并输出 `verification-mac-arm64.json`。Windows 默认禁用签名。显式请求 `sign_windows` 时须通过受保护的 `windows-release` 环境，按 [Windows 发行签名与验收](../../../../docs/maintenance/windows-release-ci.md) 核验安装器、主程序、卸载器及更新摘要，结果写入 `verification-win-x64.json`。该 workflow 上传 Actions artifacts，不创建 GitHub Release；操作、Secret 名称和证据见 [CI 分发签名](../../../../docs/maintenance/macos-release-ci.md)。
 
 Electron 45 的 macOS 最低系统要求为 macOS 13；升级后需在目标平台验证安装包及设备功能，单测和 lint 不代表完整运行兼容性。
 
@@ -217,7 +217,7 @@ M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更�
 
 2026-10-21 的 [PR #8 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/39611929271) 已通过 test、lint 及 Windows/macOS arm64/macOS x64 的安装包、安装和启动检查；这是该提交的历史结果，后续改动仍需自己的检查。真实设备、签名/公证、线上更新检查及普通用户操作文档的待办见 [RUNBOOK](../../../../RUNBOOK.md)。
 
-签名凭据仅由 Release Build 的 Mac job 从 `macos-release` environment 注入需要的步骤；App 专用密码存入 runner 临时钥匙串，打包使用 profile，结束后清理钥匙串。PR CI 没有 environment 或签名 secrets。理解打包时查看配置即可，不需要读取真实签名凭据。
+Release Build 中 Windows 签名作业仅在封装步骤使用 `windows-release` 环境的签名服务凭据。Mac job 从 `macos-release` environment 注入需要的步骤；App 专用密码存入 runner 临时钥匙串，打包使用 profile，结束后清理钥匙串。PR CI 没有 environment 或签名 secrets。理解打包时查看配置即可，不需要读取真实签名凭据。
 
 ## Sourcery 超额度评论清理
 

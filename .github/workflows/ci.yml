@@ -131,6 +131,7 @@ jobs:
         shell: pwsh
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      WINDOWS_SIGNING: unsigned
     steps:
       - name: Require successful unsigned WDA build
         if: needs.ios-wda.result != 'success'
@@ -188,6 +189,8 @@ jobs:
       - name: Verify the delivered iOS signer sources offline
         shell: bash
         run: python script/ios-sign/kit.py verify release/*/ios-sign-relink-x86_64-pc-windows-msvc.tar.gz
+      - name: Check unsigned Windows receipt and update metadata
+        run: node script/check-release-attachments.mjs win-x64
       - name: Upload Chinese UI measurements and screenshots
         if: ${{ !cancelled() && inputs.verify_ui_assets }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

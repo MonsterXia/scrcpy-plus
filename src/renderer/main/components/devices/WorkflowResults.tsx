@@ -4,7 +4,7 @@ import type { FailureImage, WorkflowRunInfo } from 'common/automation/desktopWor
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { DeviceReport, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
-import { isAssertion, skippedAssertions, workflowVerdict } from 'common/automation/workflowVerdict'
+import { isAssertion, reportSteps, skippedAssertions, workflowVerdict } from 'common/automation/workflowVerdict'
 import { copyText } from 'share/renderer/lib/clipboard'
 import { exampleText } from 'common/automation/workflowExample'
 import { actionNames, reason, verdictLabel } from 'common/automation/workflowLabels'
@@ -80,7 +80,7 @@ export const WorkflowResults = observer(function WorkflowResults({
       ({
         row,
         verdict: workflowVerdict(row, steps),
-        advice: example ? exampleAdvice(row) : undefined,
+        advice: example && !row.noApplicableSteps ? exampleAdvice(row) : undefined,
       } as const),
   )
   const copy = async () => {
@@ -91,9 +91,10 @@ export const WorkflowResults = observer(function WorkflowResults({
     <section className={Style.results} data-flow="report">
       <div className={Style.bar}>
         <h2>{t('flowResults')}</h2>
-        <span className={!report.passed ? Style.danger : checks ? Style.success : undefined} role="status">
+        <span className={rows.some(({ row }) => !row.passed && !row.noApplicableSteps)
+          ? Style.danger : rows.every(({ verdict }) => verdict === 'verified') ? Style.success : undefined} role="status">
           {t(checks ? 'flowSummary' : 'flowExecutionSummary', {
-            passed: rows.filter(({ verdict }) => verdict === 'verified' || verdict === 'executed').length,
+            passed: rows.filter(({ verdict }) => verdict === (checks ? 'verified' : 'executed')).length,
             total: report.total,
             ms: report.elapsedMs,
           })}
@@ -121,17 +122,22 @@ export const WorkflowResults = observer(function WorkflowResults({
         <details
           key={row.device}
           open={!row.passed}
-          data-result={verdict === 'verified' ? 'pass' : verdict === 'executed' ? 'executed' : 'fail'}
+          data-result={verdict === 'verified' ? 'pass' : verdict === 'executed' ? 'executed' : verdict === 'notApplicable' ? 'skipped' : 'fail'}
         >
           <summary>
             <strong title={row.device}>{name(row.device)}</strong>
-            <span className={!row.passed ? Style.danger : checks ? Style.success : undefined}>
+            <span className={verdict === 'verified' ? Style.success : !row.passed && !row.noApplicableSteps ? Style.danger : undefined}>
               {verdictLabel(verdict)}
             </span>
             <small>{t('flowTime', { ms: row.elapsedMs })}</small>
             {row.passed && advice && <small>{advice}</small>}
           </summary>
-          {row.steps.map((step) => (
+          {reportSteps(row).map((step) => 'reason' in step ? (
+            <div className={Style.detail} key={step.index} data-flow="platform-skip">
+              <span>{step.index} · {labels[step.action]}</span>
+              <span>{reason(step)}</span>
+            </div>
+          ) : (
             <div className={Style.detail} key={step.index}>
               <span>
                 {step.index} · {labels[step.action]}
@@ -153,7 +159,7 @@ export const WorkflowResults = observer(function WorkflowResults({
           {skippedAssertions(row, steps) && <p>{t('flowUnchecked')}</p>}
           {!row.passed && advice && <p>{advice}</p>}
           {row.cleanupFailed && <p role="alert">{t('flowCleanup')}</p>}
-          {runInfo && !row.passed && (
+          {runInfo && !row.passed && !row.noApplicableSteps && (
             <WorkflowIssue key={runInfo.id} runId={runInfo.id} index={index} row={row}
               verdict={verdict} images={images} missingImages={runInfo.missingImages} />
           )}

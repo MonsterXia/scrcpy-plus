@@ -79,6 +79,27 @@ function info(name, version = '1.0') {
     applicationInfo: { bundleName: name, isSystemApp: false, versionName: version, apiTargetVersion: 26, vendor: `vendor:${name}` } }
 }
 function dump(name, body = info(name)) { return `${name}:\n${JSON.stringify(body)}` }
+
+test('shortcut reads the current launch ability and checks its binding when the HDC shell opens', async () => {
+  const name = 'example.notes'
+  const launch = "aa start -a 'EntryAbility' -b 'example.notes'; printf '\\nSCRCPY_APP_EXIT:%s\\n' \"$?\""
+  let calls = 0, expire = false, valid = true
+  const f = await loadBundles({ [name]: dump(name), [launch]: 'SCRCPY_APP_EXIT:0' },
+    undefined, {}, undefined, { beforeShellDispatch() {
+      if (++calls % 2 === 0 && expire) valid = false
+    } })
+  const run = () => f.api.startHarmonyFavorite('DEVICE_TEST', name, f.scope.connectionGeneration, () => {
+    if (!valid) throw Error('binding removed')
+  })
+  await run()
+  expire = true
+  await assert.rejects(run(), /binding removed/)
+  valid = true
+  f.retire()
+  await assert.rejects(run(), /lifetime changed/)
+  assert.deepEqual(f.commands, ['bm dump -n ' + name, launch, 'bm dump -n ' + name])
+  assert.deepEqual(f.lookups, [])
+})
 function diagnostic(logs, name) {
   return logs.some(({ level, args }) => (level === 'warn' || level === 'error') && args.includes(name) && args.includes('DEVICE_TEST'))
 }

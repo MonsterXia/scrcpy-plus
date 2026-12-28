@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { AndroidProcessSample } from 'common/androidPerformance'
+import { frameWindow, type FrameWindow } from './frameWindow'
 
 type Counters = Extract<AndroidProcessSample, { state: 'ok' }>
 export interface Point {
@@ -8,6 +9,7 @@ export interface Point {
   cpu?: number
   memory?: number
   fps?: number
+  frames?: FrameWindow
 }
 
 export class PerformanceHistory {
@@ -26,6 +28,7 @@ export class PerformanceHistory {
       if (this.start !== sample.start) {
         point.state = 'changed'
       } else {
+        if (sample.frames) point.frames = frameWindow(last?.frames, sample.frames, delayed)
         if (sample.rss !== undefined) point.memory = sample.rss / 1024
         if (last && !delayed) {
           const seconds = sample.uptime !== undefined && last.uptime !== undefined ? sample.uptime - last.uptime : 0
