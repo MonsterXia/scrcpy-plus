@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto'
-import { constants } from 'node:fs'
+import { constants, type BigIntStats } from 'node:fs'
 import { lstat, mkdir, open, realpath, rmdir, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { buffer } from 'node:stream/consumers'
@@ -26,7 +26,7 @@ function scriptFile(name: string) {
 }
 
 function privateLiteral(value: string) {
-  const hostPath = /(?:^|[^a-z])[a-z]:[\\/]|\\\\|file:\/|(?:^|[\s"'=(])\/(?=\S)/i
+  const hostPath = /(?:^|[^a-z])[a-z]:[\\/]|\\\\|file:\/|(?:^|[^\w:/]|:(?!\/\/))[\\/](?=\S)/i
   const typedDevice = /(?:^|[^\w.])(?:android|ios|harmony):[^\s/]/i
   return hostPath.test(value) || typedDevice.test(value) || /-----BEGIN [A-Z ]*PRIVATE KEY-----/i.test(value)
 }
@@ -124,10 +124,19 @@ export async function readProject(file: string) {
   }
 }
 
+type Created = { file: string; identity: BigIntStats }
+
+async function original({ file, identity }: Created) {
+  const now = await lstat(file, { bigint: true })
+  return (identity.isDirectory() ? now.isDirectory() : now.isFile() && now.nlink === 1n) &&
+    now.dev === identity.dev && now.ino !== 0n && now.ino === identity.ino &&
+    now.birthtimeNs === identity.birthtimeNs && path.relative(file, await realpath(file)) === ''
+}
+
 // A new directory per export. Publish the index last, so a partial copy cannot
 // be imported. Only clean up files created by this attempt.
 export async function writeProject(parent: string, data: Snapshot, checkOwner: () => void) {
-  const root = path.join(parent, directoryName)
+  const root = path.join(await realpath(parent), directoryName)
   checkOwner()
   try {
     await mkdir(root, { mode: 0o700 })
@@ -135,28 +144,45 @@ export async function writeProject(parent: string, data: Snapshot, checkOwner: (
     if (isRecord(error) && error.code === 'EEXIST') throw new AutomationFault('BUSY', 'Project already exists')
     throw error
   }
-  const created: string[] = []
+  const created: Created[] = []
   const scripts = path.join(root, 'scripts')
-  let nested = false
+  async function directory(file: string) {
+    const entry = { file, identity: await lstat(file, { bigint: true }) }
+    if (!entry.identity.isDirectory() || !await original(entry)) invalid()
+    created.push(entry)
+    return entry
+  }
   try {
+    const base = await directory(root)
     await mkdir(scripts, { mode: 0o700 })
-    nested = true
+    const nested = await directory(scripts)
     for (const item of [...data.scripts, { file: 'project.json', text: data.manifest }]) {
+      if (!await original(base) || !await original(nested)) invalid()
       checkOwner()
       const file = path.join(root, item.file)
       const handle = await open(file, 'wx', 0o600)
-      created.push(file)
       try {
+        const entry = { file, identity: await handle.stat({ bigint: true }) }
+        created.push(entry)
+        if (!await original(entry)) invalid()
+        checkOwner()
         await handle.writeFile(item.text)
         await handle.sync()
       } finally {
         await handle.close()
       }
+      checkOwner()
     }
+    for (const entry of created) if (!await original(entry)) invalid()
+    checkOwner()
   } catch (error) {
-    for (const file of created.reverse()) await unlink(file).catch(() => {})
-    if (nested) await rmdir(scripts).catch(() => {})
-    await rmdir(root).catch(() => {})
+    // A sync tool may replace an entry while a write is in flight. Leave an
+    // unknown entry in place, even if that prevents removal of its parent.
+    for (const entry of created.reverse()) {
+      if (!await original(entry).catch(() => false)) continue
+      const remove = entry.identity.isDirectory() ? rmdir : unlink
+      await remove(entry.file).catch(() => {})
+    }
     throw error
   }
 }

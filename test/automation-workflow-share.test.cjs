@@ -256,10 +256,12 @@ test('exclude typed identities, host paths and private keys from portable litera
   }
   for (const text of [
     'ios:test', 'android:sample', 'harmony:sample', 'C:\\Users\\test', '记录在D:/Downloads/app',
+    '位置：/Users/demo/file', 'path:/home/demo/file', 'test(/var/tmp/item)', '位置：\\server\\test',
     '/home/test', 'file:///Users/test', '//server/share', '\\\\server\\test', '-----BEGIN PRIVATE KEY-----',
   ]) assert.deepEqual(await stage({ action: 'assert_text', text }), invalid, text)
   for (const step of [
     { action: 'tap', resourceId: 'app.demo:id/button1' },
+    { action: 'tap', resourceId: 'com.android:id/button2' },
     { action: 'assert_text', text: '日期 / 时间' },
     { action: 'assert_text', text: 'https://example.org/example' },
   ]) assert.ok((await stage(step)).projectPreview, JSON.stringify(step))
@@ -317,4 +319,58 @@ test('the checked-in portable example imports into an empty profile and requires
   assert.equal(report.passed, true, JSON.stringify(report))
   assert.deepEqual(runner.calls.filter(([op]) => op === 'input.text'), [['input.text', destination]])
   assert.doesNotMatch(JSON.stringify(report), /provided-on-importer/)
+})
+
+test('a lost window at manifest open or close rolls back the entire export', async t => {
+  for (const phase of ['open', 'close']) {
+    const f = await fixture(t)
+    let closed = false
+    let wrote = false
+    const { writeProject } = load('src/main/automation/projectFiles.ts', {
+      'node:fs/promises': {
+        ...fs,
+        async open(file, ...args) {
+          const handle = await fs.open(file, ...args)
+          if (path.basename(file) !== 'project.json') return handle
+          if (phase === 'open') closed = true
+          return {
+            stat: options => handle.stat(options),
+            writeFile(data) { wrote = true; return handle.writeFile(data) },
+            sync: () => handle.sync(),
+            async close() { await handle.close(); closed = true },
+          }
+        },
+      },
+    })
+    const data = (await f.handle(preview)).projectPreview
+    await assert.rejects(writeProject(f.root, data, () => {
+      if (closed) throw Error('Window closed')
+    }), /Window closed/)
+    assert.equal(wrote, phase === 'close')
+    assert.deepEqual(await fs.readdir(f.root), [])
+  }
+})
+
+test('failed export never rolls back a replacement file at a path it wrote earlier', async t => {
+  const f = await fixture(t)
+  const data = (await f.handle(preview)).projectPreview
+  const first = path.join(f.directory, data.scripts[0].file)
+  const moved = path.join(f.root, 'original')
+  const { writeProject } = load('src/main/automation/projectFiles.ts', {
+    'node:fs/promises': {
+      ...fs,
+      async open(file, ...args) {
+        if (path.basename(file) === 'project.json') {
+          await fs.rename(first, moved)
+          await fs.writeFile(first, 'unrelated file', { flag: 'wx' })
+          throw Error('I/O interrupted')
+        }
+        return fs.open(file, ...args)
+      },
+    },
+  })
+  await assert.rejects(writeProject(f.root, data, () => {}), /I\/O interrupted/)
+  assert.equal(await fs.readFile(first, 'utf8'), 'unrelated file')
+  assert.deepEqual(await fs.readdir(path.dirname(first)), [path.basename(first)])
+  await assert.rejects(fs.stat(f.manifest), { code: 'ENOENT' })
 })

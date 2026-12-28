@@ -40,6 +40,11 @@
     background: var(--dialog-hover);
   }
 }
+.choice input[type='checkbox'] {
+  flex: none;
+  margin: 0;
+  accent-color: var(--dialog-accent);
+}
 .choice label + label {
   margin-block-start: 8px;
   padding-inline-start: 24px;
