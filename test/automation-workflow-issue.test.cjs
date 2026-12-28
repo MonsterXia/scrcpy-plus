@@ -130,7 +130,7 @@ test('after leaving automation the draft and preview agree that the failure imag
   t.after(() => React.act(async () => root.unmount()))
   // The hidden editor retained the result and run info but discarded its image array.
   await React.act(async () => root.render(React.createElement(WorkflowResults, {
-    runInfo, report, steps, name: key => key,
+    runInfo, report, script: { version: 1, steps }, name: key => key,
   })))
   const button = action => document.querySelector('[data-action="flow-issue' + action + '"]')
   assert.equal(document.querySelectorAll('[data-action="flow-issue"]').length, 1)

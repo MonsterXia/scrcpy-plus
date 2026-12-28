@@ -5,7 +5,7 @@ import type { FailureImage, MissingImage, ReadCheckpoint, WorkflowCheckpoint } f
 import { appliesTo, phonePlatforms, type PhonePlatform } from '../common/automation/phone'
 import { PhoneController, type PhonePresentation } from './phone'
 import type { PhoneRequest, WorkflowTarget } from './phoneSession'
-import { StepFailure } from './phoneSteps'
+import { MissingTapTarget, StepFailure } from './phoneSteps'
 import { createPhoneIdentity } from './clientIdentity'
 import { preflightProject } from './projectPreflight'
 
@@ -14,8 +14,10 @@ interface RunContext {
   signal: AbortSignal
 }
 interface BatchOptions extends RunContext {
+  missingTargets?: Set<number>
   failureImages?: FailureImage[]
   missingImages?: Record<number, MissingImage>
+  onFailure?: (deviceIndex: number, start: number, end: number) => void
   checkpoint?: { frames: WorkflowCheckpoint['frames']; index: number; read: ReadCheckpoint }
   progress?: (deviceIndex: number, completed: number) => void
 }
@@ -49,7 +51,7 @@ function failedStep(error: unknown): Pick<StepReport, 'code' | 'message' | 'outc
 export async function runWorkflow(run: WorkflowRun, options: ScriptOptions): Promise<WorkflowReport> {
   const { requestFor, platforms = phonePlatforms, annotate, ids } = options
   let targets: Map<string, WorkflowTarget> | undefined
-  if (run.script.steps.some(step => 'app' in step)) {
+  if (run.script.steps.some(step => 'app' in step || 'control' in step)) {
     const start = Date.now()
     const plan = await preflightProject(run, platforms, requestFor(run.devices[0]), {
       ...createPhoneIdentity('workflow'), signal: options.signal, deadline: options.deadline,
@@ -196,6 +198,9 @@ async function executeBatch(
           if ((interactive || image) && isRecord(screen)) attachScreen(result, screen)
           entry.ok = true
         } catch (error) {
+          // Exclude optional diagnostics and session teardown from the step window.
+          options.onFailure?.(index, since, Date.now())
+          if (error instanceof MissingTapTarget) options.missingTargets?.add(index)
           Object.assign(entry, failedStep(error))
           // A failed assertion is read-only. Keep its original result even if
           // the optional diagnostic screenshot cannot be captured.

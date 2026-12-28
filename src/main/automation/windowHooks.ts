@@ -1,4 +1,4 @@
-import type { BrowserWindow } from 'electron'
+import type { MirrorWindow } from 'share/main/lib/window'
 import type { ITarget, MirrorDisplay } from '../../common/types'
 export interface AutomationWindowObserver {
   hasGui(): boolean
@@ -14,7 +14,7 @@ export interface AutomationWindowObserver {
 export type AutomationWindowHooks = (attachment: {
   target: ITarget
   mirrorId?: string
-  window: BrowserWindow
+  window: MirrorWindow
   contents?: Electron.WebContents
   gui: boolean
   inputRevision?(): symbol | undefined

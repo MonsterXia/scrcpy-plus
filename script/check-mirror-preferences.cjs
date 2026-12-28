@@ -88,6 +88,7 @@ function fixture(locale) {
     on: (key, fn) => { listeners.set(key, fn); return () => listeners.delete(key) },
     getLanguage: async () => locale,
     mirrorPin: async () => ({ windowId: 1, pinned: false }),
+    mirrorFrame: async () => listeners.get('mirrorFrameChanged')({ windowId: 1, borderless: false }),
     mirrorOpacity: async () => listeners.get('mirrorOpacityChanged')({ windowId: 1, percent: 100 }),
     automationFrameState: async () => {},
     nativeMirrorInfo: () => window.preference(),

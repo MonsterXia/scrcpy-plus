@@ -92,8 +92,10 @@
 .layoutControls { display: flex; align-items: center; gap: 16px; color: var(--workspace-secondary); font-size: 12px; flex-wrap: wrap; }
 .segmented { display: flex; padding: 4px; gap: 3px; border-radius: 10px; background: var(--workspace-bg); button { background: transparent; border-color: transparent; min-height: 30px; padding: 5px 12px; color: var(--workspace-secondary); } button[aria-pressed='true'] { background: var(--workspace-surface); border-color: var(--workspace-line); color: var(--workspace-text); } }
 .rowActions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.sectionHeading .rowActions { flex-wrap: wrap; max-width: 100%; }
 .sessionRow { padding-inline: 18px; }
 .empty { color: var(--workspace-secondary); text-align: center; padding: 26px 16px; line-height: 1.7; }
+.empty button { margin-top: 12px; white-space: normal; }
 .notice { color: var(--workspace-secondary); background: var(--workspace-bg); padding: 10px 14px; border-radius: 8px; margin-bottom: 16px !important; line-height: 1.6; }
 .notice[role='alert'] { color: var(--workspace-danger); }
 @media (max-width: 1050px) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 .recording {
   position: fixed;
-  bottom: 6px;
+  bottom: calc(6px + var(--mirror-recording-inset, 0px));
   inset-inline-start: 6px;
   z-index: 100001;
   padding: 3px 7px;

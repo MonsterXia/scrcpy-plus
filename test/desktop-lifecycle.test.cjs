@@ -76,6 +76,7 @@ function load(cleanup = {}, windowAvailable = true) {
     './window/mirrorPin': () => ({ initMirrorPin() {} }),
     './window/workspaceShortcuts': () => ({ registerWorkspaceShortcuts: emit('shortcuts') }),
     './window/mirrorOpacity': () => ({ initMirrorOpacity() {} }),
+    './window/mirrorFrame': () => ({ initMirrorFrame() {} }),
     './window/androidPlaybackPreferences': () => ({ initAndroidPlaybackPreferences() {} }),
     './window/mirrorPreferences': () => ({ initMirrorPreferences(find) { assert.equal(find, devices.getMirrorPreferenceDevice) } }),
     electron: () => ({ app }),

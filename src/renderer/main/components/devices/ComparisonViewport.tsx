@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import type { Column } from './CompareScreens'
 import { fitImage, imagePoint, pan, whole, zoomAt, type Size, type View } from './comparisonGeometry'
 import Style from './CompareScreens.module.scss'
 
-type Frame = Extract<Column['shot'], { status: 'captured' }>
-export type Picture = Column & { shot: Frame }
+interface Frame { metadata: Size; png: Uint8Array }
+export interface Picture { id: string; name: string; shot: Frame }
 
 function Layer({ shot, name, view, area, opacity, failed }: {
   shot: Frame; name: string; view: View; area: Size; opacity: number; failed: () => void
@@ -94,13 +93,13 @@ export const ComparisonViewport = observer(function ComparisonViewport({ layers,
       e.preventDefault()
       e.stopPropagation()
     }}>
-    {layers.map(({ session, shot }, i) => <Layer key={session.id} shot={shot} name={session.name} area={area}
-      view={view} opacity={i ? opacity : 1} failed={() => failed(session.id)} />)}
+    {layers.map(({ id, name, shot }, i) => <Layer key={id} shot={shot} name={name} area={area}
+      view={view} opacity={i ? opacity : 1} failed={() => failed(id)} />)}
     {view.zoom > 1 && <output>{Math.round(view.zoom * 100)}%</output>}
   </div>
 })
 
-export const Overlay = observer(function Overlay({ pictures, failed, exit }: {
+const Overlay = observer(function Overlay({ pictures, failed, exit }: {
   pictures: Picture[]; failed: Props['failed']; exit: () => void
 }) {
   const [order, setOrder] = useState([0, 1])
@@ -115,8 +114,8 @@ export const Overlay = observer(function Overlay({ pictures, failed, exit }: {
           setOrder(order.map((old, j) => i === j ? Number(e.target.value) : old))
           setView(whole)
         }}>
-          {pictures.map(({ session }, j) => <option key={session.id} value={j}
-            disabled={order[1 - i] === j}>{session.name}</option>)}
+          {pictures.map(({ id, name }, j) => <option key={id} value={j}
+            disabled={order[1 - i] === j}>{name}</option>)}
         </select>
       </label>)}
       <button type="button" onClick={() => setOrder([...order].reverse())}>{t('compareSwap')}</button>
@@ -134,5 +133,53 @@ export const Overlay = observer(function Overlay({ pictures, failed, exit }: {
           failed={id => { exit(); failed(id) }} />
       </div>
     </>}
+  </>
+})
+
+// Display-only inputs keep local images independent of capture and retry.
+interface Pane {
+  id: string
+  name: string
+  shot?: Frame
+  deviceKey?: string
+  platform?: string
+  status?: string
+  fallback?: ReactNode
+  details?: ReactNode
+}
+
+export const ComparisonGallery = observer(function ComparisonGallery({ panes, failed, action }: {
+  panes: Pane[]; failed: Props['failed']; action: ReactNode
+}) {
+  const [linked, setLinked] = useState(true)
+  const [views, setViews] = useState(() => panes.map(() => whole))
+  const [overlay, setOverlay] = useState(false)
+  const pictures = panes.filter((pane): pane is Picture => !!pane.shot)
+  const move = (index: number, view: View) =>
+    setViews(previous => previous.map((old, i) => linked || i === index ? view : old))
+  if (overlay) return <Overlay pictures={pictures} failed={failed} exit={() => setOverlay(false)} />
+  return <>
+    <div className={Style.tools}>
+      <label><input type="checkbox" checked={linked} onChange={e => {
+        setLinked(e.target.checked)
+        if (e.target.checked) setViews(views.map(() => views[panes.indexOf(pictures[0])] ?? whole))
+      }} />{t('compareLink')}</label>
+      <button type="button" onClick={() => setViews(views.map(() => whole))}>{t('compareFit')}</button>
+      <button type="button" disabled={pictures.length < 2 || panes.some(pane => pane.status === 'pending')}
+        onClick={() => setOverlay(true)}>{t('compareOverlay')}</button>
+      {action}
+    </div>
+    <div className={Style.grid}>
+      {panes.map(({ id, name, deviceKey, platform, status, shot, fallback, details }, i) =>
+        <section key={id} data-comparison={deviceKey ?? id} data-result={status} className={Style.column}>
+          <strong>{name}</strong>
+          <small>{platform}</small>
+          <div className={Style.frame} aria-live="polite">
+            {shot ? <ComparisonViewport layers={[{ id, name, shot }]} view={views[i]}
+              change={view => move(i, view)} failed={failed} /> : fallback}
+          </div>
+          {details}
+        </section>)}
+    </div>
   </>
 })

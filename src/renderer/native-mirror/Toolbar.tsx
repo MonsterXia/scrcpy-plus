@@ -70,7 +70,8 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
       <ToolbarToggle ref={toggle} expanded={expanded}
         controls={panelId} onClick={() => setExpanded(!expanded)} />
     </div>, document.body)}
-    <MirrorToolsPanel id={panelId} expanded={expanded} footer={<>{'onKey' in props ?
+    <MirrorToolsPanel id={panelId} expanded={expanded}
+      onCollapse={() => { setExpanded(false); toggle.current?.focus() }} footer={<>{'onKey' in props ?
       <><AndroidAudio connected={connected} />
         <Quality quality={props.quality} paints={props.paints} connected={connected} expanded={expanded} /></> : ios && <>
       <span className={FloatingStyle.status} role="status"

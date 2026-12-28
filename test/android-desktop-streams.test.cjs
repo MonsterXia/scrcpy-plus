@@ -158,6 +158,25 @@ test('binary logcat parses fragmented frames, respects pause and retains tags, m
   assert.equal(log.proc.kills, 1)
 })
 
+test('workflow Logcat snapshots require a live matching stream, target and Android attachment', async () => {
+  const log = processFixture()
+  let attached = true
+  const f = fixture(null, async () => ({
+    adb: { subprocess: { noneProtocol: { spawn: async () => log.proc } } },
+    matchesAttachment: id => attached && id === 37,
+    release: async () => {},
+  }))
+  const id = await f.androidOpenLogcat('android:A')
+  assert.equal(f.matchesWorkflowLogcat(id, 'android:A', 37), true)
+  assert.equal(f.matchesWorkflowLogcat(id, 'android:B', 37), false)
+  assert.equal(f.matchesWorkflowLogcat(id, 'android:A', 38), false)
+  attached = false
+  assert.equal(f.matchesWorkflowLogcat(id, 'android:A', 37), false)
+  await f.androidCloseLogcat(id)
+  attached = true
+  assert.equal(f.matchesWorkflowLogcat(id, 'android:A', 37), false)
+})
+
 test('shell and Logcat handles cannot activate, pause, write to or close one another', async () => {
   const shell = processFixture(), log = processFixture()
   const f = fixture({ noneProtocol: {

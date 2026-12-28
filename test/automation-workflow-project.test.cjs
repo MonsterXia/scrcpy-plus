@@ -14,7 +14,8 @@ const { automationTools } = load('src/mcp/workflowTools.ts')
 const platforms = ['android', 'harmony', 'ios']
 const devices = ['android:fixture-a', 'fixture-h', 'ios:fixture-i']
 const enabled = new Set([
-  'sessions.start', 'apps.list', 'apps.info', 'apps.start', 'apps.top', 'layout.dump', 'screen.capture', 'input.key',
+  'sessions.start', 'apps.list', 'apps.info', 'apps.start', 'apps.top', 'layout.dump', 'screen.capture',
+  'input.key', 'input.tap',
 ])
 const ability = { android: apps.android.bundle + '/.MainActivity', harmony: 'EntryAbility' }
 const size = { width: 390, height: 844 }
@@ -51,8 +52,7 @@ test('mapped launch retains launch permissions and only batch schemas advertise 
   assert.deepEqual(tools.phone_replay.parameters.recording.properties.project, tools.phone_test.parameters.project)
 })
 
-function layout(platform) {
-  const { title, bundle } = apps[platform]
+function layout(platform, { title, bundle } = apps[platform]) {
   if (platform === 'ios') {
     const rect = { x: 10, y: 50, width: 320, height: 44 }
     return {
@@ -74,7 +74,7 @@ function layout(platform) {
 
 // The real workflow entry points, session leases and hierarchy parsers run
 // against a simulated device service. Never open a local desktop connection.
-function fixture(t, { wrong, absent, allowed = platforms, replaceAt } = {}) {
+function fixture(t, { wrong, absent, allowed = platforms, replaceAt, page } = {}) {
   const sessions = new AutomationSessions('project')
   const inventory = platforms.map((platform, i) => ({
     key: devices[i], platform, transport: 'usb', state: 'ready', name: 'SP Check fixture',
@@ -82,6 +82,7 @@ function fixture(t, { wrong, absent, allowed = platforms, replaceAt } = {}) {
     enabled: new Set(enabled),
   }))
   const calls = []
+  const taps = []
   const requests = op => calls.filter(([name]) => name === op).map(([, params]) => params)
   const call = async (op, params, context) => {
     calls.push([op, params])
@@ -110,9 +111,19 @@ function fixture(t, { wrong, absent, allowed = platforms, replaceAt } = {}) {
       case 'apps.start':
         sessions.assertInputOwner(params.device, context)
         return { completed: true }
-      case 'apps.top': return { name: platform === wrong ? 'org.example.other' : apps[platform].bundle }
+      case 'apps.top': return { name: platform === wrong ? 'org.example.other' : page?.bundle ?? apps[platform].bundle }
       case 'input.key': return { observationToken: 'key' }
-      case 'layout.dump': return layout(platform)
+      case 'input.tap': {
+        const { deviceKey } = sessions.requireLease(params.session, context.clientId)
+        sessions.assertInputOwner(deviceKey, context)
+        taps.push([deviceKey, params.x, params.y])
+        return { observationToken: 'tap' }
+      }
+      case 'layout.dump':
+        if (!page) return layout(platform)
+        if (taps.some(([device]) => device === params.device))
+          return layout(platform, { title: 'Confirmed', bundle: page.bundle })
+        return page.read(platform, requests(op).filter(p => p.device === params.device).length)
       case 'screen.capture': return {
         frame: { ...size, sessionId: params.session, frameId: String(calls.length), stale: false },
         bytes: Uint8Array.of(1),
@@ -158,7 +169,7 @@ function fixture(t, { wrong, absent, allowed = platforms, replaceAt } = {}) {
       : { recording: script }
     return automation.run(entry, { ...args, ...input, image }, 120000, signal)
   }
-  return { inventory, calls, requests, run }
+  return { inventory, calls, requests, taps, run }
 }
 
 for (const entry of ['desktop', 'CLI', 'phone_replay', 'phone_test']) {
@@ -316,4 +327,126 @@ test('legacy single-name steps still resolve labels and compare exact foreground
   assert.equal(report.passed, true)
   assert.deepEqual(f.requests('apps.list')[1], { device: devices[0], matchLabel: 'SP Check', androidUserId: 10 })
   assert.equal(f.requests('apps.start')[0].bundle, apps.android.bundle)
+})
+
+// A synthetic order page, independent of the SP Check app and its identifiers.
+const orderBundle = 'org.example.orders'
+const confirm = {
+  android: { resourceId: orderBundle + ':id/confirm' },
+  harmony: { label: '确认', role: 'Button' },
+  ios: { label: 'Continue' },
+}
+const orderScript = {
+  version: 1,
+  project: { apps: {}, controls: { confirm } },
+  steps: [
+    { action: 'pause', ms: 1 },
+    { action: 'tap', control: 'confirm' },
+    { action: 'assert_text', text: 'Confirmed' },
+  ],
+}
+const centers = [[devices[0], 90, 120], [devices[1], 200, 240], [devices[2], 240, 620]]
+const controls = {
+  android: '<node class="android.widget.Button" package="org.example.orders" resource-id="org.example.orders:id/confirm" ' +
+    'enabled="true" clickable="true" text="Pay" bounds="[20,100][160,140]"/>',
+  harmony: '<Link text="确认" bounds="[20,80][160,120]"/><Button text="确认" bounds="[120,210][280,270]"/>',
+  ios: [{ type: 'XCUIElementTypeButton', label: 'Continue', rect: { x: 140, y: 600, width: 200, height: 40 } }],
+}
+function orderPage(overrides = {}) {
+  return {
+    bundle: orderBundle,
+    read(platform, read) {
+      const body = overrides[platform]?.(controls[platform], read) ?? controls[platform]
+      if (platform === 'ios') return {
+        artifact: { mimeType: 'application/json' },
+        bytes: Buffer.from(JSON.stringify({ screenWidth: size.width, screenHeight: size.height, elements: body })),
+      }
+      return {
+        artifact: { mimeType: 'application/xml', ...size },
+        bytes: Buffer.from('<hierarchy rotation="0">' + body + '</hierarchy>'),
+      }
+    },
+  }
+}
+
+function checkTaps(f, expected) {
+  assert.deepEqual(f.calls.filter(([op]) => op.startsWith('input.')).map(([op]) => op), expected.map(() => 'input.tap'))
+  assert.deepEqual(f.taps.sort((a, b) => devices.indexOf(a[0]) - devices.indexOf(b[0])), expected)
+  assert.equal(f.requests('sessions.release').length, f.requests('sessions.start').length)
+}
+
+for (const entry of ['desktop', 'CLI', 'phone_replay', 'phone_test']) {
+  test(entry + ' resolves a single mapped tap to three distinct controls at step 2', async t => {
+    const f = fixture(t, { page: orderPage() })
+    const report = await f.run(entry, orderScript)
+    assert.equal(report.passed, true, JSON.stringify(report))
+    assert.equal(report.succeeded, 3)
+    for (const row of report.results) {
+      assert.deepEqual(row.steps.map(s => [s.index, s.action]), [[1, 'pause'], [2, 'tap'], [3, 'assert_text']])
+      assert.equal(row.skipped, 0)
+    }
+    checkTaps(f, centers)
+    assert.deepEqual(f.requests('apps.top'), [{ device: devices[0] }, { device: devices[0] }])
+  })
+}
+
+for (const [scenario, platform, code, change] of [
+  ['missing mapping', 'ios', 'NOT_FOUND'],
+  ['unmatched label', 'ios', 'NOT_FOUND', ([node]) => [{ ...node, label: 'Continue later' }]],
+  ['duplicate', 'harmony', 'AMBIGUOUS_TARGET', xml => xml + '<Button text="确认" bounds="[20,10][70,40]"/>'],
+  ['hidden duplicate', 'harmony', 'AMBIGUOUS_TARGET', xml => xml + '<Button visible="false" text="确认"/>'],
+  ['covered center', 'android', 'AMBIGUOUS_TARGET', xml => xml + '<Button text="Cancel" bounds="[70,110][100,130]"/>'],
+  ['incomplete layout', 'harmony', 'UNAVAILABLE', xml => xml + '<Button text="Cancel"/>'],
+  ['hidden ancestor', 'harmony', 'UNAVAILABLE', xml => '<Row visible="false">' + xml + '</Row>'],
+  ['disabled', 'ios', 'UNAVAILABLE', ([node]) => [{ ...node, enabled: false }]],
+  ['late disabled duplicate', 'ios', 'AMBIGUOUS_TARGET', (nodes, read) => read === 1 ? nodes :
+    [...nodes, { ...nodes[0], enabled: false, rect: { x: 10, y: 20, width: 100, height: 50 } }]],
+  ['wrong resource owner', 'android', 'UNAVAILABLE', xml => xml.replace('package="org.example.orders"', 'package="org.other"')],
+  ['wrong foreground', 'android', 'ASSERTION_FAILED'],
+]) {
+  test('mapped tap stops only the affected device before input: ' + scenario, async t => {
+    const script = structuredClone(orderScript)
+    if (scenario === 'missing mapping') delete script.project.controls.confirm[platform]
+    const f = fixture(t, { page: orderPage({ [platform]: change }), wrong: scenario === 'wrong foreground' && platform })
+    const report = await f.run('phone_test', script)
+    assert.equal(report.succeeded, 2, JSON.stringify(report))
+    const index = platforms.indexOf(platform)
+    const row = report.results[index]
+    assert.equal(row.device, devices[index])
+    assert.equal(row.skipped, 1)
+    assert.deepEqual(row.steps.map(s => [s.index, s.action, s.code]), [[1, 'pause', undefined], [2, 'tap', code]])
+    checkTaps(f, centers.filter((_, i) => i !== index))
+  })
+}
+
+test('a role alone must still identify a unique control', async t => {
+  const script = structuredClone(orderScript)
+  script.project.controls.confirm.harmony = { role: 'Button' }
+  const f = fixture(t, { page: orderPage() })
+  assert.equal((await f.run('desktop', script, [devices[1]])).passed, true)
+  checkTaps(f, [centers[1]])
+
+  const duplicate = fixture(t, { page: orderPage({ harmony: xml => xml.replace('Link', 'Button') }) })
+  const report = await duplicate.run('desktop', script, [devices[1]])
+  assert.equal(report.results[0].steps[1].code, 'AMBIGUOUS_TARGET')
+  checkTaps(duplicate, [])
+})
+
+test('an Android-only mapped tap needs no selector or tap grant on the other devices', async t => {
+  const script = structuredClone(orderScript)
+  script.project.controls.confirm = { android: confirm.android }
+  script.steps = [script.steps[0], { ...script.steps[1], platform: 'android' }, script.steps[0]]
+  const f = fixture(t, { page: orderPage() })
+  for (const device of f.inventory.slice(1)) device.enabled = new Set(['sessions.start'])
+  const report = await f.run('desktop', script)
+  assert.equal(report.passed, true, JSON.stringify(report))
+  assert.deepEqual(report.results.map(row => row.steps.map(step => step.index)), [[1, 2, 3], [1, 3], [1, 3]])
+  checkTaps(f, [centers[0]])
+})
+
+test('literal label taps need no project', async t => {
+  const legacy = fixture(t, { page: orderPage() })
+  const report = await legacy.run('CLI', { version: 1, steps: [{ action: 'tap', label: 'Continue' }] }, [devices[2]])
+  assert.equal(report.passed, true)
+  checkTaps(legacy, [centers[2]])
 })

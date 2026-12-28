@@ -22,6 +22,7 @@ import { actionNames } from 'common/automation/workflowLabels'
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowExample } from './WorkflowExample'
 import { ProjectEditor, ProjectIssues } from './WorkflowProject'
+import { ControlPreview } from './WorkflowControls'
 import { WorkflowDrafts } from './WorkflowDrafts'
 import { WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowJson } from './WorkflowJson'
@@ -31,6 +32,7 @@ import { WorkflowHistoryDialog } from './WorkflowHistory'
 import DeploymentDialog from './DeploymentDialog'
 import Style from './AutomationPanel.module.scss'
 import { deviceLabels } from './deviceProfiles'
+import { receiveDuringRun, workflowLogFor, type WorkflowLog } from '../deviceLogs/workflowLogs'
 
 interface Props {
   active: boolean
@@ -76,6 +78,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     initial.filter((key) => keys.includes(key)).slice(0, maxDevices),
   )
   const devices = selected.filter((key) => keys.includes(key))
+  const stream = workflowLogFor(ready)
+  const availableLog = stream && devices.includes(stream.device) ? stream : undefined
+  const [log, setLog] = useState<WorkflowLog>()
+  useEffect(() => {
+    if (!active || log !== availableLog) setLog(undefined)
+  }, [active, availableLog, log])
   const [script, setScript] = useState<Workflow>({ version: 1, steps: [] })
   const { steps } = script
   // Keep suggestions outside the script. Object identity follows reordering
@@ -83,6 +91,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const suggestions = useRef(new WeakMap<WorkflowStep, { label: string; role: string }>())
   const [undo, setUndo] = useState<Workflow>()
   const [panel, setPanel] = useState<'json' | 'library' | 'example' | 'project' | 'drafts'>()
+  const [initialControl, setInitialControl] = useState<string>()
   const [values, setValues] = useState<Record<string, string>>({})
   const [parallelism, setParallelism] = useState(maxParallel)
   const [recording, setRecording] = useState<RecordingStatus>()
@@ -228,6 +237,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     })
     const variables = Object.fromEntries(names.map((key) => [key, values[key]]))
     setValues({})
+    const stopReceiving = receiveDuringRun(log === availableLog ? log : undefined, selected)
+    setLog(undefined)
     try {
       const result = await main.phoneWorkflow({
         command: 'run',
@@ -250,6 +261,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     } catch {
       setError('uncertain')
     } finally {
+      stopReceiving?.()
       revision.current++
       setRunning(undefined)
     }
@@ -485,7 +497,10 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             data-action="flow-project"
             disabled={panel === 'json'}
             aria-pressed={panel === 'project'}
-            onClick={() => setPanel(panel === 'project' ? undefined : 'project')}
+            onClick={() => {
+              setInitialControl(undefined)
+              setPanel(panel === 'project' ? undefined : 'project')
+            }}
           >
             {t('flowProject')}
           </button>
@@ -516,11 +531,15 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           <p data-flow="unverified">{t('flowNoAssertions')}</p>
         )}
         {panel === 'project' ? (
-          <ProjectEditor script={script} change={replace} close={() => setPanel(undefined)} />
+          <ProjectEditor script={script} initialControl={initialControl} change={replace} close={() => setPanel(undefined)} />
         ) : panel === 'json' ? (
           <WorkflowJson active={active} script={script} change={replace} close={() => setPanel(undefined)} />
         ) : (
-          <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current} />
+          <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current}
+            editControl={control => {
+              setInitialControl(control)
+              setPanel('project')
+            }} />
         )}
         {!editing && !!names.length && !running && (
           <div className={Style.variables}>
@@ -543,6 +562,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         )}
       </fieldset>
       <div ref={runArea} className={Style.execution}>
+        {!busy && !editing && <ControlPreview script={script} name={name}
+          targets={ready.filter(target => devices.includes(target.key))} />}
         {!busy && !editing && !!missing.length && <ProjectIssues issues={missing} name={name} />}
         {historyFailed && <p role="alert">{t('historyWriteFailed')}</p>}
         <div className={Style.bar}>
@@ -581,6 +602,18 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
                 onChange={(e) => setCaptureFailures(e.currentTarget.checked)}
               />
               {t('flowCaptureFailure')}
+            </label>
+          )}
+          {!running && !!steps.length && availableLog && (
+            <label className={Style.capture}>
+              <input
+                type="checkbox"
+                data-flow="logs"
+                disabled={busy || editing}
+                checked={log === availableLog}
+                onChange={e => setLog(e.currentTarget.checked ? availableLog : undefined)}
+              />
+              {t('flowReceiveLogs', { name: name(availableLog.device) })}
             </label>
           )}
           {running ? (
@@ -628,7 +661,18 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           close={() => { setShowBaselines(false); setCaptured(undefined) }} />}
         {report && !editing && (
           <>
-            <WorkflowResults report={report} steps={steps} images={images} name={runName} runInfo={runInfo} />
+            <WorkflowResults report={report} script={script} images={images} name={runName} runInfo={runInfo}
+              onRepair={active && !panel && !busy ? () => {
+                // Leave the original in the editor. No device or binding is
+                // implicitly selected for a trial of the saved copy.
+                clearResults()
+                setSelected([])
+                setValues({})
+                setPanel('library')
+                setNotice(t('repairSaved'))
+                requestAnimationFrame(() => libraryButton.current?.focus())
+              } : undefined}
+            />
             {active && runInfo && !report.passed && (
               <RetryFailures
                 report={report}

@@ -19,6 +19,7 @@ import { phoneClient } from '../../automation/phoneClient'
 import { DesktopWorkflow } from './desktopWorkflow'
 import { desktopDeployment } from '../lib/deployment/desktop'
 import { saveWorkflowReport } from './saveWorkflowReport'
+import { workflowLogSource } from '../window/reportLogs'
 import { workflowFiles } from './workflowFiles'
 import { mirrorRecording } from './mirrorRecording'
 import { MirrorComparison } from './comparison'
@@ -117,6 +118,7 @@ export function initMcpDesktop(
   const flows = new DesktopWorkflow({
     baselineDirectory: getUserDataPath('data/checkpoint-baselines'),
     ready,
+    logs: workflowLogSource(contents),
     draftAccess: () => {
       const preferences = current()
       return preferences.mode === 'automation' ? policyFor(preferences).allow : []
@@ -150,7 +152,7 @@ export function initMcpDesktop(
       if (!result.canceled && workspace.isVisible() && !workspace.isMinimized()) return result.filePath
     },
     pin({ key, id }) {
-      const tile = pinMergedTile(key)
+      const tile = pinMergedTile(key, 'video')
       const column = controller.videoColumn(key, id)
       if (!tile || !column) return
       const sender = column.contents
@@ -236,7 +238,10 @@ export function initMcpDesktop(
     const checkOwner = () => owner(e)
     return flows.handle(
       value,
-      (html) => saveWorkflowReport(contents, html, checkOwner),
+      (html, checkLogs) => saveWorkflowReport(contents, html, () => {
+        checkOwner()
+        checkLogs?.()
+      }),
       workflowFiles(contents, checkOwner),
     )
   })

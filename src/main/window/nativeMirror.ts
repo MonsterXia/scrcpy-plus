@@ -41,7 +41,7 @@ interface Session {
   recording?: AndroidRecording
   gate: FrameGate
   iosDisplay?: { revision: symbol; first: number; last: number; painted: boolean }
-  drawRequest?: { token: string; respond: (draws?: MirrorDraws) => void }
+  drawRequests: Map<string, (draws?: MirrorDraws) => void>
   firstVideoSequence?: number
   lastVideoSequence?: number
   firstOpen: PromiseWithResolvers<void>
@@ -107,7 +107,8 @@ class NativeMirrors {
         session.automation?.hasGui?.() === false || session.firstVideoSequence === undefined ||
         !(session.backend instanceof AndroidMirror)) return
     try { if (session.backend.playbackAdb() !== adb) return } catch { return }
-    session.drawRequest?.respond()
+    // The process panel and multi-device monitor can sample one view concurrently.
+    const requests = session.drawRequests
     const token = randomUUID()
     return new Promise(resolve => {
       const cancel = () => respond()
@@ -115,11 +116,11 @@ class NativeMirrors {
       function respond(draws?: MirrorDraws) {
         clearTimeout(timer)
         signal.removeEventListener('abort', cancel)
-        if (session?.drawRequest?.token === token) session.drawRequest = undefined
+        requests.delete(token)
         resolve(draws)
       }
       signal.addEventListener('abort', cancel, { once: true })
-      session.drawRequest = { token, respond }
+      requests.set(token, respond)
       try { session.contents.send('androidDrawRequest', token) }
       catch { cancel() }
     })
@@ -232,8 +233,9 @@ class NativeMirrors {
       target: createMirrorTarget(target,
         Array.from(this.sessions.values(), session => session.target.mirrorTitle)),
       window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(),
+      drawRequests: new Map(),
       restoreMode: gui && !screenshotsOnly,
-      videoRequested: !screenshotsOnly && target.platform === 'ios' && preference !== 'screenshot' }
+      videoRequested: !screenshotsOnly && target.platform === 'ios' && target.transport === 'usb' && preference !== 'screenshot' }
     if (!canRememberMirrorPreference(target)) session.info.preferenceStatus = 'temporary'
     contents.on('blur', () => { session.pasteEpoch = Symbol() })
     if (target.platform === 'android') {
@@ -333,7 +335,7 @@ class NativeMirrors {
       void session.audio?.stop(true)
     }
     if (['starting', 'disconnected', 'error', 'video-starting', 'screenshot', 'video-error'].includes(value)) {
-      session.drawRequest?.respond()
+      for (const respond of session.drawRequests.values()) respond()
       session.firstVideoSequence = undefined
       session.lastVideoSequence = undefined
       session.gate.reset(true)
@@ -503,7 +505,7 @@ class NativeMirrors {
   stop(id: string, reason: 'force' | 'gui' = 'force'): Promise<void> {
     const session = this.sessions.get(id)
     if (!session) return Promise.resolve()
-    session.drawRequest?.respond()
+    for (const respond of session.drawRequests.values()) respond()
     reportActions.stop(session.contents)
     if (reason === 'gui' && session.automation && !session.window.isDestroyed()) {
       if (session.info.cleanupOnly || !session.automation.closeRequested()) return session.automation.closeBackend()
@@ -851,12 +853,12 @@ class NativeMirrors {
     })
     ipcMain.handle('androidDraws', (event, token: string, sequence: number, count: number) => {
       const session = this.owner(event)
-      const request = session.drawRequest
-      if (!request || token !== request.token) return
+      const respond = session.drawRequests.get(token)
+      if (!respond) return
       if (session.info.state !== 'running' || !Number.isSafeInteger(count) || count < 1 ||
           !Number.isSafeInteger(sequence) || session.firstVideoSequence === undefined ||
-          sequence < session.firstVideoSequence || sequence > session.lastVideoSequence!) return request.respond()
-      request.respond({ stream: session.info.id + '/' + session.firstVideoSequence, count, at: performance.now() })
+          sequence < session.firstVideoSequence || sequence > session.lastVideoSequence!) return respond()
+      respond({ stream: session.info.id + '/' + session.firstVideoSequence, count, at: performance.now() })
     })
     ipcMain.handle('nativeMirrorAck', (event, sequence: number, painted?: boolean | 'png') => {
       const session = this.owner(event)

@@ -29,6 +29,7 @@ interface BundleDump {
     label?: unknown
     isSystemApp?: unknown
     versionName?: unknown
+    versionCode?: unknown
     apiTargetVersion?: unknown
     vendor?: unknown
   }
@@ -245,7 +246,7 @@ async function changeAutomationPackage(
 }
 
 // Refresh the application and process lists only after confirmed changes.
-function notifyApplicationListChanged(connectKey: string) {
+export function notifyApplicationListChanged(connectKey: string) {
   try {
     sendAll('applicationListChanged', connectKey)
   } catch (error) {

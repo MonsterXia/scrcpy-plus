@@ -27,6 +27,7 @@ import { registerProblemReports } from './window/problemReport'
 import { initMirrorPin } from './window/mirrorPin'
 import { registerWorkspaceShortcuts } from './window/workspaceShortcuts'
 import { initMirrorOpacity } from './window/mirrorOpacity'
+import { initMirrorFrame } from './window/mirrorFrame'
 import { initAndroidPlaybackPreferences } from './window/androidPlaybackPreferences'
 import { initMirrorPreferences, readMirrorPreference } from './window/mirrorPreferences'
 import { showWin } from './window/main'
@@ -59,6 +60,7 @@ app.on('ready', () => {
   })
   initMirrorPin()
   initMirrorOpacity()
+  initMirrorFrame()
   initAndroidPlaybackPreferences(devices.getCurrentDevice)
   showWin()
   const webContents = getWin('main')?.webContents
@@ -92,6 +94,6 @@ app.on('ready', () => {
     runtime.usbPorts.reconcileIos(targets)
   })
 
-  initAndroidTools(webContents)
+  initAndroidTools(webContents, devices.getCurrentDevice)
   initMenu()
 })
