@@ -72,7 +72,7 @@ class _ArchiveInput(BytesIO):
         return super().read(size)
 
 
-def unarchive(data):
+def unarchive(data, *, sysmon=False):
     """Decode only data classes. Never instantiate a class named by the peer."""
     if not 40 <= len(data) <= MAX_SERVICE or not data.startswith(b'bplist00'):
         raise ValueError('Invalid DTX archive')
@@ -88,18 +88,18 @@ def unarchive(data):
         objects = document['$objects']
         if not isinstance(objects, list) or not 0 < len(objects) <= _MAX_OBJECTS or objects[0] != '$null':
             raise ValueError('Invalid DTX objects')
-        return _resolve(objects, document['$top']['root'])
+        return _resolve(objects, document['$top']['root'], sysmon)
     except (KeyError, TypeError, IndexError, AttributeError, RecursionError, OverflowError,
             struct.error, plistlib.InvalidFileException) as error:
         raise ValueError('Invalid DTX archive') from error
 
 
-def _resolve(objects, root):
+def _resolve(objects, root, sysmon=False):
     decoded = {0: None}
     visiting = set()
     budget = _MAX_OBJECTS
 
-    def read(ref):
+    def read(ref, pid_table=False):
         nonlocal budget
         budget -= 1
         if budget < 0 or len(visiting) >= _MAX_DEPTH or not isinstance(ref, UID) or ref.data in visiting:
@@ -108,14 +108,14 @@ def _resolve(objects, root):
             visiting.add(ref.data)
             item = objects[ref.data]
             if isinstance(item, dict):
-                item = decode_object(objects[item['$class'].data]['$classname'], item)
+                item = decode_object(objects[item['$class'].data]['$classname'], item, pid_table)
             elif type(item) not in (str, bytes, int, float, bool):
                 raise ValueError('Invalid DTX value')
             decoded[ref.data] = item
             visiting.remove(ref.data)
         return decoded[ref.data]
 
-    def decode_object(name, item):
+    def decode_object(name, item, pid_table):
         if name in ('NSArray', 'NSMutableArray', 'NSSet', 'NSMutableSet'):
             if not isinstance(item['NS.objects'], list):
                 raise ValueError('Invalid DTX collection')
@@ -127,9 +127,10 @@ def _resolve(objects, root):
             result = {}
             for key, value in zip(keys, values, strict=True):
                 key = read(key)
-                if not isinstance(key, str) or key in result:
+                pid = pid_table and type(key) is int and 0 <= key <= 2**31 - 1
+                if (not isinstance(key, str) and not pid) or key in result:
                     raise ValueError('Invalid DTX dictionary key')
-                result[key] = read(value)
+                result[key] = read(value, sysmon and key == 'Processes')
             return result
         if name == 'NSError':
             return NSError(read(item['NSDomain']), item['NSCode'], read(item.get('NSUserInfo', UID(0))) or {})

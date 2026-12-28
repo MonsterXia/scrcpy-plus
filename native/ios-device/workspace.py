@@ -15,7 +15,7 @@ import uuid
 from contextlib import asynccontextmanager, contextmanager, redirect_stdout
 from pathlib import Path
 
-from instruments import ProcessChannel, launch_rejection, running_processes
+from instruments import ProcessChannel, launch_rejection, process_lifetime, running_processes, sample_memory
 from trace_record import decode_log_record, start_activity_request
 from usb_services import (
     MAX_SERVICE, AfcFiles, DeveloperServiceUnavailable, DeviceServiceError, InstallationProxy, PlistService,
@@ -26,12 +26,13 @@ LIMIT = 4096
 BUNDLE = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,254}')
 FIELDS = {
     'apps': (), 'processes': (), 'logs': (), 'webPages': (),
+    'performance': ('pid', 'bundleId', 'started'),
     'cleanupStaging': (), 'install': ('path',), 'uninstall': ('bundleId',), 'launch': ('bundleId',),
     'terminate': ('pid', 'bundleId'), 'webDom': ('targetId',), 'files': ('path',),
 }
 APP_FIELDS = ['ApplicationType', 'CFBundleIdentifier', 'CFBundleDisplayName', 'CFBundleName',
               'CFBundleShortVersionString', 'CFBundleVersion', 'UIFileSharingEnabled']
-ERRORS = {'protocol', 'app-unavailable', 'process-changed', 'file-access', 'result-limit',
+ERRORS = {'protocol', 'app-unavailable', 'process-changed', 'file-access', 'result-limit', 'metric-unavailable',
           'install-failed', 'uninstall-failed', 'launch-failed', 'developer-services', 'developer-usb-version', 'busy',
           'web-unavailable', 'web-busy', 'web-stale', 'web-timeout'}
 
@@ -51,6 +52,8 @@ def validate_request(request):
     if not isinstance(op, str) or op not in FIELDS:
         raise ValueError('protocol')
     fields = set(FIELDS[op])
+    if op == 'processes' and request.get('sampling') is True:
+        fields.add('sampling')
     if op in ('apps', 'install') and 'expectedDeviceId' in request:
         expected = request['expectedDeviceId']
         if type(expected) is not int or not 0 < expected <= 0xffffffff:
@@ -66,7 +69,11 @@ def validate_request(request):
         raise ValueError('protocol')
     if 'bundleId' in fields and not (isinstance(request['bundleId'], str) and BUNDLE.fullmatch(request['bundleId'])):
         raise ValueError('protocol')
-    if op == 'terminate' and not (type(request['pid']) is int and 1 < request['pid'] <= 2**31 - 1):
+    if 'pid' in fields and not (type(request['pid']) is int and 1 < request['pid'] <= 2**31 - 1):
+        raise ValueError('protocol')
+    if op == 'performance' and (not isinstance(request['started'], str) or
+            not re.fullmatch(r'[1-9][0-9]{0,9}:[1-9][0-9]{0,17}', request['started']) or
+            int(request['started'].split(':')[0]) > 0xffffffff):
         raise ValueError('protocol')
     if op == 'webDom' and not valid_text(request['targetId'], 256):
         raise ValueError('protocol')
@@ -292,15 +299,17 @@ async def process_apps(lockdown, bundle=None):
         raise ConnectionError('device-disconnected') from error
 
 
-async def process_rows(lockdown, udid):
+async def process_rows(lockdown, udid, sampling=False):
     from dtx_connection import DvtProvider
+    reason = None
     try:
         async with asyncio.timeout(10):
             async with developer_provider(lockdown) as provider, DvtProvider(provider) as dvt:
                 processes = bounded(await running_processes(dvt.dtx))
             apps = await process_apps(lockdown)
         users = {bid for bid, app in apps.items() if isinstance(app, dict) and app.get('ApplicationType') == 'User'}
-    except (OSError, UnsupportedUsbDeveloperVersion):
+    except (OSError, UnsupportedUsbDeveloperVersion) as error:
+        reason = 'developer-usb-version' if isinstance(error, UnsupportedUsbDeveloperVersion) else 'developer-services'
         # Without a developer service, os_trace still exposes PID/name. It
         # does not establish a process-to-bundle identity for termination.
         payload = bounded(await pid_list(udid))
@@ -314,8 +323,13 @@ async def process_rows(lockdown, udid):
         if type(pid) is not int or not 0 <= pid <= 2**31 - 1 or not isinstance(name, str):
             continue
         row = {'pid': pid, 'name': name[:512]}
+        if sampling and reason:
+            row['reason'] = reason
         if pid > 1 and isinstance(bundle, str) and BUNDLE.fullmatch(bundle) and bundle in users:
             row['bundleId'] = bundle
+            if (sampling and apps[bundle].get('CFBundleIdentifier') == bundle and
+                    (started := process_lifetime(item, lockdown.device_id))):
+                row['started'] = started
         yield row
 
 
@@ -439,10 +453,21 @@ async def operate(request, emit_row, on_log_ready=None, on_install_dispatch=None
                 raise ValueError('app-unavailable')
         return
     from developer_lockdown import developer_device
-    async with developer_device(request['udid']) as lockdown:
+    pin = {'expected_device_id': int(request['started'].split(':')[0])} if op == 'performance' else {}
+    async with developer_device(request['udid'], **pin) as lockdown:
         if op == 'processes':
-            async for row in process_rows(lockdown, request['udid']):
+            async for row in process_rows(lockdown, request['udid'], request.get('sampling', False)):
                 emit_row(row)
+        elif op == 'performance':
+            from dtx_connection import DvtProvider
+            bundle = request['bundleId']
+            app = (await process_apps(lockdown, bundle)).get(bundle)
+            if (not isinstance(app, dict) or app.get('ApplicationType') != 'User'
+                    or app.get('CFBundleIdentifier') != bundle):
+                raise ValueError('app-unavailable')
+            async with developer_provider(lockdown) as provider, DvtProvider(provider) as dvt:
+                sample = await sample_memory(dvt.dtx, request, lockdown.device_id)
+            emit_row(sample)
         else:
             bundle = request.get('bundleId')
             apps = await process_apps(lockdown, bundle)
@@ -457,6 +482,8 @@ def error_code(error, op):
         return str(error)
     if isinstance(error, DeviceServiceError):
         return str(error)
+    if op == 'performance' and isinstance(error, OSError) and not isinstance(error, (TimeoutError, ConnectionError)):
+        return 'developer-services'
     if op not in ('processes', 'launch', 'terminate'):
         if isinstance(error, TimeoutError):
             return 'timeout'

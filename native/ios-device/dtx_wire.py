@@ -67,7 +67,7 @@ def _arguments(data):
     return args
 
 
-def unpack(body):
+def unpack(body, *, sysmon=False):
     kind, aux, total, _flags = _PAYLOAD.unpack_from(body)
     if aux > total or total != len(body) - _PAYLOAD.size or kind >> 24:
         raise ValueError('Invalid DTX payload header')
@@ -75,6 +75,8 @@ def unpack(body):
     end = _PAYLOAD.size + aux
     if kind == ACK and total:
         raise ValueError('Invalid DTX acknowledgement')
+    if sysmon and kind in (DATA, OBJECT):
+        return kind, unarchive(body[end:], sysmon=True) if end < len(body) else None, []
     if kind in (DATA, BARRIER):
         return kind, None, []
     if kind not in (ACK, DISPATCH, OBJECT, ERROR):

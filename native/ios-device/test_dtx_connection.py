@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import device
 from dtx_archive import archive, unarchive
 from dtx_connection import DTXError, DvtProvider, RemoteError
-from instruments import ProcessChannel, running_processes
+from instruments import ProcessChannel, resident_bytes, running_processes, sample_memory
 
 # Generated locally using Foundation.NSKeyedArchiver, not the codec under test.
 PROCESSES = b64decode(
@@ -77,10 +77,10 @@ class Peer:
 
 
 class InstrumentsTests(unittest.IsolatedAsyncioTestCase):
-    async def request(self, peer, seq, channel, method, *args):
+    async def request(self, peer, seq, channel, method, *args, notify=False):
         packet = await peer.next_packet()
         header = struct.unpack_from('<IIHHIIIiI', packet)
-        self.assertEqual(header, (0x1f3d5b79, 32, 0, 1, len(packet) - 32, seq, 0, channel, method != HELLO))
+        self.assertEqual(header, (0x1f3d5b79, 32, 0, 1, len(packet) - 32, seq, 0, channel, method != HELLO and not notify))
         kind, aux, length = struct.unpack_from('<IIQ', packet, 32)
         self.assertEqual((kind, length), (2, len(packet) - 48))
         self.assertEqual(unarchive(packet[48 + aux:]), method)
@@ -116,6 +116,85 @@ class InstrumentsTests(unittest.IsolatedAsyncioTestCase):
         await self.request(peer, 2, 0, OPEN, 1, PROCESS_CONTROL)
         peer.reply(2, 0)
         return await task
+
+    async def begin_sample(self, peer):
+        connection = await self.connect(peer)
+        task = asyncio.create_task(sample_memory(connection, {
+            'pid': 42, 'bundleId': 'com.example.calendar', 'started': '17:1700000000000000',
+        }, 17))
+        await self.request(peer, 2, 0, OPEN, 1, DEVICE_INFO)
+        peer.reply(2, 0)
+        await self.request(peer, 3, 1, 'sysmonProcessAttributes')
+        peer.reply(3, 1, ['memResidentSize', 'name', 'pid'])
+        await self.request(peer, 4, 1, 'runningProcesses')
+        peer.reader.feed_data(frame(4, 1, payload(3, PROCESSES)))
+        await self.request(peer, 5, 0, OPEN, 2, 'com.apple.instruments.server.services.sysmontap')
+        peer.reply(5, 0)
+        await self.request(peer, 6, 2, 'setConfig:', {
+            'ur': 1000, 'sampleInterval': 1_000_000_000, 'bm': 0,
+            'procAttrs': ['pid', 'memResidentSize'], 'sysAttrs': [],
+        }, notify=True)
+        await self.request(peer, 7, 2, 'start', notify=True)
+        return task
+
+    async def test_sysmon_matches_push_channel_and_rechecks_identity_after_stop(self):
+        for kind in (1, 3):
+            peer = Peer()
+            task = await self.begin_sample(peer)
+            # Only notifications on -2 belong to this tap. A system row cannot supply RSS.
+            other = [{'Processes': {'42': [42, 11]}}]
+            peer.reader.feed_data(frame(10, -1, payload(3, archive(other)), conversation=0))
+            peer.reader.feed_data(frame(11, -2, payload(3, archive([])), conversation=0))
+            rows = [{'SystemCPUUsage': {}}, {'ProcessesAttributes': ['pid', 'memResidentSize'],
+                                            'Processes': {0: [0, None], 42: [42, 1900544]}}]
+            data = archive(rows)
+            with self.assertRaisesRegex(ValueError, 'dictionary key'):
+                unarchive(data)
+            peer.reader.feed_data(frame(12, -2, payload(kind, data), conversation=0, flags=1))
+            self.assertEqual(await peer.next_packet(), frame(12, -2, payload(0)))
+            await self.request(peer, 8, 2, 'stop', notify=True)
+            await self.request(peer, 9, 1, 'runningProcesses')
+            late = archive([{'Processes': {42: [42, 7]}}])
+            peer.reader.feed_data(frame(13, -2, payload(3, late), conversation=0))
+            peer.reader.feed_data(frame(9, 1, payload(3, PROCESSES)))
+            self.assertEqual(await task, {'rssBytes': 1900544})
+            self.assertTrue(peer.sent.empty())
+
+    async def test_missing_push_times_out_and_stops_the_tap(self):
+        peer = Peer()
+        with patch('instruments._SAMPLE_TIMEOUT', .25):
+            task = await self.begin_sample(peer)
+            with self.assertRaises(TimeoutError):
+                await task
+        await self.request(peer, 8, 2, 'stop', notify=True)
+        self.assertTrue(peer.sent.empty())
+
+    async def test_cancel_sysmon_sends_stop_and_eof_wakes_the_reader(self):
+        for cancel in (True, False):
+            peer = Peer()
+            task = await self.begin_sample(peer)
+            if cancel:
+                task.cancel()
+                await self.request(peer, 8, 2, 'stop', notify=True)
+            else:
+                peer.reader.feed_eof()
+            with self.assertRaises(asyncio.CancelledError if cancel else ConnectionError):
+                await asyncio.wait_for(task, 2)
+            self.assertTrue(peer.sent.empty())
+
+    def test_sysmon_missing_or_mismatched_rows_never_yield_a_substitute_value(self):
+        for row in [
+            {'Processes': {41: [41, 1]}}, {'Processes': {42: [42, 1], '42': [42, 2]}},
+            {'ProcessesAttributes': ['memResidentSize', 'pid'], 'Processes': {42: [42, 42]}},
+            *({'Processes': {42: cells}} for cells in ([41, 1], [42], [42, 1, 2], [42, True], [42, None],
+                                                        [42, -1], [42, 2**53], [42, '1'], [42, 0.5])),
+        ]:
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                resident_bytes(row, 42)
+        self.assertEqual(resident_bytes({'Processes': {'42': [42, 0]}}, 42), 0)
+        for invalid in ({42: []}, {'Processes': {-1: []}}, {'Processes': {True: []}}):
+            with self.assertRaises(ValueError):
+                unarchive(archive(invalid), sysmon=True)
 
     async def test_lockdown_and_rsd_service_selection_and_ownership(self):
         for version in ('13.7', '14.0', '16.6', '17.4', '27.2'):

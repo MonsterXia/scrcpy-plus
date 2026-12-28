@@ -128,6 +128,11 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
       })
       running.add(work)
       try { await work } finally { running.delete(work) }
+      if (request.op === 'performance' || (request.op === 'processes' && request.sampling)) {
+        // Cancellation can race the helper's successful exit and its final stdout row.
+        abort.signal.throwIfAborted()
+        device(key)
+      }
       if (request.op === 'logs') flush()
       return rows
     } catch (error) {

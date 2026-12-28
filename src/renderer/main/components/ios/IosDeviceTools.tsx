@@ -3,7 +3,8 @@ import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import { deviceLogsPage } from '../../workspace'
 import type { ITarget } from 'common/types'
-import type { IosAppRow, IosFileRow, IosLogRow, IosProcessRow, IosWorkspaceRequest } from 'common/iosWorkspace'
+import type { IosAppRow, IosFileRow, IosLogRow, IosPerformanceTarget, IosProcessRow, IosWorkspaceRequest } from 'common/iosWorkspace'
+import IosPerformance, { samplingError } from './IosPerformance'
 import { deviceErrorText } from './deviceErrorText'
 import ConfirmDialog from '../workspace/ConfirmDialog'
 import { connectionKey, indexApps, useAppFilter } from '../application/appSearch'
@@ -154,6 +155,7 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
   const favorites = useAppFavorites('ios', applications ? deviceKey : undefined, targets)
   const [apps, setApps] = useState<IosAppRow[]>([])
   const [processes, setProcesses] = useState<IosProcessRow[]>([])
+  const [sampling, setSampling] = useState<{ id: string; target: IosPerformanceTarget }>()
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
@@ -173,13 +175,15 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
     setError('')
     setApps([])
     setProcesses([])
+    setSampling(undefined)
     const read = applications ? run({ op: 'apps' }).then(list => { if (active) setApps(list.sort((a,b) => a.name.localeCompare(b.name))) }) :
-      run({ op: 'processes' }).then(list => { if (active) setProcesses(list.sort((a,b) => a.pid - b.pid)) })
+      run({ op: 'processes', sampling: true }).then(list => { if (active) setProcesses(list.sort((a,b) => a.pid - b.pid)) })
     void read.catch(cause => { if (active) setError(String(cause)) }).finally(() => { if (active) setBusy(false) })
     return () => { active = false }
   }, [run, applications, revision])
   async function apply(request: Mutation, favorite = false) {
     setConfirm(undefined)
+    setSampling(undefined)
     setBusy(true)
     setNotice('')
     setError('')
@@ -219,6 +223,10 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
       launch={bundleId => void apply({ op: 'launch', bundleId }, true)} />}
     {alert && <p role="alert">{alert}</p>}
     {(busy || notice) && <p role="status">{busy ? t('iosToolsLoading') : notice}</p>}
+    {!applications && !busy && !error && processes.length > 0 && <>
+      <p>{processes[0].reason ? samplingError(processes[0].reason) : t('iosSampleUnlinked')}</p>
+      {sampling && <IosPerformance key={sampling.id} deviceKey={deviceKey} target={sampling.target} />}
+    </>}
     {!busy && !error && !(applications ? selectedApps : selectedProcesses).length && <p>{t('iosToolsNoMatch')}</p>}
     <ul>{applications ? selectedApps.map(app => <li key={app.bundleId}>
       <div><strong>{app.name}</strong><small>{[app.bundleId, app.version].filter(Boolean).join(' · ')}</small></div>
@@ -232,8 +240,15 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
       </span>
     </li>) : selectedProcesses.map(process => <li key={process.pid}>
       <div><strong>{process.name}</strong><small>{[t('iosToolsPid', { pid: process.pid }), process.bundleId].filter(Boolean).join(' · ')}</small></div>
-      {process.bundleId && <button disabled={busy} onClick={() => setConfirm({ name: process.name + ' (PID ' + process.pid + ')',
-        request: { op: 'terminate', pid: process.pid, bundleId: process.bundleId! } })}>{t('iosToolsTerminate')}</button>}
+      <span className={Style.actions}>
+        <button data-ios-sample={process.pid} disabled={busy || !process.bundleId || !process.started}
+          onClick={() => {
+            const { pid, bundleId, started } = process
+            if (bundleId && started) setSampling({ id: window.crypto.randomUUID(), target: { pid, bundleId, started } })
+          }}>{t('processSampleStart')}</button>
+        {process.bundleId && <button disabled={busy} onClick={() => setConfirm({ name: process.name + ' (PID ' + process.pid + ')',
+          request: { op: 'terminate', pid: process.pid, bundleId: process.bundleId! } })}>{t('iosToolsTerminate')}</button>}
+      </span>
     </li>)}</ul>
     <ConfirmDialog visible={!!confirm} title={action} confirmLabel={action}
       message={t(confirm?.request.op === 'terminate' ? 'iosToolsConfirmTerminate' : 'iosToolsConfirmUninstall', { name: confirm?.name || '' })}

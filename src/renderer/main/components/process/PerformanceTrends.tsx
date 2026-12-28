@@ -3,7 +3,7 @@ import { observer } from 'mobx-react-lite'
 import { useMemo, useState, type ReactNode } from 'react'
 import { t } from 'common/util'
 import type { Point } from './performanceHistory'
-import { metrics, networkMetrics, timeAxis, trend } from './performanceTrend'
+import { metrics, networkMetrics, timeAxis, trend, type Metric } from './performanceTrend'
 import FrameDetails from './FrameDetails'
 import Style from './AndroidPerformance.module.scss'
 
@@ -42,11 +42,13 @@ interface Timeline {
   markers: ReactNode
 }
 
-export const Trends = observer(function Trends({ points, clock, network, timeline }: {
+export const Trends = observer(function Trends({ points, clock, network, timeline, series, describe = note }: {
   points: Point[]
   clock: Intl.DateTimeFormat
   network?: boolean
   timeline?: Timeline
+  series?: readonly Metric[]
+  describe?: (point: Point) => string
 }) {
   const [pinned, setPinned] = useState<Point>()
   const samples = useMemo(() => [...points].reverse(), [points])
@@ -60,7 +62,7 @@ export const Trends = observer(function Trends({ points, clock, network, timelin
     setPinned(i === samples.length - 1 ? undefined : samples[i])
   }
   return <div className={Style.trends} data-trends="">
-    {(network ? networkMetrics : metrics).map(metric => {
+    {(series ?? (network ? networkMetrics : metrics)).map(metric => {
       const { path, heights, peak } = trend(samples, axis, metric)
       return <div key={metric} className={Style.track}>
         <span>{labels[metric]} <b data-reading={metric}>{reading(current?.[metric])}</b></span>
@@ -87,7 +89,7 @@ export const Trends = observer(function Trends({ points, clock, network, timelin
         onChange={event => select(event.currentTarget.valueAsNumber)} />
       {clock.format(samples[samples.length - 1].time)}
     </div>}
-    {current && <div>{t('processSampleTime')} {clock.format(current.time)} {note(current)}</div>}
+    {current && <div>{t('processSampleTime')} {clock.format(current.time)} {describe(current)}</div>}
     {current && network && <div data-network-status={current.network}>
       {current.network === 'ok'
         ? t('processNetworkDelta', { rx: current.rx, tx: current.tx })

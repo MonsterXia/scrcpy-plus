@@ -8,8 +8,9 @@ import tempfile
 import unittest
 import zipfile
 from contextlib import ExitStack
+from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import workspace
 from usb_services import DeviceFeatureNotSupportedError, DeviceServiceError, InvalidServiceError, lockdown_reply
@@ -22,6 +23,32 @@ CONNECTION = 'developer_lockdown.developer_device'
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_sampling_requires_explicit_opt_in_and_a_complete_process_identity(self):
+        request = {'op': 'performance', 'udid': SERIAL, 'pid': 42, 'bundleId': BUNDLE, 'started': '17:123456'}
+        workspace.validate_request(request)
+        for value in (False, 1, 'true', None):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'protocol'):
+                workspace.validate_request({'op': 'processes', 'udid': SERIAL, 'sampling': value})
+        for key in ('pid', 'bundleId', 'started'):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'protocol'):
+                workspace.validate_request({k: value for k, value in request.items() if k != key})
+        for fields in ({'pid': True}, {'pid': 1}, {'pid': 2**31}, {'bundleId': 'not an id'},
+                       {'started': 17}, {'started': '0:1'}, {'started': '4294967296:1'}, {'started': '17:0'},
+                       {'started': '17:1\n'}, {'started': '17:1:2'}, {'expectedDeviceId': 18}, {'sampling': True}):
+            with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, 'protocol'):
+                workspace.validate_request({**request, **fields})
+
+    def test_performance_errors_preserve_actionable_failures_without_exposing_device_text(self):
+        for error, code in [(DeviceServiceError('trust-computer'), 'trust-computer'),
+                            (workspace.UnsupportedUsbDeveloperVersion('developer-usb-version'), 'developer-usb-version'),
+                            (InvalidServiceError('private'), 'developer-services'),
+                            (PermissionError('private'), 'developer-services'),
+                            (ConnectionResetError(), 'disconnected'), (TimeoutError(), 'timeout'),
+                            (ValueError('metric-unavailable'), 'metric-unavailable'),
+                            (ValueError('process-changed'), 'process-changed'), (ValueError('private'), 'device-error')]:
+            with self.subTest(error=error):
+                self.assertEqual(workspace.error_code(error, 'performance'), code)
+
     def test_rsd_service_and_feature_failures_keep_distinct_codes(self):
         from device import error_code as runner_code
 
@@ -251,6 +278,124 @@ class ProjectDeploymentTests(unittest.IsolatedAsyncioTestCase):
         self.dispatch.assert_called_once_with()
         self.afc.remove.assert_not_awaited()
         self.assertEqual(len(list(self.directory.glob('*.pending-install'))), 1)
+
+
+class PerformanceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
+    """Keep the real developer_device context but stop before USB discovery."""
+
+    def setUp(self):
+        self.pair = self.enterContext(patch('developer_lockdown.paired_device'))
+        self.session = self.pair.return_value.__aenter__.return_value
+        self.session.device_id = 17
+        self.session.lockdown.request.return_value = {'Request': 'GetValue', 'Value': '16.7'}
+        self.session.service = MagicMock()
+        self.proxy = self.enterContext(patch('workspace.InstallationProxy', return_value=AsyncMock())).return_value
+        self.proxy.lookup.return_value = {BUNDLE: {'ApplicationType': 'User', 'CFBundleIdentifier': BUNDLE}}
+        self.trace = self.enterContext(patch('workspace.pid_list', return_value={'42': {'ProcessName': 'Reader'}}))
+        self.dvt = self.enterContext(patch(DVT))
+        self.info, self.tap = AsyncMock(), AsyncMock()
+        channels = {'com.apple.instruments.server.services.deviceinfo': self.info,
+                    'com.apple.instruments.server.services.sysmontap': self.tap}
+        self.dvt.return_value.__aenter__.return_value.dtx.open_channel.side_effect = channels.__getitem__
+        self.process = {'pid': 42, 'name': 'Reader', 'bundleIdentifier': BUNDLE,
+                        'startDate': datetime(1970, 1, 1, 0, 0, 1, 123, tzinfo=timezone.utc)}
+        self.identity = {'pid': 42, 'bundleId': BUNDLE, 'started': '17:1000123'}
+        self.rows = []
+
+    async def read(self, op='performance', **fields):
+        request = {'op': op, 'udid': SERIAL, **(self.identity if op == 'performance' else {}), **fields}
+        workspace.validate_request(request)
+        await workspace.operate(request, self.rows.append)
+
+    async def test_only_sampling_lists_expose_a_verified_lifetime_and_sampling_pins_it(self):
+        self.info.invoke.return_value = [self.process, {**self.process, 'pid': 43, 'startDate': None},
+                                         {**self.process, 'pid': 44, 'bundleIdentifier': 'other'}]
+        await self.read('processes')
+        self.assertTrue(all('started' not in row for row in self.rows))
+        self.rows.clear()
+        await self.read('processes', sampling=True)
+        self.pair.assert_called_with(SERIAL)
+        self.assertEqual(self.rows, [{'name': 'Reader', **self.identity},
+                                     {'name': 'Reader', 'pid': 43, 'bundleId': BUNDLE},
+                                     {'name': 'Reader', 'pid': 44}])
+        self.rows.clear()
+        self.info.invoke.side_effect = [['pid', 'memResidentSize'], [self.process], [self.process]]
+        self.tap.sample_once.side_effect = lambda config, decode: decode({'Processes': {'42': [42, 123456]}})
+        await self.read()
+        self.pair.assert_called_with(SERIAL, expected_device_id=17)
+        self.assertEqual(self.proxy.lookup.await_args.args[0]['BundleIDs'], [BUNDLE])
+        self.assertEqual(self.rows, [{'rssBytes': 123456}])
+
+    async def test_reattachment_fails_before_any_lookup_or_fallback(self):
+        self.pair.return_value.__aenter__.side_effect = DeviceServiceError('disconnected')
+        with self.assertRaisesRegex(DeviceServiceError, 'disconnected'):
+            await self.read()
+        self.pair.assert_called_once_with(SERIAL, expected_device_id=17)
+        self.proxy.lookup.assert_not_awaited()
+        self.dvt.assert_not_called()
+        self.trace.assert_not_awaited()
+
+    async def test_sample_rechecks_exact_user_bundle_before_opening_instruments(self):
+        for app in (None, {'ApplicationType': 'System', 'CFBundleIdentifier': BUNDLE},
+                    {'ApplicationType': 'User'}, {'ApplicationType': 'User', 'CFBundleIdentifier': 'other'}):
+            self.proxy.lookup.return_value = {BUNDLE: app}
+            with self.subTest(app=app), self.assertRaisesRegex(ValueError, 'app-unavailable'):
+                await self.read()
+        self.dvt.assert_not_called()
+        self.assertEqual(self.rows, [])
+
+    async def test_unavailable_metric_or_ambiguous_pid_never_starts_sampling(self):
+        self.info.invoke.side_effect = [['pid']]
+        with self.assertRaisesRegex(ValueError, 'metric-unavailable'):
+            await self.read()
+        for processes in ([], [self.process, self.process], [{**self.process, 'bundleIdentifier': 'other'}],
+                          [{**self.process, 'startDate': None}]):
+            self.info.invoke.side_effect = [['pid', 'memResidentSize'], processes]
+            with self.subTest(processes=processes), self.assertRaisesRegex(ValueError, 'process-changed'):
+                await self.read()
+        self.tap.sample_once.assert_not_awaited()
+        self.trace.assert_not_awaited()
+        self.assertEqual(self.rows, [])
+
+    async def test_pid_reused_during_sample_discards_the_in_flight_reading(self):
+        replacement = {**self.process, 'startDate': self.process['startDate'].replace(microsecond=124)}
+        self.info.invoke.side_effect = [['pid', 'memResidentSize'], [self.process], [replacement]]
+        self.tap.sample_once.return_value = 123456
+        with self.assertRaisesRegex(ValueError, 'process-changed'):
+            await self.read()
+        self.tap.sample_once.assert_awaited_once()
+        self.assertEqual(self.rows, [])
+
+    async def test_cancelled_sample_closes_both_contexts_without_late_output(self):
+        pending = asyncio.Event()
+
+        async def block(config, decode):
+            pending.set()
+            await asyncio.Future()
+
+        self.info.invoke.side_effect = [['pid', 'memResidentSize'], [self.process]]
+        self.tap.sample_once.side_effect = block
+        task = asyncio.create_task(self.read())
+        try:
+            await asyncio.wait_for(pending.wait(), 3)
+        finally:
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.dvt.return_value.__aexit__.assert_awaited_once()
+        self.pair.return_value.__aexit__.assert_awaited_once()
+        self.trace.assert_not_awaited()
+        self.assertEqual(self.rows, [])
+
+    async def test_only_sampling_annotates_pid_fallback_without_granting_ownership(self):
+        self.dvt.return_value.__aenter__.side_effect = InvalidServiceError()
+        for version, reason in [('16.7', 'developer-services'), ('17.3', 'developer-usb-version')]:
+            self.session.lockdown.request.return_value['Value'] = version
+            self.rows.clear()
+            await self.read('processes', sampling=True)
+            self.assertEqual(self.rows, [{'name': 'Reader', 'pid': 42, 'reason': reason}])
+        self.tap.sample_once.assert_not_awaited()
+        self.proxy.lookup.assert_not_awaited()
 
 
 class DeviceWorkspaceTests(unittest.IsolatedAsyncioTestCase):

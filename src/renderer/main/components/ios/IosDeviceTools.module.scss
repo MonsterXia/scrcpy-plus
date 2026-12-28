@@ -6,6 +6,13 @@
   color: var(--workspace-text);
   background: var(--workspace-surface);
   h1 { font-size: 23px; margin: 0 0 16px; }
+  [data-ios-performance] {
+    border-block: 1px solid var(--workspace-line);
+    padding: 12px 0;
+    h2 { font-size: 16px; overflow-wrap: anywhere; margin: 0 0 10px; }
+    p:last-child { margin: 8px 0 0; }
+    input[type='range'] { padding: 0; }
+  }
   p, small { color: var(--workspace-secondary); }
   p[role='alert'] { color: var(--workspace-danger); }
   button, input, select {

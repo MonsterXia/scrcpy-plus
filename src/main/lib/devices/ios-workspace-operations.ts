@@ -51,12 +51,20 @@ export function iosBundleId(value: unknown): string {
 
 export function validateIosWorkspaceRequest(request: IosWorkspaceRequest): IosWorkspaceRequest {
   switch (request?.op) {
-    case 'install': case 'processes': case 'logs': case 'apps': case 'webPages':
+    case 'install': case 'logs': case 'apps': case 'webPages':
       return { op: request.op }
+    case 'processes':
+      return request.sampling === true ? { op: 'processes', sampling: true } : { op: 'processes' }
     case 'launch': case 'uninstall':
       return { op: request.op, bundleId: iosBundleId(request.bundleId) }
+    case 'performance':
     case 'terminate':
       if (!Number.isSafeInteger(request.pid) || request.pid <= 1 || request.pid > 0x7fffffff) break
+      if (request.op === 'performance') {
+        if (typeof request.started !== 'string' || !/^[1-9][0-9]{0,9}:[1-9][0-9]{0,17}$/.test(request.started) ||
+            Number(request.started.split(':')[0]) > 0xffffffff) break
+        return { op: 'performance', pid: request.pid, bundleId: iosBundleId(request.bundleId), started: request.started }
+      }
       return { op: 'terminate', pid: request.pid, bundleId: iosBundleId(request.bundleId) }
     case 'files': {
       const path = request.path
