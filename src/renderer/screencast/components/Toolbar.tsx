@@ -135,7 +135,8 @@ export default observer(function Toolbar() {
         </div>,
         document.body,
       )}
-      <MirrorToolsPanel id="screencast-tools" expanded={expanded} footer={<>
+      <MirrorToolsPanel id="screencast-tools" expanded={expanded}
+        onCollapse={() => { setExpanded(false); toggle.current?.focus() }} footer={<>
         <span
           className={Style.status}
           data-capture-status
