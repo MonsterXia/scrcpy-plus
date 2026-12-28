@@ -77,7 +77,7 @@ async function fixture(
     'src/renderer/screencast/components/Toolbar.tsx',
     {
       '../store': store,
-      '../../components/ReportRecording': () => null,
+      '../../components/ReportTools': () => null,
       '../../components/MirrorPin': load('src/renderer/components/MirrorPin.tsx', {
         'common/util': { t: key => key },
         'share/renderer/components/ToolbarIcon': load('src/share/renderer/components/ToolbarIcon.tsx', {}),
@@ -92,7 +92,6 @@ async function fixture(
           else pins.push(id)
         },
       } }),
-      '../../components/ProblemReport': () => null,
       './ToolbarToggle': load('src/renderer/screencast/components/ToolbarToggle.tsx', {
         './Toolbar.module.scss': {}, 'common/util': { t: key => key },
       }),
