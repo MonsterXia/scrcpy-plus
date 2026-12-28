@@ -103,6 +103,7 @@ if (!process.versions.electron) {
         }
         if (id === 'share/common/log') return () => ({ debug() {}, info() {}, warn() {}, error() {} })
         if (id === '../lib/store') return { getScreencastStore: () => ({}) }
+        if (id === './mirrorPreferences') return { canRememberMirrorPreference: () => false, writeMirrorPreference: () => 'temporary' }
         if (id === './base') return {
           getTargetStore: (key, name) => cache.get(`${key}:${name}`),
           setTargetStore: (key, name, value) => cache.set(`${key}:${name}`, value),

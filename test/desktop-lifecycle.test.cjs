@@ -34,6 +34,7 @@ function load(cleanup = {}, windowAvailable = true) {
   const devices = {
     initIdentityHistory() {},
     getCurrentDevice: () => undefined,
+    getMirrorPreferenceDevice: () => undefined,
     init(stop, reconcile) {
       shutdown = stop
       discovery = reconcile
@@ -76,6 +77,7 @@ function load(cleanup = {}, windowAvailable = true) {
     './window/workspaceShortcuts': () => ({ registerWorkspaceShortcuts: emit('shortcuts') }),
     './window/mirrorOpacity': () => ({ initMirrorOpacity() {} }),
     './window/androidPlaybackPreferences': () => ({ initAndroidPlaybackPreferences() {} }),
+    './window/mirrorPreferences': () => ({ initMirrorPreferences(find) { assert.equal(find, devices.getMirrorPreferenceDevice) } }),
     electron: () => ({ app }),
     'node:crypto': () => ({ randomUUID() {
       events.push('create UUID')

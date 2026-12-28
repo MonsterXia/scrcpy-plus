@@ -16,6 +16,11 @@ let mainStore: JsonFileStore | undefined
 let screencastStore: JsonFileStore | undefined
 let settingsStore: JsonFileStore | undefined
 let playbackStore: JsonFileStore | undefined
+let mirrorPreferenceStore: JsonFileStore | undefined
+
+export function getMirrorPreferenceStore() {
+  return (mirrorPreferenceStore ??= new JsonFileStore(join(dataDirectory, 'mirror-preferences.json')))
+}
 
 // Only the owning mirror may access these values. Keep them off the generic store IPC and broadcasts.
 export function getAndroidPlaybackStore() {

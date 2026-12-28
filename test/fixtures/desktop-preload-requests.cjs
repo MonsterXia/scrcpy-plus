@@ -35,6 +35,7 @@ const args = {
   setReportRecording: [false], reportLogs: [], replyReportLogs: ['request', 'unavailable'],
   reportDetails: [], saveProblemReport: [{ text: 'Sample report' }],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start', true],
+  resetMirrorPreference: [], harmonyQuality: [1, 0.5],
   sampleAndroidProcess: ['android:fixture', 'request'], androidDraws: ['request', 10, 3],
   measureAndroidLaunch: ['android:fixture', 'request', {
     name: 'org.example.notes', activity: 'org.example.notes/.Main', field: 'text', value: 'Home',

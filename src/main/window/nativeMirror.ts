@@ -14,6 +14,7 @@ import type { Adb } from '@yume-chan/adb'
 import type { MirrorDraws } from 'common/androidPerformance'
 import type { ReportSource } from './problemReport'
 import { createMirrorTarget } from './mirrorTitle'
+import { canRememberMirrorPreference, readMirrorPreference, writeMirrorPreference } from './mirrorPreferences'
 import type { ITarget, MirrorApkBatchId, MirrorApkInstallResult, MirrorDisplay, MirrorSession, NativeMirrorInfo, NativeMirrorInput } from 'common/types'
 import * as windows from 'share/main/lib/window'
 import { androidPresets, type AndroidPreset } from 'common/androidQuality'
@@ -50,6 +51,7 @@ interface Session {
   usbMissing?: boolean
   reconnectPending?: boolean
   videoRequested?: boolean
+  restoreMode?: boolean
   hasConnected?: boolean
   recovery?: Promise<void>
   lastRunnerRecovery?: number
@@ -131,10 +133,11 @@ class NativeMirrors {
     return recovery
   }
   async reconcileIos(targets: ITarget[]) {
-    const devices = new Map(targets.map(target => [target.key, target.state]))
+    const devices = new Map(targets.map(target => [target.key, target]))
     await Promise.all([...this.sessions.values()].map(async session => {
       if (session.target.platform !== 'ios' || session.target.transport !== 'usb' || !inUse(session)) return
-      const state = devices.get(session.info.deviceKey)
+      const target = devices.get(session.info.deviceKey)
+      const state = target?.state
       // USB still lists the phone. Its active WDA transport can outlive a
       // failed lockdown metadata read, but do not start a new session yet.
       if (state === 'unavailable') return
@@ -156,7 +159,12 @@ class NativeMirrors {
         }))
       }
       if (session.recovery) return session.recovery
-      if (missing || session.manualSetup) return
+      if (missing || !target || session.manualSetup) return
+      const replaced = target.connectionGeneration !== session.target.connectionGeneration
+      if (replaced && !session.starting && session.info.state === 'running') {
+        session.reconnectPending = true
+        this.state(session, 'disconnected')
+      }
       if (!session.reconnectPending) {
         const backend = session.backend
         if (!session.starting && session.info.state === 'running' && session.info.videoMode === 'video-error' &&
@@ -166,10 +174,16 @@ class NativeMirrors {
         }
         return
       }
+      if (replaced) {
+        if (session.restoreMode) session.videoRequested = readMirrorPreference(target) !== 'screenshot'
+        session.info.preferenceStatus = canRememberMirrorPreference(target) ? undefined : 'temporary'
+      }
       return this.trackRecovery(session, this.open(session).then(() => {
         if (!session.usbMissing && inUse(session)) {
           session.reconnectPending = false
-          session.target.connectionGeneration = targets.find(target => target.key === session.target.key)?.connectionGeneration
+          session.target.connectionGeneration = target.connectionGeneration
+          session.target.ambiguousIdentity = target.ambiguousIdentity
+          session.target.transientIdentity = target.transientIdentity
         }
       }))
     }))
@@ -212,15 +226,18 @@ class NativeMirrors {
       width: 480, height: 800, minWidth: 320, minHeight: 400,
     })
     const contents = win.mirrorView?.webContents ?? win.webContents
+    const preference = gui && !screenshotsOnly ? readMirrorPreference(target) : undefined
     const session: Session = { info: { id, deviceKey: key, name: target.name,
       brand: target.brand, platform: target.platform, state: 'starting' },
       target: createMirrorTarget(target,
         Array.from(this.sessions.values(), session => session.target.mirrorTitle)),
       window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(),
-      videoRequested: !screenshotsOnly && target.platform === 'ios' && target.transport === 'usb' }
+      restoreMode: gui && !screenshotsOnly,
+      videoRequested: !screenshotsOnly && target.platform === 'ios' && preference !== 'screenshot' }
+    if (!canRememberMirrorPreference(target)) session.info.preferenceStatus = 'temporary'
     contents.on('blur', () => { session.pasteEpoch = Symbol() })
     if (target.platform === 'android') {
-      session.info.quality = { requested: 'default' }
+      session.info.quality = { requested: preference === 'smooth' || preference === 'detail' ? preference : 'default' }
       session.audio = new AndroidAudio(state => {
         if (session.ready && !contents.isDestroyed()) contents.send('androidAudioState', state)
       }, (data, sequence) => {
@@ -368,7 +385,7 @@ class NativeMirrors {
       console.warn('ReplayKit returned to screenshot mode:', error instanceof Error ? error.message : 'unknown')
     }
   }
-  private open(session: Session, preset?: AndroidPreset): Promise<void> {
+  private open(session: Session, preset?: AndroidPreset, remember = false): Promise<void> {
     if (!inUse(session) || session.usbMissing) return Promise.reject(new Error('Mirror device unavailable'))
     if (session.manualSetup) return Promise.reject(new Error('iOS setup in progress'))
     if (session.starting) return session.starting
@@ -440,6 +457,10 @@ class NativeMirrors {
         }
       }, (value: string, failure?: 'timeout') => {
         if (session.usbMissing || session.backend !== backend) return
+        // Only a painted frame from the backend opened for this choice can commit it.
+        if (remember && preset && value === 'connected' && session.ready && inUse(session))
+          session.info.preferenceStatus = writeMirrorPreference(session.target, preset)
+        if (value === 'connected' || value === 'disconnected' || value === 'error') remember = false
         if (failure && session.info.quality) session.info.quality.failure = failure
         this.state(session, value)
       }).catch(async error => {
@@ -697,7 +718,10 @@ class NativeMirrors {
         call.signal.throwIfAborted()
         const result = await iosSetup(session.target.connectionId, action, call.signal)
         // Avoid immediately putting the repaired Runner back into the video path that hung.
-        if (release && result.resumeWithScreenshots) session.videoRequested = false
+        if (release && result.resumeWithScreenshots) {
+          session.videoRequested = false
+          session.restoreMode = false
+        }
         return result
       } catch (error) {
         if (error === manualSetupCancelled) return { phase: 'cancelled' }
@@ -737,8 +761,11 @@ class NativeMirrors {
         if (!canceled && filePath) return /\.mkv$/i.test(filePath) ? filePath : filePath + '.mkv'
       }, source)
     })
-    ipcMain.handle('androidQuality', (event, preset: AndroidPreset) => {
-      const session = this.owner(event)
+    const save = (session: Session, value: 'video' | 'screenshot' | null) => {
+      session.info.preferenceStatus = writeMirrorPreference(session.target, value)
+      session.contents.send('nativeMirrorState', { ...session.info })
+    }
+    const changeQuality = (session: Session, preset: AndroidPreset, reset = false) => {
       const quality = session.info.quality
       if (!quality || typeof preset !== 'string' || !Object.hasOwn(androidPresets, preset))
         throw Error('Unsupported Android quality')
@@ -747,13 +774,18 @@ class NativeMirrors {
         if (!inUse(session) || session.starting || !session.ready || backend !== session.backend ||
           !['running', 'error', 'disconnected'].includes(session.info.state)) throw Error('Mirror busy')
         if (session.info.state === 'running') {
-          if (preset === quality.requested) return
+          if (preset === quality.requested) {
+            if (reset) save(session, null)
+            return
+          }
           if (backend instanceof AndroidMirror && backend.busyForQuality) throw Error('Mirror busy')
         }
-        await this.open(session, preset)
+        if (reset) save(session, null)
+        await this.open(session, preset, !reset)
       }
       return session.automation ? session.automation.input(undefined, run) : run()
-    })
+    }
+    ipcMain.handle('androidQuality', (event, preset: AndroidPreset) => changeQuality(this.owner(event), preset))
     ipcMain.handle('nativeMirrorOpen', (event, restart?: boolean) => {
       const session = this.owner(event)
       if (restart !== undefined && typeof restart !== 'boolean') throw new Error('Invalid reconnect request')
@@ -761,17 +793,22 @@ class NativeMirrors {
       return this.open(session)
     })
     this.registerApkInstallation()
-    ipcMain.handle('nativeMirrorVideo', (event, enabled: boolean, reason?: 'decode-error') => {
-      const session = this.owner(event)
+    const changeVideo = (session: Session, enabled: boolean, reason?: 'decode-error', reset = false) => {
       if (typeof enabled !== 'boolean' || !(session.backend instanceof IosMirror)) throw new Error('Video control unavailable')
       if (reason !== undefined && (reason !== 'decode-error' || enabled)) throw new Error('Invalid video fallback')
       const backend = session.backend
-      if (!reason) session.videoRequested = enabled
-      else backend.videoDecodeFailed?.()
+      if (reason) backend.videoDecodeFailed?.()
       const run = async () => {
-        if (backend !== session.backend || !inUse(session)) return
+        if (backend !== session.backend || !inUse(session) || !session.ready || session.usbMissing) return
+        if (!reason) {
+          if (reset) save(session, null)
+          session.videoRequested = enabled
+          session.restoreMode = true
+        }
         try {
           await backend.setVideo(enabled)
+          if (backend !== session.backend || !inUse(session) || !session.ready || session.usbMissing) return
+          if (!reason && !reset) save(session, enabled ? 'video' : 'screenshot')
           if (reason && session.videoRequested) this.state(session, 'video-error')
         }
         catch (error) {
@@ -785,6 +822,13 @@ class NativeMirrors {
       return reason === 'decode-error'
         ? session.automation.automaticVideo(run)
         : session.automation.input(undefined, run)
+    }
+    ipcMain.handle('nativeMirrorVideo', (event, enabled: boolean, reason?: 'decode-error') =>
+      changeVideo(this.owner(event), enabled, reason))
+    ipcMain.handle('resetMirrorPreference', event => {
+      const session = this.owner(event)
+      if (session.target.platform === 'android') return changeQuality(session, 'default', true)
+      return changeVideo(session, true, undefined, true)
     })
     ipcMain.handle('nativeMirrorFit', (event, width: number, height: number, verticalInset: number, horizontalInset: number) => {
       const win = this.owner(event).window

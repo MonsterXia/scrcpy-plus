@@ -193,6 +193,7 @@ try {
     const labels = require(`../src/common/langs/${language}.json`)
     const toggle = page.locator('[aria-controls="screencast-tools"]')
     await toggle.click()
+    await page.getByRole('button', { name: labels.mirrorPreferenceReset, exact: true }).waitFor()
     if (target === first) {
       await page.getByRole('button', { name: labels.reportStart }).click()
       await page.getByText(labels.reportRecording, { exact: true }).waitFor()
@@ -373,7 +374,9 @@ try {
   await second.page.waitForFunction(() => document.querySelector('[data-loading]')?.dataset.loading === 'true')
   await waitForStart(second.id, starts[1].args[2])
   await paint(second, true)
-  assert.deepEqual((await calls()).filter(call => call.channel === 'setScreencastStore').map(c => c.args), [['scale', 1]])
+  const changes = async () => (await calls()).filter(call => call.channel === 'harmonyQuality' && call.args.length > 1)
+  assert.deepEqual((await changes()).map(c => [c.key, ...c.args]), [['mirror-b', second.id, 1]])
+  assert.equal(await first.page.locator('#screencast-tools select').inputValue(), '0.5')
 
   const close = target => Promise.all([
     target.page.waitForEvent('close'),
@@ -382,7 +385,7 @@ try {
   await close(first)
   const reopened = await open('mirror-a', 'en-US')
   const latest = (await calls()).filter(call => call.channel === 'startCaptureScreen').at(-1)
-  assert.equal(latest.args[1], 1)
+  assert.equal(latest.args[1], 0.5, 'The other mirror must retain its legacy default')
   assert.notEqual(latest.args[0], starts[0].args[0])
   await app.evaluate((_, args) => global.mirrorFixture.frame(...args), [reopened.id, [0, 225, 0, 255], starts[0].args[0]])
   await reopened.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
@@ -390,6 +393,7 @@ try {
   const failure = await checkFailure(reopened)
   const labels = require('../src/common/langs/zh-CN.json')
   await reopened.page.locator('[aria-controls="screencast-tools"]').click()
+  await reopened.page.getByText(labels.mirrorPreferenceRetry, { exact: true }).waitFor()
   await reopened.page.getByRole('button', { name: labels.reportTitle }).click()
   const noFrame = reopened.page.getByRole('dialog')
   await noFrame.getByRole('button', { name: labels.reportAddImage }).click()
@@ -411,6 +415,19 @@ try {
   const stops = (await calls()).filter(call => call.channel === 'stopCaptureScreen' && call.args[0] === starts[1].args[0])
   assert.equal(stops.length, 1)
   await close(second)
+
+  const restored = await open('mirror-b', 'zh-CN')
+  await paint(restored, true)
+  assert.equal(await restored.page.locator('#screencast-tools select').inputValue(), '1')
+  const previous = await app.evaluate((_, id) => global.mirrorFixture.generation(id), restored.id)
+  await restored.page.locator('[aria-controls="screencast-tools"]').click()
+  await restored.page.getByRole('button', { name: labels.mirrorPreferenceReset, exact: true }).click()
+  await waitForStart(restored.id, previous)
+  await paint(restored, false)
+  assert.equal(await restored.page.locator('#screencast-tools select').inputValue(), '0.5')
+  assert.deepEqual((await changes()).map(c => [c.key, ...c.args]), [['mirror-b', second.id, 1], ['mirror-b', restored.id, null]])
+  assert.ok(!(await calls()).some(call => call.channel === 'setScreencastStore'))
+  await close(restored)
 
   // Fail before a capture client exists. The retry falls through to the fixture's normal handler.
   await app.evaluate(({ app }) => {

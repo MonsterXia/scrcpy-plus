@@ -31,6 +31,10 @@ export interface MirrorHeading { name: string; detail: string }
 export type MirrorTarget<T extends ITarget = ITarget> = T & { mirrorTitle: string; mirrorHeading: MirrorHeading }
 export type ScreencastTarget = MirrorTarget<HarmonyTarget> & { documentGeneration: number }
 export type ScreencastState = 'starting' | 'running' | 'error'
+export type MirrorPreferenceStatus = 'saved' | 'temporary' | 'failed'
+export type IpcHarmonyQuality = (documentGeneration: number, scale?: 1 | 0.5 | null) =>
+  Promise<{ scale: number; status: MirrorPreferenceStatus }>
+export type IpcResetMirrorPreference = () => Promise<void>
 
 export interface DeviceDiscovery {
   targets: ITarget[]
@@ -47,6 +51,7 @@ export interface MirrorSession {
   cleanupOnly?: true
   connectionIssue?: 'usb-access' | 'ios-wda' | 'ios-wda-update' | 'ios-wda-busy' | 'ios-wda-stalled' | 'ios-cleanup-unknown'
   quality?: AndroidQuality
+  preferenceStatus?: MirrorPreferenceStatus
   videoMode?: 'screenshot' | 'video-starting' | 'video' | 'video-error'
 }
 export interface MirrorDisplay {
@@ -64,6 +69,7 @@ export type NativeMirrorInput = (
 ) & { display?: MirrorDisplay }
 export interface NativeMirrorInfo {
   quality?: AndroidQuality
+  preferenceStatus?: MirrorPreferenceStatus
   id: string
   target: MirrorTarget<Exclude<ITarget, HarmonyTarget>>
   state: MirrorSession['state']

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
-import type { DiagnosticStep, HarmonyTarget, ITarget, MirrorSession, MirrorTarget, ScreencastState, ScreencastTarget } from 'common/types'
+import type { DiagnosticStep, HarmonyTarget, IpcHarmonyQuality, ITarget, MirrorSession, MirrorTarget, ScreencastState, ScreencastTarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { create, getWin, loadPage, type MirrorWindow } from 'share/main/lib/window'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
@@ -12,6 +12,7 @@ import { reportActions } from '../automation/reportActions'
 import type { ReportSource } from './problemReport'
 import { createMirrorTarget } from './mirrorTitle'
 import { restoreHarmonyPin } from './mirrorPin'
+import { canRememberMirrorPreference, readMirrorPreference, writeMirrorPreference } from './mirrorPreferences'
 import { fitScreencast, restoreScreencastBounds } from './screencastBounds'
 
 interface Screencast {
@@ -90,6 +91,21 @@ function registerIpc() {
   ipcMain.handle('getScreencastTarget', (event): ScreencastTarget => {
     const entry = activeDocument(event, true)
     return { ...entry.target, state: entry.reconnect ? 'offline' : entry.target.state, documentGeneration: entry.documentGeneration }
+  })
+  ipcMain.handle('harmonyQuality', (event, generation: unknown, scale: unknown): Awaited<ReturnType<IpcHarmonyQuality>> => {
+    const entry = activeDocument(event)
+    if (generation !== entry.documentGeneration) throw new Error('Invalid capture document generation')
+    if (scale !== undefined && scale !== null && scale !== 1 && scale !== 0.5) throw new Error('Invalid capture quality')
+    // Older installations have one shared ratio. Keep it as a read-only
+    // default for this page, including after a single-device reset.
+    const legacy = store.get('scale')
+    const fallback = typeof legacy === 'number' ? legacy : 1
+    if (scale === undefined) {
+      if (!canRememberMirrorPreference(entry.target)) return { scale: fallback, status: 'temporary' }
+      const saved = readMirrorPreference(entry.target)
+      return { scale: typeof saved === 'number' ? saved : fallback, status: 'saved' }
+    }
+    return { scale: scale ?? fallback, status: writeMirrorPreference(entry.target, scale) }
   })
   ipcMain.handle('reportScreencastState', (event, generation: unknown, state: unknown) => {
     const entry = activeDocument(event)
