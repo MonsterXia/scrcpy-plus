@@ -167,6 +167,23 @@ test('same-key replacements cannot receive the previous input, even after acquir
   }
 })
 
+test('platform filtering and authorization checks still apply to assigned input rows', async () => {
+  const scoped = [
+    { action: 'type', variable: 'city', platform: 'ios' },
+    { action: 'type', variable: 'account', platform: 'android' },
+  ]
+  const f = setup({ capture: key => { if (key === beta) f.devices[1].state = 'unauthorized' } })
+  const result = await f.run(scoped, { variables, variableRows: [b, a], variableTargets: f.fingerprints(keys) })
+  assert.deepEqual(f.writes, [[alpha, 'test-alpha']])
+  for (const row of result.report.results) {
+    assert.deepEqual(row.platformSkips.map(step => step.index), [1])
+    assert.deepEqual(row.steps.map(step => step.index), [2])
+  }
+  assert.equal(result.report.results[1].steps[0].code, 'UNAUTHORIZED')
+  assert.deepEqual(result.runInfo.eligible, [])
+  assert.doesNotMatch(JSON.stringify([result, f.history()]), privateData)
+})
+
 test('one-off network targets permit explicit input but require an unchanged preview and cannot authorize a retry', async () => {
   for (const change of [false, true]) {
     const f = setup({ fail: alpha, capture: () => { if (change) f.devices[0].connectionGeneration++ } })

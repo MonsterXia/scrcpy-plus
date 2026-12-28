@@ -44,6 +44,7 @@ export const WorkflowTap = observer(function WorkflowTap({ step, suggestion, sav
           {
             action: 'tap',
             ...fields,
+            ...(step?.platform && { platform: step.platform }),
             ...(delayMs !== 0 || step?.delayMs !== undefined ? { delayMs } : {}),
           },
           desktopAccess,

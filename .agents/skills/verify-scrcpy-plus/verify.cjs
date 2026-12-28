@@ -10,6 +10,7 @@ const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
 const { pathToFileURL } = require('node:url')
 
+const mergedVideo = require('../../../test/fixtures/automation-electron/merged-video.cjs')
 const comparison = require('../../../test/fixtures/automation-electron/comparison.cjs')
 const root = path.resolve(__dirname, '../../..')
 const pkg = require('../../../package.json')
@@ -27,7 +28,7 @@ function boot() {
   const feature = process.env.PLUS_VERIFY_FEATURE
   assert.equal(process.env.SCRCPY_PLUS_PROFILE, path.join(app.getAppPath(), 'profile'))
   assert.ok(feature && Number(process.env.OHOS_HDC_SERVER_PORT) > 0)
-  const inventory = feature === 'comparison' ? comparison.targets : ['overview', 'mirrors', 'workflows'].includes(feature) ? targets : []
+  const inventory = feature === 'merged-video' ? mergedVideo.targets : feature === 'comparison' ? comparison.targets : ['overview', 'mirrors', 'workflows'].includes(feature) ? targets : []
   const audit = { discoveries: 0, details: [], commands: [] }
   globalThis.verification = audit
   const handlers = {
@@ -42,6 +43,7 @@ function boot() {
       return { name: target.name, osVersion: target.platform === 'ios' ? 'iOS 26' : 'Android 16' }
     },
   }
+  if (feature === 'merged-video') Object.assign(handlers, mergedVideo.simulate(audit))
   if (feature === 'comparison') Object.assign(handlers, comparison.simulate(audit))
   if (['mirrors', 'profiles', 'groups'].includes(feature)) {
     globalThis.mirrorInventory = inventory
@@ -216,7 +218,7 @@ async function doctor(run, expectedPanel) {
   await page.locator('[aria-current="page"][aria-controls="panel-' + expectedPanel + '"]').waitFor()
   if (expectedPanel === 'devices') {
     const panel = page.locator('#panel-devices [data-mirror-workspace]')
-    const expected = run.feature === 'comparison' ? comparison.targets.map(t => t.key) : ['overview', 'mirrors', 'workflows'].includes(run.feature) ? targets.map(t => t.key) : []
+    const expected = run.feature === 'merged-video' ? mergedVideo.targets.map(t => t.key) : run.feature === 'comparison' ? comparison.targets.map(t => t.key) : ['overview', 'mirrors', 'workflows'].includes(run.feature) ? targets.map(t => t.key) : []
     await waitFor(async () => (await panel.locator('[data-device-row]').count()) === expected.length, 'device rows')
     const keys = await panel.locator('[data-device-row]').evaluateAll(rows => rows.map(row => row.dataset.deviceRow))
     assert.deepEqual(keys, expected)
@@ -797,7 +799,12 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   const taps = require('../../../test/fixtures/automation-electron/taps.cjs')({
     page, flow, field, button, act, capture, audit, device, phone,
   })
+  const tapPlatform = flow.locator('[data-step="tap"] [data-flow="step-platform"]')
+  await act(tapPlatform, 'selectOption', 'android')
   await taps.edit()
+  assert.equal(await tapPlatform.inputValue(), 'android')
+  await capture('platform-tap')
+  await act(tapPlatform, 'selectOption', '')
   await action('assert_text', 'Ready')
   await act(button('library'))
   await act(field('name'), 'fill', 'Smoke test')
@@ -972,6 +979,57 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await clear.waitFor({ state: 'detached' })
   assert.deepEqual((await disk('phone-workflow-history')).history, { limit: 20, entries: [] })
   await act(flow.locator('[data-action="history-close"]'))
+  await act(field('step-platform'), 'selectOption', 'android')
+  await act(button('library'))
+  await act(field('name'), 'fill', 'Scoped')
+  await act(button('save'))
+  await field('saved').getByText('Scoped', { exact: true }).waitFor()
+  const savedScope = (await disk('phone-workflows')).scripts.find(item => item.name === 'Scoped')
+  assert.equal(savedScope.script.steps[0].platform, 'android')
+  await act(button('clear'))
+  await act(field('saved').filter({ hasText: 'Scoped' }).locator('[data-action="flow-load"]'))
+  await act(button('library'))
+  assert.equal(await field('step-platform').inputValue(), 'android')
+  await act(field('checkpoint'), 'selectOption', '1')
+  const offset = (await audit()).commands.length
+  await act(button('run'))
+  const excluded = field('report').locator('[data-result="skipped"]')
+  await excluded.getByText('无适用步骤').waitFor()
+  assert.match(await excluded.innerText(), /已跳过.*Android/)
+  assert.equal(await excluded.locator('[data-action="flow-issue"]').count(), 0)
+  assert.equal(await flow.locator('[data-retry-device]').count(), 0)
+  const scopedCalls = (await audit()).commands.slice(offset)
+  for (const op of ['sessions.start', 'checkpoint'])
+    assert.deepEqual(scopedCalls.filter(([name]) => name === op).map(([, key]) => key), [pixel])
+  await excluded.scrollIntoViewIfNeeded()
+  await capture('platform-skipped')
+  await act(button('compare'))
+  await checkpoint.locator('[data-result="platform"]').getByText(/不适用于当前平台/).waitFor()
+  assert.equal(await checkpoint.locator('[data-result="platform"] img').count(), 0)
+  await checkpoint.locator('[data-result="captured"] img').waitFor()
+  await capture('platform-checkpoint')
+  await page.keyboard.press('Escape')
+  await field('checkpoint-result').waitFor({ state: 'detached' })
+  await action('assert_text', 'Ready')
+  await act(field('step-platform').nth(1), 'selectOption', 'ios')
+  await act(field('checkpoint'), 'selectOption', '1')
+  await act(button('run'))
+  await field('report').locator('[data-result="pass"]').nth(1).waitFor()
+  const scoped = JSON.parse(await copy(button('report')))
+  assert.deepEqual(scoped.results.map(row => row.steps.map(step => step.index)), [[1], [2]])
+  assert.deepEqual(scoped.results.map(row => row.platformSkips.map(step => step.index)), [[2], [1]])
+  await fits()
+  await capture('platform-mixed')
+  await act(button('baselines'))
+  const frame = checkpoint.locator('[data-flow="baseline-frame"]')
+  await act(frame, 'selectOption', '0')
+  await checkpoint.locator('img[data-baseline="current"]').waitFor()
+  await act(frame, 'selectOption', '1')
+  await checkpoint.getByRole('status').filter({ hasText: /不适用于当前平台/ }).waitFor()
+  assert.equal(await checkpoint.locator('img[data-baseline="current"], [data-action="baseline-save"], [data-action="baseline-replace"]').count(), 0)
+  await capture('platform-baseline')
+  await page.keyboard.press('Escape')
+  await frame.waitFor({ state: 'detached' })
   await act(panel.locator('[data-action="automation"]'))
   await panel.locator('[data-action="start-selected"]').waitFor()
   await capture('back-to-devices')
@@ -980,7 +1038,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 async function verify(feature) {
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
-  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, groups: groups.drive, comparison: comparison.drive, workflows }
+  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, groups: groups.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
   assert.ok(Object.hasOwn(recipes, feature), 'Expected ' + Object.keys(recipes).join(' | '))
   const base = path.join(root, '.device-regression', 'evidence')
   await fs.mkdir(base, { recursive: true })
@@ -1001,6 +1059,12 @@ async function verify(feature) {
       const { name, productName, version } = pkg
       await fs.writeFile(path.join(scratch, 'package.json'), JSON.stringify({ name, productName, version, main: 'boot.cjs' }))
       await fs.writeFile(path.join(scratch, 'boot.cjs'), 'require(' + JSON.stringify(__filename) + ')')
+      if (feature === 'merged-video') {
+        await require('esbuild').build({
+          entryPoints: [path.join(root, 'src/main/automation/mergedVideo.ts')], outfile: path.join(scratch, 'merged-video.cjs'),
+          bundle: true, platform: 'node', format: 'cjs',
+        })
+      }
       if (feature === 'comparison') {
         await require('esbuild').build({
           entryPoints: [path.join(root, 'src/main/automation/tapGroup.ts')], outfile: path.join(scratch, 'tap.cjs'),
@@ -1088,7 +1152,7 @@ async function verify(feature) {
 async function main() {
   assert.ok(process.argv.length <= 3, 'Specify a single scenario or omit it to run all')
   if (process.argv[2]) return verify(process.argv[2])
-  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'profiles', 'groups', 'comparison', 'workflows']) await verify(feature)
+  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'profiles', 'groups', 'comparison', 'merged-video', 'workflows']) await verify(feature)
 }
 
 if (process.versions.electron) boot()

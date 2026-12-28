@@ -52,6 +52,9 @@ test('PR installers use the non-publishing MIT preflight and verify the CLI tarb
   const win = jobs['windows-package'].steps
   const mac = jobs['macos-package'].steps
   assert.equal(byName(win, 'Package Windows installer').run, 'npm run pack:mit -- --no-publish')
+  assert.equal(jobs['windows-package'].env.WINDOWS_SIGNING, 'unsigned')
+  assert.equal(win.find(step => step.name === 'Check unsigned Windows receipt and update metadata').run,
+    'node script/check-release-attachments.mjs win-x64')
   assert.equal(byName(mac, 'Package macOS disk image').run, 'npm run pack:mit -- --no-publish --adhoc-sign')
   assert.equal(byName(mac, 'Verify standalone CLI and MCP tarball').run, 'npm run check:automation-package -- --keep-archive')
   assert.ok(!uses(mac, 'actions/upload-artifact'))
@@ -80,12 +83,18 @@ test('CI and release share the Xcode 27.2 Runner and check the IPA before upload
 test('desktop release preserves its protected runner and platform verification sequence', () => {
   const release = workflow('build')
   assert.equal(release.name, 'Release Build')
-  assert.deepEqual(release.on, { workflow_dispatch: null })
+  assert.deepEqual(Object.keys(release.on), ['workflow_dispatch'])
+  assert.equal(release.on.workflow_dispatch.inputs.sign_windows.type, 'boolean')
+  assert.equal(release.on.workflow_dispatch.inputs.sign_windows.default, false)
   assert.deepEqual(release.permissions, { contents: 'read' })
   assert.deepEqual(release.concurrency, { group: 'release-build-${{ github.ref }}', 'cancel-in-progress': false })
   const jobs = release.jobs
   assert.deepEqual(jobs['release-source'].steps[0].env, { RELEASE_REF: '${{ github.ref }}' })
   assert.equal(jobs['release-source'].steps[0].run, 'test "$RELEASE_REF" = refs/heads/master')
+  const ready = jobs['release-source'].steps[1]
+  assert.equal(ready.if, 'inputs.sign_windows')
+  assert.equal(ready.env.READY, '${{ vars.WINDOWS_SIGNING_READY }}')
+  assert.equal(ready.run, 'test "$READY" = true')
   assert.deepEqual(jobs['ios-wda'], { needs: 'release-source', uses: './.github/workflows/ios-wda-artifact.yml' })
 
   for (const name of ['build-desktop-release', 'release-node']) {
@@ -104,6 +113,8 @@ test('desktop release preserves its protected runner and platform verification s
 
   for (const [name, runner, arch, pack, verify, target, artifact] of [
     ['windows-release', 'windows-latest', 'x64', 'npm run pack -- --no-publish',
+      './script/check-windows-install.ps1', 'win-x64', 'windows-release-x64'],
+    ['windows-signed-release', 'windows-latest', 'x64', 'npm run pack -- --no-publish --windows-release',
       './script/check-windows-install.ps1', 'win-x64', 'windows-release-x64'],
     ['macos-release', 'macos-15', 'arm64', 'npm run pack -- --no-publish --release',
       'node script/check-macos-install.mjs --release', 'mac-arm64', 'macos-release-arm64'],
@@ -130,7 +141,19 @@ test('desktop release preserves its protected runner and platform verification s
   }
   const windows = jobs['windows-release']
   const mac = jobs['macos-release']
-  assert.match(byName(windows.steps, 'Record Windows signature and hash').run, /Get-AuthenticodeSignature[\s\S]+Get-FileHash/)
+  const signed = jobs['windows-signed-release']
+  assert.equal(windows.if, '${{ !inputs.sign_windows }}')
+  assert.equal(windows.env.WINDOWS_SIGNING, 'unsigned')
+  assert.equal(windows.environment, undefined)
+  assert.equal(signed.if, 'inputs.sign_windows')
+  assert.equal(signed.environment, 'windows-release')
+  assert.equal(signed.env.WINDOWS_SIGNING, 'required')
+  assert.equal(signed.env.WINDOWS_PUBLISHER, '${{ vars.WINDOWS_PUBLISHER }}')
+  const sign = byName(signed.steps, 'Sign Windows application and installer')
+  for (const key of ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET']) {
+    assert.equal(sign.env[key], '${{ secrets.' + key + ' }}')
+  }
+  assert.doesNotMatch(JSON.stringify([windows, workflow('ci'), signed.env, signed.steps.filter(s => s !== sign)]), /secrets\.AZURE_/)
   assert.equal(mac.environment, 'macos-release')
   assert.match(byName(mac.steps, 'Prepare temporary notarization keychain').run, /notarytool store-credentials/)
   const cli = byName(mac.steps, 'Verify and package standalone CLI and MCP client')
@@ -227,7 +250,7 @@ for (const [target, files] of [
     'verification-notary-mac-arm64.json', 'scrcpy-plus-cli-1.2.3-dev.4.tgz',
   ]],
 ]) {
-  test(target + ' upload lists only the current version and requires every attachment', t => {
+  test(target + ' upload lists only the current version and requires every attachment', async t => {
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'release-attachments-'))
     t.after(() => fs.rmSync(workspace, { recursive: true, force: true }))
     const release = path.join(workspace, 'release', '1.2.3-dev.4')
@@ -240,14 +263,53 @@ for (const [target, files] of [
     fs.mkdirSync(path.join(workspace, 'release', '1.2.2'), { recursive: true })
     fs.writeFileSync(path.join(workspace, 'release', '1.2.2', 'latest.yml'), 'previous build')
     const digest = createHash('sha256').update('fixture').digest('hex')
+    if (target === 'win-x64') {
+      const { buildBlockMap } = await import('app-builder-lib/out/targets/blockmap/blockmap.js')
+      const name = files[0].replaceAll(' ', '-')
+      const { sha512, size } = await buildBlockMap(path.join(release, files[0]), 'gzip', path.join(release, files[1]))
+      fs.writeFileSync(path.join(release, 'latest.yml'), yaml.dump({
+        version: '1.2.3-dev.4', path: name, sha512, files: [{ url: name, sha512, size }],
+      }))
+      const entry = { sha256: digest, signer: null, timestamped: false, authenticodeStatus: 'NotSigned' }
+      fs.writeFileSync(path.join(release, 'verification-win-x64.json'), JSON.stringify({
+        version: '1.2.3-dev.4', installer: files[0], signing: 'unsigned', sourceCommit: '1'.repeat(40),
+        installationAndStartup: 'passed', ...entry, application: entry, uninstaller: entry,
+      }))
+    }
     const check = (sha256 = digest) => spawnSync(process.execPath, [path.join(root, 'script/check-release-attachments.mjs'), target], {
       cwd: workspace, encoding: 'utf8',
-      env: { ...process.env, GITHUB_OUTPUT: output, CLI_ARCHIVE_SHA256: target === 'mac-arm64' ? sha256 : undefined },
+      env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_SHA: '1'.repeat(40), WINDOWS_SIGNING: 'unsigned',
+        CLI_ARCHIVE_SHA256: target === 'mac-arm64' ? sha256 : undefined },
     })
     const good = check()
     assert.equal(good.status, 0, good.stderr)
     const lines = fs.readFileSync(output, 'utf8').trimEnd().split('\n')
     assert.deepEqual(lines, ['paths<<ATTACHMENTS', ...files.map(name => 'release/[1-1].2.3-dev.4/' + name), 'ATTACHMENTS'])
+    if (target === 'win-x64') {
+      const installer = path.join(release, files[0])
+      fs.rmSync(output)
+      const { verifyWindowsRelease } = await import('../script/lib/windows-release.mjs')
+      const reportFile = path.join(release, 'verification-win-x64.json')
+      const report = JSON.parse(fs.readFileSync(reportFile))
+      const env = { GITHUB_SHA: report.sourceCommit, WINDOWS_SIGNING: 'required', WINDOWS_PUBLISHER: 'CN=Test' }
+      await assert.rejects(verifyWindowsRelease(installer, report.version, env))
+      for (const entry of [report, report.application, report.uninstaller]) {
+        Object.assign(entry, { authenticodeStatus: 'Valid', signer: 'CN=Test', timestamped: true })
+      }
+      report.signing = 'required'
+      fs.writeFileSync(reportFile, JSON.stringify(report))
+      await verifyWindowsRelease(installer, report.version, env)
+      for (const change of [{ signer: 'CN=Other' }, { timestamped: false }, { authenticodeStatus: 'HashMismatch' }]) {
+        fs.writeFileSync(reportFile, JSON.stringify({ ...report, application: { ...report.application, ...change } }))
+        await assert.rejects(verifyWindowsRelease(installer, report.version, env))
+      }
+      fs.writeFileSync(reportFile, JSON.stringify(report))
+      fs.writeFileSync(installer, 'different bytes')
+      await assert.rejects(verifyWindowsRelease(installer, report.version, env), /blockmap/)
+      assert.equal(check().status, 1)
+      assert.equal(fs.existsSync(output), false)
+      fs.writeFileSync(installer, 'fixture')
+    }
     for (let i = 0; i < files.length; i++) {
       const name = files[i]
       const file = path.join(release, name)

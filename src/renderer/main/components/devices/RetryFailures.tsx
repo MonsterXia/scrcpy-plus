@@ -29,7 +29,7 @@ export const RetryFailures = observer(function RetryFailures({
 }: Props) {
   const [selected, setSelected] = useState<string[]>([])
   const [confirmed, setConfirmed] = useState(false)
-  const failed = report.results.filter((row) => !row.passed)
+  const failed = report.results.filter((row) => !row.passed && !row.noApplicableSteps)
   const eligible = runInfo.eligible.filter(
     ({ device, identity }) => workflowIdentity(targets, device) === identity,
   )
@@ -42,6 +42,7 @@ export const RetryFailures = observer(function RetryFailures({
   const chosen = selected.filter((device) => keys.includes(device))
   const bindings = useWorkflowBindings(targets, chosen, names)
   useEffect(() => setConfirmed(false), [bindings.data])
+  if (!failed.length) return null
   return (
     <fieldset className={Style.retry}>
       <h3>{t('flowRetryTitle')}</h3>

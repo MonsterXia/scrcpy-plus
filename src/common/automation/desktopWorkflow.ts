@@ -2,6 +2,8 @@
 import type { AutomationContext, ErrorCode } from './protocol'
 import type { ComparisonFrame, FrameMetadata } from './frames'
 import type { Workflow, WorkflowReport } from './workflow'
+import type { PhonePlatform } from './phone'
+import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpointBaseline'
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
 
@@ -38,6 +40,7 @@ export type WorkflowVariableRow = {
   values: Record<string, string>
 }
 export type WorkflowCommand =
+  | BaselineCommand
   | { command: 'drafts' }
   | { command: 'reject-draft'; id: string }
   | ({ command: 'save-draft'; id: string } & SavedWorkflow)
@@ -96,6 +99,8 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  baselines?: BaselineEntry[]
+  baseline?: BaselineImage
   drafts?: WorkflowDraft[]
   imported?: Workflow
   history?: WorkflowHistory
@@ -120,9 +125,10 @@ export interface WorkflowResponse {
 export type ReadCheckpoint = (id: string, context: AutomationContext) =>
   Promise<{ metadata: FrameMetadata; png: Uint8Array }>
 export interface WorkflowCheckpoint {
+  identity: string
   runId: number
   index: number
-  frames: { device: string; shot: ComparisonFrame | { status: 'missed' | 'failed' } }[]
+  frames: { device: string; platform?: PhonePlatform; shot: ComparisonFrame | { status: 'missed' | 'failed' | 'platform' } }[]
 }
 export interface ReportPreview {
   language: string
@@ -133,7 +139,7 @@ export interface ReportPreview {
     name: string
     verdict: string
     time: string
-    steps: { action: string; result: string; time: string; ok: boolean }[]
+    steps: { action: string; result: string; time: string; ok?: boolean }[]
     notes: string[]
   }[]
 }

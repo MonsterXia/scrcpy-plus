@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { invalid, isRecord } from './protocol'
-import { phonePlatforms, type PhonePlatform } from './phone'
+import { appliesTo, phonePlatforms, type PhonePlatform } from './phone'
 import type { Workflow } from './workflow'
 
 export type AppMapping = Partial<Record<PhonePlatform, string>>
@@ -72,6 +72,6 @@ export function mappedApp(project: WorkflowProject | undefined, key: string, pla
 
 export function missingMappings(script: Workflow, platform: PhonePlatform) {
   return [...new Set(script.steps.flatMap(step =>
-    'app' in step && !mappedApp(script.project, step.app, platform) ? [step.app] : [],
+    'app' in step && appliesTo(step, platform) && !mappedApp(script.project, step.app, platform) ? [step.app] : [],
   ))]
 }

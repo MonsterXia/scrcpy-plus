@@ -187,6 +187,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 ## 状态与面板生命周期
 
+主窗口的[设备快捷键](../../../../docs/scrcpy-plus/workspace-shortcuts.md)由 `workspace/WorkspaceShortcuts.tsx` 在当前文档监听，保存到本机 `workspaceShortcuts`。经 `runWorkspaceShortcut` 将绑定和按键时的设备快照传给 `main/window/workspaceShortcuts.ts`。主进程复查主窗口文档、已保存的目标、稳定身份和连接状态。应用启动还要核对收藏和 Android 用户，重新解析启动入口。
+
 投屏组合由 `devices/DeviceGroups.tsx` 通过主窗口存储 `mirrorGroups` 管理，每组只保存名称、稳定身份和独立或合并布局。预览使用 `common/mirrorGroup.ts`，确认后刷新清单并经 `restoreMirrorGroup` 调用 `main/window/restoreGroup.ts`。主进程只接受预览中明确可用的成员，再核对当前身份、连接代次和会话编号。已占用窗口不重启，其他成员可部分成功。布局锁定该批窗口。合并会将组外窗口拆出，独立会拆开整个当前合并窗口，均不停止其他投屏。模拟步骤见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
@@ -307,6 +309,8 @@ Android 和鸿蒙只在前台投屏时请求保持亮屏。`devices/android.ts` 
 
 ## Agent 自动化服务与 CLI
 
+桌面「安装项目应用」从 `AutomationPanel.tsx` 冻结所选目标，`DeploymentDialog.tsx` 通过 preload 的 `projectDeployment` 调用 `mcpDesktop.ts` 注册的主窗口 IPC。`src/main/lib/deployment/` 使用 `parseProject`、`mappedApp`、原生选包、受限 ZIP 元数据和一次性预览 ID。Android 上传及安装前复核连接与当前用户。安装路径和逐台结果只在本次会话使用。详见[项目部署](../../../../docs/scrcpy-plus/automation/deployment.md)。
+
 `src/main/automation/profile.ts` 在主入口最先配置产品名和显式 profile，必须早于 store 和单实例锁。`src/main/index.ts` 在 ready 阶段建立 `runtime.ts`/`service.ts`，向 `lifecycle.ts` 注册 `server.ts` 的启动回调，然后绑定工作区设备事件，`lifecycle.ts` 负责启动中退出和正常关闭。GUI IPC 仍保持既有校验，自动化只通过已注册 schema 调用；已开放状态、发现、会话 lease、截图和输入。`controller.ts`/`sessions.ts` 共享 GUI 与自动化 owner；窗口通过注入的 hooks 保留 sender 检查，GUI 关窗若有 lease 则隐藏；实际销毁才释放。`frameBridge.ts` 仅向已注册当前 mainFrame 请求画布截图，renderer `AutomationFrameSource.ts` 记录真实呈现序号/时间，`frames.ts` 保留已导出引用与动作后屏障。Android/Harmony 输入进入同设备门禁，Harmony trusted API 绑定真实捕获 lease；不伪造 IPC event。`wire.ts` 的有界二进制响应由 CLI 原子落盘。`src/common/automation/` 为机器契约及能力，`src/automation/{discovery,client,phoneClient}.ts` 负责服务发现、鉴权请求和手机操作请求。`src/cli/` 与 `src/mcp/` 通过这些模块访问服务，不加载设备库。`script/build-cli.mjs` 生成独立客户端包，`script/build.mjs` 纳入该步骤。当前范围与定位见 [维护记录](../../../../docs/maintenance/agent-automation.md)。
 
 设备工作区命令按发现记录中的平台和 transport 分派。`automation/adapters/androidTools.ts` 复用 Android GUI 后端，USB iOS 的 `automation/adapters/iosTools.ts` 通过 `devices/ios-workspace-operations.ts` 复用桌面的设备助手、应用写入锁和 IPA 暂存登记。自动化运行时在成功发现设备断连时取消该设备的工作区请求，退出时等待助手结束并清理本机暂存的安装包。概览使用 lockdown。WDA 截屏和布局复用 nativeMirrors 的会话协调。`screen.snapshot` 导出设备原图，`screen.capture` 生成会话 frameId。`mirrors.*` 复用主窗口的布局与聚焦函数。
@@ -339,11 +343,15 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 `common/automation/workflow.ts` 负责版本 1 脚本和每一步的白名单、变量与权限校验。`mcp/workflowTools.ts` 维护每个 stdio 连接的多机观察、录制和并发占用。`phone_draft` 和 `phone_record` 的 `submit` 只通过已鉴权的内部 `workflow.draft` 投递。录制 ID 限当前连接一次提交，`source: 'recording'` 只作界面提示。主进程 `workflowDraft.ts` 按连接暂存并复核权限，主窗口 `WorkflowDrafts.tsx` 经 `phoneWorkflow` 的 `drafts`、`reject-draft` 和 `save-draft` 复核、拒绝或另存。桌面 `desktopWorkflow.ts` 保留重跑身份复核、进度和检查点读取，`cli/workflow.ts` 负责文件输入、JUnit 和退出码。三者调用 `src/automation/workflowRunner.ts` 的 `runWorkflow`，每台设备有独立脚本控制器。执行器在取消和超时后停止排队步骤，按请求顺序返回结果，统一限制每次运行的画面总量为 32 MiB，并在诊断结束后释放本次租约。`phone_parallel` 通过 `runParallelStep` 借用交互控制器，脚本结束不会释放既有交互租约。
 
+步骤的可选 `platform` 来自 `common/automation/phone.ts` 的枚举。先校验整份脚本的权限和变量，再按已授权设备清单确定平台，执行前与实际租约复核。跳过记录 `platformSkips` 和执行记录 `steps` 均保留原编号。`workflowVerdict.ts` 合并展示顺序，桌面和 HTML 按适用断言判定结果。检查点的 `platform` 状态没有图像。无适用步骤时 `noApplicableSteps` 对应未执行设备，不能发起失败重跑。
+
 `src/automation/clientIdentity.ts` 统一生成 `phone.<uuid>` 交互身份和 `phone.workflow.<uuid>` 脚本身份，同步点击也用后者。服务鉴权和 v1 请求校验通过后按 `clientId` 识别角色，供请求上下文和租约复用。角色不作为请求字段或授权凭证。`sessions.ts` 拒绝竞争的脚本和其他输入，用户手动接管后停止余下的自动输入。iPhone 自动启动视频、断线恢复和解码失败回退通过 `AutomationWindowObserver.automaticVideo` 进入同一设备队列。只有用户输入或手动切换视频才走 `input` 触发接管。
 
 `Devices.tsx` 打开 `AutomationPanel.tsx`，经 preload 同名 `phoneWorkflow` IPC 调用 `desktopWorkflow.ts`。脚本库使用单独的 `data/phone-workflows.json`，参数与运行时绑定不经通用日志。`nativeMirrorInput` 和鸿蒙的 `touchDown`、`touchUp`、`screencastInput`、投屏系统键成功后交给 `mirrorRecording.ts`，鸿蒙触摸额外携带已绘制的物理尺寸或取消标识。只收集已选 GUI 来源的动作，文本转变量，后端自动化输入不进入录制。Android 与 HarmonyOS 录制开始和状态轮询时，`recordingLayout.ts` 从 `runtime.ts` 绑定的同一投屏连接预读层级，只缓存短时命中区域和安全候选。iOS 的 WebDriverAgent 会串行处理层级读取与触控，录制时不预读。输入开始即消费快照，按下和松开都命中同一控件后，`phoneWorkflow` 的 `finish` 才在脚本外返回 `captured.suggestions`。编辑器按步骤对象关联推荐，只有用户确认的文字和类型能进入脚本。手动填写的 Android `resourceId` 由共享 `workflow.ts` 校验，`phoneLayout.ts` 按原始节点核对唯一目标，`phone.ts` 在派发前复核前台包与完整层级。见[脚本契约](../../../../docs/scrcpy-plus/automation/workflows.md)。
 
 桌面 `phoneWorkflow` 的 `run.checkpoint` 是仅本轮生效的步骤编号。`workflowRunner` 在每台设备该步骤成功后，借原脚本租约调用 `AutomationController.checkpoint` 等待新帧。结果与可复制报告分开，`CheckpointResults` 将静态画面交给对比视图，关闭时清除本轮全部检查点图像。
+
+`checkpointBaselines.ts` 在主进程按脚本内容和步骤编号计算检查点身份，平台来自取图租约。`baseline-save` 只按运行编号和帧序号选取本轮已采集图像，配合 `baseline-list`、`baseline-read`、`baseline-delete` 管理当前配置下的 `data/checkpoint-baselines/`。`checkpoint-discard` 按运行编号释放临时图，重置窗口或开始下一次运行也会清除引用。
 
 同一 IPC 的 `history`、`set-history-limit` 和 `clear-history` 由主进程 [workflowHistory.ts](../../../../src/main/automation/workflowHistory.ts) 处理。用户开启后，桌面执行结束时由主进程从本次报告生成摘要，写入独立的 `data/phone-workflow-history.json`。历史编号与运行会话编号分开，只在内存中关联本次可重跑的来源。历史记录不能授权重跑或取图。
 
@@ -366,6 +374,8 @@ USB iOS 的 WDA 截图保存由主窗口调用 `ios:saveWdaScreenshot`。主进�
 Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`AndroidMirrorAdb` 跟踪本次上传、服务进程、视频和控制连接的 ADB socket。关闭窗口或启动超时时会关闭这些 socket，迟到的打开结果也会关闭，工作区持有的连接可继续使用。
 
 原生投屏失败的 `MirrorSession/NativeMirrorInfo.connectionIssue` 为固定分类，不承载原始异常：Android ACCESS/BUSY通过nativeMirrorState/info IPC给renderer双语提示；重试/恢复清除。直接 USB 仍由后端独占，不自动 detach 其他 ADB；有常规序列号时先经 `devices/androidServer.ts` 尝试复用已运行的本机 ADB，按序列号匹配并固定 transport ID，关闭只回收自己的 socket；服务不可用时才枚举并连接同一设备的原生 USB，开始 USB 认证／写入后不换通道。发现入口并行查询直接 USB 与本机 5037 服务，服务中的常规序列号去重后使用与直接 USB 一致的 `android:<serial>` 标识，连接不再要求先取得 USB 描述符；服务不可用不影响直接 USB 设备，查询三秒超时。共享window.ts的延迟位置保存及ready兜底必须先核对窗口存活。真实Codex宿主探针为 `script/check-automation-codex.mjs`，其结果与SDK模拟测试分开。
+
+[合并分栏录制](../../../../docs/scrcpy-plus/merged-video.md)由主窗口的 `MergedVideoDialog` 发起。主进程在 `mcpDesktop.ts` 校验 `mergedVideo` 的主文档，通过 `pinMergedTile` 和 `controller.videoColumn` 固定所选视图及连接。各视图响应帧桥的 `video` 请求，只发送定尺寸画布像素。主窗口合成并编码 VP8，主进程封装并提交 WebM。入选分栏可通过 `stopMergedVideo` 请求停止。
 
 合并投屏由 `main/window/mergedMirrors.ts` 把各独立窗口原有的 `mirrorView` 移入同一个 BrowserWindow，并按设备比例与 44 个逻辑像素的可见标题高度设置 bounds。macOS 将各视图顶边向上移 28 个逻辑像素，文档内部等量下移标题和按钮，AppKit 的标题栏命中区域落在可见内容外；HTML 全屏时视图填满宿主。独立与合并始终使用同一个 WebContents 绑定会话、解码、工具栏和输入队列。新建镜像时由 `main/window/mirrorTitle.ts` 根据设备名、型号和系统分配唯一标题，独立窗口使用 `MirrorTarget.mirrorTitle`，合并分栏使用 `MirrorSource.heading` 的设备名和型号／系统两行，主进程将标题高度一并发给视图。拆分时将视图挂回各自窗口并恢复标题与尺寸，批量显示后仅激活一个窗口。独立窗口的焦点通知只同步界面状态，避免再次激活镜像文档而争抢焦点。原生菜单回调发回打开菜单的文档，菜单坐标包含设备视图在宿主窗口内的偏移。
 

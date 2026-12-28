@@ -3,11 +3,12 @@ import { AutomationFault, checkContext, isRecord, MAX_IMAGE_BYTES } from '../../
 import type { AutomationContext } from '../../common/automation/protocol'
 import type { FrameMetadata, FrameMethod, FrameState } from '../../common/automation/frames'
 import { frameMetadata } from './frames'
+import { columnBytes } from '../../common/mergedVideo'
 interface Contents { mainFrame: unknown; isDestroyed(): boolean; send(channel: string, value: unknown): void }
 interface FrameEvent { sender: Contents; senderFrame: unknown }
 interface Ipc { handle(channel: string, callback: (event: FrameEvent, ...args: any[]) => unknown): unknown }
 interface Pending { owner: Contents; method: FrameMethod; comparison: boolean; finish(error?: Error, result?: FrameResult): void }
-export interface FrameResult { metadata: FrameMetadata; png?: Uint8Array }
+export interface FrameResult { metadata: FrameMetadata; png?: Uint8Array; rgba?: Uint8Array }
 export class AutomationFrameBridge {
   private owners = new Map<Contents, (state: FrameState) => void>()
   private pending = new Map<string, Pending>()
@@ -21,6 +22,12 @@ export class AutomationFrameBridge {
       try {
         if (!isRecord(result) || result.ok !== true) throw new AutomationFault('UNAVAILABLE', 'Frame source is not ready')
         const meta = frameMetadata(result.metadata)
+        if (pending.method === 'video') {
+          if (!(result.rgba instanceof Uint8Array) || result.rgba.byteLength !== columnBytes)
+            throw new AutomationFault('INTERNAL', 'Invalid video column')
+          pending.finish(undefined, { metadata: meta, rgba: result.rgba })
+          return
+        }
         let png: Uint8Array | undefined
         if (pending.method === 'capture') {
           if (!(result.png instanceof Uint8Array) || result.png.byteLength > MAX_IMAGE_BYTES || result.png.byteLength < 24) throw new AutomationFault('INTERNAL', 'Invalid screenshot payload')

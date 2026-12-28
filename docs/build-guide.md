@@ -100,7 +100,7 @@ npm run pack -- --no-publish
 
 本地文件名含空格，公开 v1.0.3 的安装包名使用连字符；不要据此误判缺包。该 Release 的 `latest.yml`、`latest-mac.yml`、`latest-x64-mac.yml` 分别对应 Windows x64、macOS arm64、macOS x64；`release-validation.json` 与 `SHA256SUMS.txt` 记录已发布文件的名称、大小或校验值，不应拿它们校验不同提交生成的本地包。打包按当前系统/Node 架构生成，请在目标平台的原生架构环境执行。`--no-publish` 禁止发布，打包完成不等于已经签名、公证或通过真机验收。
 
-未配置签名凭据的本地验证可先设置 `CSC_IDENTITY_AUTO_DISCOVERY=false`（PowerShell：`$env:CSC_IDENTITY_AUTO_DISCOVERY = 'false'`；macOS：`export CSC_IDENTITY_AUTO_DISCOVERY=false`）。不要把空字符串设为 `CSC_LINK`：它可能被解释为证书路径。正式签名、公证与发布步骤见 [1.0.5 验收记录](maintenance/release-1.0.5.md)。
+Windows 本地封装明确输出未签名包，参见 [Windows 发行签名与验收](maintenance/windows-release-ci.md)。macOS 未配置签名凭据时可先设置 `export CSC_IDENTITY_AUTO_DISCOVERY=false`。不要把空字符串设为 `CSC_LINK`，它可能被解释为证书路径。历史签名、公证与发布步骤见 [1.0.5 验收记录](maintenance/release-1.0.5.md)。
 
 ## 开发启动
 
