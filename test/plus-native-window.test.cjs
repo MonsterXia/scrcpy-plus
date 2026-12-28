@@ -280,6 +280,27 @@ test('native window fits portrait and landscape video within the display, includ
   await assert.rejects(Promise.resolve().then(() => f.handlers.get('nativeMirrorFit')({ sender: win.mirrorView.webContents, senderFrame: {} }, 1080, 2340, 180, 16)), /document/)
   await f.nativeMirrors.dispose()
 })
+test('native mirrors keep the restored size on the first matching frame, then fit a rotation', async t => {
+  const f = fixture(), device = target('placement')
+  t.after(() => f.nativeMirrors.dispose())
+  await f.nativeMirrors.start(device)
+  const win = f.windows[0]
+  assert.equal(win.options.mirrorTarget, device)
+  assert.equal(win.options.name, 'native-mirror-android%3Aplacement')
+  let fitted, minimum
+  Object.assign(win, { isMaximized: () => false, isFullScreen: () => false,
+    getBounds: () => ({ x: 950, y: 95, width: 475, height: 690 }),
+    getContentBounds: () => ({ width: 475, height: 662 }),
+    setMinimumSize(...sizes) { minimum = sizes },
+    setAspectRatio() { assert.ok(minimum); fitted = { width: 330, height: 690 } }, setBounds: bounds => { fitted = bounds },
+    useMirrorPlacement: ratio => ratio === 0.5 })
+  await f.invoke('nativeMirrorFit', win, 540, 1080, 25, 0)
+  assert.deepEqual(minimum, [280, 320])
+  assert.deepEqual({ ...fitted }, { x: 950, y: 95, width: 475, height: 690 })
+  await f.invoke('nativeMirrorFit', win, 1080, 540, 25, 0)
+  assert.ok(fitted.width > fitted.height && fitted.x >= 0 && fitted.x + fitted.width <= 1440)
+  assert.ok(fitted.y >= 0 && fitted.y + fitted.height <= 900)
+})
 test('native windows retain device identity and reject input or acknowledgements from other documents', async () => {
   const f = fixture(), manager = f.nativeMirrors
   await manager.start(target()); await manager.start(target('b'))

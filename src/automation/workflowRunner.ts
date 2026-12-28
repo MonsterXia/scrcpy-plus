@@ -98,7 +98,6 @@ async function executeBatch(
     devices,
     script: { steps },
     parallelism,
-    variables,
   } = run
   const { deadline, signal, checkpoint, timeline } = options
   const scoped = steps.some(step => step.platform)
@@ -146,6 +145,7 @@ async function executeBatch(
 
   async function execute(index: number): Promise<Result> {
     const device = devices[index]
+    const variables = run.variablesByDevice ? run.variablesByDevice.get(device)! : run.variables
     const start = Date.now()
     const result: Result = {
       device,

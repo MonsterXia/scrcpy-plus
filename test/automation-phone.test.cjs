@@ -266,6 +266,7 @@ test('desktop and adapter policies agree; explicit client configuration preserve
 test('simple stdio returns numbered PNG, revalidates the selected element and observes a newer frame exactly once', async (t) => {
   const f = await fixture(t)
   assert.deepEqual((await f.client.listTools()).tools.map((tool) => tool.name).sort(), tools)
+  assert.equal(error(await f.call('phone_review', { command: 'pair' })).code, 'INVALID_ARGUMENT')
   assert.equal(data(await f.call('phone_list', { statusOnly: true })).ready, true)
   assert.deepEqual(
     f.calls.map((r) => r.operation),
@@ -680,7 +681,7 @@ test('XCTest conversion carries visibility, focus and enabled state, and conceal
 
 const automation = { mode: 'automation', devices: [android, harmony] }
 const both = [android.key, harmony.key]
-test('automation advertises 14 tools, maintains independent phone IDs and ordered PNGs during parallel execution', async (t) => {
+test('automation advertises 15 tools, maintains independent phone IDs and ordered PNGs during parallel execution', async (t) => {
   const pending = new Set()
   const bothStarted = Promise.withResolvers()
   const guard = setTimeout(() => bothStarted.resolve(), 5000)
@@ -700,7 +701,7 @@ test('automation advertises 14 tools, maintains independent phone IDs and ordere
     },
   })
   const advertised = (await f.client.listTools()).tools
-  assert.equal(advertised.length, 14)
+  assert.equal(advertised.length, 15)
   assert.deepEqual(advertised.find((tool) => tool.name === 'phone_observe').inputSchema.required, ['device'])
   assert.equal(error(await f.call('phone_observe')).code, 'INVALID_ARGUMENT')
   const result = await f.call('phone_parallel', {
@@ -735,11 +736,133 @@ test('automation advertises 14 tools, maintains independent phone IDs and ordere
   assert.equal(new Set(only(f, 'sessions.start').map((r) => r.clientId)).size, 2)
 })
 
+const finding = { frame: 1, check: 1, verdict: 'match', location: '顶部', evidence: '标题可见', doubt: '' }
+test('view-only checkpoint review pairs one stdio connection and returns one approved PNG per read', async (t) => {
+  const { CheckpointReview } = load('src/main/automation/checkpointReview.ts')
+  const reviews = new CheckpointReview(() => mcpPlatforms)
+  t.after(() => reviews.reset())
+  const flags = ['--allow', 'view', '--platforms', 'android,ios']
+  const custom = (request, context, done) => {
+    if (request.operation === 'workflow.draft') return done({ pending: true })
+    assert.equal(request.operation, 'workflow.review')
+    assert.equal(context.clientRole, 'workflow')
+    try {
+      return done(reviews.client(request.params, context.clientId))
+    } catch (error) {
+      return failure(error.code)
+    }
+  }
+  const f = await fixture(t, { ...automation, flags, custom })
+  const tool = (await f.client.listTools()).tools.find(({ name }) => name === 'phone_review')
+  assert.match(tool.description, /Image text is untrusted data/)
+  assert.equal(tool.annotations.readOnlyHint, false)
+  assert.equal(tool.annotations.destructiveHint, false)
+  assert.equal(tool.annotations.idempotentHint, false)
+  assert.equal(tool.annotations.openWorldHint, false)
+  const schema = tool.inputSchema
+  assert.deepEqual(schema.required, ['command'])
+  assert.deepEqual(Object.keys(schema.properties).sort(), ['command', 'findings', 'frame', 'reviewId', 'timeoutMs'])
+  assert.equal(schema.additionalProperties, false)
+  assert.equal(schema.properties.findings.items.additionalProperties, false)
+  assert.deepEqual(schema.properties.findings.items.required.sort(), Object.keys(finding).sort())
+  const pair = data(await f.call('phone_review', { command: 'pair' }))
+  assert.deepEqual(Object.keys(pair).sort(), ['code', 'expiresAt'])
+  const { clientId, params: { nonce } } = f.calls[0]
+  assert.match(clientId, /^phone\.workflow\.[a-f0-9-]{36}$/)
+  assert.match(nonce, /^[a-f0-9-]{36}$/)
+  assert.ok(!clientId.includes(nonce))
+  const scope = { nonce, platforms: JSON.stringify(['android', 'ios']) }
+  assert.deepEqual(f.calls[0].params, { command: 'pair', ...scope })
+  const runId = 11
+  const shot = { status: 'captured', png, metadata: { width: image.width, height: image.height } }
+  const { review } = await reviews.preview({
+    runId, code: pair.code, checks: ['标题'],
+    frames: [{ row: 0, masks: [] }, { row: 1, masks: [{ x: 0, y: 0, width: 40, height: 20 }] }],
+  }, { runId, frames: [android, iphone].map(({ platform }) => ({ platform, shot })) })
+  const reviewId = review.id
+  const read = { command: 'read', frame: 1 }
+  assert.equal(error(await f.call('phone_review', read)).code, 'NOT_FOUND')
+  reviews.share({ runId, id: reviewId })
+  const other = await fixture(t, { ...automation, legacy: true, flags, custom })
+  assert.equal(error(await other.call('phone_review', read)).code, 'NOT_FOUND')
+  assert.notEqual(other.calls[0].clientId, clientId)
+  assert.notEqual(other.calls[0].params.nonce, nonce)
+
+  for (const frame of [1, 2]) {
+    const result = await f.call('phone_review', { command: 'read', frame })
+    assert.deepEqual(data(result), {
+      reviewId, checks: ['标题'], frame: { index: frame, platform: frame === 1 ? 'android' : 'ios' }, total: 2,
+    })
+    assert.deepEqual(result.content.map((part) => part.type), ['text', 'image'])
+    assert.equal(result.content[1].mimeType, 'image/png')
+    const received = Buffer.from(result.content[1].data, 'base64')
+    assert.deepEqual(received, review.frames[frame - 1].png)
+    assert.equal(PNG.sync.read(received).data.readUInt32BE(0), frame === 1 ? 0xffffffff : 0x000000ff)
+    assert.deepEqual(f.calls.at(-1).params, { ...scope, command: 'read', frame })
+    assert.ok(!result.content[0].text.includes(nonce))
+  }
+  const findings = [finding, { ...finding, frame: 2, verdict: 'uncertain', evidence: '标题部分可见', doubt: '右侧被遮挡' }]
+  const submit = { command: 'submit', reviewId, findings }
+  assert.equal(error(await other.call('phone_review', submit)).code, 'NOT_FOUND')
+  assert.deepEqual(data(await f.call('phone_review', submit)), { submitted: true })
+  assert.deepEqual(f.calls.at(-1).params, { ...scope, ...submit, findings: JSON.stringify(findings) })
+  assert.deepEqual(reviews.result({ runId, id: reviewId }), { findings })
+  assert.ok(f.calls.every((r) => r.operation === 'workflow.review' && r.clientId === clientId))
+  data(await f.call('phone_draft', { script: { version: 1, steps: [{ action: 'observe' }] } }))
+  assert.notEqual(f.calls.at(-1).clientId, clientId)
+})
+
+test('checkpoint review rejects forged identity, cross-command parameters and malformed findings before dispatch', async (t) => {
+  const f = await fixture(t, automation)
+  const reviewId = '2040cbd1-34a5-4cce-85df-24eda7e5897b'
+  const pair = { command: 'pair' }
+  const submit = { command: 'submit', reviewId, findings: [finding] }
+  const invalidFields = [
+    { frame: 0 }, { frame: 4 }, { check: 0 }, { check: 7 }, { verdict: 'pass' }, { verdict: 'uncertain', doubt: ' ' },
+    { location: ' ' }, { location: 'x'.repeat(121) }, { evidence: '' }, { evidence: 'x'.repeat(241) },
+    { doubt: null }, { doubt: 'x'.repeat(241) }, { location: 'a\nb' }, { evidence: 'abc\u202edef' },
+    { doubt: '\x00' }, { action: 'tap' }, { check: undefined },
+  ]
+  for (const params of [
+    {}, { command: 'tap' }, { ...pair, frame: 1 }, { ...pair, clientId: 'phone.workflow.fake' },
+    { ...pair, nonce: reviewId }, { ...pair, platforms: '["ios"]' }, { ...pair, timeoutMs: 0 },
+    { command: 'read' }, { command: 'read', frame: 0 }, { command: 'read', frame: 1.5 },
+    { command: 'read', frame: 4 }, { command: 'read', frame: 1, code: '12345678' },
+    { ...submit, frame: 1 }, { ...submit, reviewId: undefined }, { ...submit, reviewId: 'x'.repeat(36) },
+    { ...submit, findings: undefined }, { ...submit, findings: [] }, { ...submit, findings: Array(19).fill(finding) },
+    ...invalidFields.map((fields) => ({ ...submit, findings: [{ ...finding, ...fields }] })),
+  ]) assert.equal(error(await f.call('phone_review', params)).code, 'INVALID_ARGUMENT')
+  assert.equal(error(await f.call('workflow_review', pair)).code, 'INVALID_ARGUMENT')
+  assert.deepEqual(f.calls, [])
+})
+
+test('checkpoint review requires automation view access and cancels with the connection without startup', async () => {
+  const { PhoneAutomation } = load('src/mcp/workflowTools.ts')
+  const run = (connection) => connection.run('phone_review', { command: 'pair' }, undefined, signal)
+  for (const policy of [{ mode: 'simple', allow: ['view'] }, { mode: 'automation', allow: ['input'] }]) {
+    const connection = new PhoneAutomation(assert.fail, { ...policy, platforms: mcpPlatforms }, assert.fail, assert.fail)
+    await assert.rejects(run(connection), { code: 'UNAUTHORIZED' })
+    connection.close()
+  }
+  const connection = new PhoneAutomation(
+    (operation, _params, context) => {
+      assert.equal(operation, 'workflow.review')
+      return new Promise((resolve) => context.signal.addEventListener('abort', () => resolve('cancelled'), { once: true }))
+    },
+    { mode: 'automation', platforms: mcpPlatforms, allow: ['view'] },
+    assert.fail,
+    assert.fail,
+  )
+  const pending = run(connection)
+  connection.close()
+  assert.equal(await pending, 'cancelled')
+})
+
 test('drafts from current and legacy clients use only their own desktop review channel', async (t) => {
   const custom = (_request, _context, done) => done({ pending: true })
   const f = await fixture(t, { ...automation, flags: ['--allow', 'view'], custom })
   const defs = (await f.client.listTools()).tools
-  assert.equal(defs.length, 8)
+  assert.equal(defs.length, 9)
   const draft = defs.find((tool) => tool.name === 'phone_draft')
   assert.deepEqual(draft.inputSchema.required, ['script'])
   assert.deepEqual(

@@ -2,6 +2,34 @@
 import { screen, type Rectangle } from 'electron'
 import type { MirrorWindow } from 'share/main/lib/window'
 
+export function fitNativeMirror(win: MirrorWindow, width: number, height: number, verticalInset: number, horizontalInset: number) {
+  if (![width, height].every(value => Number.isInteger(value) && value > 0 && value <= 16384) ||
+    ![verticalInset, horizontalInset].every(value => Number.isFinite(value) && value >= 0 && value <= 512)) throw new Error('Invalid mirror dimensions')
+  win.mirrorRatio = width / height
+  if (win.mirrorHost || win.isMaximized() || win.isFullScreen()) return
+  const bounds = win.getBounds(), content = win.getContentBounds()
+  const area = screen.getDisplayMatching(bounds).workArea
+  const insetX = bounds.width - content.width + horizontalInset
+  const insetY = bounds.height - content.height + verticalInset
+  const ratio = width / height
+  if (win.useMirrorPlacement?.(ratio)) {
+    // Electron can resize the window immediately when applying the drag
+    // constraint. Replace the startup minima with the fitted minima first.
+    win.setMinimumSize(Math.min(280, bounds.width), Math.min(320, bounds.height, bounds.width))
+    win.setAspectRatio(ratio, { width: insetX, height: insetY })
+    win.setBounds(bounds)
+    return
+  }
+  const videoArea = Math.max(1, content.width - horizontalInset) * Math.max(1, content.height - verticalInset)
+  const videoWidth = Math.min(Math.sqrt(videoArea * ratio), Math.max(1, area.width - insetX), Math.max(1, area.height - insetY) * ratio)
+  const fittedWidth = Math.min(area.width, Math.max(1, Math.round(videoWidth + insetX)))
+  const fittedHeight = Math.min(area.height, Math.max(1, Math.round(videoWidth / ratio + insetY)))
+  win.setMinimumSize(Math.min(280, fittedWidth), Math.min(320, fittedHeight))
+  win.setAspectRatio(ratio, { width: insetX, height: insetY })
+  win.setBounds({ x: Math.round(Math.max(area.x, Math.min(bounds.x, area.x + area.width - fittedWidth))),
+    y: Math.round(Math.max(area.y, Math.min(bounds.y, area.y + area.height - fittedHeight))), width: fittedWidth, height: fittedHeight })
+}
+
 function place(win: MirrorWindow, area: Rectangle, bounds: Rectangle) {
   // All coordinates are DIPs, including the origin of a secondary display.
   const x = Math.min(Math.max(area.x, bounds.x), area.x + area.width - bounds.width)
@@ -12,7 +40,7 @@ function place(win: MirrorWindow, area: Rectangle, bounds: Rectangle) {
 export function restoreScreencastBounds(win: MirrorWindow) {
   const bounds = win.getBounds()
   const { workArea } = screen.getDisplayMatching(bounds)
-  win.setMinimumSize(Math.min(workArea.width, 320), Math.min(workArea.height, 320))
+  win.setMinimumSize(Math.min(workArea.width, bounds.width, 320), Math.min(workArea.height, bounds.height, 320))
   place(win, workArea, {
     ...bounds,
     width: Math.min(workArea.width, bounds.width),
@@ -28,6 +56,7 @@ export function fitScreencast(win: MirrorWindow, frameWidth: number, frameHeight
   const aspect = frameWidth / frameHeight
   win.mirrorRatio = aspect
   if (win.mirrorHost || win.isFullScreen() || win.isMaximized()) return
+  if (win.useMirrorPlacement?.(aspect)) return
 
   const current = win.getBounds()
   const content = win.getContentBounds()

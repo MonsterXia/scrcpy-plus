@@ -24,12 +24,19 @@ interface IosTools {
 
 interface AndroidTools {
   quality: AndroidQuality
+  qualityReset: number
   paints: RefObject<PaintCounter>
   connected: boolean
   onKey: (keyCode: number) => void
 }
 
-export default observer(function Toolbar(props: (IosTools | AndroidTools) & { toggle: RefObject<HTMLButtonElement | null>; capture: () => HTMLCanvasElement | undefined }) {
+export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
+  toggle: RefObject<HTMLButtonElement | null>
+  capture: () => HTMLCanvasElement | undefined
+  preferenceStatus: MirrorSession['preferenceStatus']
+  resetting: boolean
+  resetPreference: () => void
+}) {
   const ios = 'onSetup' in props ? props : undefined
   const { connected, toggle } = props
   const busy = ios?.busy ?? false
@@ -63,9 +70,9 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & { to
         controls={panelId} onClick={() => setExpanded(!expanded)} />
     </div>, document.body)}
     <MirrorToolsPanel id={panelId} expanded={expanded}
-      onCollapse={() => { setExpanded(false); toggle.current?.focus() }} footer={'onKey' in props ?
+      onCollapse={() => { setExpanded(false); toggle.current?.focus() }} footer={<>{'onKey' in props ?
       <><AndroidAudio connected={connected} />
-        <Quality quality={props.quality} paints={props.paints} connected={connected} expanded={expanded} /></> : ios && <>
+        <Quality key={props.qualityReset} quality={props.quality} paints={props.paints} connected={connected} expanded={expanded} /></> : ios && <>
       <span className={FloatingStyle.status} role="status"
         title={t(mode === 'video' ? 'plusIosVideoMode' : 'plusIosScreenshotMode')}>
         {transitioning ? t('plusSessionStarting') : mode === 'video' ? 'ReplayKit' : 'WDA'}
@@ -82,6 +89,13 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & { to
       </MirrorToolsSelect>
       {mode === 'video-error' && <p className={FloatingStyle.modeHint} role="alert">{t('plusIosVideoFailed')}</p>}
       {mode === 'screenshot' && <p className={FloatingStyle.modeHint}>{t('plusIosBroadcastHint')}</p>}
+    </>}
+      {connected && <button type="button" data-reset-mirror-preference="" className={FloatingStyle.resetQuality}
+        disabled={props.resetting || transitioning} onClick={props.resetPreference}>
+        {t(ios ? 'mirrorModeReset' : 'mirrorPreferenceReset')}
+      </button>}
+      {props.preferenceStatus === 'temporary' && <p className={FloatingStyle.modeHint}>{t('mirrorPreferenceTemporary')}</p>}
+      {props.preferenceStatus === 'failed' && <p role="alert" className={FloatingStyle.modeHint}>{t('settingsSaveFailed')}</p>}
     </>}>
       {ios && <>
         <ToolbarIcon icon="circle" title={t('plusIosHome')} disabled={transitioning || !connected} onClick={ios.onHome} />

@@ -109,6 +109,19 @@ export const transportOperations: Record<string, OperationSchema> = {
     },
     required: ['script', 'input', 'launch'],
   },
+  'workflow.review': {
+    description: descriptions.phone_review,
+    readOnly: false,
+    parameters: {
+      command: { type: 'string', enum: ['pair', 'read', 'submit'] },
+      platforms: { type: 'string', minLength: 1, maxLength: 64 },
+      nonce: { type: 'string', minLength: 36, maxLength: 36 },
+      frame: { type: 'integer', minimum: 1, maximum: 3 },
+      reviewId: { type: 'string', minLength: 36, maxLength: 36 },
+      findings: { type: 'string', minLength: 1, maxLength: 32768 },
+    },
+    required: ['command', 'platforms', 'nonce'],
+  },
 }
 export interface AutomationRequest {
   apiVersion: 1; requestId: string; clientId: string; operation: string

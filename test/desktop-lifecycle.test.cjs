@@ -34,6 +34,7 @@ function load(cleanup = {}, windowAvailable = true) {
   const devices = {
     initIdentityHistory() {},
     getCurrentDevice: () => undefined,
+    getMirrorPreferenceDevice: () => undefined,
     init(stop, reconcile) {
       shutdown = stop
       discovery = reconcile
@@ -77,6 +78,7 @@ function load(cleanup = {}, windowAvailable = true) {
     './window/mirrorOpacity': () => ({ initMirrorOpacity() {} }),
     './window/mirrorFrame': () => ({ initMirrorFrame() {} }),
     './window/androidPlaybackPreferences': () => ({ initAndroidPlaybackPreferences() {} }),
+    './window/mirrorPreferences': () => ({ initMirrorPreferences(find) { assert.equal(find, devices.getMirrorPreferenceDevice) } }),
     electron: () => ({ app }),
     'node:crypto': () => ({ randomUUID() {
       events.push('create UUID')
@@ -127,7 +129,7 @@ function load(cleanup = {}, windowAvailable = true) {
     } }),
     './lib/screencastPreparation': () => ({ init: emit('prepare screencast') }),
     './window/main': () => ({ showWin: emit('show window') }),
-    'share/main/lib/window': () => ({ getWin(name) {
+    'share/main/lib/window': () => ({ setDefaultOptions() {}, getWin(name) {
       assert.equal(name, 'main')
       return windowAvailable ? { webContents: contents } : undefined
     } }),

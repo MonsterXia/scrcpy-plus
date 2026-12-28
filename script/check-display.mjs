@@ -27,7 +27,7 @@ await build({
       name: 'synthetic-device-boundary',
       load(id) {
         if (id.replaceAll('\\', '/').endsWith('/screencast/store.ts'))
-          return 'export default (globalThis.displayStore = {})'
+          return 'export default (globalThis.displayStore = { scaleStatus: "saved" })'
         if (id.replaceAll('\\', '/').endsWith('/src/renderer/lib/util.ts'))
           return 'export async function installDroppedBundles() { throw new Error("Device operations forbidden in display fixture") }'
       },
@@ -67,7 +67,7 @@ await bundle({
       setup(b) {
         b.onLoad({ filter: /main[/\\]lib[/\\]store\.ts$/ }, () => ({
           contents:
-            'const store = { get: (key) => key === "screencast-synthetic" ? global.displayWindowData : undefined, set() {} }; export const getWindowStore = () => store; export const getScreencastStore = () => store;',
+            'const store = { get: (key) => key === "screencast-synthetic" ? global.displayWindowData : undefined, set() {} }; export const getWindowStore = () => store; export const getScreencastStore = () => store; export const getMirrorPreferenceStore = () => store;',
         }))
         b.onLoad({ filter: /hdc[/\\]captureSessions\.ts$/ }, () => ({
           contents: 'export const registerCaptureWindow = () => () => {}; export async function closeCaptureWindow() {}; export function setCaptureServerPort() { throw Error("Device operations forbidden in display fixture") }',
@@ -243,7 +243,7 @@ for (const pixels of [
                     '.icon-power', '.icon-volume', '.icon-volume-down', '.icon-back',
                     '.icon-circle', '.icon-camera', '.icon-pin', '.icon-fullscreen',
                     '.icon-list', '.icon-debug', 'select', 'input[data-mirror-opacity]',
-                    'button[data-reset-opacity]',
+                    'button[data-reset-opacity]', 'button[data-reset-mirror-preference]',
                   ].every(selector => toolbar.querySelector(selector)),
                   controls: [...toolbar.querySelectorAll('button,select,input')].map(
                     rect,

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
 import log from 'share/common/log'
 import { getUserDataPath } from 'share/main/lib/util'
-import { getWin } from 'share/main/lib/window'
+import { getWin, setDefaultOptions } from 'share/main/lib/window'
 import { init as initTerminal } from 'share/main/window/terminal'
 import { initMcpDesktop } from './automation/mcpDesktop'
 import { attachAutomationLifecycle } from './automation/lifecycle'
@@ -29,6 +29,7 @@ import { registerWorkspaceShortcuts } from './window/workspaceShortcuts'
 import { initMirrorOpacity } from './window/mirrorOpacity'
 import { initMirrorFrame } from './window/mirrorFrame'
 import { initAndroidPlaybackPreferences } from './window/androidPlaybackPreferences'
+import { initMirrorPreferences, readMirrorPreference } from './window/mirrorPreferences'
 import { showWin } from './window/main'
 
 const logger = log('main')
@@ -37,6 +38,7 @@ logger.info('start')
 app.on('ready', () => {
   logger.info('app ready')
   devices.initIdentityHistory(getMainStore())
+  setDefaultOptions({ hasMirrorConflict: devices.hasIdentityConflict })
   initUpdater()
   initTerminal()
   void initHdc().catch(error => logger.error('Failed to initialize HDC', error))
@@ -50,7 +52,13 @@ app.on('ready', () => {
     dispatch: runtime.dispatch,
   }), code => logger.error(code))
 
-  initScreencastPreparation()
+  initMirrorPreferences(devices.getMirrorPreferenceDevice)
+  initScreencastPreparation(key => {
+    const target = devices.getMirrorPreferenceDevice(key)
+    if (target?.platform !== 'harmony') return
+    const scale = readMirrorPreference(target)
+    return typeof scale === 'number' ? scale : undefined
+  })
   initMirrorPin()
   initMirrorOpacity()
   initMirrorFrame()

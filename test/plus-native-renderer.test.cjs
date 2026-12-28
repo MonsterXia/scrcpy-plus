@@ -46,6 +46,51 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   if (!initialSession) await act(async () => listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
   return { host, installs, notices, menus, listeners, inputs, acks, decoded, outputs, fits, frameStates, decoderErrors, decoderResets, videos, opens, main }
 }
+test('reset clears an unapplied Android preset even if the running preset is already default', async t => {
+  const f = await fixture(t)
+  f.main.resetMirrorPreference = async () => {}
+  const choice = () => f.host.querySelector('select')
+  await act(async () => {
+    choice().value = 'detail'
+    choice().dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  assert.equal(choice().value, 'detail')
+  await act(async () => f.host.querySelector('[data-reset-mirror-preference]').click())
+  assert.equal(choice().value, 'default')
+  assert.doesNotMatch(f.host.textContent, /androidQualityApply/)
+})
+
+test('an unsupported saved quality can be reset before the first Android frame', async t => {
+  const f = await fixture(t)
+  let resets = 0
+  f.main.resetMirrorPreference = async () => { resets++ }
+  await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'error',
+    quality: { requested: 'detail', failure: 'startup' } }))
+  const alert = f.host.querySelector('[role="alert"]')
+  assert.match(alert.textContent, /androidQualityFailed/)
+  await act(async () => [...alert.querySelectorAll('button')].find(b => b.textContent === 'mirrorPreferenceReset').click())
+  assert.equal(resets, 1)
+  assert.deepEqual(f.inputs, [])
+})
+
+test('iPhone video failure offers screenshots and reset, warning on a failed preference write', async t => {
+  const f = await fixture(t, 'ios', 'usb')
+  let resets = 0
+  f.main.resetMirrorPreference = async () => { resets++ }
+  const update = preferenceStatus => act(async () => f.listeners.get('nativeMirrorState')({
+    id: 'owned-session', state: 'running', videoMode: 'video-error', preferenceStatus,
+  }))
+  await update('temporary')
+  assert.match(f.host.textContent, /plusIosVideoFailed/)
+  assert.match(f.host.textContent, /mirrorPreferenceTemporary/)
+  assert.ok(f.host.querySelector('option[value="screenshot"]'))
+  await act(async () => f.host.querySelector('[data-reset-mirror-preference]').click())
+  assert.equal(resets, 1)
+  await update('failed')
+  assert.match(f.host.textContent, /settingsSaveFailed/)
+  assert.doesNotMatch(f.host.textContent, /mirrorPreferenceTemporary/)
+})
+
 async function audioFixture(t) {
   const reads = [], calls = [], closed = []
   const f = await fixture(t, 'android', 'usb', { AudioContext: class {

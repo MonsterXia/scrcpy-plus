@@ -13,6 +13,9 @@ let current = new Map<string, ITarget>()
 
 // Removing one of two identical serials does not reveal which phone remains.
 const conflicts = new Set<string>()
+export function hasIdentityConflict(id: string) {
+  return conflicts.has(id)
+}
 let history: { set: (key: string, value: string[]) => void } | undefined
 let dirty = false
 
@@ -56,11 +59,15 @@ let reconcileTools: ((targets: ITarget[]) => void) | undefined
 let refreshing: Promise<DeviceDiscovery> | undefined
 type HarmonySnapshot = Omit<Awaited<ReturnType<typeof getHarmonyTargetSnapshot>>, 'targets'> & { targets: HarmonyTarget[] }
 let harmonyRead: { promise: Promise<HarmonySnapshot>; interrupted: Set<string> } | undefined
+// The GUI can confirm a reconnect while a full inventory still waits for other platforms.
+// This snapshot may select display settings only, never a transport for commands.
+let mirrorSnapshot: { evidence: HarmonySnapshot; targets: Map<string, HarmonyTarget> } | undefined
 // A full scan keeps its original read until the other platforms settle.
 // A later GUI probe may invalidate a key, never supply a replacement device.
 let inventoryInterruptions: Set<string> | undefined
 
 function interruptHarmony(key: string) {
+  mirrorSnapshot?.targets.delete(key)
   harmonyRead?.interrupted.add(key)
   inventoryInterruptions?.add(key)
   if (current.get(key)?.platform === 'harmony') current.delete(key)
@@ -88,6 +95,8 @@ function checkUniqueKeys(keys: string[]) {
 
 function reconcileHarmony(snapshot?: HarmonySnapshot) {
   const valid = snapshot && snapshot.isCurrent?.() !== false
+  mirrorSnapshot = valid ? { evidence: snapshot, targets: new Map(snapshot.targets
+    .filter(target => !harmonyRead?.interrupted.has(target.key)).map(target => [target.key, target])) } : undefined
   for (const session of screencast.listSessions()) {
     const key = session.deviceKey
     if (harmonyRead?.interrupted.has(key)) continue
@@ -159,6 +168,7 @@ async function discover(): Promise<DeviceDiscovery> {
   ]
   const results = await Promise.allSettled(providers.map(provider => provider.run()))
   const targets: ITarget[] = [], errors: string[] = []
+  let iphones: ITarget[] | undefined
   results.forEach((result, index) => {
     const { name } = providers[index]
     if (result.status === 'rejected' || result.value.isCurrent?.() === false) {
@@ -172,7 +182,7 @@ async function discover(): Promise<DeviceDiscovery> {
     targets.push(...items)
     if (name === 'ios') {
       reconcileTools?.(items)
-      void mirrorSessions.reconcileIos(items)
+      iphones = items
     }
     const online = new Set(items.filter(target => target.state !== 'offline').map(target => target.key))
     for (const session of mirrorSessions.list()) {
@@ -183,10 +193,19 @@ async function discover(): Promise<DeviceDiscovery> {
   })
   protectIdentities(targets)
   current = new Map(targets.map(target => [target.key, target]))
+  // Reconnecting mirrors must observe this discovery's generation and conflict flags.
+  if (iphones) void mirrorSessions.reconcileIos(iphones)
   return { targets, errors }
 }
 export function getCurrentDevice(key: string) {
   return current.get(key)
+}
+export function getMirrorPreferenceDevice(key: string) {
+  const device = current.get(key)
+  if (device && device.platform !== 'harmony') return device
+  if (!mirrorSnapshot || conflicts.has('harmony/' + key) || mirrorSnapshot.evidence.isCurrent?.() === false ||
+      mirrorSnapshot.evidence.ownsTarget?.(key) === false) return
+  return mirrorSnapshot.targets.get(key)
 }
 export async function startSelected(key: string) {
   if (typeof key !== 'string') throw new Error('Invalid device key')
@@ -202,6 +221,7 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
   // A device key may reappear on the replacement daemon. Its old capture and
   // queued input belong to the removed connection, even if the key is equal.
   deviceEvents.on('serverChanged', (port: number) => {
+    mirrorSnapshot = undefined
     screencast.changeServer(port)
     for (const [key, target] of current) if (target.platform === 'harmony') current.delete(key)
   })
@@ -232,6 +252,7 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
     }
   })
   deviceEvents.on('trackerLost', () => {
+    mirrorSnapshot = undefined
     for (const [key, target] of current) if (target.platform === 'harmony') current.delete(key)
     for (const session of screencast.listSessions()) screencast.reconcileConnection(session.deviceKey)
   })

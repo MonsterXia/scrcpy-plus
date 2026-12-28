@@ -19,7 +19,7 @@ const bundle = build({
         b.onResolve(
           {
             filter:
-              /^(electron|share\/main\/lib\/window|share\/main\/lib\/util|\.\.\/lib\/store|\.\.\/lib\/hdc\/captureSessions)$/,
+              /^(electron|share\/main\/lib\/window|share\/main\/lib\/util|\.\/mirrorPreferences|\.\.\/lib\/store|\.\.\/lib\/hdc\/captureSessions)$/,
           },
           (args) => ({ path: args.path, external: true }),
         )
@@ -50,6 +50,8 @@ async function open(area, restored) {
     exports: {},
     require(id) {
       switch (id) {
+        case './mirrorPreferences':
+          return {}
         case '../lib/hdc/captureSessions':
           return { registerCaptureWindow: () => () => {} }
         case 'node:crypto': return require('node:crypto')
@@ -127,6 +129,18 @@ test('valid saved placement is retained and a tiny work area caps the minimum', 
   assert.ok(tiny.bounds.width <= 280 && tiny.bounds.height <= 300)
 })
 
+
+test('Harmony keeps the user size after a split with unchanged orientation', async () => {
+  const area = { x: -900, y: -460, width: 900, height: 780 }
+  const saved = { x: -500, y: -380, width: 385, height: 615 }
+  const w = await open(area, saved)
+  w.win.useMirrorPlacement = ratio => ratio === 0.5
+  w.fit(540, 1080, 25)
+  assert.deepEqual({ ...w.bounds }, saved)
+  w.fit(1080, 540, 25)
+  assert.ok(w.bounds.width > w.bounds.height && w.bounds.x + w.bounds.width <= 0)
+  assert.ok(w.bounds.y >= area.y && w.bounds.y + w.bounds.height <= area.y + area.height)
+})
 
 test('first landscape frame removes large letterbox while preserving visible video area', async () => {
   const w = await open({ x: 0, y: 0, width: 1920, height: 1040 });

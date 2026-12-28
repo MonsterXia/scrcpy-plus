@@ -96,6 +96,7 @@ export function initMcpDesktop(
     owner(e)
     if (value !== undefined) {
       if (!validPreferences(value)) throw Error('Invalid MCP preferences')
+      flows.reviews.reset()
       settings.set('mcp', value)
     }
     const preferences = current()
@@ -120,6 +121,10 @@ export function initMcpDesktop(
   const flows = new DesktopWorkflow({
     createSampler,
     baselineDirectory: getUserDataPath('data/checkpoint-baselines'),
+    reviewPlatforms: () => {
+      const preferences = current()
+      return preferences.mode === 'automation' ? preferences.platforms : []
+    },
     ready,
     logs: workflowLogSource(contents),
     draftAccess: () => {
@@ -139,6 +144,11 @@ export function initMcpDesktop(
     if (contents.isDestroyed() || contents.mainFrame.url !== url)
       throw new AutomationFault('UNAVAILABLE', 'Open the desktop workspace first')
     return flows.submitDraft(params, context.clientId)
+  })
+  register('workflow.review', async (params, context) => {
+    if (contents.isDestroyed() || contents.mainFrame.url !== url || context.clientRole !== 'workflow')
+      throw new AutomationFault('UNAVAILABLE', 'Open the desktop workspace first')
+    return flows.reviews.client(params, context.clientId)
   })
   const comparison = new MirrorComparison(controller)
   const deployment = desktopDeployment(contents)

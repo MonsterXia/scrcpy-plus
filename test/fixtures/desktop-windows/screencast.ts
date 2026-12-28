@@ -10,7 +10,7 @@ import * as mirrors from '../../../src/main/window/screencast'
 import { initMirrorPin } from '../../../src/main/window/mirrorPin'
 
 export async function checkScreencast(workspace: BrowserWindow, until: (test: () => boolean) => Promise<void>) {
-  const phone = { key: 'fixture/一', name: 'Fixture', platform: 'harmony' as const, ohosVersion: '', sdkVersion: '' }
+  const phone = { key: 'fixture-one', name: 'Fixture', platform: 'harmony' as const, ohosVersion: '', sdkVersion: '' }
   const other = { ...phone, key: 'fixture/二' }
   const storedName = 'screencast-' + encodeURIComponent(phone.key)
   const open = async (target: typeof phone) => {
@@ -34,9 +34,16 @@ export async function checkScreencast(workspace: BrowserWindow, until: (test: ()
   assert.equal(await first.read("main.getScreencastStore('alwaysOnTop')"), false)
   await first.read("main.setScreencastStore('scale', 0.5)")
   const second = await open(other)
+  assert.notDeepEqual(second.win.getSize(), [440, 430], 'an unstable identity must ignore old bounds')
   const details = await Promise.all([first, second].map(item => item.read('main.getScreencastTarget()')))
   assert.deepEqual(details.map(target => target.key), [phone.key, other.key])
   assert.notEqual(details[0].mirrorTitle, details[1].mirrorTitle)
+  // Neither fixture has a stable identity. A temporary selection must not
+  // change the legacy default or the other document's settings.
+  assert.deepEqual(await first.read(`main.harmonyQuality(${details[0].documentGeneration}, 1)`),
+    { scale: 1, status: 'temporary' })
+  assert.deepEqual(await second.read(`main.harmonyQuality(${details[1].documentGeneration})`),
+    { scale: 0.5, status: 'temporary' })
   mirrors.showWin(phone)
   await until(() => first.win.isFocused())
   assert.equal(mirrors.listSessions().length, 2)
@@ -57,6 +64,8 @@ export async function checkScreencast(workspace: BrowserWindow, until: (test: ()
   await mirrors.showWin(phone)
   assert.ok(first.win.mirrorHost?.isFocused())
   assert.equal(await first.read('main.getScreencastTarget().then(t => t.key)'), phone.key)
+  assert.deepEqual(await first.read(`main.harmonyQuality(${details[0].documentGeneration}, null)`),
+    { scale: 0.5, status: 'temporary' })
   closeMergedMirrors()
   assert.equal(pageContents(first.win), first.doc)
   workspace.hide()

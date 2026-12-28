@@ -147,6 +147,8 @@ test('different Harmony devices keep independent windows and sender-bound target
   h.show(a)
   h.show(b)
   assert.equal(h.windows.length, 2)
+  assert.equal(h.windows[0].options.mirrorTarget, a)
+  assert.equal(h.windows[1].options.mirrorTarget, b)
   await assert.rejects(h.create('phone-b', h.windows[0]), /capture target/i)
   const first = await h.invoke('getScreencastTarget', [], h.windows[0])
   const second = await h.invoke('getScreencastTarget', [], h.windows[1])

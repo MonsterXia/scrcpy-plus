@@ -114,7 +114,9 @@ export const toolAccess: Record<string, McpAccess> = {
   'ports.remove': 'manage',
   'shell.run': 'shell',
 }
-export const workflowTools = ['phone_parallel', 'phone_test', 'phone_record', 'phone_replay', 'phone_draft'] as const
+export const workflowTools = [
+  'phone_parallel', 'phone_test', 'phone_record', 'phone_replay', 'phone_draft', 'phone_review',
+] as const
 export function enabledTools(policy: McpPolicy) {
   const names = Object.keys(toolAccess).filter(
     (name) =>

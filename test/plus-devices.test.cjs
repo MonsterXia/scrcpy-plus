@@ -2225,6 +2225,37 @@ test('Harmony discovery waits through an interrupted USB mode switch and expires
   assert.equal(capture.windows.length, 1)
 })
 
+test('Harmony can restore preferences during a confirmed GUI reconnect without replacing the command inventory', async t => {
+  const { EventEmitter } = require('node:events')
+  const { setImmediate: flush } = require('node:timers/promises')
+  const events = new EventEmitter(), android = Promise.withResolvers()
+  const capture = require('./helpers/screencast-main.cjs').screencastMain()
+  const phone = { key: 'stable-phone', platform: 'harmony', model: 'test', name: 'Test', state: 'ready', connectionGeneration: 1 }
+  const api = load('src/main/lib/devices/index.ts', {
+    electron: { app: { on() {} } }, 'share/main/lib/util': { handleEvent() {} },
+    '../hdc': { deviceEvents: events, ...harmonyDiscovery(async () => [{ ...phone, connectionGeneration: 2 }]) },
+    './android': { discoverAndroid: () => android.promise }, './ios-usbmux': { discoverIos: async () => [] },
+    '../../window/nativeMirror': { nativeMirrors: { list: () => [], reconcileIos() {} } },
+    '../../window/screencast': capture,
+  })
+  api.init()
+  capture.show(phone)
+  t.after(() => capture.close())
+  events.emit('remove', phone.key)
+  const inventory = api.getDevices()
+  await flush()
+  events.emit('trackerSnapshot', [phone.key])
+  await flush()
+  assert.equal(capture.listSessions()[0].state, 'starting')
+  assert.equal(api.getCurrentDevice(phone.key), undefined)
+  assert.equal(api.getMirrorPreferenceDevice(phone.key).connectionGeneration, 2)
+  events.emit('remove', phone.key)
+  assert.equal(api.getMirrorPreferenceDevice(phone.key), undefined)
+  android.resolve({ targets: [] })
+  await inventory
+  assert.equal(api.getMirrorPreferenceDevice(phone.key), undefined)
+})
+
 test('two independent Harmony refreshes resume the GUI while another platform is still discovering', async t => {
   const { EventEmitter } = require('node:events')
   const { setImmediate: flush } = require('node:timers/promises')

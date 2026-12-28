@@ -8,6 +8,7 @@ import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
 import type { ProjectFileCommand, ProjectPreview } from './projectFiles'
 import type { RepairPreview } from './workflowRepair'
+import type { ReviewCommand, ReviewFinding, ReviewPreview } from './checkpointReview'
 import type { ReportLogs } from '../problemReport'
 import type { AndroidProcessSample, AndroidProcessTarget } from '../androidPerformance'
 
@@ -63,7 +64,13 @@ export function folderSubtree(folders: readonly WorkflowFolder[], id: string) {
   return result
 }
 export const maxSaved = 30
+export type WorkflowVariableRow = {
+  name: string
+  device: string
+  values: Record<string, string>
+}
 export type WorkflowCommand =
+  | ReviewCommand
   | ProjectFileCommand
   | { command: 'preview-repair'; runId: number; row: number; script: Workflow }
   | { command: 'save-repair'; runId: number; row: number; script: Workflow; id: string; name: string }
@@ -107,6 +114,9 @@ export type WorkflowCommand =
       checkpoint?: number
       retryOf?: number
       variables: Record<string, string>
+      variableRows?: WorkflowVariableRow[]
+      // Required with variableRows, in devices order. Optional for legacy single-group calls.
+      variableTargets?: string[]
     }
 
 export interface RecordingStatus {
@@ -130,6 +140,8 @@ export interface TapSuggestion {
 }
 export interface WorkflowResponse {
   performance?: WorkflowTimeline[]
+  review?: ReviewPreview
+  findings?: ReviewFinding[]
   projectPreview?: ProjectPreview
   repair?: RepairPreview
   baselines?: BaselineEntry[]
