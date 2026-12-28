@@ -167,8 +167,12 @@ export async function disposeAndroidTools() {
   await Promise.all([monitor?.close(), releaseWorkspace(), closeAndroidStreams(), ...Array.from(installs.keys(), endInstall)])
 }
 
+export function createAndroidLab(current: (key: string) => ITarget | undefined) {
+  return new AndroidLab(current, (key, adb, signal) => nativeMirrors.androidDraws(key, adb, signal))
+}
+
 export function initAndroidTools(contents: WebContents, current: (key: string) => ITarget | undefined) {
-  const lab = new AndroidLab(current, (key, adb, signal) => nativeMirrors.androidDraws(key, adb, signal))
+  const lab = createAndroidLab(current)
   monitor = lab
   const mainUrl = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   const handlers = {

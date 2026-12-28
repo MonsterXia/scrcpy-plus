@@ -13,7 +13,7 @@ import { createAutomationRuntime } from './automation/runtime'
 import { startAutomationServer } from './automation/server'
 import * as devices from './lib/devices'
 import { getMainStore } from './lib/store'
-import { disposeAndroidTools, initAndroidTools, refreshAndroidWorkspace } from './lib/devices/androidTools'
+import { createAndroidLab, disposeAndroidTools, initAndroidTools, refreshAndroidWorkspace } from './lib/devices/androidTools'
 import { initDeviceFiles } from './lib/devices/deviceFiles'
 import { initIosWdaTools } from './lib/devices/ios-wda-tools-ipc'
 import { initIosWorkspace } from './lib/devices/ios-workspace'
@@ -66,7 +66,8 @@ app.on('ready', () => {
   showWin()
   const webContents = getWin('main')?.webContents
   if (!webContents) throw new Error('Main window unavailable after startup')
-  const disposeVideo = initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller, runtime.recordingSource, runtime.taps, runtime.register)
+  const disposeVideo = initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller,
+    runtime.recordingSource, runtime.taps, runtime.register, () => createAndroidLab(devices.getCurrentDevice))
   initHarmonyToolDocument(webContents)
   registerWorkspaceShortcuts()
   registerProblemReports()

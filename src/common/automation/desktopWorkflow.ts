@@ -10,6 +10,25 @@ import type { ProjectFileCommand, ProjectPreview } from './projectFiles'
 import type { RepairPreview } from './workflowRepair'
 import type { ReviewCommand, ReviewFinding, ReviewPreview } from './checkpointReview'
 import type { ReportLogs } from '../problemReport'
+import type { AndroidProcessSample, AndroidProcessTarget } from '../androidPerformance'
+
+// Only the desktop run request and its transient response carry these.
+// Neither the portable script nor the shareable report includes process data.
+export interface WorkflowSelection {
+  device: string
+  attachment: number
+  bundle: string
+  target: AndroidProcessTarget
+  start: string
+}
+
+export interface WorkflowTimeline {
+  runId: number
+  device: string
+  bundle: string
+  steps: { index: number; start: number; end: number; state: 'ok' | 'failed' | 'cancelled' }[]
+  samples: { time: number; end: number; sample: AndroidProcessSample }[]
+}
 
 export interface FailureApp {
   name: string
@@ -91,6 +110,7 @@ export type WorkflowCommand =
       script: Workflow
       parallelism: number
       captureFailures?: boolean
+      performance?: WorkflowSelection[]
       checkpoint?: number
       retryOf?: number
       variables: Record<string, string>
@@ -119,6 +139,7 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  performance?: WorkflowTimeline[]
   review?: ReviewPreview
   findings?: ReviewFinding[]
   projectPreview?: ProjectPreview

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// node script/check-android-trends.cjs [--compare|--lab|--network] after building main, preload and renderer. No device I/O.
+// node script/check-android-trends.cjs [--compare|--lab|--network|--workflow] after building main, preload and renderer. No device I/O.
 const assert = require('node:assert/strict')
 const { once } = require('node:events')
 const fs = require('node:fs/promises')
@@ -17,6 +17,36 @@ const labTargets = [
   { key: 'android:two', name: 'Pixel Two', platform: 'android', androidAttachment: 2 },
   { key: 'ios:fixture', name: 'iPhone fixture', platform: 'ios' },
 ].map(target => ({ ...target, transport: 'usb', state: 'ready' }))
+const workflowScript = { version: 1, steps: [{ action: 'pause', ms: 2000 }, { action: 'assert_text', text: 'Ready' }] }
+
+// Simulate only the desktop workflow response. The runner and sampler are
+// exercised separately in test/automation-workflow-performance.test.cjs.
+function workflowResult({ devices, performance }) {
+  const start = Date.now() - 4200
+  const results = devices.map(device => {
+    const passed = device !== 'android:one'
+    return { device, passed, skipped: 0, elapsedMs: 4200, steps: [
+      { index: 1, action: 'pause', ok: true, elapsedMs: 2000 },
+      { index: 2, action: 'assert_text', ok: passed, elapsedMs: 2200, ...(!passed && { code: 'ASSERTION_FAILED' }) },
+    ] }
+  })
+  return {
+    report: { passed: false, total: 2, succeeded: 1, elapsedMs: 4200, results },
+    runInfo: { id: 7, eligible: [] },
+    performance: performance.map(({ device, bundle }) => ({
+      device, bundle, runId: 7,
+      steps: [
+        { index: 1, start, end: start + 2000, state: 'ok' },
+        { index: 2, start: start + 2000, end: start + 4200, state: 'failed' },
+      ],
+      samples: [
+        { time: start, end: start + 100, sample: sample(10, 100, 8, 10) },
+        { time: start + 2000, end: start + 2100, sample: sample(12, 200, 16, 130) },
+        { time: start + 4000, end: start + 4100, sample: { state: 'unavailable' } },
+      ],
+    })),
+  }
+}
 
 function labReads() {
   globalThis.labInventory = labTargets
@@ -60,6 +90,15 @@ function labReads() {
     'android:sampleProcess', 'ios:workspace', 'phoneWorkflow', 'restoreMirrorGroup']) {
     reads[channel] = () => unexpected(channel)
   }
+  if (process.env.PLUS_TREND_SCENE === 'workflow') {
+    reads.phoneWorkflow = (_, value) => {
+      if (value.command === 'status') return {}
+      if (value.command !== 'run' || audit.run) return unexpected(value.command)
+      if (audit.handles.some(handle => !handle.stopped)) return unexpected('preview still active')
+      audit.run = value
+      return workflowResult(value)
+    }
+  }
   return reads
 }
 
@@ -73,7 +112,7 @@ function boot() {
   const second = { name: 'org.example.other', pid: '72', uid: '10101', user: 'u0_a101', bundleName: 'org.example.other' }
   const scope = { platform: 'android', androidUserId: '0', connectionGeneration: 1 }
   globalThis.samples = []
-  const reads = process.env.PLUS_TREND_SCENE === 'lab' ? labReads() : {
+  const reads = ['lab', 'workflow'].includes(process.env.PLUS_TREND_SCENE) ? labReads() : {
     getDevices: () => ({ targets: [device], errors: [] }),
     getDeviceOverview: () => ({ name: device.name, osVersion: 'Android 16' }),
     'android:selectTools': (_, key) => key === device.key ? device.connectionGeneration : undefined,
@@ -294,6 +333,61 @@ async function lab({ app, page, report, capture, t }) {
   report.handles = handles
 }
 
+async function workflow({ app, page, report, capture, t }) {
+  const panel = page.locator('#panel-devices[aria-hidden="false"]')
+  const flow = panel.locator('[data-automation]')
+  const action = name => flow.locator('[data-action="flow-' + name + '"]')
+  await panel.locator('[data-device-row="android:one"] input').check()
+  await panel.locator('[data-action="automation"]').click()
+  await flow.locator('[data-flow-device="android:two"]').check()
+  await action('json').click()
+  await flow.locator('[data-flow="json"]').fill(JSON.stringify(workflowScript))
+  await action('apply').click()
+  assert.deepEqual(await app.evaluate(() => globalThis.labAudit.handles), [])
+  await action('sample-apps').click()
+  for (const name of ['one', 'two']) {
+    const option = flow.locator('label').filter({ has: page.locator('[data-flow-sample="android:' + name + '"]') })
+    assert.ok((await option.innerText()).includes('org.example.' + name))
+  }
+  assert.equal(await flow.locator('[data-flow-sample]:checked').count(), 0)
+  await flow.locator('[data-flow-sample="android:one"]').check()
+  await capture('selection', flow)
+  await action('run').click()
+  const timeline = flow.locator('[data-flow-timeline="android:one"]')
+  const step = index => timeline.locator('[data-flow-step="' + index + '"]')
+  const chart = timeline.locator('[data-trends]')
+  const memory = chart.locator('[data-reading="memory"]')
+  await chart.waitFor()
+  assert.equal(await flow.locator('[data-flow-timeline]').count(), 1)
+  assert.equal(await flow.locator('[data-result="fail"]').count(), 1)
+  assert.equal(await flow.locator('[data-result="pass"]').count(), 1)
+  assert.equal(await step(2).getAttribute('aria-pressed'), 'true')
+  assert.equal(await memory.innerText(), '—')
+  assert.ok((await chart.innerText()).includes(t.processSampleUnavailable))
+  await timeline.scrollIntoViewIfNeeded()
+  await capture('failure', timeline)
+  await step(1).click()
+  assert.equal(await step(1).getAttribute('aria-pressed'), 'true')
+  assert.equal(await memory.innerText(), '16.0')
+  await capture('near-step', timeline)
+  await chart.getByRole('slider', { name: t.processSampleCursor }).press('Home')
+  assert.equal(await memory.innerText(), '8.0')
+  await step(2).click()
+  assert.equal(await memory.innerText(), '—')
+  const { run, handles, unexpected } = await app.evaluate(() => globalThis.labAudit)
+  assert.deepEqual(unexpected, [])
+  assert.deepEqual(handles.map(h => [h.key, h.count, h.stopped]).sort(),
+    [['android:one', 1, true], ['android:two', 1, true]])
+  assert.deepEqual(run.devices, ['android:one', 'android:two'])
+  assert.deepEqual(run.script, workflowScript)
+  assert.deepEqual(run.performance, [{
+    device: 'android:one', attachment: 1, bundle: 'org.example.one', start: '123',
+    target: { name: 'org.example.one', pid: 71, uid: '10100', user: '0', generation: 101 },
+  }])
+  report.handles = handles
+  report.sampled = run.performance.map(item => item.device)
+}
+
 async function drive({ app, page, language, evidence, report, phase, profile }) {
   const t = require('../src/common/langs/' + language + '.json')
   const panel = page.locator('#panel-process[aria-hidden="false"] [data-sampling]')
@@ -323,7 +417,10 @@ async function drive({ app, page, language, evidence, report, phase, profile }) 
         })))
     }
     await fs.writeFile(prefix + '.aria.txt', snapshot)
-    if (phase === 'lab') {
+    if (phase === 'workflow') {
+      report.steps.push({ stage, active: await surface.locator('[data-flow-step][aria-pressed="true"]').allTextContents(),
+        readings: await surface.locator('[data-reading]').allTextContents() })
+    } else if (phase === 'lab') {
       const columns = await surface.locator('[data-lab-column]').evaluateAll(nodes => nodes.map(node => ({
         key: node.dataset.labColumn, state: node.dataset.state, points: Number(node.dataset.labCount),
       })))
@@ -331,6 +428,7 @@ async function drive({ app, page, language, evidence, report, phase, profile }) 
     } else report.steps.push({ stage, mode: await panel.getAttribute('data-sampling'), points: await panel.locator('[data-point]').count() })
   }
   if (phase === 'lab') return lab({ app, page, report, capture, t })
+  if (phase === 'workflow') return workflow({ app, page, report, capture, t })
   if (phase === 'restore') {
     await page.locator('[data-navigation="process"][aria-current="page"]').waitFor()
     await panel.waitFor()
@@ -520,8 +618,9 @@ async function verify(language, theme, evidence, scenario) {
 }
 
 async function main() {
-  const scenario = { '--compare': 'compare', '--lab': 'lab', '--network': 'network' }[process.argv[2]] ?? 'trends'
-  assert.equal(process.argv.length, scenario === 'trends' ? 2 : 3, 'Expected no arguments, --compare, --lab or --network')
+  const flag = process.argv[2]
+  const scenario = ['--compare', '--lab', '--network', '--workflow'].includes(flag) ? flag.slice(2) : 'trends'
+  assert.equal(process.argv.length, scenario === 'trends' ? 2 : 3, 'Expected no arguments, --compare, --lab, --network or --workflow')
   const base = path.join(root, '.device-regression/evidence')
   await fs.mkdir(base, { recursive: true })
   const evidence = await fs.mkdtemp(path.join(base, 'android-' + (scenario === 'compare' ? 'comparison' : scenario) + '-'))

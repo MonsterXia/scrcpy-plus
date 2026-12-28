@@ -49,7 +49,13 @@
 
 监控只读取本机设备，不启动投屏、发送输入、安装应用或提供远程接口。主窗口通过 `androidLab`（`android:lab`）按列发送 `read` 和 `stop`。主进程分别核对设备发现时的 `androidAttachment`、ADB 连接代次及进程身份，按列保留独立的连接引用。并发查询同一投屏时，绘制计数按请求标识分别回应。
 
+## 在工作流中查看性能
+
+在「多端投屏 → 自动化」选择运行设备后，点「读取前台应用」，再勾选要观察的进程。运行结果按步骤展示 CPU、RSS 和已有投屏的绘制 FPS，支持跳到失败附近并查看读数时间偏差。详见[对齐步骤和性能曲线](automation/workflows.md#对齐步骤和性能曲线)。
+
 ## 无设备复验
+
+- `node --test test/automation-workflow-performance.test.cjs test/automation-workflow-chart.test.cjs` 检查两台设备并行、重跑、断开、取消、迟到响应和长序列对齐。构建和 Doctor 后，用 `node script/check-android-trends.cjs --workflow` 核对双语模拟中的前台应用选择、失败定位、缺测和键盘回看。该场景模拟桌面运行响应，实际执行器和采样器的配合由定向测试覆盖。
 
 - `node --test test/android-performance.test.cjs` 用固定样例验证目标 UID 筛选、计数回退、零值、权限不足、间隔和基线。完成下述构建和 Doctor 后，运行 `node script/check-android-trends.cjs --network` 检查双语网络曲线、时间滑块、缺测提示和切换应用。
 

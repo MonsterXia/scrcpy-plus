@@ -16,6 +16,7 @@ import { createPhoneIdentity } from '../../automation/clientIdentity'
 import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
+import { parseSelections, WorkflowPerformance, type WorkflowSampler } from './workflowPerformance'
 import { WorkflowRepair } from './workflowRepair'
 import { CheckpointReview } from './checkpointReview'
 import type { PhonePlatform } from '../../common/automation/phone'
@@ -28,6 +29,7 @@ import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workfl
 import { workflowLibrary, type LibraryStore } from './workflowLibrary'
 
 interface Dependencies {
+  createSampler?: () => WorkflowSampler
   reviewPlatforms?: () => readonly PhonePlatform[]
   logs?: WorkflowLogSource
   draftAccess?: () => readonly McpAccess[]
@@ -251,10 +253,11 @@ export class DesktopWorkflow {
           return { running: this.running?.status }
         case 'run': {
           fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets',
-            'parallelism', 'captureFailures', 'checkpoint', 'retryOf', 'groupConnections')
+            'parallelism', 'captureFailures', 'checkpoint', 'retryOf', 'groupConnections', 'performance')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
+          const selections = parseSelections(value.performance, run.devices)
           const index = value.checkpoint
           if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) ||
               index < 1 || index > run.script.steps.length || !this.deps.readCheckpoint)) invalid()
@@ -274,6 +277,7 @@ export class DesktopWorkflow {
             cancelling: false,
           }
           const abort = new AbortController()
+          let timeline: WorkflowPerformance | undefined
           this.running = { status, abort }
           try {
             if (!(await this.deps.ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
@@ -288,7 +292,10 @@ export class DesktopWorkflow {
             const startedAt = Date.now()
             const started = new Set<string>()
             const missingTargets = new Set<number>()
+            if (selections.length)
+              timeline = new WorkflowPerformance(attempt.id, selections, abort.signal, this.deps.createSampler)
             const report = await runWorkflow(run, {
+              timeline,
               missingTargets,
               failureImages,
               missingImages,
@@ -331,10 +338,12 @@ export class DesktopWorkflow {
               ...(historyFailed && { historyFailed }),
               report,
               runInfo,
+              ...(timeline && { performance: timeline.results() }),
               ...(failureImages && { failureImages }),
               ...(checkpoint && { checkpoint }),
             }
           } finally {
+            await timeline?.close()
             this.running = undefined
           }
         }

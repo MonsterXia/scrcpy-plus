@@ -29,6 +29,7 @@ import { getMergedMirrorWindow, mergedDeviceKey, mergedTapChoices, pinMergedTile
 import { MergedVideo } from './mergedVideo'
 import { t } from 'common/util'
 import type { RecordingSource } from './recordingLayout'
+import type { WorkflowSampler } from './workflowPerformance'
 
 export function initMcpDesktop(
   contents: WebContents,
@@ -38,6 +39,7 @@ export function initMcpDesktop(
   recordingSource: (key: string) => RecordingSource | undefined,
   taps: TapGroup,
   register: (name: string, handler: OperationHandler) => void,
+  createSampler?: () => WorkflowSampler,
 ) {
   const url = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   function owner(e: IpcMainInvokeEvent) {
@@ -117,6 +119,7 @@ export function initMcpDesktop(
     }
   })
   const flows = new DesktopWorkflow({
+    createSampler,
     baselineDirectory: getUserDataPath('data/checkpoint-baselines'),
     reviewPlatforms: () => {
       const preferences = current()
