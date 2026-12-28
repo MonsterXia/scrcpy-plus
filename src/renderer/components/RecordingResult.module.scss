@@ -1,7 +1,8 @@
 .notice {
   position: fixed;
   z-index: 200;
-  bottom: 10px;
+  bottom: calc(10px + var(--mirror-recording-inset, 0px));
+  :global(body:has([data-report-recording])) & { bottom: calc(34px + var(--mirror-recording-inset, 0px)); }
   left: 50%;
   transform: translateX(-50%);
   display: flex;

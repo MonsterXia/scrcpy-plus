@@ -15,6 +15,7 @@ import { runWorkflow } from '../../automation/workflowRunner'
 import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
+import { WorkflowRepair } from './workflowRepair'
 import { WorkflowExport, type LogScope, type WorkflowLogSource, type SaveReport } from './workflowExport'
 import { checkpointIdentity, CheckpointBaselines } from './checkpointBaselines'
 import { WorkflowDrafts } from './workflowDraft'
@@ -47,12 +48,14 @@ export class DesktopWorkflow {
   private drafts: WorkflowDrafts
   private exports = new WorkflowExport()
   private retries = new WorkflowRetry()
+  private repairs: WorkflowRepair
   private running?: { status: RunStatus; abort: AbortController }
   private history?: LocalWorkflowHistory
   constructor(private deps: Dependencies) {
     if (deps.historyStore) this.history = new LocalWorkflowHistory(deps.historyStore)
     if (deps.baselineDirectory) this.baselines = new CheckpointBaselines(deps.baselineDirectory)
     this.drafts = new WorkflowDrafts(deps.draftAccess)
+    this.repairs = new WorkflowRepair(deps.call, deps.store)
   }
 
   submitDraft(params: Record<string, unknown>, clientId: string) {
@@ -65,6 +68,7 @@ export class DesktopWorkflow {
     this.checkpoint = undefined
     this.exports = new WorkflowExport()
     this.retries.clear()
+    this.repairs.clear()
     this.deps.recorder.finish()
     this.running?.abort.abort()
   }
@@ -84,6 +88,15 @@ export class DesktopWorkflow {
         case 'project-save-import':
         case 'project-discard':
           return await this.transfer.handle(value, this.deps.store, files)
+        case 'preview-repair':
+          fields(value, 'runId', 'row', 'script')
+          return await this.repairs.preview(value)
+        case 'save-repair':
+          fields(value, 'runId', 'row', 'script', 'id', 'name')
+          return await this.repairs.save(value)
+        case 'reject-repair':
+          fields(value, 'runId', 'row')
+          return this.repairs.reject(value)
         case 'checkpoint-discard':
           fields(value, 'runId')
           if (!Number.isSafeInteger(value.runId)) invalid()
@@ -183,6 +196,7 @@ export class DesktopWorkflow {
           const [device] = parseDevices([value.device])
           if (!this.deps.canRecord(device)) throw new AutomationFault('UNAVAILABLE', 'Open a mirror first')
           this.retries.clear()
+          this.repairs.clear()
           this.checkpoint = undefined
           this.exports.clear()
           const source = this.deps.recordingSource
@@ -219,6 +233,7 @@ export class DesktopWorkflow {
           if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) ||
               index < 1 || index > run.script.steps.length || !this.deps.readCheckpoint)) invalid()
           const attempt = this.retries.begin(run, value.retryOf, this.deps.call)
+          this.repairs.clear()
           const output = this.exports
           this.checkpoint = undefined
           output.clear()
@@ -240,7 +255,9 @@ export class DesktopWorkflow {
             const scopes = new Map<number, LogScope>()
             const startedAt = Date.now()
             const started = new Set<string>()
+            const missingTargets = new Set<number>()
             const report = await runWorkflow(run, {
+              missingTargets,
               failureImages,
               missingImages,
               onFailure: (index, start, end) => {
@@ -265,6 +282,10 @@ export class DesktopWorkflow {
             }
             output.capture(report, run.script.steps, runInfo, failureImages,
               this.deps.logs && { scopes, source: this.deps.logs })
+            if (!abort.signal.aborted) {
+              const rows = this.repairs.capture(run, report, runInfo, missingTargets)
+              if (rows) runInfo.repairRows = rows
+            }
             if (this.baselines && output === this.exports) this.checkpoint = checkpoint
             let historyFailed = false
             try {

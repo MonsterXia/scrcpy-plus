@@ -49,7 +49,12 @@ export class AutomationController {
     let restoreMain = source.gui
     const id = this.sessions.register(target, {
       close, cleanupState: source.cleanupState,
-      hide: () => window.hide(), show: () => { window.show(); window.focus() },
+      hide: () => {
+        // An automation lease keeps the document alive after the GUI closes.
+        window.restoreFrame?.(false)
+        window.hide()
+      },
+      show: () => { window.show(); window.focus() },
     }, source.gui)
     this.sources.set(id, source)
     this.videoConnections.set(id, Symbol())

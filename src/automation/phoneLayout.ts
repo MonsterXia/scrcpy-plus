@@ -220,8 +220,8 @@ export function phoneLayout(platform: PhonePlatform, result: unknown, resourceId
   return parseLayout(platform, result, { resourceId })
 }
 
-export function phoneControlLayout(platform: PhonePlatform, result: unknown): PhoneLayout {
-  return parseLayout(platform, result, { controlTap: true })
+export function phoneControlLayout(platform: PhonePlatform, result: unknown, resourceId?: string): PhoneLayout {
+  return parseLayout(platform, result, { controlTap: true, resourceId })
 }
 
 function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): PhoneLayout {
