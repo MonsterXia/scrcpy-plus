@@ -79,6 +79,16 @@ export function workflowIdentity(inventory: unknown, device: string) {
   if (target?.status === 'stable') return target.connection
 }
 
+// A saved group must never silently follow a key to another attachment.
+// Android has its own physical attachment counter, even between ADB clients.
+export function groupConnection(inventory: unknown, device: string) {
+  if (!Array.isArray(inventory)) return
+  const target = inventory.find(item => isRecord(item) && item.key === device)
+  const generation = target?.connectionGeneration
+  if (target?.platform !== 'android' && (!Number.isSafeInteger(generation) || generation < 1)) return
+  return workflowIdentity(inventory, device)
+}
+
 export function canRetryFailure(row: DeviceReport) {
   const failure = row.steps.find((step) => !step.ok)
   return (

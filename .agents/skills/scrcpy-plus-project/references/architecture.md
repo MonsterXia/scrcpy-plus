@@ -193,7 +193,7 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 主窗口的[设备快捷键](../../../../docs/scrcpy-plus/workspace-shortcuts.md)由 `workspace/WorkspaceShortcuts.tsx` 在当前文档监听，保存到本机 `workspaceShortcuts`。经 `runWorkspaceShortcut` 将绑定和按键时的设备快照传给 `main/window/workspaceShortcuts.ts`。主进程复查主窗口文档、已保存的目标、稳定身份和连接状态。应用启动还要核对收藏和 Android 用户，重新解析启动入口。
 
-投屏组合由 `devices/DeviceGroups.tsx` 通过主窗口存储 `mirrorGroups` 管理，每组只保存名称、稳定身份和独立或合并布局。预览使用 `common/mirrorGroup.ts`，确认后刷新清单并经 `restoreMirrorGroup` 调用 `main/window/restoreGroup.ts`。主进程只接受预览中明确可用的成员，再核对当前身份、连接代次和会话编号。已占用窗口不重启，其他成员可部分成功。布局锁定该批窗口。合并会将组外窗口拆出，独立会拆开整个当前合并窗口，均不停止其他投屏。模拟步骤见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
+投屏组合由 `devices/DeviceGroups.tsx` 通过主窗口存储 `mirrorGroups` 管理，每组保存名称、稳定身份和独立或合并布局。首次在自动化面板显式关联时，`useWorkflowGroup.ts` 给旧组合补本机 UUID。`workflowLibrary.ts` 仅在脚本库条目上保存 `groupId`，`workflowGroupSelection.ts` 按身份预选，`workflowRetry.ts` 复核本次勾选的连接快照。关联和载入不调用投屏恢复。预览使用 `common/mirrorGroup.ts`，确认后刷新清单并经 `restoreMirrorGroup` 调用 `main/window/restoreGroup.ts`。主进程只接受预览中明确可用的成员，再核对当前身份、连接代次和会话编号。已占用窗口不重启，其他成员可部分成功。布局锁定该批窗口。合并会将组外窗口拆出，独立会拆开整个当前合并窗口，均不停止其他投屏。模拟步骤见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
 
@@ -315,7 +315,7 @@ Android 和鸿蒙只在前台投屏时请求保持亮屏。`devices/android.ts` 
 
 ## Agent 自动化服务与 CLI
 
-桌面「安装项目应用」从 `AutomationPanel.tsx` 冻结所选目标，`DeploymentDialog.tsx` 通过 preload 的 `projectDeployment` 调用 `mcpDesktop.ts` 注册的主窗口 IPC。`src/main/lib/deployment/` 使用 `parseProject`、`mappedApp`、原生选包、受限 ZIP 元数据和一次性预览 ID。Android 上传及安装前复核连接与当前用户。鸿蒙 HAP 在 HDC 安装派发前复核连接代次，并在同一连接回读应用和版本。安装路径和逐台结果只在本次会话使用。详见[项目部署](../../../../docs/scrcpy-plus/automation/deployment.md)。
+桌面「安装项目应用」从 `AutomationPanel.tsx` 冻结所选目标，`DeploymentDialog.tsx` 通过 preload 的 `projectDeployment` 调用 `mcpDesktop.ts` 注册的主窗口 IPC。`src/main/lib/deployment/` 使用 `parseProject`、`mappedApp`、原生选包、受限 ZIP 元数据和一次性预览 ID。Android 上传及安装前复核连接与当前用户。鸿蒙 HAP 在 HDC 安装派发前复核连接代次，并在同一连接回读应用和版本。iPhone 接收用户已签名的 IPA，借助配套的 `native/ios-device/workspace.py` 对指定 Bundle ID 做配对查询，在连接应用服务、AFC 上传及安装派发前核对 USB 连接编号。安装路径和逐台结果只在本次会话使用。详见[项目部署](../../../../docs/scrcpy-plus/automation/deployment.md)。
 
 `src/main/automation/profile.ts` 在主入口最先配置产品名和显式 profile，必须早于 store 和单实例锁。`src/main/index.ts` 在 ready 阶段建立 `runtime.ts`/`service.ts`，向 `lifecycle.ts` 注册 `server.ts` 的启动回调，然后绑定工作区设备事件，`lifecycle.ts` 负责启动中退出和正常关闭。GUI IPC 仍保持既有校验，自动化只通过已注册 schema 调用；已开放状态、发现、会话 lease、截图和输入。`controller.ts`/`sessions.ts` 共享 GUI 与自动化 owner；窗口通过注入的 hooks 保留 sender 检查，GUI 关窗若有 lease 则隐藏；实际销毁才释放。`frameBridge.ts` 仅向已注册当前 mainFrame 请求画布截图，renderer `AutomationFrameSource.ts` 记录真实呈现序号/时间，`frames.ts` 保留已导出引用与动作后屏障。Android/Harmony 输入进入同设备门禁，Harmony trusted API 绑定真实捕获 lease；不伪造 IPC event。`wire.ts` 的有界二进制响应由 CLI 原子落盘。`src/common/automation/` 为机器契约及能力，`src/automation/{discovery,client,phoneClient}.ts` 负责服务发现、鉴权请求和手机操作请求。`src/cli/` 与 `src/mcp/` 通过这些模块访问服务，不加载设备库。`script/build-cli.mjs` 生成独立客户端包，`script/build.mjs` 纳入该步骤。当前范围与定位见 [维护记录](../../../../docs/maintenance/agent-automation.md)。
 
@@ -356,6 +356,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 `src/automation/clientIdentity.ts` 统一生成 `phone.<uuid>` 交互身份和 `phone.workflow.<uuid>` 脚本身份，同步点击也用后者。服务鉴权和 v1 请求校验通过后按 `clientId` 识别角色，供请求上下文和租约复用。角色不作为请求字段或授权凭证。`sessions.ts` 拒绝竞争的脚本和其他输入，用户手动接管后停止余下的自动输入。iPhone 自动启动视频、断线恢复和解码失败回退通过 `AutomationWindowObserver.automaticVideo` 进入同一设备队列。只有用户输入或手动切换视频才走 `input` 触发接管。
 
 `Devices.tsx` 打开 `AutomationPanel.tsx`，经 preload 同名 `phoneWorkflow` IPC 调用 `desktopWorkflow.ts`。脚本库使用单独的 `data/phone-workflows.json`，参数与运行时绑定不经通用日志。`nativeMirrorInput` 和鸿蒙的 `touchDown`、`touchUp`、`screencastInput`、投屏系统键成功后交给 `mirrorRecording.ts`，鸿蒙触摸额外携带已绘制的物理尺寸或取消标识。只收集已选 GUI 来源的动作，文本转变量，后端自动化输入不进入录制。Android 与 HarmonyOS 录制开始和状态轮询时，`recordingLayout.ts` 从 `runtime.ts` 绑定的同一投屏连接预读层级，只缓存短时命中区域和安全候选。iOS 的 WebDriverAgent 会串行处理层级读取与触控，录制时不预读。输入开始即消费快照，按下和松开都命中同一控件后，`phoneWorkflow` 的 `finish` 才在脚本外返回 `captured.suggestions`。编辑器按步骤对象关联推荐，只有用户确认的文字和类型能进入脚本。手动填写的 Android `resourceId` 由共享 `workflow.ts` 校验，`phoneLayout.ts` 按原始节点核对唯一目标，`phone.ts` 在派发前复核前台包与完整层级。见[脚本契约](../../../../docs/scrcpy-plus/automation/workflows.md)。
+
+`WorkflowLibrary.tsx` 从当前文件夹打开 `WorkflowShare.tsx`。同一 IPC 的 `project-preview-export`、`project-preview-import` 由主进程 `projectTransfer.ts` 暂存一次预览，`project-save-export`、`project-save-import` 和 `project-discard` 只按此次编号操作。`workflowFiles.ts` 从主窗口系统对话框取得路径，`projectFiles.ts` 负责[项目清单](../../../../docs/scrcpy-plus/automation/project-files.md)和受限的脚本文件，`workflowLibrary.ts` 复查重名后一次写入本机脚本库。
 
 桌面 `phoneWorkflow` 的 `run.checkpoint` 是仅本轮生效的步骤编号。`workflowRunner` 在每台设备该步骤成功后，借原脚本租约调用 `AutomationController.checkpoint` 等待新帧。结果与可复制报告分开，`CheckpointResults` 将静态画面交给对比视图，关闭时清除本轮全部检查点图像。
 

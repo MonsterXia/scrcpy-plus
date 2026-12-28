@@ -6,13 +6,21 @@ import type { PhonePlatform } from './phone'
 import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpointBaseline'
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
+import type { ProjectFileCommand, ProjectPreview } from './projectFiles'
 import type { RepairPreview } from './workflowRepair'
 import type { ReportLogs } from '../problemReport'
+
+export interface FailureApp {
+  name: string
+  index: number
+}
 
 export interface SavedWorkflow {
   name: string
   script: Workflow
   folder?: string
+  // This reference belongs to the local library, outside the portable script.
+  groupId?: string
 }
 export interface WorkflowFolder {
   id: string
@@ -42,13 +50,14 @@ export type WorkflowVariableRow = {
   values: Record<string, string>
 }
 export type WorkflowCommand =
+  | ProjectFileCommand
   | { command: 'preview-repair'; runId: number; row: number; script: Workflow }
   | { command: 'save-repair'; runId: number; row: number; script: Workflow; id: string; name: string }
   | { command: 'reject-repair'; runId: number; row: number }
   | BaselineCommand
   | { command: 'drafts' }
   | { command: 'reject-draft'; id: string }
-  | ({ command: 'save-draft'; id: string } & SavedWorkflow)
+  | { command: 'save-draft'; id: string; name: string; script: Workflow }
   | { command: 'import-file' }
   | { command: 'export-file'; script: Workflow }
   | { command: 'history'; script?: Workflow }
@@ -76,6 +85,7 @@ export type WorkflowCommand =
   | {
       command: 'run'
       devices: string[]
+      groupConnections?: string[]
       script: Workflow
       parallelism: number
       captureFailures?: boolean
@@ -107,6 +117,7 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  projectPreview?: ProjectPreview
   repair?: RepairPreview
   baselines?: BaselineEntry[]
   baseline?: BaselineImage
@@ -117,7 +128,7 @@ export interface WorkflowResponse {
   historyFailed?: boolean
   issueText?: string
   issueId?: string
-  issueLogs?: (ReportLogs & { start: number; end: number }) | 'unavailable' | 'tooLarge'
+  issueLogs?: (ReportLogs & { start: number; end: number; application?: FailureApp }) | 'unavailable' | 'tooLarge'
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo

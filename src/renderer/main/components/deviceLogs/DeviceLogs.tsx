@@ -5,6 +5,8 @@ import Viewer from '@scrcpy-plus/ui-log-viewer/react'
 import type LogViewer from '@scrcpy-plus/ui-log-viewer'
 import type { IEntry } from '@scrcpy-plus/ui-log-viewer'
 import type { DeviceLogEntry } from 'common/types'
+import type { ReportTrace } from 'common/problemReport'
+import { parseLogExceptions } from 'common/logExceptions'
 import dateFormat from '@scrcpy-plus/utilities/dateFormat'
 import download from '@scrcpy-plus/utilities/download'
 import { copyText } from 'share/renderer/lib/clipboard'
@@ -17,11 +19,32 @@ import { deviceLogsPage } from '../../workspace'
 import { limit, viewerEntry, viewerFilter, formatLog, type LogFilter } from './logHistory'
 import Style from './DeviceLogs.module.scss'
 
+const maxReportChars = 2 * 1024 * 1024
+type ReportRow = IEntry & { recordId?: number }
+
+function reportTraces(all: ReportRow[], filtered: ReportRow[], remaining: number): ReportTrace[] | 'tooLarge' {
+  // Parse in reception order. Dropping hidden rows first could join unrelated
+  // frames, or turn a partially filtered exception into a complete one.
+  const visible = new Set(filtered.map(row => row.recordId))
+  const traces: ReportTrace[] = []
+  for (const { kind, time, processName, processLabel, pid, indices, lines } of parseLogExceptions(all)) {
+    if (kind === 'partial' || !processName) continue
+    if (processLabel !== String(pid) && processLabel !== processName) continue
+    if (!indices.every(i => all[i].recordId !== undefined && visible.has(all[i].recordId))) continue
+    remaining -= processName.length + lines.reduce((n, line) => n + line.length + 1, 0)
+    if (remaining < 0) return 'tooLarge'
+    const end = new Date(all[indices[indices.length - 1]].date).getTime()
+    traces.push({ kind, time, end, processName, lines })
+  }
+  return traces
+}
+
 export default observer(function DeviceLogs() {
   const device = store.toolDevice?.key
   const android = store.toolDevice?.platform === 'android'
   const active = store.panel === deviceLogsPage
   const viewer = useRef<LogViewer>(null)
+  const sequence = useRef(0)
   const [filter, setFilter] = useState<LogFilter>({})
   const identityField = android ? 'pid' : 'processName'
   const identityLabel = t(android ? 'androidLogPid' : 'processName')
@@ -67,7 +90,8 @@ export default observer(function DeviceLogs() {
   }
   function append(entry: DeviceLogEntry, segment: number) {
     if (!viewer.current) return
-    viewer.current.append({ ...viewerEntry(entry, android), segment })
+    const row = { ...viewerEntry(entry, android), segment, recordId: ++sequence.current }
+    viewer.current.append(row)
     // Parse only while open and batch a burst of stream events into one scan.
     if (exceptions && !refresh.current) {
       refresh.current = setTimeout(() => {
@@ -85,7 +109,7 @@ export default observer(function DeviceLogs() {
     jump.current = undefined
   }, [displayFilter])
   const stream = useLogStream(device, paused, { clear, append })
-  useLayoutEffect(() => main.on('requestReportLogs', (request: string, key: string) => {
+  useLayoutEffect(() => main.on('requestReportLogs', (request: string, key: string, includeTraces?: boolean) => {
     const reply = (data: Parameters<typeof main.replyReportLogs>[1]) => {
       void main.replyReportLogs(request, data).catch(() => {})
     }
@@ -95,11 +119,12 @@ export default observer(function DeviceLogs() {
     }
     const rows: { text: string; time: number }[] = []
     let length = 0
-    for (const row of viewer.current.snapshot('filtered')) {
+    const filtered = viewer.current.snapshot('filtered')
+    for (const row of filtered) {
       const text = formatLog(row)
       const time = new Date(row.date).getTime()
       length += text.length + 1
-      if (!Number.isFinite(time) || length > 2 * 1024 * 1024) {
+      if (!Number.isFinite(time) || length > maxReportChars) {
         reply('tooLarge')
         return
       }
@@ -111,7 +136,10 @@ export default observer(function DeviceLogs() {
       [t('tag'), filter.tag],
       [t('deviceLogSearchMessage'), filter.message],
     ].filter(([, value]) => value?.trim()).map(([name, value]) => name + ' · ' + value).join(' / ')
-    reply({ stream: stream.id, rows, conditions })
+    const snapshot = { stream: stream.id, rows, conditions }
+    if (includeTraces !== true) return reply(snapshot)
+    const traces = filtered.length ? reportTraces(viewer.current.snapshot('all'), filtered, maxReportChars - length) : []
+    reply(traces === 'tooLarge' ? traces : { ...snapshot, traces })
   }))
 
   function save(scope: 'filtered' | 'all') {

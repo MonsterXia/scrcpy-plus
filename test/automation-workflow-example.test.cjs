@@ -91,7 +91,8 @@ test('offline example editing preserves drafts and existing steps until an expli
   const calls = []
   const Panel = render('src/renderer/main/components/devices/AutomationPanel.tsx',
     { 'common/util': { t: key => key } },
-    { main: { phoneWorkflow: async request => { calls.push(request); return {} } }, getComputedStyle }).default
+    { main: { getMainStore: async () => [], phoneWorkflow: async request => { calls.push(request); return {} } },
+      getComputedStyle }).default
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   t.after(() => React.act(async () => root.unmount()))
   const find = selector => document.querySelector(selector)

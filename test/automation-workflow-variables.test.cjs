@@ -5,7 +5,7 @@ const load = require('./helpers/load-automation.cjs')
 const fixture = require('./helpers/workflow-fixture.cjs')
 const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
 const { WorkflowRetry } = load('src/main/automation/workflowRetry.ts')
-const { variableTarget } = load('src/common/automation/workflowRetry.ts')
+const { groupConnection, variableTarget } = load('src/common/automation/workflowRetry.ts')
 const { variableRowError } = load('src/common/automation/workflowVariables.ts')
 const { PhoneAutomation } = load('src/mcp/workflowTools.ts')
 
@@ -79,6 +79,19 @@ function setup(hooks = {}) {
     fingerprints: devices => devices.map(key => variableTarget(flow.devices, key)),
   }
 }
+
+test('a group checks every row preview before leasing and binds inputs in group order', async () => {
+  const f = setup()
+  const devices = [beta, alpha]
+  const groupConnections = devices.map(key => groupConnection(f.devices, key))
+  const variableTargets = f.fingerprints(devices)
+  const options = { devices, variables, variableRows: [a, b], groupConnections, variableTargets, parallelism: 1 }
+  const stale = await f.run(steps, { ...options, variableTargets: [variableTargets[0], 'stale'] })
+  assert.equal(stale.error, 'NOT_FOUND')
+  assert.deepEqual(f.calls.map(([op]) => op), ['devices.list'])
+  assert.equal((await f.run(steps, options)).report.passed, true)
+  assert.deepEqual(f.writes, [[beta, 'test-beta'], [beta, 'test-city'], [alpha, 'test-alpha'], [alpha, 'test-default']])
+})
 
 test('parallel input follows device keys, merges defaults once and retains no row data for a retry or report', async () => {
   const barrier = Promise.withResolvers()
@@ -252,13 +265,13 @@ test('a renderer preview cannot bypass initial binding on retry or expose values
     if (op === 'devices.list') return { devices: [target] }
     assert.equal(op, 'sessions.wait')
   }
-  const first = retry.begin(run, undefined, call, targets)
+  const first = retry.begin(run, undefined, call, undefined, targets)
   const bound = first.requestFor(alpha)
   await bound('devices.list', {})
   await bound('sessions.wait', {})
   const info = first.finish({ results: [{ device: alpha, passed: false,
     steps: [{ ok: false, outcome: 'not-started', code: 'ASSERTION_FAILED' }] }] }, false)
-  const unbound = retry.begin(run, info.id, call, targets).requestFor(alpha)
+  const unbound = retry.begin(run, info.id, call, undefined, targets).requestFor(alpha)
   await assert.rejects(unbound('input.text', { text: 'test-not-sent' }), { code: 'NOT_FOUND' })
 
   const gate = Promise.withResolvers()

@@ -28,6 +28,7 @@ async function editor(t) {
   })
   let running
   const main = {
+    getMainStore: async () => [],
     phoneWorkflow(request) {
       const result = handle(request)
       if (request.command === 'run') running = result

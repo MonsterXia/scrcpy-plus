@@ -4,20 +4,22 @@ import { getCurrentDevice } from '../devices'
 import { ProjectDeployment } from './deployment'
 import { androidDeployment } from './android'
 import { harmonyDeployment } from './harmony'
+import { iosDeployment } from './ios'
 import { t } from '../../../common/util'
+
+const adapters = { android: androidDeployment, harmony: harmonyDeployment, ios: iosDeployment }
 
 export function desktopDeployment(contents: WebContents) {
   return new ProjectDeployment({
     current: getCurrentDevice,
-    adapters: { android: androidDeployment, harmony: harmonyDeployment },
+    adapters,
     async choose(platform) {
       const window = BrowserWindow.fromWebContents(contents)
       if (!window || window.isDestroyed()) throw Error('Window unavailable')
+      const name = { android: t('deployChooseApk'), harmony: t('deployChooseHap'), ios: t('deployChooseIpa') }[platform]
       const result = await dialog.showOpenDialog(window, {
         properties: ['openFile'],
-        filters: [platform === 'harmony'
-          ? { name: t('deployChooseHap'), extensions: ['hap'] }
-          : { name: t('deployChooseApk'), extensions: ['apk'] }],
+        filters: [{ name, extensions: [adapters[platform].extension.slice(1)] }],
       })
       if (!result.canceled && result.filePaths.length === 1) return result.filePaths[0]
     },
