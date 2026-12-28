@@ -106,12 +106,18 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
         async pushServer(_adb, stream) { const reader = stream.getReader(); assert.equal((await reader.read()).value.toString(), 'source-built-server-fixture') },
         async start(adb, _path, options) {
           assert.equal(options.value.videoCodec, 'h264'); assert.equal(options.value.audio, false)
-          const client = { serial: adb.serial, options: options.value, calls: [], closed: false,
+          // Simulate a live wireless video channel separately from ADB and control.
+          const videoEnd = adb.transport.wireless ? Promise.withResolvers() : undefined
+          const client = { serial: adb.serial, options: options.value, calls: [], closed: false, videoEnd,
             output: { pipeTo: async () => {} }, videoStream: Promise.resolve({ width: 1000, height: 2000,
               metadata: {}, stream: devices.find(device => device.serial === adb.serial)?.video ??
-                { async *[Symbol.asyncIterator]() { yield { type: 'configuration', data: config }; yield { type: 'data', data: key, keyframe: true, pts: 10n } } } }),
+                { async *[Symbol.asyncIterator]() {
+                  yield { type: 'configuration', data: config }
+                  yield { type: 'data', data: key, keyframe: true, pts: 10n }
+                  if (videoEnd) await videoEnd.promise
+                } } }),
             controller: { injectTouch: async input => client.calls.push(input), injectKeyCode: async input => client.calls.push(input), setClipboard: async input => client.calls.push(input) },
-            async close() { this.closed = true },
+            async close() { this.closed = true; videoEnd?.resolve() },
           }; clients.push(client); return client
         },
       },
@@ -207,7 +213,7 @@ function attachmentFixture(t, withUsb = false) {
         const transportId = state.openTransport ?? state.local.find(device => device.serial === serial)?.transportId
         const gone = Promise.withResolvers()
         state.disconnect = gone.resolve
-        return { serial, transport: { serial, transportId }, disconnected: gone.promise, close: async () => gone.resolve() }
+        return { serial, transport: { serial, transportId, wireless: !!wireless }, disconnected: gone.promise, close: async () => gone.resolve() }
       },
     },
   })
@@ -522,6 +528,37 @@ test('wireless Android rejects queued manual input and stale cleanup on loss, am
   }
 })
 
+for (const end of ['disconnected', 'error']) test('wireless Android blocks queued input after video alone ends with ' + end, async t => {
+  const f = attachmentFixture(t), states = []
+  f.state.local = [networkRow()]
+  const { wireless: [target] } = await f.android.discoverAndroid()
+  const mirror = new f.AndroidMirror(target)
+  t.after(() => mirror.close())
+  const display = await startPainted(mirror, state => states.push(state))
+  assert.equal(states.at(-1), 'connected')
+  await mirror.input({ type: 'touch', action: 'down', x: .5, y: .5 }, display)
+  const pending = Promise.withResolvers()
+  mirror.inputTail = pending.promise
+  const queued = Promise.allSettled([
+    mirror.input({ type: 'text', text: 'queued' }, display),
+    mirror.input({ type: 'key', keyCode: 4 }, display),
+    mirror.input({ type: 'touch', action: 'up' }),
+  ])
+  const client = f.clients[0]
+  if (end === 'error') client.videoEnd.reject(Error('video lost'))
+  else client.videoEnd.resolve()
+  await new Promise(setImmediate)
+  assert.equal(states.at(-1), end)
+  pending.resolve()
+  const results = await queued
+  assert.equal(client.calls.length, 1)
+  assert.ok(results.every(result => result.status === 'rejected'))
+  mirror.framePainted(display.geometryEpoch)
+  assert.equal(mirror.hasPaintedDisplay(display), false)
+  assert.equal(client.closed, true)
+  assert.equal(await f.android.isCurrentWirelessAndroid(target.key, target.androidAttachment), true)
+})
+
 test('wireless Android rechecks an unobserved descriptor change before a startup cleanup shell', async t => {
   const f = attachmentFixture(t), row = networkRow()
   f.state.local = [row]
@@ -702,9 +739,9 @@ test('Android mirroring asks the USB scrcpy server to stay awake with cleanup en
   assert.equal(f.clients[0].closed, true)
 })
 
-async function startPainted(mirror) {
+async function startPainted(mirror, onState = () => {}) {
   const frames = []
-  await mirror.start(frame => frames.push(frame), () => {})
+  await mirror.start(frame => frames.push(frame), onState)
   await new Promise(setImmediate)
   const { width, height, geometryEpoch, keyFrame } = frames.at(-1)
   assert.ok(keyFrame && geometryEpoch > 0)

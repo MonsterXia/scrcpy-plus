@@ -791,6 +791,7 @@ export class AndroidMirror {
       }, 10000)
       void (async () => {
         const stream = new H264Stream()
+        let terminal = 'disconnected'
         try {
           for await (const packet of video.stream) {
             if (this.closed || (this.wireless && !this.lease?.current())) break
@@ -809,8 +810,14 @@ export class AndroidMirror {
             frame({ width: this.width, height: this.height, data: packet.data, h264, timestamp: packet.type === 'data' ? Number(packet.pts ?? 0n) : 0,
               config, keyFrame: packet.type === 'data' && packet.keyframe === true, reset: changed, geometryEpoch: this.geometryEpoch })
           }
-          if (!this.closed) { this.clearPaintDeadline(); state('disconnected') }
-        } catch { if (!this.closed) { this.clearPaintDeadline(); state('error') } }
+        } catch { terminal = 'error' }
+        if (this.closed) return
+        // The video stream can end while ADB and the control socket are
+        // still live. close() synchronously fences queued wireless input,
+        // including touch releases, before publishing the terminal state.
+        if (this.wireless) void this.close().catch(error => console.warn('Wireless video cleanup failed', error))
+        else this.clearPaintDeadline()
+        state(terminal)
       })()
     } catch (error) { await this.close(); throw error }
   }

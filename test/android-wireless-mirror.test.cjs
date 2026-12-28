@@ -115,9 +115,13 @@ test('wireless windows allow manual input only and cannot reconnect, install, re
     await assert.rejects(call(...args))
   }
   const key = { type: 'key', keyCode: 4, display: { width: 720, height: 1280, rotation: 0, geometryEpoch: 1 } }
+  backends[0].state('authorizing')
+  assert.equal(nativeMirrors.getSources(7)[0].window, win)
+  backends[0].state('connected')
   await call('nativeMirrorInput', key)
   assert.equal(backends[0].inputs.length, 1)
   backends[0].state('disconnected')
+  assert.equal(nativeMirrors.getSources(7).length, 0)
   await assert.rejects(call('nativeMirrorInput', key))
   await assert.rejects(call('nativeMirrorOpen'))
   assert.equal(backends.length, 1)

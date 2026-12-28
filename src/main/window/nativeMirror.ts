@@ -103,7 +103,7 @@ class NativeMirrors {
   // windows and automation see the regular sources exclusively.
   getSources(attachment?: number) { return [...this.sessions.values()].filter(s =>
     inUse(s) && s.info.wireless?.attachment === attachment &&
-    (!s.info.wireless || ['starting', 'running'].includes(s.info.state)))
+    (!s.info.wireless || ['starting', 'authorizing', 'running'].includes(s.info.state)))
     .map(session => ({ window: session.window, platform: session.target.platform, deviceKey: session.info.deviceKey, heading: session.target.mirrorHeading,
       claimGui: () => session.automation?.guiOpened(false) })) }
   // Query only an existing GUI on the very same ADB transport. A missed reply
