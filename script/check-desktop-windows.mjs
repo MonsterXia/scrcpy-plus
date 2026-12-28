@@ -23,7 +23,8 @@ try {
   await seed('screencast', { scale: 0.75, alwaysOnTop: true })
   await seed('window', {
     main: { bounds: { x: 0, y: 0, width: 980, height: 650 } },
-    ['screencast-' + encodeURIComponent('fixture/一')]: { bounds: { x: 40, y: 80, width: 440, height: 430 } },
+    'screencast-fixture-one': { bounds: { x: 40, y: 80, width: 440, height: 430 } },
+    ['screencast-' + encodeURIComponent('fixture/二')]: { bounds: { x: 40, y: 80, width: 440, height: 430 } },
   })
 
   // Exercise the regular root package, its production page and its shutdown handlers.

@@ -72,8 +72,9 @@ exports.screencastMain = function (
     }
   }
   const windowBoundary = {
-    create() {
+    create(options) {
       const win = new EventEmitter()
+      win.options = options
       let destroyed = false
       win.isDestroyed = () => destroyed
       win.getBounds = () => ({ x: 0, y: 0, width: 500, height: 640 })

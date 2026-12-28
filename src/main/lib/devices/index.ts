@@ -13,6 +13,9 @@ let current = new Map<string, ITarget>()
 
 // Removing one of two identical serials does not reveal which phone remains.
 const conflicts = new Set<string>()
+export function hasIdentityConflict(id: string) {
+  return conflicts.has(id)
+}
 let history: { set: (key: string, value: string[]) => void } | undefined
 let dirty = false
 

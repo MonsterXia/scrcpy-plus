@@ -18,6 +18,7 @@ interface Tile {
   view: WebContentsView
   contents: WebContents
   visible: boolean
+  restorePlacement?: () => void
   hide(): void
   label(): void
   enterFullscreen(): void
@@ -48,6 +49,7 @@ function attach(source: MirrorSource, parent: windows.MirrorWindow) {
     view,
     contents: view.webContents,
     visible: !child.isMinimized(),
+    restorePlacement: child.holdMirrorPlacement?.(),
     hide: () => child.hide(),
     label: () =>
       view.webContents.send('mergedMirrorLabel', source.heading, toolInset, header),
@@ -104,6 +106,7 @@ function release(tile: Tile) {
   if (child.isDestroyed() || contents.isDestroyed()) return
   view.setVisible(true)
   child.contentView.addChildView(view)
+  tile.restorePlacement?.()
   const [width, height] = child.getContentSize()
   view.setBounds({ x: 0, y: 0, width, height })
   contents.send('mergedMirrorLabel', null)

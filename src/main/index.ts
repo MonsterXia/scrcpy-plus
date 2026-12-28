@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
 import log from 'share/common/log'
 import { getUserDataPath } from 'share/main/lib/util'
-import { getWin } from 'share/main/lib/window'
+import { getWin, setDefaultOptions } from 'share/main/lib/window'
 import { init as initTerminal } from 'share/main/window/terminal'
 import { initMcpDesktop } from './automation/mcpDesktop'
 import { attachAutomationLifecycle } from './automation/lifecycle'
@@ -38,6 +38,7 @@ logger.info('start')
 app.on('ready', () => {
   logger.info('app ready')
   devices.initIdentityHistory(getMainStore())
+  setDefaultOptions({ hasMirrorConflict: devices.hasIdentityConflict })
   initUpdater()
   initTerminal()
   void initHdc().catch(error => logger.error('Failed to initialize HDC', error))
