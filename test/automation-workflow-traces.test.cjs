@@ -8,7 +8,10 @@ const { React, setup, load: render } = require('./helpers/workspace-renderer.cjs
 
 const time = Date.UTC(2026, 1, 1)
 const pkg = 'com.example.app'
-const project = { apps: { check: { android: pkg, harmony: 'org.example.app' } } }
+const project = {
+  apps: { check: { android: pkg, harmony: 'org.example.app' } },
+  controls: { next: { android: { resourceId: pkg + ':id/next' }, harmony: { label: 'Next' } } },
+}
 const steps = [
   { action: 'open_app', app: 'check' },
   { action: 'assert_app', platform: 'ios', name: 'com.example.application' },
@@ -73,6 +76,16 @@ test('the app is resolved from executed original indices on the bound platform, 
   }
   const { application } = await fixture([{ action: 'tap', resourceId: pkg + ':id/check' }]).read()
   assert.deepEqual(application, { name: pkg, index: 1 })
+})
+
+test('a mapped Android resource ID supersedes a previous target, while a label supplies no package', async () => {
+  const script = [{ action: 'open_app', name: 'com.prior.app' }, { action: 'tap', control: 'next' }]
+  const android = await fixture(script).read()
+  assert.deepEqual(android.application, { name: pkg, index: 2 })
+  assert.equal(android.traces[0].lines[0], 'match A')
+  const harmony = await fixture(script, 'harmony').read()
+  assert.deepEqual(harmony.application, { name: 'com.prior.app', index: 1 })
+  assert.deepEqual(harmony.traces, [])
 })
 
 test('candidates are unselected and time bounded, and only checked edits join the manual description', async t => {

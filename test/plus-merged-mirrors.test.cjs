@@ -5,7 +5,12 @@ const load = require('./helpers/load-automation.cjs')
 
 function fixture() {
   let id = 0,
-    host
+    host, handleFrame
+  const owners = new Map()
+  const screen = Object.assign(new EventEmitter(), {
+    area: { x: 0, y: 0, width: 1280, height: 800 },
+    getDisplayMatching: () => ({ workArea: screen.area }),
+  })
   const children = () => {
     const all = new Set()
     return {
@@ -40,6 +45,12 @@ function fixture() {
         win.emit('resize')
       },
       setMinimumSize() {},
+      getMinimumSize: () => [320, 200],
+      getTitle: () => 'mirror',
+      setMenu() {},
+      setOpacity(value) { this.opacity = value },
+      getOpacity() { return this.opacity ?? 1 },
+      destroy() { win.destroyed = true; win.emit('closed') },
       isAlwaysOnTop: () => !!win.pinned,
       setAlwaysOnTop: (value) => {
         win.pinned = value
@@ -70,21 +81,31 @@ function fixture() {
     })
   }
   const api = load('src/main/window/mergedMirrors.ts', {
-    electron: {
-      screen: {
-        getDisplayMatching: () => ({
-          workArea: { x: 0, y: 0, width: 1280, height: 800 },
-        }),
-      },
-    },
+    electron: { screen },
     'share/main/lib/window': { create: () => (host = makeWindow()) },
   })
+  load('src/main/window/mirrorFrame.ts', {
+    electron: { screen, BrowserWindow: function () { return makeWindow() },
+      ipcMain: { handle(name, callback) {
+        assert.equal(name, 'mirrorFrame')
+        handleFrame = callback
+      } },
+    },
+    'share/main/lib/window': {
+      mirrorOwner: sender => owners.get(sender),
+      pageContents: owner => owner.mirrorView.webContents,
+      mirrorsIn: host => [...owners.values()].filter(w => !w.isDestroyed() && (w.mirrorHost ?? w) === host),
+    },
+  }).initMirrorFrame()
   function source(platform) {
     const window = makeWindow(),
       webContents = Object.assign(new EventEmitter(), {
+        mainFrame: {},
         isDestroyed: () => false,
+        isFocused() { return !!this.focused },
         focus() { this.focused = true },
         send(_event, value, inset) {
+          if (_event === 'mirrorFrameChanged') { this.frame = value; return }
           this.label = value
           this.toolInset = inset
         },
@@ -99,6 +120,7 @@ function fixture() {
       },
     }
     window.mirrorView = view
+    owners.set(webContents, window)
     window.syncMirrorPin = () => {
       const current = window.mirrorHost ?? window
       webContents.pin = { windowId: current.id, pinned: current.isAlwaysOnTop() }
@@ -115,11 +137,168 @@ function fixture() {
   return {
     ...api,
     source,
+    screen,
+    frame(s, action, extra, senderFrame) {
+      const sender = s.view.webContents
+      return handleFrame({ sender, senderFrame: senderFrame ?? sender.mainFrame }, action && {
+        windowId: (s.window.mirrorHost ?? s.window).id, action, ...extra,
+      })
+    },
     get host() {
       return host
     },
   }
 }
+
+test('borderless keeps the same live view, bounds dragging to a display and restores via keyboard', async () => {
+  const f = fixture()
+  const s = f.source('harmony'), original = s.window, contents = s.view.webContents
+  const before = original.getBounds()
+  original.setAlwaysOnTop(true)
+  original.setOpacity(0.8)
+  assert.throws(() => f.frame(s, 'enter', {}, {}), /Invalid mirror document/)
+  f.frame(s, 'enter', { windowId: -1 })
+  assert.deepEqual(contents.frame, { windowId: original.id, borderless: false })
+  f.frame(s, 'enter')
+  const frame = original.mirrorHost
+  assert.equal(original.visible, false)
+  assert.equal(s.view.parent, frame.contentView)
+  assert.equal(frame.isAlwaysOnTop(), true)
+  assert.equal(frame.getOpacity(), 0.8)
+  assert.deepEqual(contents.frame, { windowId: frame.id, borderless: true })
+  await original.focusMirrorTile()
+  assert.equal(contents.focused, true)
+  assert.throws(() => f.frame(s, 'move', { x: Infinity, y: 10 }), /Invalid pointer/)
+  f.frame(s, 'move', { x: 15, y: 10 })
+  f.frame(s, 'drag', { x: 145, y: 3000 })
+  const moved = { ...before, x: 130, y: 50 }
+  assert.deepEqual(frame.getBounds(), moved)
+  frame.emit('blur')
+  f.frame(s, 'drag', { x: 40, y: 30 })
+  assert.deepEqual(frame.getBounds(), moved)
+  f.frame(s, 'resize', { x: 15, y: 10 })
+  f.frame(s, 'drag', { x: 65, y: -50 })
+  assert.deepEqual(frame.getBounds(), { ...moved, width: 785, height: 690 })
+  f.frame(s, 'end')
+  f.screen.area = { x: -640, y: 0, width: 640, height: 480 }
+  f.screen.emit('display-removed')
+  assert.deepEqual(frame.getBounds(), f.screen.area)
+  frame.setOpacity(0.6)
+  frame.setAlwaysOnTop(false)
+  const exit = { code: 'KeyB', control: true, shift: true, type: 'keyDown' }
+  contents.emit('before-input-event', {}, { ...exit, shift: false })
+  assert.equal(original.visible, false)
+  let stopped = false
+  contents.emit('before-input-event', { preventDefault() { stopped = true } }, exit)
+  assert.equal(stopped, true)
+  assert.equal(frame.isDestroyed(), true)
+  assert.equal(original.visible, true)
+  assert.equal(original.getOpacity(), 0.6)
+  assert.equal(original.isAlwaysOnTop(), false)
+  assert.equal(s.view.parent, original.contentView)
+  assert.deepEqual(original.getBounds(), f.screen.area)
+  assert.equal(f.screen.listenerCount('display-removed'), 0)
+  assert.equal(f.screen.listenerCount('display-metrics-changed'), 0)
+  assert.deepEqual(contents.frame, { windowId: original.id, borderless: false })
+  f.frame(s, 'enter')
+  const second = original.mirrorHost
+  original.close()
+  assert.equal(second.isDestroyed(), true)
+  assert.equal(original.visible, false)
+})
+
+test('a retained lease hides the borderless window and reopens the same document', async () => {
+  const f = fixture(), s = f.source('android')
+  const { AutomationController } = load('src/main/automation/controller.ts')
+  const target = { key: s.deviceKey, platform: s.platform, name: 'mirror' }
+  const controller = new AutomationController({ instanceId: 'frame', ipc: { handle() {} },
+    discover: async () => ({ targets: [target], errors: [] }), open: async () => assert.fail('already open') })
+  const hook = controller.attach({ target, window: s.window, contents: s.view.webContents, gui: true,
+    close: async () => { s.window.close(); hook.closed() } })
+  const ctx = { clientId: 'borrower', deadline: Date.now() + 1000, signal: new AbortController().signal }
+  const lease = await controller.start(target.key, ctx)
+  f.frame(s, 'enter')
+  const frame = s.window.mirrorHost
+  assert.equal(frame.visible, true)
+  assert.equal(hook.closeRequested(), true)
+  assert.equal(frame.isDestroyed(), true)
+  assert.equal(s.window.visible, false)
+  assert.equal(s.view.parent, s.window.contentView)
+  assert.equal(s.view.webContents.isDestroyed(), false)
+  hook.guiOpened()
+  assert.equal(s.window.visible, true)
+  assert.equal(s.view.webContents.frame.borderless, false)
+  await controller.sessions.release(lease.sessionId, lease.leaseId, ctx)
+  assert.equal(s.window.isDestroyed(), false)
+})
+
+test('a borderless group returns all views before membership changes, close or split', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const f = fixture()
+  const sources = ['android', 'harmony', 'ios'].map(f.source)
+  const [a, b, c] = sources
+  for (const source of sources) f.frame(source)
+  f.frame(b, 'enter')
+  const independent = b.window.mirrorHost
+  f.showMergedMirrors(() => sources)
+  assert.equal(independent.isDestroyed(), true)
+  const host = f.host
+  const valid = f.pinMergedTile(a.deviceKey)
+  const recording = f.pinMergedTile(a.deviceKey, 'video')
+  const removedRecording = f.pinMergedTile(c.deviceKey, 'video')
+  f.frame(a, 'enter')
+  const frame = f.getMergedMirrorWindow(a.deviceKey)
+  assert.equal(valid(), false)
+  assert.equal(recording(), true)
+  const during = f.pinMergedTile(a.deviceKey, 'video')
+  for (const s of sources) {
+    assert.equal(s.view.parent, frame.contentView)
+    assert.deepEqual(s.view.webContents.frame, { windowId: frame.id, borderless: true })
+    assert.equal(Math.abs(s.view.rect.y), 0)
+  }
+  const before = frame.getBounds()
+  f.frame(b, 'resize', { x: 10, y: 10 })
+  f.frame(a, 'drag', { x: 120, y: 120 })
+  assert.deepEqual(frame.getBounds(), before)
+  f.frame(b, 'shrink')
+  assert.ok(frame.getBounds().width < before.width)
+  assert.equal(c.view.rect.x + c.view.rect.width, frame.getBounds().width)
+  a.window.mirrorRatio = 2
+  t.mock.timers.tick(250)
+  assert.ok(b.view.rect.width >= 184 && c.view.rect.width >= 184)
+  assert.equal(c.view.rect.x + c.view.rect.width, frame.getBounds().width)
+  f.frame(c, 'exit', { windowId: host.id })
+  assert.equal(f.getMergedMirrorWindow(), frame)
+  sources.pop()
+  t.mock.timers.tick(250)
+  assert.equal(frame.isDestroyed(), true)
+  assert.equal(f.getMergedMirrorWindow(), host)
+  assert.equal(c.view.parent, c.window.contentView)
+  assert.equal(removedRecording(), false)
+  assert.equal(recording(), true)
+  assert.equal(during(), true)
+  assert.equal(host.contentView.all.size, 2)
+  f.frame(a, 'enter')
+  f.getMergedMirrorWindow().close()
+  assert.equal(f.getMergedMirrorWindow(), host)
+  assert.equal(host.visible, true)
+  f.frame(b, 'enter')
+  b.view.webContents.focused = false
+  a.view.webContents.focused = false
+  f.frame(a, 'exit')
+  assert.equal(a.view.webContents.focused, true)
+  assert.equal(b.view.webContents.focused, false)
+  f.frame(b, 'enter')
+  const last = f.getMergedMirrorWindow()
+  f.closeMergedMirrors()
+  assert.equal(last.isDestroyed(), true)
+  assert.equal(recording(), false)
+  assert.equal(during(), false)
+  for (const s of sources) {
+    assert.equal(s.view.parent, s.window.contentView)
+    assert.deepEqual(s.view.webContents.frame, { windowId: s.window.id, borderless: false })
+  }
+})
 
 test('merge moves each original interactive document, preserves separate same-platform tiles and restores ownership', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] })

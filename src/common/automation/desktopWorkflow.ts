@@ -6,6 +6,7 @@ import type { PhonePlatform } from './phone'
 import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpointBaseline'
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
+import type { RepairPreview } from './workflowRepair'
 import type { ReportLogs } from '../problemReport'
 
 export interface FailureApp {
@@ -41,6 +42,9 @@ export function folderSubtree(folders: readonly WorkflowFolder[], id: string) {
 }
 export const maxSaved = 30
 export type WorkflowCommand =
+  | { command: 'preview-repair'; runId: number; row: number; script: Workflow }
+  | { command: 'save-repair'; runId: number; row: number; script: Workflow; id: string; name: string }
+  | { command: 'reject-repair'; runId: number; row: number }
   | BaselineCommand
   | { command: 'drafts' }
   | { command: 'reject-draft'; id: string }
@@ -100,6 +104,7 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  repair?: RepairPreview
   baselines?: BaselineEntry[]
   baseline?: BaselineImage
   drafts?: WorkflowDraft[]
@@ -147,6 +152,7 @@ export interface ReportPreview {
 }
 export interface WorkflowRunInfo {
   id: number
+  repairRows?: number[]
   retryOf?: number
   // Present when capture was requested, even after the renderer drops its
   // images. Indexed by result position, outside the copyable device report.

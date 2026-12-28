@@ -62,7 +62,7 @@ export class Recording {
     for (const [index, target] of this.targets)
       if (normalize(target.label).includes(prefix)) this.targets.delete(index)
   }
-  private echoesInput(label: string) {
+  echoesInput(label: string) {
     if (this.suppressSuggestions) return true
     const value = normalize(label)
     for (const [length, tags] of this.inputTags)

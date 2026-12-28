@@ -38,6 +38,8 @@ Preconditions:
 - **失败截图和报告预览**　再次载入示例，改用 `Android` 且不等待。勾选本次失败截图再运行，`example-failure` 中只有 iPhone 失败，现场图为 1080 × 2400，截图选项已复位。点 `flow-html`，`example-preview` 应按设备 1、2 展示，不含设备名称、标识、步骤参数或图片。按 Esc 后焦点回到导出按钮。本流程只验预览，不保存 HTML。
 - **重跑和返回**　只能勾选 iPhone，确认前不能重跑。确认并点 `flow-retry`，`example-retry` 指向原运行且只展示该台的断言失败，无截图。核对重跑只申请并释放了 iPhone 会话。两次示例及重跑均无输入或应用启动请求。点「返回设备」检查 `back-to-devices`。
 
+- **控件修复**　在同一临时配置中重新启动，选模拟 iPhone，用旧名称 Next 找不到按钮。中文深色的 `repair-local-zh` 比较本地候选 Continue，拒绝后检查原稿和输入计数不变。英文浅色下只勾选 Continue，`repair-share-en` 中复制的请求不得含其他控件、设备、变量值或脚本。模拟客户端回传候选 ID 和理由，核对 `repair-diff-en`。重名应阻止保存。改名另存副本，单独载入并重新勾选目标和填写变量，点击运行后 `repair-trial` 才能出现输入和通过结果。最后从脚本库载入原稿核对定位不变。
+
 ## Gotchas
 
 - `history-enabled` 在全新配置确认历史默认关闭，选择保留 20 条并检查 Esc 后的焦点。中文深色下的 `history-version` 按当前脚本版本核对首次与重跑、断言通过率及失败步骤。仅看重跑后取消清空，核对磁盘上全部摘要仍在，再确认清空并核对保留上限未变。设备服务使用上述模拟边界，摘要写入临时配置的 `data/phone-workflow-history.json`。

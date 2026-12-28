@@ -2,6 +2,7 @@
 import { AutomationFault } from '../common/automation/protocol'
 import { orientationOf, type RecordedAction } from '../common/automation/recording'
 import type { Direction, WorkflowStep } from '../common/automation/workflow'
+import type { ControlText } from '../common/automation/workflowProject'
 import { center, projectedTap, type TapFrame } from './phoneHit'
 import type { PhoneElement, PhoneLayout } from './phoneLayout'
 
@@ -27,6 +28,14 @@ export class StepFailure extends Error {
   }
 }
 
+// Only pointer resolution can confirm a missing locator. A lost mirror or
+// device can report the same NOT_FOUND code before the lookup happens.
+export class MissingTapTarget extends AutomationFault {
+  constructor(message: string) {
+    super('NOT_FOUND', message)
+  }
+}
+
 export function matchesText(layout: PhoneLayout, text: string) {
   const needle = text.trim().toLowerCase()
   return layout.text.some((label) => label.toLowerCase().includes(needle))
@@ -43,6 +52,7 @@ export function assertText(layout: PhoneLayout, text: string, present: boolean) 
 export interface StepParams extends PhoneParams {
   exactBundle?: boolean
   resourceId?: string
+  selector?: ControlText
   key?: string
   gesture?: { toX: number; toY: number; durationMs: number } | { dx: number; dy: number }
 }
@@ -55,8 +65,28 @@ function controlId(screen: Screen, layout: PhoneLayout, index: number) {
   return screen.elements[index].id
 }
 
+// A project selector must be unique in the complete set of control regions.
+// The numbered list omits hidden and disabled controls and coalesces bounds.
+export function mappedControlId(screen: Screen, selector: ControlText) {
+  const { layout } = screen
+  if (!layout?.regions || layout.truncated)
+    throw new AutomationFault('UNAVAILABLE', 'Need a complete control hierarchy')
+  const matches = layout.regions.filter(node =>
+    (selector.label === undefined || (!node.synthetic && node.label === selector.label)) &&
+    (selector.role === undefined || node.role === selector.role),
+  )
+  if (!matches.length) throw new AutomationFault('NOT_FOUND', 'No matching control')
+  const [node] = matches
+  if (matches.length !== 1 || node.duplicate)
+    throw new StepFailure('AMBIGUOUS_TARGET', 'More than one matching control')
+  const index = layout.controls.indexOf(node)
+  if (index < 0 || node.hidden || !node.enabled || !node.actionable)
+    throw new AutomationFault('UNAVAILABLE', 'Control is not usable')
+  return controlId(screen, layout, index)
+}
+
 export function pointerParams(
-  step: Extract<WorkflowStep, { action: 'tap' | 'swipe' | 'scroll' }>,
+  step: Exclude<Extract<WorkflowStep, { action: 'tap' | 'swipe' | 'scroll' }>, { control: string }>,
   screen: Screen,
 ): StepParams {
   if ('direction' in step) return { direction: step.direction }
@@ -65,7 +95,7 @@ export function pointerParams(
     if (!layout?.android || layout.android.id !== step.resourceId || layout.truncated)
       throw new AutomationFault('UNAVAILABLE', 'Need a complete Android hierarchy with screen rotation')
     const node = layout.android.target
-    if (node === undefined) throw new AutomationFault('NOT_FOUND', 'Android resource not found')
+    if (node === undefined) throw new MissingTapTarget('Android resource not found')
     if (node === 'ambiguous') throw new StepFailure('AMBIGUOUS_TARGET', 'Android resource is not unique')
     if (node === 'unavailable') throw new AutomationFault('UNAVAILABLE', 'Android resource is not usable')
     return { id: controlId(screen, layout, layout.controls.indexOf(node)), resourceId: step.resourceId }
@@ -78,7 +108,7 @@ export function pointerParams(
         ? [i]
         : [],
     )
-    if (!matches.length) throw new AutomationFault('NOT_FOUND', 'No matching control')
+    if (!matches.length) throw new MissingTapTarget('No matching control')
     const node = screen.layout.controls[matches[0]]
     if (matches.length > 1 || node.duplicate || (!step.role && node.duplicateLabel))
       throw new StepFailure('AMBIGUOUS_TARGET', 'More than one matching control')

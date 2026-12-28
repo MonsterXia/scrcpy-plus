@@ -36,7 +36,7 @@ export interface PhoneLayout {
   // Every visible control can block a tap, including disabled controls and
   // those beyond the numbering limit. Absent if the geometry is unreliable.
   hitboxes?: Bounds[]
-  // Only requested for synchronized taps. Includes disabled and co-located targets.
+  // Used for synchronized taps and project mappings. Includes disabled and co-located targets.
   regions?: NodeInfo[]
   text: string[]
   truncated: boolean
@@ -54,6 +54,11 @@ function unavailable(): never {
 }
 function clean(value: unknown, limit = 120) {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, limit) : ''
+}
+function controlRole(name: string, strict?: boolean) {
+  const role = clean(name, 121)
+  if (strict && role.length > 120) unavailable()
+  return role.slice(0, 120)
 }
 const actions =
   /(?:Button|Switch|CheckBox|Radio|TextInput|EditText|TextField|TextArea|SearchField|SearchBar|Link|Cell|MenuItem|PickerWheel|Segment|Tab|Toggle|Slider|ComboBox)$/i
@@ -110,10 +115,9 @@ function xmlLayout(
     }
     const parent = (el.parentNode && parents.get(el.parentNode)) || undefined
     const hidden = parent?.hidden || get('visible') === 'false' || get('visible-to-user') === 'false'
-    const role =
-      clean(get('class') || el.tagName)
-        .split('.')
-        .at(-1) || 'View'
+    // Never compare a suffix extracted from a truncated qualified class name.
+    const name = get('class') || el.tagName
+    const role = controlRole(name.slice(name.lastIndexOf('.') + 1), controlTap) || 'View'
     const type = get('resource-id') || get('id') || get('key')
     const coords = xmlRect.exec(get('bounds'))
     const clickable = get('clickable')
@@ -173,7 +177,7 @@ function iosLayout(source: string, { controlTap }: Lookup) {
     if (!Number.isInteger(depth) || depth < 0 || depth > 128) unavailable()
     ancestors.length = depth
     const parent = ancestors[depth - 1]
-    const role = clean(item.type).replace(/^XCUIElementType/, '')
+    const role = controlRole(item.type.trim().replace(/^XCUIElementType/, ''), controlTap)
     const r = item.rect
     let bounds: Bounds | undefined
     if (isRecord(r)) {
@@ -193,7 +197,7 @@ function iosLayout(source: string, { controlTap }: Lookup) {
       key: clean(item.name),
       label: role === 'SecureTextField' ? role : clean(item.label, 121) || clean(item.name, 121),
       sensitive: parent?.sensitive || inputRole.test(role) || role === 'TextView',
-      synthetic: !clean(item.label),
+      synthetic: role === 'SecureTextField' || !clean(item.label),
       hidden: parent?.hidden || item.visible === false,
       enabled: parent?.enabled !== false && item.enabled !== false,
       actionable: actions.test(role) || role === 'TextView',
@@ -216,8 +220,8 @@ export function phoneLayout(platform: PhonePlatform, result: unknown, resourceId
   return parseLayout(platform, result, { resourceId })
 }
 
-export function phoneControlLayout(platform: PhonePlatform, result: unknown): PhoneLayout {
-  return parseLayout(platform, result, { controlTap: true })
+export function phoneControlLayout(platform: PhonePlatform, result: unknown, resourceId?: string): PhoneLayout {
+  return parseLayout(platform, result, { controlTap: true, resourceId })
 }
 
 function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): PhoneLayout {
@@ -248,7 +252,21 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
     if (node.sensitive && node.parent) node.parent.sensitive = true
   }
   for (const node of nodes) {
-    if (node.hidden) continue
+    if (node.hidden) {
+      // Include labels of hidden wrappers in the ambiguity check, never in
+      // the visible list or on a visible ancestor.
+      if (lookup.controlTap && node.label && !node.synthetic) {
+        for (let parent = node.parent, depth = 0; parent?.hidden && depth < 12; parent = parent.parent, depth++) {
+          if (!parent.actionable) continue
+          if (!parent.label) {
+            parent.label = node.label
+            parent.synthetic = false
+          }
+          break
+        }
+      }
+      continue
+    }
     const region = node.actionable || actions.test(node.role)
     // A visible control with missing or clipped bounds might cover the
     // proposed center even if excluded from the numbered list.

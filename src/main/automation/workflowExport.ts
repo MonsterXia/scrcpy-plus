@@ -15,7 +15,7 @@ import type {
   WorkflowRunInfo,
 } from '../../common/automation/desktopWorkflow'
 import type { WorkflowReport, WorkflowStep } from '../../common/automation/workflow'
-import { mappedApp, type WorkflowProject } from '../../common/automation/workflowProject'
+import { mappedApp, mappedControl, type WorkflowProject } from '../../common/automation/workflowProject'
 import { isAssertion, reportSteps, skippedAssertions, workflowVerdict } from '../../common/automation/workflowVerdict'
 import { actionNames, reason, verdictLabel } from '../../common/automation/workflowLabels'
 
@@ -133,10 +133,13 @@ function failureApp(row: WorkflowReport['results'][number], steps: WorkflowStep[
     const step = steps[index - 1]
     if (step.action === 'home' || step.action === 'back' || step.action === 'key') return
     let name: string | undefined
-    if (step.action === 'open_app' || step.action === 'assert_app')
+    if (step.action === 'open_app' || step.action === 'assert_app') {
       name = 'app' in step ? mappedApp(project, step.app, platform) : step.name
-    else if (platform === 'android' && 'resourceId' in step) name = step.resourceId.split(':')[0]
-    else continue
+    } else if (platform === 'android' && step.action === 'tap') {
+      const selector = 'control' in step ? mappedControl(project, step.control, platform) : step
+      if (!selector || !('resourceId' in selector)) continue
+      name = selector.resourceId.split(':')[0]
+    } else continue
     if (name && /^[a-zA-Z]\w*(?:\.\w+)+$/.test(name)) return { name, index }
     return
   }
