@@ -19,7 +19,7 @@ from instruments import ProcessChannel, launch_rejection, running_processes
 from trace_record import decode_log_record, start_activity_request
 from usb_services import (
     MAX_SERVICE, AfcFiles, DeveloperServiceUnavailable, DeviceServiceError, InstallationProxy, PlistService,
-    media_files, paired_service, pid_list,
+    media_files, paired_service, pid_list, usb_id,
 )
 
 LIMIT = 4096
@@ -51,6 +51,13 @@ def validate_request(request):
     if not isinstance(op, str) or op not in FIELDS:
         raise ValueError('protocol')
     fields = set(FIELDS[op])
+    if op in ('apps', 'install') and 'expectedDeviceId' in request:
+        expected = request['expectedDeviceId']
+        if type(expected) is not int or not 0 < expected <= 0xffffffff:
+            raise ValueError('protocol')
+        fields.add('expectedDeviceId')
+        if op == 'apps':
+            fields.add('bundleId')
     if op == 'files' and 'bundleId' in request:
         fields.add('bundleId')
     if set(request) != {'op', 'udid'} | fields:
@@ -165,7 +172,7 @@ STAGING_ROOT = '/PublicStaging/pymobiledevice3'
 
 async def remove_upload(afc, marker):
     try:
-        await afc.remove(f'{STAGING_ROOT}/{marker.name}')
+        await afc.remove(f'{STAGING_ROOT}/{marker.stem}.ipa')
     except FileNotFoundError:
         pass
     marker.unlink()
@@ -200,16 +207,17 @@ async def cleanup_staging(udid, directory):
                     raise last_error
 
 
-async def install_ipa(udid, proxy, path, directory, on_install_dispatch=None):
+async def install_ipa(udid, proxy, path, directory, on_install_dispatch=None, expected_device_id=None):
     try:
         source = path.open('rb')
     except OSError as error:
         raise ValueError('install-failed') from error
     with source, lock_staging(directory):
-        async with media_files(udid) as afc:
+        async with media_files(udid, expected_device_id) as afc:
             await afc.makedirs(STAGING_ROOT)
             marker = record_upload(directory)
             remote = f'{STAGING_ROOT}/{marker.name}'
+            confirmed = False
             try:
                 handle = await afc.open_upload(remote)
                 try:
@@ -219,6 +227,9 @@ async def install_ipa(udid, proxy, path, directory, on_install_dispatch=None):
                     if afc.synchronized:
                         async with asyncio.timeout(2):
                             await afc.close_upload(handle)
+                if expected_device_id is not None:
+                    # The upload may have outlived the previewed USB attachment.
+                    await usb_id(udid, expected_device_id)
                 marker = marker.rename(marker.with_suffix('.pending-install'))
                 sync_directory(directory)
                 if on_install_dispatch:
@@ -226,19 +237,26 @@ async def install_ipa(udid, proxy, path, directory, on_install_dispatch=None):
                 try:
                     await proxy.install(remote)
                 except DeviceServiceError as error:
-                    if str(error) != 'install-failed':
+                    if str(error) not in ('install-failed', 'signature-invalid'):
                         raise DeviceServiceError('install-outcome-unknown') from error
-                    marker = marker.rename(marker.with_suffix('.ipa'))
+                    confirmed = True
                     raise
                 except (Exception, asyncio.CancelledError) as error:
                     raise DeviceServiceError('install-outcome-unknown') from error
                 else:
-                    marker = marker.rename(marker.with_suffix('.ipa'))
+                    confirmed = True
             finally:
                 # Keep the durable marker on disconnect, cancellation or a lost reply.
                 # Cleanup failures must not turn a confirmed installation into a retry.
+                if confirmed:
+                    try:
+                        marker = marker.rename(marker.with_suffix('.ipa'))
+                    except OSError:
+                        # The device replied. Still try to remove this upload using
+                        # the original marker without replacing the device outcome.
+                        pass
                 try:
-                    if afc.synchronized and marker.suffix == '.ipa':
+                    if afc.synchronized and (confirmed or marker.suffix == '.ipa'):
                         async with asyncio.timeout(2):
                             await remove_upload(afc, marker)
                 except Exception:
@@ -400,15 +418,19 @@ async def operate(request, emit_row, on_log_ready=None, on_install_dispatch=None
     if op == 'files':
         return await list_files(request, emit_row)
     if op in ('apps', 'uninstall', 'install'):
-        async with paired_service(request['udid'], 'com.apple.mobile.installation_proxy') as service:
-            proxy = InstallationProxy(service)
+        expected = request.get('expectedDeviceId')
+        pin = {'expected_device_id': expected} if expected is not None else {}
+        async with paired_service(request['udid'], 'com.apple.mobile.installation_proxy', **pin) as service:
+            proxy = InstallationProxy(service, report_signature_error=expected is not None)
             if op == 'install':
                 return await install_ipa(request['udid'], proxy, Path(request['path']),
-                                         staging_directory(request['udid']), on_install_dispatch)
+                                         staging_directory(request['udid']), on_install_dispatch, expected)
             bundle = request.get('bundleId')
             apps = await installed_apps(proxy, bundle)
             if op == 'apps':
                 for bid, app in apps.items():
+                    if expected is not None and (bid != bundle or app.get('CFBundleIdentifier') != bid):
+                        continue
                     if BUNDLE.fullmatch(bid):
                         emit_row(app_row(bid, app))
             elif apps.get(bundle, {}).get('ApplicationType') == 'User':
@@ -515,5 +537,10 @@ def main(cancel_on_eof=False):
     except asyncio.CancelledError:
         sys.exit(1)
     except Exception as error:
-        emit({'error': error_code(error, op)})
+        code = error_code(error, op)
+        if (op == 'install' and 'expectedDeviceId' in request and code == 'install-failed'
+                and not isinstance(error, DeviceServiceError)):
+            # A local file or journal error is not a device rejection.
+            code = 'device-error'
+        emit({'error': code})
         sys.exit(1)

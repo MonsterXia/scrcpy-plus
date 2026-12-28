@@ -1,6 +1,6 @@
 # 通过测试项目安装应用
 
-在「多端投屏 → 自动化」载入或编辑[测试项目](workflows.md)，勾选最多八台设备，打开「安装项目应用」。若项目有多个应用，先按别名选择一个。混选 Android 和鸿蒙设备时，分别选择本地 APK 和 HAP，逐台核对文件名、项目标识、包名、版本、连接标识和 Android 系统用户。重新选包只改变对应平台的预览。没有对应映射、标识不符或无法核实连接的设备不会收到安装命令。
+在「多端投屏 → 自动化」载入或编辑[测试项目](workflows.md)，勾选最多八台设备，打开「安装项目应用」。若项目有多个应用，先按别名选择一个。混选设备时，分别为 Android、鸿蒙和 USB iPhone 选择本地 APK、HAP 和已签名 IPA，逐台核对文件名、项目标识、包名、版本、连接标识和 Android 系统用户。重新选包只改变对应平台的预览。没有对应映射、标识不符或无法核实连接的设备不会收到安装命令。
 
 点「确认安装」后按清单顺序处理就绪的设备。取消会跳过尚未派发的安装，已派发的安装会继续核验。成功项不会自动重装或卸载。结果未知时先检查设备。关闭窗口后，若要重试，只勾选仍需处理的设备，重新选包并确认。
 
@@ -10,6 +10,14 @@
 - APK 读取二进制 `AndroidManifest.xml` 的应用标识和版本。版本名引用资源时显示版本号。按预览的 USB 连接及系统用户执行 `pm install --user … -r`。通过同一 ADB 连接回读包名、用户安装状态、版本名及可用的版本号。版本或用户不符、超时和派发后掉线都不能计作成功。
 - HAP 支持单个 Stage 包，从根目录唯一的 `module.json` 读取 `app.bundleName`、`versionName` 和 `versionCode`。派发前复核预览时的 HDC 连接代次。同名设备重连后需要重新预览。HDC 安装命令限时 150 秒，超时后停止本次客户端进程，当前项列为结果未知，清理后继续处理其余设备。安装后通过原连接执行 `bm dump -n`，核对应用标识、版本名和可用的版本号。设备明确拒绝签名时单独提示，派发后掉线或回读不符时列为结果未知。多模块组合包和旧式 `config.json` 不在支持范围内。
 - [主进程部署服务](../../../src/main/lib/deployment/deployment.ts)按预览 ID 处理一次确认。[桌面 IPC](../../../src/main/automation/mcpDesktop.ts)只接受主窗口主框架的请求。切换应用、重新选包或关闭预览后，旧的确认不再有效。
+
+## USB iPhone
+
+请自备适用于目标设备的已签名 IPA。用 USB 连接并解锁 iPhone，信任此电脑。预览读取唯一主应用 `Payload/*.app/Info.plist` 的 Bundle ID 和短版本号，缺少短版本号时使用构建号。支持 XML 和二进制 plist，限 512 KiB。预览不会申请、生成或验证签名。签名和描述文件是否获设备接受，以安装回执为准。
+
+预览和安装前通过已配对的应用服务检查信任。设备助手会在连接应用服务、上传及安装派发前核对同一 USB 设备标识和连接编号。助手不支持该核对时，当前项不可安装，请使用与桌面端配套的新版助手。助手启动上传后，取消只跳过后续目标。
+
+安装完成后从同一 USB 连接回读应用列表，要求实际 Bundle ID 和版本均匹配。派发前若设备断开、信任失效或有其他操作占用，当前项跳过。设备明确拒绝签名时提示签名问题。派发后丢失回执、断线或无法核实应用时列为结果未知，不会自动重装。
 
 ## 模拟验证
 
@@ -24,3 +32,19 @@ Windows x64、Node 22.22.2、Electron 45。运行 `node --test --test-concurrenc
 在上述 Windows 环境下，沿用同一条定向命令，将末尾的 `plus-devices` 换为 [deployment-hap](../../../test/deployment-hap.test.cjs) 和 [bundles](../../../test/bundles.test.cjs)。137 项通过，1 项设备 shell 的美元符号转义测试按 Windows 条件跳过。自建 HAP 仅含 `module.json`。模拟 HDC 连接、安装与回读，覆盖三台成功、单台签名拒绝、普通拒绝、重连、回读不符、重复元数据、包名不符及派发前后取消。另用 `node --test --test-name-pattern="deadline terminates|native HDC" test/automation-host-command.test.cjs` 验证限时终止、进程关闭与清理，4 项通过。模拟客户端挂起时当前项结果未知，后续 APK 和 HAP 均成功。
 
 隔离 Electron 在同样的两种语言、主题与窗口大小下勾选一台模拟 Android 和两台模拟鸿蒙。选择错误 APK 时无法确认，分别选择正确 APK 和 HAP 后，逐行核对标识、版本、文件和设备。三轮分别验证全部成功、一台鸿蒙拒绝签名而其余两台成功、首台派发后取消剩余两台。核对键盘焦点和 Esc 返回入口，每种语言 12 对截图与无障碍记录，实例正常退出、临时目录清理成功、意外 HDC 请求为零。未连接真机，未执行实际安装或签名。
+
+### Android 与 iPhone 混选
+
+在相同 Windows 环境下，沿用 Android 与鸿蒙混选的九个定向文件，追加 [deployment-ipa](../../../test/deployment-ipa.test.cjs)、[deployment-ios](../../../test/deployment-ios.test.cjs) 和 [ios-workspace-ipc](../../../test/ios-workspace-ipc.test.cjs)。173 项通过，1 项按 Windows 条件跳过。只构造含主应用与扩展 plist 的微型 ZIP，未使用真实 IPA、描述文件或私钥。覆盖平台文件筛选、二进制与 XML 解析、首次安装前查询无匹配、未信任、断线重连、设备忙、安装回执丢失、签名拒绝、回读不符及取消。
+
+在 `native/ios-device` 内运行以下模拟测试，Python 3.13.5 共 14 项通过。配对、USB 发现、应用服务与文件上传均在内存中模拟，使用临时目录。覆盖重复 USB 编号、代理与上传前重连、上传后重连、签名错误脱敏、回执丢失、收到成功或签名拒绝后本机暂存标记改名失败和原工作区行为。
+
+```sh
+python -B -m unittest -v test_workspace.ProjectDeploymentTests \
+  test_workspace.ProtocolTests.test_apps_report_explicit_system_and_file_sharing_metadata \
+  test_workspace.DeviceWorkspaceTests.test_partial_ipa_install_removes_only_its_own_staging_file \
+  test_workspace.DeviceWorkspaceTests.test_cancelled_install_after_dispatch_keeps_stage_until_device_confirms_absence \
+  test_workspace.DeviceWorkspaceTests.test_uninstall_rechecks_user_classification_for_exact_bundle
+```
+
+隔离 Electron 在相同窗口大小、两种语言和主题下混选一台模拟 Android 和一台模拟 USB iPhone。错误 APK 和未信任的 iPhone 同时出现时确认不可用。模拟恢复信任后，分别选择匹配的 APK 和 IPA，核对目标、版本、Bundle ID 与已签名 IPA 提示。验证全部成功、签名被拒但 Android 成功、首台派发后取消第二台。Tab、Shift+Tab、Esc 和焦点恢复通过，每种语言 13 对截图与无障碍记录，实例正常退出并清理，意外 HDC 请求为零。首次运行在部署场景完成后误进入另一项控件修复验收，因英文配置下查找中文语言选择器而超时。将部署注册为独立场景后，在两种语言下重新运行均通过。未连接真机、实际安装、申请或执行签名，未构建或验证分发版设备助手。

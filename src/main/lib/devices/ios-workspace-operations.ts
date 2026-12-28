@@ -31,7 +31,7 @@ export function reserveIosWorkspaceMutation(key: string) {
 }
 
 export async function runIosWorkspace<R extends IosWorkspaceRequest>(
-  device: () => string, request: R & { path?: string }, signal: AbortSignal,
+  device: () => string, request: R & { path?: string; expectedDeviceId?: number; bundleId?: string }, signal: AbortSignal,
   onRow: (row: IosWorkspaceRows[R['op']]) => void,
   hooks: { onDispatch?: () => void; onLogReady?: () => void } = {},
 ) {
