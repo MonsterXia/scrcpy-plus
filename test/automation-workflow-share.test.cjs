@@ -264,3 +264,57 @@ test('exclude typed identities, host paths and private keys from portable litera
     { action: 'assert_text', text: 'https://example.org/example' },
   ]) assert.ok((await stage(step)).projectPreview, JSON.stringify(step))
 })
+
+test('the checked-in portable example imports into an empty profile and requires fresh bindings before running', async t => {
+  const f = await fixture(t, [])
+  f.disk.clear()
+  const example = path.join(__dirname, '..', 'docs', 'scrcpy-plus', 'automation', 'scrcpy-plus-project')
+  f.dialog.filePaths = [path.join(example, 'project.json')]
+  const { projectPreview } = await f.handle(read)
+  assert.ok(projectPreview)
+  assert.deepEqual(f.writes, [])
+  const rows = projectPreview.scripts
+  assert.deepEqual(rows.map(row => row.name), ['Portable check'])
+  const saved = await f.receive(projectPreview.id, rows.map(row => row.name))
+  assert.deepEqual(f.writes, ['scripts'])
+  const { script } = saved.saved[0]
+  assert.equal(script.project.apps.demo.android, 'com.example.app')
+  assert.equal(script.project.controls.next.ios.label, 'Continue')
+  assert.deepEqual(script.steps, [
+    { action: 'assert_app', app: 'demo', platform: 'android' },
+    { action: 'type', variable: 'input1', platform: 'android' },
+  ])
+  const repeat = (await f.handle({ ...preview, scripts: [{ name: 'Portable check', mappings: true }] })).projectPreview
+  for (const row of [{ file: 'project.json', text: repeat.manifest }, ...repeat.scripts]) {
+    const source = await fs.readFile(path.join(example, row.file), 'utf8')
+    assert.equal(source.replaceAll('\r\n', '\n'), row.text)
+  }
+
+  const run = require('./helpers/workflow-fixture.cjs')
+  const destination = 'android:second-machine'
+  const runner = run([destination], async (op, key, params) => {
+    if (op === 'apps.top') return { name: 'com.example.app' }
+    if (op === 'layout.dump') return {
+      artifact: { mimeType: 'application/xml', width: 1080, height: 2400 },
+      bytes: Buffer.from('<hierarchy><node text="Demo" bounds="[0,0][1080,2400]"/></hierarchy>'),
+    }
+    if (op === 'screen.capture') return {
+      frame: { sessionId: key, frameId: 'new', width: 1080, height: 2400, stale: false }, bytes: Uint8Array.of(1),
+    }
+    if (op === 'input.text') {
+      assert.equal(key, destination)
+      assert.equal(params.text, 'provided-on-importer')
+      return { observationToken: 'typed' }
+    }
+  })
+  runner.devices[0].capabilities = Object.fromEntries(
+    ['sessions.start', 'apps.top', 'screen.capture', 'layout.dump', 'input.text'].map(op => [op, { supported: true, available: true }]),
+  )
+  const request = { command: 'run', devices: [destination], script }
+  assert.deepEqual(await runner.handle(request), invalid)
+  assert.deepEqual(runner.calls, [])
+  const { report } = await runner.handle({ ...request, variables: { input1: 'provided-on-importer' } })
+  assert.equal(report.passed, true, JSON.stringify(report))
+  assert.deepEqual(runner.calls.filter(([op]) => op === 'input.text'), [['input.text', destination]])
+  assert.doesNotMatch(JSON.stringify(report), /provided-on-importer/)
+})

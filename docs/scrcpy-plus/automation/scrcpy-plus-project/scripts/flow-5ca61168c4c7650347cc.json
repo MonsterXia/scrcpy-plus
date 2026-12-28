@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {
+      "action": "assert_app",
+      "app": "demo",
+      "platform": "android"
+    },
+    {
+      "action": "type",
+      "platform": "android",
+      "variable": "input1"
+    }
+  ],
+  "version": 1
+}
