@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
-import { deviceId } from 'common/deviceIdentity'
+import { appFavoritesKey, deviceId } from 'common/deviceIdentity'
 import Style from './AppFavorites.module.scss'
 
 interface Saved {
@@ -19,7 +19,7 @@ export function useAppFavorites(platform: 'android' | 'harmony' | 'ios', device:
   const target = targets.find(item => item.key === device && item.platform === platform)
   // Preserve existing per-user keys only when the current inventory can prove ownership.
   const key = target && deviceId(target, targets) && (platform !== 'android' || user)
-    ? 'appFavorites/' + JSON.stringify([platform, device, user ?? null]) : ''
+    ? appFavoritesKey(platform, target.key, user) : ''
   const [saved, setSaved] = useState<Saved>()
   const [revision, setRevision] = useState(0)
   const [saving, setSaving] = useState(false)
