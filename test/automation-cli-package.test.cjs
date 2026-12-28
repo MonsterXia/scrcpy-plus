@@ -102,6 +102,7 @@ test('built CLI package runs outside repository with no application or native de
       assert.ok(report.local['src/automation/' + name + '.ts'][bin] > 0, name + ' in ' + bin)
     }
     assert.ok(report.local['src/common/automation/workflowProject.ts'][bin] > 0)
+    assert.ok(report.local['src/common/automation/workflowVariables.ts'][bin] > 0)
   }
   for (const [file, bins] of Object.entries(report.local)) {
     assert.ok(!file.startsWith('src/main/'), file)
@@ -120,7 +121,8 @@ test('built CLI package runs outside repository with no application or native de
     'src/common/automation/workflowDraft.ts',
     'src/automation/phoneClient.ts', 'src/automation/phoneSteps.ts', 'src/automation/workflowRunner.ts', 'src/mcp/workflowTools.ts',
     'src/automation/projectPreflight.ts', 'src/common/automation/workflowProject.ts',
-    'src/common/automation/workflowRetry.ts', 'src/common/deviceIdentity.ts',
+    'src/common/automation/workflowRetry.ts', 'src/common/automation/workflowVariables.ts',
+    'src/common/deviceIdentity.ts',
   ].sort())
   assert.deepEqual(report.stale, [])
   assert.deepEqual(report.missing, [], 'Unlisted MIT inputs in the current build')
