@@ -20,7 +20,7 @@ interface Presentation {
 
 const presentations = new WeakMap<BrowserWindow, Presentation>()
 
-function place(win: BrowserWindow, bounds: Rectangle, minWidth: number, minHeight = 240) {
+function place(win: BrowserWindow, bounds: Rectangle, minWidth: number, minHeight = 320) {
   const area = screen.getDisplayMatching(bounds).workArea
   const width = Math.min(area.width, Math.max(minWidth, bounds.width))
   const height = Math.min(area.height, Math.max(minHeight, bounds.height))
@@ -68,9 +68,12 @@ function present(original: MirrorWindow, sender: WebContents) {
     if (!frame.isDestroyed()) place(frame, frame.getBounds(), minimumWidth)
   }
   const hide = () => original.hide()
-  const closing = () => restore(false)
-  const restore = (show = true) => {
+  const closing = (event?: Electron.Event) => {
+    if (!event?.defaultPrevented) restore(false)
+  }
+  const restore = (show = true, focus?: WebContents) => {
     if (!presentations.delete(frame)) return
+    if (show && !focus) focus = members.map(pageContents).find(c => !c.isDestroyed() && c.isFocused())
     original.restoreFrame = undefined
     original.presentation = undefined
     original.off('show', hide)
@@ -93,7 +96,8 @@ function present(original: MirrorWindow, sender: WebContents) {
     if (alive) {
       if (!frame.isDestroyed()) copyAppearance(frame, original)
       if (!original.isMaximized() && !original.isFullScreen()) {
-        place(original, original.getBounds(), ...original.getMinimumSize())
+        const [width, height] = original.getMinimumSize()
+        place(original, original.getBounds(), width, height)
       }
       original.layoutViews?.()
       for (const member of members) {
@@ -103,7 +107,7 @@ function present(original: MirrorWindow, sender: WebContents) {
       }
       if (show) {
         original.show()
-        if (!sender.isDestroyed()) sender.focus()
+        if (focus && !focus.isDestroyed()) focus.focus()
       }
     }
     if (!frame.isDestroyed()) frame.destroy()
@@ -163,7 +167,7 @@ function watch(owner: MirrorWindow) {
     const session = current && presentations.get(current)
     if (!session) return
     event.preventDefault()
-    if (key.type === 'keyDown') session.original.restoreFrame?.()
+    if (key.type === 'keyDown') session.original.restoreFrame?.(true, contents)
   })
 }
 
@@ -183,7 +187,7 @@ export function initMirrorFrame() {
       return
     }
     if (!session) return
-    if (request.action === 'exit') return session.original.restoreFrame?.()
+    if (request.action === 'exit') return session.original.restoreFrame?.(true, event.sender)
     if (request.action === 'end') {
       if (session.gesture?.owner === owner) session.gesture = undefined
       return

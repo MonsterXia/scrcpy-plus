@@ -21,7 +21,7 @@ export interface MirrorWindow extends BrowserWindow {
   syncMirrorPin?: () => void
   syncMirrorFrame?: () => void
   presentation?: BrowserWindow
-  restoreFrame?: (show?: boolean) => void
+  restoreFrame?: (show?: boolean, focus?: WebContents) => void
   layoutViews?: () => void
 }
 

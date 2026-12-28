@@ -102,6 +102,7 @@ function fixture() {
       webContents = Object.assign(new EventEmitter(), {
         mainFrame: {},
         isDestroyed: () => false,
+        isFocused() { return !!this.focused },
         focus() { this.focused = true },
         send(_event, value, inset) {
           if (_event === 'mirrorFrameChanged') { this.frame = value; return }
@@ -206,6 +207,31 @@ test('borderless keeps the same live view, bounds dragging to a display and rest
   assert.equal(original.visible, false)
 })
 
+test('a retained lease hides the borderless window and reopens the same document', async () => {
+  const f = fixture(), s = f.source('android')
+  const { AutomationController } = load('src/main/automation/controller.ts')
+  const target = { key: s.deviceKey, platform: s.platform, name: 'mirror' }
+  const controller = new AutomationController({ instanceId: 'frame', ipc: { handle() {} },
+    discover: async () => ({ targets: [target], errors: [] }), open: async () => assert.fail('already open') })
+  const hook = controller.attach({ target, window: s.window, contents: s.view.webContents, gui: true,
+    close: async () => { s.window.close(); hook.closed() } })
+  const ctx = { clientId: 'borrower', deadline: Date.now() + 1000, signal: new AbortController().signal }
+  const lease = await controller.start(target.key, ctx)
+  f.frame(s, 'enter')
+  const frame = s.window.mirrorHost
+  assert.equal(frame.visible, true)
+  assert.equal(hook.closeRequested(), true)
+  assert.equal(frame.isDestroyed(), true)
+  assert.equal(s.window.visible, false)
+  assert.equal(s.view.parent, s.window.contentView)
+  assert.equal(s.view.webContents.isDestroyed(), false)
+  hook.guiOpened()
+  assert.equal(s.window.visible, true)
+  assert.equal(s.view.webContents.frame.borderless, false)
+  await controller.sessions.release(lease.sessionId, lease.leaseId, ctx)
+  assert.equal(s.window.isDestroyed(), false)
+})
+
 test('a borderless group returns all views before membership changes, close or split', t => {
   t.mock.timers.enable({ apis: ['setInterval'] })
   const f = fixture()
@@ -218,9 +244,13 @@ test('a borderless group returns all views before membership changes, close or s
   assert.equal(independent.isDestroyed(), true)
   const host = f.host
   const valid = f.pinMergedTile(a.deviceKey)
+  const recording = f.pinMergedTile(a.deviceKey, 'video')
+  const removedRecording = f.pinMergedTile(c.deviceKey, 'video')
   f.frame(a, 'enter')
   const frame = f.getMergedMirrorWindow(a.deviceKey)
   assert.equal(valid(), false)
+  assert.equal(recording(), true)
+  const during = f.pinMergedTile(a.deviceKey, 'video')
   for (const s of sources) {
     assert.equal(s.view.parent, frame.contentView)
     assert.deepEqual(s.view.webContents.frame, { windowId: frame.id, borderless: true })
@@ -244,15 +274,26 @@ test('a borderless group returns all views before membership changes, close or s
   assert.equal(frame.isDestroyed(), true)
   assert.equal(f.getMergedMirrorWindow(), host)
   assert.equal(c.view.parent, c.window.contentView)
+  assert.equal(removedRecording(), false)
+  assert.equal(recording(), true)
+  assert.equal(during(), true)
   assert.equal(host.contentView.all.size, 2)
   f.frame(a, 'enter')
   f.getMergedMirrorWindow().close()
   assert.equal(f.getMergedMirrorWindow(), host)
   assert.equal(host.visible, true)
   f.frame(b, 'enter')
+  b.view.webContents.focused = false
+  a.view.webContents.focused = false
+  f.frame(a, 'exit')
+  assert.equal(a.view.webContents.focused, true)
+  assert.equal(b.view.webContents.focused, false)
+  f.frame(b, 'enter')
   const last = f.getMergedMirrorWindow()
   f.closeMergedMirrors()
   assert.equal(last.isDestroyed(), true)
+  assert.equal(recording(), false)
+  assert.equal(during(), false)
   for (const s of sources) {
     assert.equal(s.view.parent, s.window.contentView)
     assert.deepEqual(s.view.webContents.frame, { windowId: s.window.id, borderless: false })

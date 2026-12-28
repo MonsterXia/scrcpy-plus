@@ -148,7 +148,7 @@ export function initMcpDesktop(
       if (!result.canceled && workspace.isVisible() && !workspace.isMinimized()) return result.filePath
     },
     pin({ key, id }) {
-      const tile = pinMergedTile(key)
+      const tile = pinMergedTile(key, 'video')
       const column = controller.videoColumn(key, id)
       if (!tile || !column) return
       const sender = column.contents

@@ -358,6 +358,13 @@
   width: 28px;
 }
 
+// Keep the scrollable tools above active recording controls on short views.
+:global(html[data-mirror-borderless]) .overlay {
+  bottom: calc(8px + var(--mirror-recording-inset, 0px) + var(--movie-height, 0px) + var(--report-height, 0px));
+}
+:global(body:has([data-recording='recording'])) .overlay { --movie-height: 68px; }
+:global(body:has([data-report-recording])) .overlay { --report-height: 24px; }
+
 .frameBar {
   position: fixed;
   inset: 0 32px auto 2px;

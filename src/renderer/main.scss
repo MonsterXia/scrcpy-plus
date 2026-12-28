@@ -1,4 +1,5 @@
 #merged-tap-primary { display: none; }
+body:has(#merged-video-stop:not([hidden])) { --mirror-recording-inset: 36px; }
 #merged-video-stop {
   position: fixed; z-index: 100002; right: 6px; bottom: 6px;
   border: 1px solid white; border-radius: 14px; padding: 5px 10px;
