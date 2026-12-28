@@ -2,7 +2,11 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const load = require('./helpers/load-automation.cjs')
-const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
+const protocol = load('src/common/automation/protocol.ts')
+const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts', {
+  '../common/automation/protocol': protocol,
+  '../../common/automation/protocol': protocol,
+})
 const { missingLocator } = load('src/common/automation/workflowRepair.ts')
 
 const device = 'android:serial123'
@@ -52,7 +56,7 @@ function setup(t, locator = target) {
         }
         case 'layout.dump': return {
           artifact: { mimeType: 'application/xml', width: 480, height: 800, truncated: state.truncated },
-          bytes: Buffer.from(`<hierarchy rotation="0">${state.nodes}</hierarchy>`),
+          bytes: Buffer.from(`<hierarchy${state.noRotation ? '' : ' rotation="0"'}>${state.nodes}</hierarchy>`),
         }
         case 'apps.top': return { name: state.foreground }
         case 'input.tap':
@@ -80,7 +84,8 @@ test('review and rejection are read-only, saving keeps the original and only a s
   const f = setup(t)
   const original = { name: 'original', script: f.script }
   await f.handle('save', original)
-  const { report } = await f.run()
+  const { report, runInfo } = await f.run()
+  assert.deepEqual(runInfo.repairRows, [0])
   assert.equal(report.results[0].steps[1].code, 'NOT_FOUND')
   assert.equal(f.calls.filter(item => item.op === 'layout.dump').length, 1)
   const runClient = f.calls[0].client
@@ -132,6 +137,31 @@ test('repair copies preserve project mappings and reject a changed application',
   const expected = structuredClone(script)
   expected.steps[1].label = 'Submit'
   assert.deepEqual(saved, [{ name: 'copy', script: expected }])
+})
+
+test('missing Android rotation prevents preview and invalidates an open repair', async t => {
+  const f = setup(t)
+  await f.run()
+  const { id } = (await f.preview()).repair.choices[0]
+  f.state.noRotation = true
+  assert.equal((await f.save(id)).error, 'UNAVAILABLE')
+  assert.equal((await f.preview()).error, 'UNAVAILABLE')
+  assert.equal(f.store.size, 0)
+})
+
+test('a lost capture, app or layout is not evidence that a tap target is missing', async t => {
+  for (const op of ['screen.capture', 'apps.top', 'layout.dump']) {
+    const f = setup(t, op === 'screen.capture' ? target : resource)
+    f.state.intercept = operation => {
+      if (operation === op) throw new protocol.AutomationFault('NOT_FOUND', 'Session ended')
+    }
+    const result = await f.run()
+    assert.equal(result.report.results[0].steps[1].code, 'NOT_FOUND')
+    f.calls.length = 0
+    assert.equal((await f.preview()).error, 'NOT_FOUND')
+    assert.deepEqual(f.calls, [])
+    assert.equal(result.runInfo.repairRows, undefined)
+  }
 })
 
 test('only eligible missing taps can publish a preview, even with a forged report row', async t => {

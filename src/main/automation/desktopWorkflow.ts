@@ -241,7 +241,9 @@ export class DesktopWorkflow {
             const missingImages: Record<number, MissingImage> = {}
             const startedAt = Date.now()
             const started = new Set<string>()
+            const missingTargets = new Set<number>()
             const report = await runWorkflow(run, {
+              missingTargets,
               failureImages,
               missingImages,
               checkpoint: checkpoint && this.deps.readCheckpoint &&
@@ -261,7 +263,10 @@ export class DesktopWorkflow {
               ...(failureImages && { missingImages }),
             }
             output.capture(report, run.script.steps, runInfo, failureImages)
-            if (!abort.signal.aborted) this.repairs.capture(run, report, runInfo)
+            if (!abort.signal.aborted) {
+              const rows = this.repairs.capture(run, report, runInfo, missingTargets)
+              if (rows) runInfo.repairRows = rows
+            }
             if (this.baselines && output === this.exports) this.checkpoint = checkpoint
             let historyFailed = false
             try {

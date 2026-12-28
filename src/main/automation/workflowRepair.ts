@@ -45,6 +45,7 @@ function stale(): never {
 
 function candidates(layout: PhoneLayout, failure: Failure, sensitive: (text: string) => boolean) {
   if (!layout.regions || layout.truncated || !layout.hitboxes) unavailable()
+  if (layout.platform === 'android' && layout.rotation === undefined) unavailable()
   const { original, device } = failure
   // Include disabled, hidden and co-located controls, even across roles.
   const counts = new Map<string, number>()
@@ -91,10 +92,11 @@ export class WorkflowRepair {
     this.previous = undefined
   }
 
-  capture(run: WorkflowRun, report: WorkflowReport, info: WorkflowRunInfo) {
+  capture(run: WorkflowRun, report: WorkflowReport, info: WorkflowRunInfo, missing: ReadonlySet<number>) {
     this.clear()
     const failures = new Map<number, Failure>()
     report.results.forEach((row, index) => {
+      if (!missing.has(index)) return
       const locator = missingLocator(row, run.script)
       const matches = info.eligible.filter(entry => entry.device === row.device)
       if (locator && matches.length === 1 && matches[0].identity)
@@ -106,6 +108,7 @@ export class WorkflowRepair {
     const filter = new Recording()
     for (const value of Object.values(run.variables)) filter.excludeInput(value)
     this.previous = { id: info.id, version: scriptVersion(run.script), failures, filter }
+    return [...failures.keys()]
   }
 
   private lookup(value: Record<string, unknown>) {

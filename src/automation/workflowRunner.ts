@@ -5,7 +5,7 @@ import type { FailureImage, MissingImage, ReadCheckpoint, WorkflowCheckpoint } f
 import { phonePlatforms, type PhonePlatform } from '../common/automation/phone'
 import { PhoneController, type PhonePresentation } from './phone'
 import type { PhoneRequest } from './phoneSession'
-import { StepFailure } from './phoneSteps'
+import { MissingTapTarget, StepFailure } from './phoneSteps'
 import { createPhoneIdentity } from './clientIdentity'
 import { preflightProject, projectRequest, type WorkflowTarget } from './projectPreflight'
 
@@ -14,6 +14,7 @@ interface RunContext {
   signal: AbortSignal
 }
 interface BatchOptions extends RunContext {
+  missingTargets?: Set<number>
   failureImages?: FailureImage[]
   missingImages?: Record<number, MissingImage>
   checkpoint?: { frames: WorkflowCheckpoint['frames']; index: number; read: ReadCheckpoint }
@@ -178,6 +179,7 @@ async function executeBatch(
           if ((interactive || image) && isRecord(screen)) attachScreen(result, screen)
           entry.ok = true
         } catch (error) {
+          if (error instanceof MissingTapTarget) options.missingTargets?.add(index)
           Object.assign(entry, failedStep(error))
           // A failed assertion is read-only. Keep its original result even if
           // the optional diagnostic screenshot cannot be captured.

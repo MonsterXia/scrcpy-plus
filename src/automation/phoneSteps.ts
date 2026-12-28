@@ -27,6 +27,14 @@ export class StepFailure extends Error {
   }
 }
 
+// Only pointer resolution can confirm a missing locator. A lost mirror or
+// device can report the same NOT_FOUND code before the lookup happens.
+export class MissingTapTarget extends AutomationFault {
+  constructor(message: string) {
+    super('NOT_FOUND', message)
+  }
+}
+
 export function matchesText(layout: PhoneLayout, text: string) {
   const needle = text.trim().toLowerCase()
   return layout.text.some((label) => label.toLowerCase().includes(needle))
@@ -65,7 +73,7 @@ export function pointerParams(
     if (!layout?.android || layout.android.id !== step.resourceId || layout.truncated)
       throw new AutomationFault('UNAVAILABLE', 'Need a complete Android hierarchy with screen rotation')
     const node = layout.android.target
-    if (node === undefined) throw new AutomationFault('NOT_FOUND', 'Android resource not found')
+    if (node === undefined) throw new MissingTapTarget('Android resource not found')
     if (node === 'ambiguous') throw new StepFailure('AMBIGUOUS_TARGET', 'Android resource is not unique')
     if (node === 'unavailable') throw new AutomationFault('UNAVAILABLE', 'Android resource is not usable')
     return { id: controlId(screen, layout, layout.controls.indexOf(node)), resourceId: step.resourceId }
@@ -78,7 +86,7 @@ export function pointerParams(
         ? [i]
         : [],
     )
-    if (!matches.length) throw new AutomationFault('NOT_FOUND', 'No matching control')
+    if (!matches.length) throw new MissingTapTarget('No matching control')
     const node = screen.layout.controls[matches[0]]
     if (matches.length > 1 || node.duplicate || (!step.role && node.duplicateLabel))
       throw new StepFailure('AMBIGUOUS_TARGET', 'More than one matching control')

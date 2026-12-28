@@ -143,6 +143,7 @@ export interface ReportPreview {
 }
 export interface WorkflowRunInfo {
   id: number
+  repairRows?: number[]
   retryOf?: number
   // Present when capture was requested, even after the renderer drops its
   // images. Indexed by result position, outside the copyable device report.
