@@ -9,9 +9,8 @@ import MirrorToolsPanel, { MirrorToolsSelect } from '../screencast/components/Mi
 import AndroidAudio from './AndroidAudio'
 import Quality, { type PaintCounter } from './AndroidQuality'
 import type { AndroidQuality } from 'common/androidQuality'
-import ReportRecording from '../components/ReportRecording'
+import ReportTools from '../components/ReportTools'
 import MirrorPin from '../components/MirrorPin'
-import ProblemReport from '../components/ProblemReport'
 import ToolbarToggle from '../screencast/components/ToolbarToggle'
 
 interface IosTools {
@@ -37,7 +36,6 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & { to
   const mode = ios?.mode
   const panelId = ios ? 'ios-mirror-tools' : 'android-mirror-tools'
   const transitioning = busy || mode === 'video-starting'
-  const [report, setReport] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -99,14 +97,8 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & { to
         <ToolbarIcon icon="volume-down" title={t('volumeDown')} disabled={!connected} onClick={() => props.onKey(25)} />
       </>}
       <MirrorPin />
-      <ReportRecording />
-      <ToolbarIcon icon="debug" title={t('reportTitle')} onClick={() => {
-        toggle.current?.focus()
-        setExpanded(false)
-        setReport(true)
-      }} />
+      <ReportTools source={connected} capture={() => connected ? props.capture() : undefined}
+        collapse={() => setExpanded(false)} restoreFocus={() => toggle.current?.focus()} />
     </MirrorToolsPanel>
-    {report && createPortal(<ProblemReport dismiss={() => setReport(false)}
-      restoreFocus={() => toggle.current?.focus()} capture={() => connected ? props.capture() : undefined} />, document.body)}
   </div>
 })

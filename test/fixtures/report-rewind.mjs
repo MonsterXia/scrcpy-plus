@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: MIT
+import assert from 'node:assert/strict'
+import { readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+
+async function play(video) {
+  return video.evaluate(async element => {
+    const canvas = document.createElement('canvas')
+    canvas.width = element.videoWidth
+    canvas.height = element.videoHeight
+    const stream = element.captureStream()
+    try {
+      const presented = new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(Error('No decoded preview frame')), 5000)
+        element.requestVideoFrameCallback(() => {
+          clearTimeout(timeout)
+          const ctx = canvas.getContext('2d')
+          ctx.drawImage(element, 0, 0)
+          resolve([...ctx.getImageData(180, 320, 1, 1).data])
+        })
+      })
+      await element.play()
+      const color = await presented
+      return { color, tracks: stream.getTracks().map(track => track.kind), duration: element.duration }
+    } finally {
+      element.pause()
+      stream.getTracks().forEach(track => track.stop())
+    }
+  })
+}
+
+// The simulated mirrors already display distinct solid colors. Their native
+// save dialogs point into a new, disposable Electron profile.
+export async function verifyRewind(app, profile, target, labels, channel) {
+  const { page, key, id, language } = target
+  const file = path.join(profile, key + '.html')
+  const toggle = page.locator('[aria-controls="screencast-tools"]')
+  const command = name => page.getByRole('button', { name, exact: true })
+  const status = page.getByText(labels.rewindRecording, { exact: true })
+  await toggle.press('Enter')
+  await command(labels.rewindStart).press('Space')
+  await status.waitFor()
+  await command(labels.rewindStop).press('Space')
+  await status.waitFor({ state: 'detached' })
+  await command(labels.reportTitle).press('Enter')
+  const dialog = page.getByRole('dialog')
+  await dialog.waitFor()
+  const video = dialog.locator('video')
+  assert.equal(await video.count(), 0)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+
+  await toggle.press('Enter')
+  await command(labels.rewindStart).press('Space')
+  await status.waitFor()
+  await page.keyboard.press('Escape')
+  assert.ok(await status.isVisible())
+  await app.evaluate(({ webContents }, id) => webContents.fromId(id).send('mergedVideoActive', true), id)
+  const stop = page.locator('#merged-video-stop')
+  await stop.waitFor()
+  for (const fullscreen of [true, false]) {
+    await page.evaluate(enabled => {
+      if (enabled) Object.defineProperty(document, 'fullscreenElement',
+        { configurable: true, value: document.querySelector('canvas').parentElement })
+      else delete document.fullscreenElement
+      document.dispatchEvent(new Event('fullscreenchange'))
+    }, fullscreen)
+    const badge = page.locator(fullscreen ? 'canvas' : 'body')
+    const host = fullscreen ? badge.locator('..') : badge
+    await host.getByText(labels.rewindRecording, { exact: true }).waitFor()
+    assert.ok(await status.evaluate(el =>
+      el.getBoundingClientRect().bottom <= document.querySelector('#merged-video-stop').getBoundingClientRect().top))
+  }
+  await app.evaluate(({ webContents }, id) => webContents.fromId(id).send('mergedVideoActive', false), id)
+  await stop.waitFor({ state: 'hidden' })
+  await delay(1100)
+  await toggle.press('Enter')
+  await command(labels.reportTitle).press('Enter')
+  await status.waitFor({ state: 'detached' })
+  await video.waitFor()
+  const section = dialog.locator('section').filter({ has: page.locator('video') })
+  const attach = section.getByRole('checkbox')
+  const first = dialog.getByRole('combobox', { name: labels.rewindFirst })
+  const last = dialog.getByRole('combobox', { name: labels.rewindLast })
+  assert.ok(!await attach.isChecked())
+  const full = await video.getAttribute('src')
+  const count = await first.locator('option').count()
+  assert.ok(count >= 5 && count <= 300)
+  await command(labels.reportSave).click()
+  await dialog.getByText(labels.reportSaved).waitFor()
+  assert.doesNotMatch(await readFile(file, 'utf8'), /<video|data:video/)
+  await attach.check()
+  await first.selectOption('1')
+  assert.ok(!await attach.isChecked())
+  await attach.check()
+  await last.selectOption(String(count - 2))
+  assert.ok(!await attach.isChecked())
+  await attach.check()
+  const selected = await video.getAttribute('src')
+  assert.notEqual(selected, full)
+  const decoded = await play(video)
+  assert.deepEqual(decoded.tracks, ['video'])
+  assert.ok(decoded.color[channel] > 200 && decoded.color[1 - channel] < 30, JSON.stringify(decoded))
+  const seconds = decoded.duration.toFixed(3)
+  assert.ok(await dialog.getByText(labels.rewindIncluded.replace('{{duration}}', seconds), { exact: false }).count())
+  await video.focus()
+  await page.keyboard.press('Tab')
+  assert.ok(await first.evaluate(el => el === document.activeElement))
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth &&
+    el.querySelector('footer').getBoundingClientRect().bottom <= innerHeight))
+  if (process.env.MIRROR_TEST_EVIDENCE) {
+    await section.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    const name = path.join(process.env.MIRROR_TEST_EVIDENCE, 'rewind-' + language)
+    await page.screenshot({ path: name + '.png', scale: 'css' })
+    await writeFile(name + '.aria.txt', await dialog.ariaSnapshot())
+  }
+  await command(labels.reportSave).click()
+  await dialog.getByText(labels.reportSaved).waitFor()
+  const html = await readFile(file, 'utf8')
+  assert.ok(!html.includes(full))
+  assert.deepEqual(html.match(/data:video\/webm;base64,[A-Za-z0-9+/=]+/g), [selected])
+  console.log(language, 'rewind', count, 'frames trimmed to', count - 2, seconds, 's', decoded.color, decoded.tracks)
+  const player = await video.elementHandle()
+  if (channel === 0) await command(labels.rewindDiscard).click()
+  else await app.evaluate((_, id) => global.mirrorFixture.retireReport(id), id)
+  await video.waitFor({ state: 'detached' })
+  assert.ok(await player.evaluate(el => el.paused && !el.hasAttribute('src')))
+  if (channel === 1) await dialog.getByText(labels.rewindUnavailable).waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  assert.ok(await toggle.evaluate(el => el === document.activeElement))
+  await toggle.press('Enter')
+  assert.equal(await command(labels.rewindStart).getAttribute('aria-pressed'), 'false')
+  await page.keyboard.press('Escape')
+}

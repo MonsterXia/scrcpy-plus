@@ -38,7 +38,7 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
       push(...args) { decoded.push(args) }
       destroy() {}
     },
-  }, { main, preload: { setTitle() {}, getPathForFile: file => file.path }, setInterval, clearInterval, ...extraGlobals }).default
+  }, { main, preload: { setTitle() {}, getPathForFile: file => file.path }, TextEncoder, setInterval, clearInterval, ...extraGlobals }).default
   const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
   await act(async () => root.render(React.createElement(App)))
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
@@ -134,6 +134,9 @@ test('Android mirror toolbar sends device keys only while connected', async t =>
   await act(async () => toggle.click())
   const buttons = Array.from(panel.querySelectorAll('button[aria-label]'))
   const report = buttons.pop()
+  const rewind = buttons.pop()
+  assert.equal(rewind.getAttribute('aria-label'), 'rewindStart')
+  assert.equal(rewind.disabled, true)
   assert.equal(buttons.pop().getAttribute('aria-label'), 'reportStart')
   const pin = buttons.pop()
   assert.equal(pin.getAttribute('aria-label'), 'alwaysOnTop')
@@ -143,16 +146,42 @@ test('Android mirror toolbar sends device keys only while connected', async t =>
   assert.deepEqual(buttons.map(b => b.getAttribute('aria-label')), ['back', 'home', 'volumeUp', 'volumeDown'])
   assert.ok(buttons.every(b => b.disabled))
   await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
+  assert.equal(rewind.disabled, false)
   await act(async () => buttons.forEach(b => b.click()))
   assert.deepEqual(f.inputs.map(input => [input.type, input.keyCode]), [['key', 4], ['key', 3], ['key', 24], ['key', 25]])
   assert.equal(panel.querySelector('select').value, 'default')
   await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'disconnected' }))
   assert.ok(buttons.every(b => b.disabled))
+  assert.equal(rewind.disabled, true)
   assert.equal(pin.disabled, false)
   f.main.reportDetails = async () => ({ client: '1.2.3', disconnected: true })
   await act(async () => report.click())
   assert.match(document.querySelector('dialog pre').textContent, /reportDisconnected/)
   assert.equal(f.inputs.length, 4)
+})
+
+test('a delayed opt-in cannot start recording on the next connection', async t => {
+  const pending = Promise.withResolvers()
+  const calls = []
+  let surfaces = 0
+  const f = await fixture(t, 'android', 'usb', {
+    OffscreenCanvas: class { constructor() { surfaces++ } },
+  })
+  f.main.setReportRewind = async enabled => {
+    calls.push(enabled)
+    if (enabled) return pending.promise
+  }
+  const button = f.host.querySelector('button[aria-label="rewindStart"]')
+  await act(async () => button.click())
+  assert.ok(button.disabled)
+  for (const state of ['disconnected', 'running']) {
+    await act(async () => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state }))
+  }
+  await act(async () => pending.resolve('old'))
+  assert.deepEqual(calls, [true, false])
+  assert.equal(surfaces, 0)
+  assert.equal(button.getAttribute('aria-pressed'), 'false')
+  assert.equal(button.disabled, false)
 })
 
 for (const platform of ['android', 'ios']) test(`${platform} canvas forwards Tab and Shift+Tab focuses the tools button`, async t => {

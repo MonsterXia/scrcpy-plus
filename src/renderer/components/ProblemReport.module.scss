@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-.recording {
+.recording, .rewinding {
   position: fixed;
   bottom: 6px;
   inset-inline-start: 6px;
@@ -10,7 +10,18 @@
   background: #a62632;
   font: 12px/1.3 system-ui;
   pointer-events: none;
-
+  // Keep both indicators above the merged recording control, including
+  // when its label wraps to two lines in a narrow column.
+  :global(body:has(#merged-video-stop:not([hidden]))) & { bottom: 56px; }
+}
+.rewinding {
+  inset-inline: auto 6px;
+}
+.clip {
+  margin-block: 12px;
+  video { display: block; width: 100%; height: clamp(126px, 28vh, 240px); background: black; border-radius: 6px; }
+  label { margin: 6px 0; }
+  select { font: inherit; max-width: 100%; }
 }
 
 .report {

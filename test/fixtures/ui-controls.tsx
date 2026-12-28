@@ -29,6 +29,7 @@ Object.assign(window, {
     },
     screencastKey: async (...args: unknown[]) => { inputs.push(['screencastKey', ...args]) },
     setReportRecording: async (enabled: boolean) => enabled,
+    setReportRewind: async (enabled: boolean) => enabled ? 'fixture' : undefined,
   },
 })
 async function start() {
@@ -37,7 +38,8 @@ async function start() {
   let closes = 0
   const toggle = createRef<HTMLButtonElement>()
   const paints = { current: { count: 0, width: 0, height: 0 } }
-  const capture = () => undefined
+  const image = document.createElement('canvas')
+  const capture = () => image
   const native = (platform: string) => platform === 'ios'
     ? <NativeToolbar toggle={toggle} capture={capture} connected busy={false} mode="screenshot" onHome={() => inputs.push(['ios', 'home'])}
         onSetup={() => {}} onVideo={() => {}} />

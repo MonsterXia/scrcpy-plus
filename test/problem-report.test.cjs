@@ -3,10 +3,11 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { JSDOM } = require('jsdom')
 const load = require('./helpers/load-automation.cjs')
+const { trimRewind } = load('src/renderer/lib/rewindBuffer.ts')
 
-function fixture() {
-  const channels = new Map(), writes = []
-  const sender = { mainFrame: {} }
+function fixture(writer) {
+  const channels = new Map(), writes = [], sent = []
+  const sender = { mainFrame: {}, isDestroyed: () => false, send: (...args) => sent.push(args) }
   const event = { sender, senderFrame: sender.mainFrame }
   const owner = { mirrorHost: {} }
   const source = { connected: () => true, target: { key: 'private-id', name: 'owner' } }
@@ -16,14 +17,113 @@ function fixture() {
     './reportLogs': { registerReportLogs() {}, logsCurrent: () => true },
     electron: { ipcMain: { handle: (name, fn) => channels.set(name, fn) }, dialog, app: { getVersion: () => '1.2.3' } },
     'share/main/lib/window': { mirrorOwner: contents => contents === sender ? owner : undefined },
-    'share/main/lib/writeFileAtomically': { writeFileAtomically: (...args) => writes.push(args) },
+    'share/main/lib/writeFileAtomically': writer ?? { writeFileAtomically: (...args) => writes.push(args) },
     'common/util': { t: key => key },
     './screencast': { isCaptureDocument: () => true, reportSource: () => source },
     './nativeMirror': {}, '../lib/devices/ios': { IosMirror: class {} }, '../lib/reportEnvironment': env,
   })
   api.registerProblemReports()
-  return { ...api, dialog, source, env, event, writes, owner, read: channels.get('reportDetails'), save: channels.get('saveProblemReport') }
+  return { ...api, dialog, source, env, event, writes, sent, owner, rewind: channels.get('setReportRewind'),
+    read: channels.get('reportDetails'), save: channels.get('saveProblemReport') }
 }
+
+function clip() {
+  // Header-only VP8 fixtures exercise both size and timecode widths.
+  const frames = ['private-start', 'shown', 'shown'.repeat(100), 'private-end'].map((text, i) => ({
+    ms: i * 350, vp8: Buffer.concat([Buffer.from([0, 0, 0, 0x9d, 1, 0x2a, 0x68, 1, 0x80, 2]), Buffer.from(text)]),
+  }))
+  return trimRewind({ frames, duration: 1150 }, 1, 2).webm
+}
+
+test('only the confirmed range reaches the offline video and cancellation writes nothing', async () => {
+  const f = fixture()
+  const token = f.rewind(f.event, true)
+  const preview = { text: 'repro', rewind: { token, webm: clip() } }
+  assert.equal(await f.save(f.event, preview), false)
+  assert.deepEqual(f.writes, [])
+  f.dialog.showSaveDialog = async () => ({ filePath: 'selected.html' })
+  assert.equal(await f.save(f.event, { text: preview.text }), true)
+  assert.doesNotMatch(f.writes[0][1], /<video|media-src|data:video/)
+  assert.equal(await f.save(f.event, preview), true)
+  const html = f.writes[1][1]
+  assert.match(html, /default-src 'none'; img-src data:; media-src data:;/)
+  assert.ok(!html.includes(token))
+  const doc = new JSDOM(html).window.document
+  const video = doc.querySelector('video[controls][muted]')
+  assert.equal(doc.querySelector('audio,script'), null)
+  assert.match(video.src, /^data:video\/webm;base64,/)
+  const bytes = Buffer.from(video.src.split(',')[1], 'base64')
+  assert.deepEqual(bytes, Buffer.from(preview.rewind.webm))
+  assert.ok(bytes.includes('shown'))
+  assert.ok(!bytes.includes('private-'))
+})
+
+test('a different document, connection or consent cannot authorize a saved rewind', async () => {
+  const f = fixture()
+  assert.throws(() => f.rewind({ ...f.event, senderFrame: {} }, true))
+  f.source.connected = () => false
+  assert.equal(f.rewind(f.event, true), undefined)
+  f.source.connected = () => true
+  const token = f.rewind(f.event, true)
+  const preview = { text: 'repro', rewind: { token, webm: clip() } }
+  const other = fixture()
+  other.rewind(other.event, true)
+  assert.equal(await other.save(other.event, preview), 'expired')
+  f.dialog.showSaveDialog = async () => ({ filePath: 'ignored.html' })
+  const saving = f.save(f.event, preview)
+  f.source.connected = () => false
+  assert.equal(await saving, 'expired')
+  assert.deepEqual(f.sent, [['reportRewindStopped', token]])
+  f.source.connected = () => true
+  const next = f.rewind(f.event, true)
+  assert.equal(await f.save(f.event, preview), 'expired')
+  preview.rewind.token = next
+  f.event.sender.mainFrame = {}
+  f.event.senderFrame = f.event.sender.mainFrame
+  assert.equal(await f.save(f.event, preview), 'expired')
+  assert.deepEqual(f.writes, [])
+})
+
+test('the save boundary rejects oversize, malformed, altered or concatenated video before prompting', async () => {
+  const f = fixture()
+  let prompted = false
+  f.dialog.showSaveDialog = async () => { prompted = true; return { filePath: 'invalid.html' } }
+  const token = f.rewind(f.event, true)
+  const bytes = Buffer.from(clip())
+  const otherTrack = Buffer.from(bytes)
+  otherTrack[otherTrack.indexOf('V_VP8')] = 65
+  const badPacket = Buffer.from(bytes)
+  badPacket[badPacket.indexOf('shown') - 10] = 1
+  for (const webm of ['file:///video', [], new Uint8Array(17 * 1024 * 1024), bytes.subarray(0, -1),
+    otherTrack, badPacket, Buffer.concat([bytes, bytes])]) {
+    await assert.rejects(f.save(f.event, { text: 'repro', rewind: { token, webm } }))
+  }
+  assert.equal(prompted, false)
+  assert.deepEqual(f.writes, [])
+})
+
+test('revoking consent during a slow write removes staging and never replaces the destination', async () => {
+  const started = Promise.withResolvers(), finish = Promise.withResolvers()
+  const calls = []
+  const writer = load('src/share/main/lib/writeFileAtomically.ts', {
+    'node:fs/promises': {
+      mkdtemp: async () => 'staging',
+      writeFile: async (_, __, { signal }) => { started.resolve(signal); await finish.promise },
+      rename: async () => calls.push('rename'),
+      rm: async path => calls.push('remove ' + path),
+    },
+  })
+  const f = fixture(writer)
+  f.dialog.showSaveDialog = async () => ({ filePath: 'selected.html' })
+  const token = f.rewind(f.event, true)
+  const saving = f.save(f.event, { text: 'repro', rewind: { token, webm: clip() } })
+  const signal = await started.promise
+  f.rewind(f.event, false)
+  assert.ok(signal.aborted)
+  finish.resolve()
+  assert.equal(await saving, 'expired')
+  assert.deepEqual(calls, ['remove staging'])
+})
 
 test('problem draft drops late metadata on disconnect and excludes the target and personal name', async () => {
   const f = fixture()
