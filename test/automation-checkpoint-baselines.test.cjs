@@ -7,7 +7,7 @@ const path = require('node:path')
 const { PNG } = require('pngjs')
 const load = require('./helpers/load-automation.cjs')
 const fixture = require('./helpers/workflow-fixture.cjs')
-const { baselineMatch, noteLimit } = load('src/common/automation/checkpointBaseline.ts')
+const { baselineMatch, noteLimit, regionLimit } = load('src/common/automation/checkpointBaseline.ts')
 const { parseWorkflow } = load('src/common/automation/workflow.ts')
 const { checkpointIdentity } = load('src/main/automation/checkpointBaselines.ts')
 const keys = ['ios:private-first', 'android:private-second']
@@ -44,7 +44,9 @@ function setup(directory, app = name) {
   const read = id => desk.handle({ command: 'baseline-read', id })
   const list = () => desk.handle({ command: 'baseline-list' })
   const remove = id => desk.handle({ command: 'baseline-delete', id })
-  return { ...desk, display, capture, save, read, list, remove }
+  const update = ({ id, revision }, regions, fields) =>
+    desk.handle({ command: 'baseline-regions', id, revision, regions, ...fields })
+  return { ...desk, display, capture, save, read, list, remove, update }
 }
 
 test('only the selected checkpoint and note survive restart, replacement and deletion need explicit IDs', async t => {
@@ -85,6 +87,83 @@ test('only the selected checkpoint and note survive restart, replacement and del
   assert.deepEqual(await fs.readdir(directory), [])
 })
 
+test('overlapping ignore regions survive restart without modifying the selected baseline PNG', async t => {
+  const directory = await storage(t)
+  const { capture, save, update, read } = setup(directory)
+  const { runId } = await capture()
+  const { baseline } = await save(runId)
+  const { baseline: copy } = await save(runId)
+  assert.deepEqual(baseline.info, copy.info)
+  assert.notEqual(baseline.revision, copy.revision)
+  const regions = [{ x: 0, y: 0, width: 2, height: 2 }, { x: 1, y: 1, width: 1, height: 3 }]
+  assert.equal((await update(baseline, regions, { id: copy.id })).error, 'INVALID_ARGUMENT')
+  const { baseline: edited } = await update(baseline, regions)
+  assert.deepEqual(edited.info, { ...baseline.info, regions })
+  assert.deepEqual(edited.png, baseline.png)
+  assert.notEqual(edited.revision, baseline.revision)
+  assert.deepEqual((await read(copy.id)).baseline, copy)
+  const restarted = setup(directory)
+  assert.deepEqual((await restarted.read(baseline.id)).baseline, edited)
+  assert.equal((await restarted.update(baseline, [])).error, 'INVALID_ARGUMENT')
+  const { baseline: cleared } = await restarted.update(edited, [])
+  assert.deepEqual(cleared.info, baseline.info)
+  assert.deepEqual(cleared.png, baseline.png)
+  assert.equal((await update(baseline, regions)).error, 'INVALID_ARGUMENT')
+  const { baseline: second } = await update(cleared, regions)
+  const { baseline: replaced } = await save(runId, { replace: baseline.id })
+  assert.deepEqual(replaced.info, baseline.info)
+  assert.equal((await update(second, [])).error, 'INVALID_ARGUMENT')
+  assert.equal((await update(cleared, regions)).error, 'INVALID_ARGUMENT')
+  assert.deepEqual((await read(baseline.id)).baseline, replaced)
+  assert.deepEqual(restarted.calls, [])
+})
+
+test('v1 baselines without write stamps support region edits and reject concurrent or corrupted updates', async t => {
+  const directory = await storage(t)
+  const { save, capture, update, read } = setup(directory)
+  const { baseline: { id, info, png } } = await save((await capture()).runId)
+  const file = path.join(directory, id + '.spb')
+  const digest = require('node:crypto').createHash('sha256').update(JSON.stringify(info)).update(png).digest('hex')
+  const write = header => fs.writeFile(file, Buffer.concat([Buffer.from(JSON.stringify(header) + '\n'), png]))
+  await write({ version: 1, info, digest })
+  const { baseline } = await read(id)
+  assert.deepEqual(baseline.png, png)
+  const regions = [{ x: 1, y: 0, width: 1, height: 4 }]
+  const saving = update(baseline, regions)
+  assert.equal((await update(baseline, [])).error, 'BUSY')
+  const { baseline: edited } = await saving
+  assert.deepEqual((await read(id)).baseline.info.regions, regions)
+  const bytes = await fs.readFile(file)
+  const header = JSON.parse(bytes.toString('utf8', 0, bytes.indexOf(10)))
+  header.info.regions[0].x = 0
+  await write(header)
+  assert.equal((await read(id)).error, 'INVALID_ARGUMENT')
+  assert.equal((await update(edited, [])).error, 'INVALID_ARGUMENT')
+})
+
+test('region updates require a matching revision and bounded integer pixels with no extra data', async t => {
+  const directory = await storage(t)
+  const { save, capture, update, read, remove } = setup(directory)
+  const { baseline } = await save((await capture()).runId, { note: '\u0001'.repeat(noteLimit) })
+  const rect = { x: 0, y: 0, width: 2, height: 4 }
+  for (const fields of [
+    { id: '../other' }, { revision: undefined }, { revision: 0 }, { revision: '0'.repeat(64) },
+    { png: baseline.png }, { note: 'other' }, { identity: 'other' }, { platform: 'ios' },
+  ]) assert.equal((await update(baseline, [rect], fields)).error, 'INVALID_ARGUMENT')
+  for (const regions of [
+    undefined, null, {}, '[]', [null], [{}], [rect, undefined], Array(1), Array(regionLimit + 1).fill(rect),
+    ...[{ x: -1 }, { y: -1 }, { x: 1 }, { y: 1 }, { width: 0 }, { height: -2 }, { x: 0.1 },
+      { x: '0' }, { width: NaN }, { height: Infinity }, { png: [1] }].map(fields => [{ ...rect, ...fields }]),
+  ]) assert.equal((await update(baseline, regions)).error, 'INVALID_ARGUMENT')
+  assert.deepEqual((await read(baseline.id)).baseline, baseline)
+  const regions = Array(regionLimit).fill(rect)
+  const { baseline: edited } = await update(baseline, regions)
+  assert.deepEqual((await read(baseline.id)).baseline.info.regions, regions)
+  await remove(baseline.id)
+  assert.equal((await update(edited, [])).error, 'INVALID_ARGUMENT')
+  assert.deepEqual(await fs.readdir(directory), [])
+})
+
 test('comparison matches script parameters and step position independently of imported field order', async t => {
   // Exercise identity separately from the set of fields accepted by the script parser.
   const projectIdentity = check => checkpointIdentity({
@@ -118,13 +197,14 @@ test('comparison matches script parameters and step position independently of im
 
 test('baseline files omit bindings, script contents and device keys, reports and scripts omit baselines', async t => {
   const directory = await storage(t)
-  const { run, handle, save } = setup(directory)
+  const { run, handle, save, update } = setup(directory)
   const script = { version: 1, steps: [{ action: 'type', variable: 'localInput' }, step] }
   const original = structuredClone(script)
   const { report, checkpoint } = await run(script.steps, { checkpoint: 2, variables: { localInput: 'demo-binding' } })
   assert.equal(report.passed, true)
   const { runId } = checkpoint
-  const { baseline } = await save(runId)
+  const { baseline: originalImage } = await save(runId)
+  const { baseline } = await update(originalImage, [{ x: 0, y: 0, width: 1, height: 1 }])
   const bytes = await fs.readFile(path.join(directory, baseline.id + '.spb'))
   for (const value of [...keys, name, 'demo-binding', 'localInput', 'assert_app', 'sequence', 'generation'])
     assert.ok(!bytes.includes(value), value)
@@ -139,8 +219,8 @@ test('baseline files omit bindings, script contents and device keys, reports and
   assert.deepEqual(parseWorkflow(script), original)
   assert.throws(() => parseWorkflow({ ...script, baseline }))
   for (const value of [JSON.stringify(report), JSON.stringify(preview), html, JSON.stringify(script)]) {
-    assert.doesNotMatch(value, /demo-binding|baseline|checkpoint|capturedAt|data:image|<img/i)
-    for (const item of [note, baseline.id, checkpoint.identity]) assert.ok(!value.includes(item))
+    assert.doesNotMatch(value, /demo-binding|baseline|checkpoint|capturedAt|regions|data:image|<img/i)
+    for (const item of [note, baseline.id, baseline.revision, checkpoint.identity]) assert.ok(!value.includes(item))
   }
 })
 

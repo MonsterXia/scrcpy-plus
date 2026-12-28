@@ -6,7 +6,7 @@ import { AutomationFault, invalid, isRecord, MAX_IMAGE_BYTES } from '../../commo
 import { maxSteps, type Workflow } from '../../common/automation/workflow'
 import type { WorkflowCheckpoint } from '../../common/automation/desktopWorkflow'
 import {
-  baselineLimit, noteLimit, type BaselineEntry, type BaselineImage, type BaselineInfo,
+  baselineLimit, noteLimit, regionLimit, type BaselineEntry, type BaselineImage, type BaselineInfo, type IgnoreRegion,
 } from '../../common/automation/checkpointBaseline'
 import { frameMetadata } from './frames'
 import { scriptVersion } from './workflowHistory'
@@ -25,6 +25,20 @@ function note(value: unknown) {
   return value.trim()
 }
 
+function parseRegions(value: unknown, bounds: BaselineInfo): IgnoreRegion[] {
+  if (!Array.isArray(value) || value.length > regionLimit || Object.keys(value).length !== value.length) invalid()
+  return Array.from(value, item => {
+    if (!isRecord(item) || Object.keys(item).length !== 4 ||
+      !['x', 'y', 'width', 'height'].every(key => Object.hasOwn(item, key))) invalid()
+    const { x, y, width, height } = item
+    if (typeof x !== 'number' || !Number.isInteger(x) || x < 0 ||
+        typeof y !== 'number' || !Number.isInteger(y) || y < 0 ||
+        typeof width !== 'number' || !Number.isInteger(width) || width < 1 || x + width > bounds.width ||
+        typeof height !== 'number' || !Number.isInteger(height) || height < 1 || y + height > bounds.height) invalid()
+    return { x, y, width, height }
+  })
+}
+
 function parseInfo(value: unknown): BaselineInfo {
   if (!isRecord(value)) invalid()
   const { platform, index, identity } = value
@@ -32,7 +46,9 @@ function parseInfo(value: unknown): BaselineInfo {
   if (typeof index !== 'number' || !Number.isInteger(index) || index < 1 || index > maxSteps ||
     typeof identity !== 'string' || !digestPattern.test(identity)) invalid()
   const { width, height, rotation, capturedAt } = frameMetadata({ ...value, generation: 1, sequence: 1 })
-  return { identity, index, platform, width, height, rotation, capturedAt, note: note(value.note) }
+  const info: BaselineInfo = { identity, index, platform, width, height, rotation, capturedAt, note: note(value.note) }
+  if (value.regions !== undefined) info.regions = parseRegions(value.regions, info)
+  return info
 }
 
 function digest(info: BaselineInfo, png: Buffer) {
@@ -41,6 +57,15 @@ function digest(info: BaselineInfo, png: Buffer) {
       png.readUInt32BE(20) !== info.height || png.toString('ascii', png.length - 8, png.length - 4) !== 'IEND')
     invalid()
   return createHash('sha256').update(JSON.stringify(info)).update(png).digest('hex')
+}
+
+// Two entries can have identical content. Also invalidate open editors on
+// replacement with the exact same frame. Older v1 files have no write stamp.
+function revision(id: string, checksum: string, stamp?: unknown) {
+  const hash = createHash('sha256').update(id).update(checksum)
+  if (stamp === undefined) return hash.digest('hex')
+  if (typeof stamp !== 'string' || !idPattern.test(stamp)) invalid()
+  return hash.update(stamp).digest('hex')
 }
 
 // A bounded JSON line followed by the original PNG. Replacing one file commits
@@ -81,7 +106,7 @@ export class CheckpointBaselines {
       const png = Buffer.alloc(length)
       if ((await file.read(png, 0, length, end + 1)).bytesRead !== length ||
           digest(info, png) !== record.digest) invalid()
-      return { id, info, png }
+      return { id, info, png, revision: revision(id, record.digest, record.stamp) }
     } finally {
       await file.close()
     }
@@ -97,8 +122,8 @@ export class CheckpointBaselines {
   async read(id: unknown): Promise<BaselineImage> {
     if (typeof id !== 'string' || !(await this.ids()).includes(id)) invalid()
     const result = await this.load(id, true)
-    if (!result.png) invalid()
-    return { id, info: result.info, png: result.png }
+    if (!result.png || !result.revision) invalid()
+    return { id, info: result.info, png: result.png, revision: result.revision }
   }
 
   private async edit<T>(update: (ids: string[]) => Promise<T>) {
@@ -114,33 +139,52 @@ export class CheckpointBaselines {
     })
   }
 
+  updateRegions(id: unknown, expected: unknown, value: unknown) {
+    return this.edit(async ids => {
+      if (typeof id !== 'string' || !ids.includes(id) ||
+          typeof expected !== 'string' || !digestPattern.test(expected)) invalid()
+      const { info, png, revision } = await this.load(id, true)
+      if (!png || expected !== revision) invalid()
+      const regions = parseRegions(value, info)
+      if (regions.length) info.regions = regions
+      else delete info.regions
+      return this.write(id, info, png)
+    })
+  }
+
   save(checkpoint: WorkflowCheckpoint, frame: unknown, label: unknown, replace: unknown) {
     if (typeof frame !== 'number' || !Number.isInteger(frame)) invalid()
     const row = checkpoint.frames[frame]
     if (row?.shot.status !== 'captured') invalid()
     const info = parseInfo({ ...row.shot.metadata, identity: checkpoint.identity, index: checkpoint.index,
-      note: label, platform: row.platform })
+      note: label, platform: row.platform, regions: undefined })
     const png = Buffer.from(row.shot.png)
-    const header = JSON.stringify({ version: 1, info, digest: digest(info, png) }) + '\n'
     return this.edit(async ids => {
       if (replace !== undefined && (typeof replace !== 'string' || !ids.includes(replace))) invalid()
       if (replace === undefined && ids.length >= baselineLimit) invalid()
-      const id = replace ?? randomUUID()
-      const path = this.path(id)
-      await mkdir(this.directory, { recursive: true, mode: 0o700 })
-      const temporary = path + '.' + randomUUID() + '.tmp'
-      const file = await open(temporary, 'wx', 0o600)
-      try {
-        try {
-          await file.writeFile(header)
-          await file.writeFile(png)
-        } finally { await file.close() }
-        await rename(temporary, path)
-      } catch (error) {
-        await unlink(temporary).catch(() => {})
-        throw error
-      }
-      return { id, info, png }
+      return this.write(replace ?? randomUUID(), info, png)
     })
+  }
+
+  private async write(id: string, info: BaselineInfo, png: Buffer): Promise<BaselineImage> {
+    const checksum = digest(info, png)
+    const stamp = randomUUID()
+    const header = JSON.stringify({ version: 1, info, digest: checksum, stamp }) + '\n'
+    if (Buffer.byteLength(header) > headerLimit) invalid()
+    const path = this.path(id)
+    await mkdir(this.directory, { recursive: true, mode: 0o700 })
+    const temporary = path + '.' + randomUUID() + '.tmp'
+    const file = await open(temporary, 'wx', 0o600)
+    try {
+      try {
+        await file.writeFile(header)
+        await file.writeFile(png)
+      } finally { await file.close() }
+      await rename(temporary, path)
+    } catch (error) {
+      await unlink(temporary).catch(() => {})
+      throw error
+    }
+    return { id, info, png, revision: revision(id, checksum, stamp) }
   }
 }
