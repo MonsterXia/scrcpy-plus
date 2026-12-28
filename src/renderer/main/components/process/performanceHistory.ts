@@ -5,7 +5,7 @@ import { frameWindow, type FrameWindow } from './frameWindow'
 type Counters = Extract<AndroidProcessSample, { state: 'ok' }>
 export interface Point {
   time: number
-  state: AndroidProcessSample['state'] | 'paused' | 'gap' | 'baseline'
+  state: AndroidProcessSample['state'] | 'paused' | 'gap' | 'baseline' | 'denied'
   cpu?: number
   memory?: number
   fps?: number

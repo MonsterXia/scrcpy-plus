@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// node script/check-android-trends.cjs [--compare|--lab|--network|--workflow] after building main, preload and renderer. No device I/O.
+// node script/check-android-trends.cjs [--compare|--lab|--network|--workflow|--harmony] after building main, preload and renderer. No device I/O.
 const assert = require('node:assert/strict')
 const { once } = require('node:events')
 const fs = require('node:fs/promises')
@@ -12,6 +12,8 @@ const pkg = require('../package.json')
 const root = path.resolve(__dirname, '..')
 const device = { key: 'android:trend', name: 'Pixel fixture', platform: 'android', transport: 'usb',
   state: 'ready', connectionGeneration: 1 }
+const harmonyDevice = { key: 'HARMONY-TREND-FIXTURE', name: 'Harmony fixture', platform: 'harmony',
+  transport: 'usb', state: 'ready', connectionGeneration: 5 }
 const labTargets = [
   { key: 'android:one', name: 'Pixel One', platform: 'android', androidAttachment: 1 },
   { key: 'android:two', name: 'Pixel Two', platform: 'android', androidAttachment: 2 },
@@ -102,6 +104,55 @@ function labReads() {
   return reads
 }
 
+function harmonyReads() {
+  const { key, connectionGeneration: generation } = harmonyDevice
+  const scope = { platform: 'harmony', connectionGeneration: generation }
+  const rows = ['org.example.trend', 'org.example.other'].map((name, i) => ({
+    name, pid: String(71 + i), user: String(20100 + i), res: '8M', '%cpu': '1', 'time+': '0:01', args: name,
+  }))
+  const audit = globalThis.harmonyAudit = { reads: [], cancelled: [], pending: null, unexpected: [] }
+  const requests = new Set()
+  let pending
+  return {
+    getDevices: () => ({ targets: [harmonyDevice], errors: [] }),
+    getDeviceOverview: () => ({ name: harmonyDevice.name, osVersion: 'Harmony fixture' }),
+    getMirrorSessions: () => [],
+    getMirrorLayout: () => 'independent',
+    getBundles(_, device, system, query) {
+      assert.equal(device, key)
+      assert.equal(query.connectionGeneration, generation)
+      return { names: rows.map(row => row.name), scope }
+    },
+    getProcesses(_, device, query) {
+      assert.equal(device, key)
+      assert.equal(query.connectionGeneration, generation)
+      return { rows, scope }
+    },
+    sampleHarmonyProcess(_, device, request, target) {
+      assert.equal(device, key)
+      if (target === undefined) {
+        assert.equal(request, pending?.request)
+        audit.cancelled.push(audit.pending)
+        audit.pending = null
+        // A late, valid-looking reply must never become a new peak.
+        pending.resolve({ state: 'ok', uid: pending.uid, start: '123', rssKiB: 1024 * 1024 })
+        pending = undefined
+        return
+      }
+      assert.ok(typeof request === 'string' && request && !requests.has(request))
+      requests.add(request)
+      assert.equal(pending, undefined)
+      const { name, pid, user } = rows.find(row => Number(row.pid) === target.pid)
+      assert.deepEqual(target, { generation, pid: Number(pid), name, bundle: name })
+      audit.reads.push(target.pid)
+      if (globalThis.samples.length) return globalThis.samples.shift()
+      // An empty fixture queue deliberately leaves the read in flight.
+      audit.pending = target.pid
+      return new Promise(resolve => { pending = { request, resolve, uid: user } })
+    },
+  }
+}
+
 function boot() {
   const { app, ipcMain } = require('electron')
   assert.equal(process.env.SCRCPY_PLUS_PROFILE, path.join(app.getAppPath(), 'profile'))
@@ -112,7 +163,8 @@ function boot() {
   const second = { name: 'org.example.other', pid: '72', uid: '10101', user: 'u0_a101', bundleName: 'org.example.other' }
   const scope = { platform: 'android', androidUserId: '0', connectionGeneration: 1 }
   globalThis.samples = []
-  const reads = ['lab', 'workflow'].includes(process.env.PLUS_TREND_SCENE) ? labReads() : {
+  const harmony = process.env.PLUS_TREND_SCENE === 'harmony'
+  const reads = harmony ? harmonyReads() : ['lab', 'workflow'].includes(process.env.PLUS_TREND_SCENE) ? labReads() : {
     getDevices: () => ({ targets: [device], errors: [] }),
     getDeviceOverview: () => ({ name: device.name, osVersion: 'Android 16' }),
     'android:selectTools': (_, key) => key === device.key ? device.connectionGeneration : undefined,
@@ -127,13 +179,28 @@ function boot() {
     },
   }
   const register = ipcMain.handle.bind(ipcMain)
-  ipcMain.handle = (id, handler) => register(id, Object.hasOwn(reads, id) ? reads[id] : handler)
+  const local = new Set(['getLanguage', 'getTheme', 'isCustomTitlebar', 'getMainStore', 'setMainStore',
+    'request-application-menu', 'window-event:is-maximized', 'theme-config:get', 'update-window-controls',
+    'getSettingsStore', 'setSettingsStore', 'getMemStore', 'setMemStore', 'getScreencastStore',
+    'getUpdateState', 'getOpenFile', 'listDeviceFileRecoveries', 'resolveResources'])
+  ipcMain.handle = (id, handler) => {
+    if (!harmony || local.has(id)) return register(id, Object.hasOwn(reads, id) ? reads[id] : handler)
+    return register(id, (...args) => {
+      try {
+        if (!Object.hasOwn(reads, id)) throw Error('Unexpected IPC: ' + id)
+        return reads[id](...args)
+      } catch (error) {
+        globalThis.harmonyAudit.unexpected.push(id + ': ' + error.message)
+        throw error
+      }
+    })
+  }
   // The 60 s background renewal runs outside the discovery IPC boundary.
   setTimeout(() => app.exit(124), 45000).unref()
   require(path.join(root, pkg.main))
 }
 
-// The application tracks HDC independently of the simulated Android inventory.
+// The application tracks HDC independently of the simulated inventory.
 function emptyHdc(report) {
   const sockets = new Set()
   const server = createServer(socket => {
@@ -388,9 +455,86 @@ async function workflow({ app, page, report, capture, t }) {
   report.sampled = run.performance.map(item => item.device)
 }
 
+async function harmony({ app, page, panel, report, capture, button, feed, t }) {
+  const select = pid => page.locator('[data-process-pid="' + pid + '"]').press('Enter')
+  const memory = panel.locator('[data-reading="memory"]')
+  const peak = panel.locator('[data-peak="memory"]')
+  const point = (mib, uid = '20100', start = '123') => ({ state: 'ok', uid, start, rssKiB: mib * 1024 })
+  const waitPoint = state => panel.locator('[data-point="' + state + '"]').first().waitFor({ state: 'attached' })
+  async function checkMemory(reading, high) {
+    assert.equal(await memory.textContent(), reading)
+    assert.equal(await peak.textContent(), t.processSamplePeak.replace('{{value}}', high))
+  }
+  async function pending(pid) {
+    const deadline = Date.now() + 8000
+    do {
+      report.audit = await app.evaluate(() => globalThis.harmonyAudit)
+      assert.deepEqual(report.audit.unexpected, [])
+      if (report.audit.pending === pid) return
+      await new Promise(resolve => setTimeout(resolve, 50))
+    } while (Date.now() < deadline)
+    assert.fail('Expected pending PID ' + pid + ', got ' + JSON.stringify(report.audit))
+  }
+  await panel.waitFor()
+  assert.ok(await button('processSampleStart').isDisabled())
+  await select(71)
+  await feed([point(64), point(32)])
+  await button('processSampleStart').click()
+  await pending(71)
+  assert.equal(await panel.getAttribute('data-sampling'), 'running')
+  assert.ok(await panel.locator('svg[data-metric="memory"] path[d*="L"]').count())
+  await checkMemory('32.0', '64.0')
+  await capture('running')
+  await button('pause').click()
+  await waitPoint('paused')
+  await pending(null)
+  assert.equal(await panel.getAttribute('data-sampling'), 'paused')
+  await checkMemory('—', '64.0')
+  await capture('paused')
+  await feed([point(16)])
+  await button('resume').click()
+  await memory.filter({ hasText: '16.0' }).waitFor()
+  await pending(71)
+  await button('processSampleStop').click()
+  await pending(null)
+  assert.equal(await panel.getAttribute('data-sampling'), 'stopped')
+  await checkMemory('16.0', '64.0')
+  await capture('stopped')
+
+  await button('processSampleStart').click()
+  await pending(71)
+  await select(72)
+  await pending(null)
+  await button('processSampleStart').waitFor()
+  await feed([point(8, '20101'), { state: 'denied' }])
+  await button('processSampleStart').click()
+  await memory.filter({ hasText: '8.0' }).waitFor()
+  assert.equal(await panel.locator('[data-point]').count(), 1)
+  await checkMemory('8.0', '8.0')
+  await capture('switch')
+  await waitPoint('denied')
+  assert.equal(await panel.getAttribute('data-sampling'), 'stopped')
+  await checkMemory('—', '8.0')
+  await capture('permission')
+  await feed([point(8, '20101'), point(128, '20101', '456')])
+  await button('processSampleStart').click()
+  await waitPoint('changed')
+  assert.equal(await panel.getAttribute('data-sampling'), 'stopped')
+  await checkMemory('—', '8.0')
+  await capture('pid-reused')
+
+  await button('processSampleStart').click()
+  await pending(72)
+  await page.locator('[data-navigation="devices"]').click()
+  await panel.waitFor({ state: 'hidden' })
+  await pending(null)
+  assert.deepEqual(report.audit.cancelled, [71, 71, 71, 72])
+}
+
 async function drive({ app, page, language, evidence, report, phase, profile }) {
   const t = require('../src/common/langs/' + language + '.json')
-  const panel = page.locator('#panel-process[aria-hidden="false"] [data-sampling]')
+  const panel = page.locator('#panel-process[aria-hidden="false"] [data-sampling]' +
+    (phase === 'harmony' ? '[data-harmony-performance]' : ''))
   const trends = panel.locator('[data-trends]')
   const cursor = trends.getByRole('slider', { name: t.processSampleCursor })
   const button = key => panel.getByRole('button', { name: t[key], exact: true })
@@ -407,7 +551,7 @@ async function drive({ app, page, language, evidence, report, phase, profile }) 
     await surface.waitFor()
     await page.screenshot({ path: prefix + '.png' })
     const snapshot = await surface.ariaSnapshot()
-    if (surface === panel) assert.ok(snapshot.includes(t.processSampleTitle))
+    if (surface === panel && phase !== 'harmony') assert.ok(snapshot.includes(t.processSampleTitle))
     else {
       assert.ok(snapshot.trim())
       assert.ok(await surface.evaluate(node => node.scrollWidth <= node.clientWidth + 1 &&
@@ -417,7 +561,13 @@ async function drive({ app, page, language, evidence, report, phase, profile }) 
         })))
     }
     await fs.writeFile(prefix + '.aria.txt', snapshot)
-    if (phase === 'workflow') {
+    if (phase === 'harmony') {
+      assert.ok(snapshot.includes(t.processSampleRss))
+      report.steps.push({ stage, mode: await panel.getAttribute('data-sampling'),
+        points: await panel.locator('[data-point]').evaluateAll(nodes => nodes.map(node => node.dataset.point)),
+        memory: await panel.locator('[data-reading="memory"]').textContent(),
+        peak: await panel.locator('[data-peak="memory"]').textContent() })
+    } else if (phase === 'workflow') {
       report.steps.push({ stage, active: await surface.locator('[data-flow-step][aria-pressed="true"]').allTextContents(),
         readings: await surface.locator('[data-reading]').allTextContents() })
     } else if (phase === 'lab') {
@@ -435,11 +585,13 @@ async function drive({ app, page, language, evidence, report, phase, profile }) 
     assert.equal(await panel.locator('[data-point]').count(), 0)
     return comparison({ page, profile, capture, restored: true })
   }
-  await page.locator('[data-device-row="' + device.key + '"]').waitFor()
+  const selected = phase === 'harmony' ? harmonyDevice : device
+  await page.locator('[data-device-row="' + selected.key + '"]').waitFor()
   await page.locator('[data-navigation="overview"]').click()
-  await page.locator('#workspace-device').selectOption(device.key)
+  await page.locator('#workspace-device').selectOption(selected.key)
   await page.locator('[data-navigation="process"]').click()
   await page.locator('[data-process-pid="71"]').waitFor()
+  if (phase === 'harmony') return harmony({ app, page, panel, report, capture, button, feed, t })
   assert.ok(await button('processSampleStart').isDisabled())
   await page.locator('[data-process-pid="71"]').press('Enter')
   const option = panel.getByRole('checkbox', { name: t.processNetworkOption })
@@ -619,11 +771,12 @@ async function verify(language, theme, evidence, scenario) {
 
 async function main() {
   const flag = process.argv[2]
-  const scenario = ['--compare', '--lab', '--network', '--workflow'].includes(flag) ? flag.slice(2) : 'trends'
-  assert.equal(process.argv.length, scenario === 'trends' ? 2 : 3, 'Expected no arguments, --compare, --lab, --network or --workflow')
+  const scenario = ['--compare', '--lab', '--network', '--workflow', '--harmony'].includes(flag) ? flag.slice(2) : 'trends'
+  assert.equal(process.argv.length, scenario === 'trends' ? 2 : 3, 'Expected no arguments, --compare, --lab, --network, --workflow or --harmony')
   const base = path.join(root, '.device-regression/evidence')
   await fs.mkdir(base, { recursive: true })
-  const evidence = await fs.mkdtemp(path.join(base, 'android-' + (scenario === 'compare' ? 'comparison' : scenario) + '-'))
+  const prefix = scenario === 'harmony' ? 'harmony-trends' : 'android-' + (scenario === 'compare' ? 'comparison' : scenario)
+  const evidence = await fs.mkdtemp(path.join(base, prefix + '-'))
   console.log('Evidence:', evidence)
   await verify('en-US', 'light', evidence, scenario)
   await verify('zh-CN', 'dark', evidence, scenario)

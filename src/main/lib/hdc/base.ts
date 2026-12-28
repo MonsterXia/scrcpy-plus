@@ -122,10 +122,12 @@ export function bindHdcRoute(connectKey: string, expectedGeneration?: number, be
       return !authoritySignal.aborted
     },
     daemonReplaced: () => (daemonIdentities.get(address)?.revision ?? 0) > daemonRevision,
-    async shell(command: string) {
+    async shell(command: string, cancellation?: AbortSignal) {
       assertCurrent()
-      const output = await shell(connectKey, command, undefined, beforeDispatch)
+      cancellation?.throwIfAborted()
+      const output = await shell(connectKey, command, undefined, beforeDispatch, cancellation)
       assertCurrent()
+      cancellation?.throwIfAborted()
       return output
     },
     async forward(remote: string) {
@@ -195,13 +197,14 @@ export function getPidNames(deviceId: string): Promise<PidNames> {
   return pid.lookup
 }
 
-export function shell(connectKey: string, cmd: string, context?: DeviceOperationContext, beforeDispatch?: () => void): Promise<string>
+export function shell(connectKey: string, cmd: string, context?: DeviceOperationContext, beforeDispatch?: () => void, cancellation?: AbortSignal): Promise<string>
 export function shell(connectKey: string, cmd: string[], context?: DeviceOperationContext): Promise<string[]>
 export async function shell(
   connectKey: string,
   cmd: string | string[],
   context?: DeviceOperationContext,
   beforeDispatch?: () => void,
+  cancellation?: AbortSignal,
 ): Promise<string | string[]> {
   if (context) {
     if (context.deviceKey !== connectKey) throw new Error('Device context mismatch')
@@ -224,10 +227,14 @@ export async function shell(
   const assertCurrent = () => {
     requireCurrentService(startedOn)
     lifetime.signal.throwIfAborted()
+    cancellation?.throwIfAborted()
     beforeDispatch?.()
   }
   const target = await client.getTarget(connectKey)
-  const signal = AbortSignal.any([startedOn.lifetime.signal, lifetime.signal, AbortSignal.timeout(15000)])
+  const signals = [startedOn.lifetime.signal, lifetime.signal, AbortSignal.timeout(15000)]
+  if (cancellation) signals.push(cancellation)
+  const signal = AbortSignal.any(signals)
+  if (cancellation) signal.throwIfAborted()
   const channel = await target.shell(script, assertCurrent, signal)
   const reply = (await finiteReply(channel, () => channel.readAll(), signal)).toString('utf8')
   return batched ? reply.split(batchDelimiter).map(part => part.trim()) : reply.trim()

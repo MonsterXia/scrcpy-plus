@@ -140,6 +140,7 @@ React 组件 / MobX store
 | 鸿蒙按键与截图 | `overview/`、`screenshot/` | `hdc.ts` |
 | 应用安装、启停、卸载、信息 | `application/`，安装公共方法在 `src/renderer/lib/util.ts` | `hdc/bundle.ts` |
 | 进程列表 | `process/Process.tsx` | `hdc/base.ts` 的 `getProcesses` 绑定设备传输，`hdc/processList.ts` 读取并解析进程快照 |
+| [鸿蒙进程常驻内存](../../../../docs/scrcpy-plus/harmony-performance.md) | `process/HarmonyPerformance.tsx` 与 `PerformanceTrends.tsx` | 主文档专用的 `sampleHarmonyProcess` 由 `hdc/processSampler.ts` 校验设备和请求，省略目标可取消同一请求。`hdc/processPerformance.ts` 绑定 HDC 代次并核对进程身份和 VmRSS 单位 |
 | 交互 shell | `shell/Shell.tsx`、`shell/Term.tsx` | `hdc/shell.ts` 的独占 transport、HDC 分帧与不透明 sessionId。渲染器接管句柄后通过 `activateShell` 启动转发。15 秒未认领的 transport 自动关闭。 |
 | 布局树、属性与截图 | `layout/`，XML 工具在 `src/renderer/main/lib/util.ts` | `hdc/uitest.ts` 的 `captureLayout` 与 XML 转换 |
 | 端口转发 | `overview/PortMappingModal.tsx` | `hdc/port.ts`，通用 `forwardTcp` 在 `hdc/base.ts` |

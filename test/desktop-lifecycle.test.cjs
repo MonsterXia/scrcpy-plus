@@ -32,6 +32,7 @@ function load(cleanup = {}, windowAvailable = true) {
     getVersion: () => version,
   }
   const devices = {
+    sampleHarmonyProcess() {},
     openWirelessMirror() {},
     initIdentityHistory() {},
     getCurrentDevice: () => undefined,
@@ -96,11 +97,16 @@ function load(cleanup = {}, windowAvailable = true) {
     './lib/updater': () => ({ init: emit('updater') }),
     'share/main/window/terminal': () => ({ init: emit('terminal') }),
     './lib/hdc': () => ({ init: async () => emit('HDC')() }),
+    './lib/hdc/processSampler': () => ({ createHarmonyProcessSampler(find) {
+      assert.equal(find, devices.getCurrentDevice)
+      return devices.sampleHarmonyProcess
+    } }),
     './lib/hdc/toolDocument': () => ({
       initHarmonyToolDocument(sender) { assert.equal(sender, contents) },
       registerHarmonyToolHandler(channel, handler) {
-        assert.equal(channel, 'openWirelessMirror')
-        assert.equal(handler, devices.openWirelessMirror)
+        assert.ok(['openWirelessMirror', 'sampleHarmonyProcess'].includes(channel))
+        assert.equal(handler, devices[channel])
+        events.push(channel)
       },
     }),
     './automation/mcpDesktop': () => ({ initMcpDesktop(sender, id, activity, controller) {
@@ -220,7 +226,8 @@ test('desktop entry consumes the profile before shared imports and wires startup
   assert.equal(desktop.events[0][1], 'app ready')
   assert.deepEqual(desktop.events.slice(1), [
     'updater', 'terminal', 'HDC', 'create UUID', 'create automation runtime',
-    'attach automation lifecycle', 'prepare screencast', 'show window', 'shortcuts', 'GUI workspace',
+    'attach automation lifecycle', 'prepare screencast', 'show window', 'sampleHarmonyProcess',
+    'openWirelessMirror', 'shortcuts', 'GUI workspace',
     'Android and Harmony files', 'WDA tools', 'screenshot OCR', 'devices', 'Android tools', 'menu',
   ])
   assert.equal(await desktop.start(), desktop.server)
