@@ -6,6 +6,7 @@ import type { workflowVerdict } from './workflowVerdict'
 import { actionNames, reason, verdictLabel } from './workflowLabels'
 
 export interface FailureSummary {
+  issueId?: string
   steps: StepReport[]
   missing?: MissingImage
   skipped: number
@@ -19,6 +20,7 @@ export function failureSummary(id: number, row: FailureSummary) {
   const failed = row.steps.find(step => !step.ok)
   return [
     t('flowRunId', { id }) + ' · ' + verdictLabel(row.verdict),
+    ...(row.issueId ? [t('reproIssue', { id: row.issueId })] : []),
     ...(failed ? [
       t('flowIssueStep', { index: failed.index, action: actionNames()[failed.action] }),
       [failed.code, reason(failed)].filter(Boolean).join(' · '),

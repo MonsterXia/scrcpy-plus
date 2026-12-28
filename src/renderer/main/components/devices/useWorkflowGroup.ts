@@ -14,10 +14,11 @@ interface Selection {
 
 export function useWorkflowGroup(
   active: boolean, initial: string[], keys: string[], targets: ITarget[], sessions: MirrorSession[],
+  importSelection = true,
 ) {
   const [groups, setGroups] = useState<MirrorGroup[]>([])
   const [selection, setSelection] = useState<Selection>(() => ({
-    keys: initial.slice(0, maxDevices), confirmed: new Map(),
+    keys: importSelection ? initial.slice(0, maxDevices) : [], confirmed: new Map(),
   }))
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<'read' | 'write'>()
@@ -62,6 +63,8 @@ export function useWorkflowGroup(
     return () => { ticket.current++ }
   }, [active])
   useEffect(() => {
+    // Reproduction scripts require a fresh, explicit choice even on re-entry.
+    if (!importSelection) return
     setSelection(prev => prev.groupId ? prev : { ...prev, keys: initial.slice(0, maxDevices) })
   }, [initial])
 
@@ -75,7 +78,7 @@ export function useWorkflowGroup(
     setSelection({ groupId, keys: valid.slice(0, maxDevices), confirmed: next })
   }
 
-  const load = async (reference?: string, chosen?: MirrorGroup) => {
+  const load = async (reference?: string, chosen?: MirrorGroup, preselect = true) => {
     if (!reference) {
       setError(undefined)
       if (groupId) setSelection({ keys: [], confirmed })
@@ -100,7 +103,7 @@ export function useWorkflowGroup(
       if (!group) return
       const picks = selectGroup(group, snapshot, confirmed)
       setSelection({
-        groupId: reference, keys: [...picks.keys()].slice(0, maxDevices),
+        groupId: reference, keys: preselect ? [...picks.keys()].slice(0, maxDevices) : [],
         confirmed: new Map([...confirmed, ...picks]),
       })
     } catch {

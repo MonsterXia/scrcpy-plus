@@ -21,11 +21,12 @@ async function fixture(t) {
   t.after(() => React.act(async () => root.unmount()))
   const initial = []
   let result
-  function Probe({ active }) {
-    result = useWorkflowGroup(active, initial, keys, targets, [])
+  function Probe({ active, reproduction }) {
+    result = useWorkflowGroup(active, reproduction ? [keys[0]] : initial, keys, targets, [], !reproduction)
     return null
   }
-  const render = (active = true) => React.act(async () => root.render(React.createElement(Probe, { active })))
+  const render = (active = true, reproduction = false) =>
+    React.act(async () => root.render(React.createElement(Probe, { active, reproduction })))
   const view = () => result.view(key => key)
   const choose = index => React.act(async () => view().choose(view().groups[index]))
   await render()
@@ -85,6 +86,20 @@ test('switching projects cannot reconfirm a replacement Android attachment', asy
   assert.deepEqual([...f.current.devices], [f.keys[0]])
   assert.equal(f.view().members[0].status, 'ready')
   assert.deepEqual([...f.current.connections], [groupConnection(f.targets, f.keys[0])])
+})
+
+test('reproduction scripts require an explicit selection even with a linked group or a device list selection', async t => {
+  const f = await fixture(t)
+  await React.act(async () => f.current.load(f.current.groupId, undefined, false))
+  await f.render(true, true)
+  assert.equal(f.current.devices.length, 0)
+  assert.equal(f.view().members[0].status, 'ready')
+  await React.act(async () => f.current.load())
+  await f.render(false, true)
+  await f.render(true, true)
+  assert.equal(f.current.devices.length, 0)
+  await f.select(f.keys[0])
+  assert.deepEqual([...f.current.devices], [f.keys[0]])
 })
 
 test('a ninth member that changed cannot fill the vacancy of a disconnected member', async t => {
