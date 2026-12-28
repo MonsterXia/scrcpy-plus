@@ -5,7 +5,7 @@ import type { FailureImage, MissingImage, ReadCheckpoint, WorkflowCheckpoint } f
 import { appliesTo, phonePlatforms, type PhonePlatform } from '../common/automation/phone'
 import { PhoneController, type PhonePresentation } from './phone'
 import type { PhoneRequest, WorkflowTarget } from './phoneSession'
-import { StepFailure } from './phoneSteps'
+import { MissingTapTarget, StepFailure } from './phoneSteps'
 import { createPhoneIdentity } from './clientIdentity'
 import { preflightProject } from './projectPreflight'
 
@@ -14,6 +14,7 @@ interface RunContext {
   signal: AbortSignal
 }
 interface BatchOptions extends RunContext {
+  missingTargets?: Set<number>
   failureImages?: FailureImage[]
   missingImages?: Record<number, MissingImage>
   onFailure?: (deviceIndex: number, start: number, end: number) => void
@@ -207,6 +208,7 @@ async function executeBatch(
           // Exclude optional diagnostics and session teardown from the step window.
           const end = Date.now()
           options.onFailure?.(index, since, end)
+          if (error instanceof MissingTapTarget) options.missingTargets?.add(index)
           Object.assign(entry, failedStep(error))
           timeline?.step(device, entry.index, since, end, entry.code === 'CANCELLED' ? 'cancelled' : 'failed')
           timeline?.stop(device)

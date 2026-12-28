@@ -17,6 +17,7 @@ import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreensho
 import type { RunIosWorkspace } from 'common/iosWorkspace'
 import type * as Desktop from 'common/types'
 import type { IpcMirrorOpacity } from 'common/mirrorOpacity'
+import type { IpcMirrorFrame } from 'common/mirrorFrame'
 import type { CancelScreenshotRecognition, RecognizeScreenshot } from 'common/screenshotOcr'
 import type { IpcRestoreGroup } from 'common/mirrorGroup'
 import type { IpcGetStore, IpcSetStore } from 'share/common/types'
@@ -124,6 +125,7 @@ const named = bindNamed({
   reportScreencastState: invoke<(documentGeneration: number, state: Desktop.ScreencastState) => void>,
   mirrorPin: invoke<Desktop.IpcMirrorPin>,
   mirrorOpacity: invoke<IpcMirrorOpacity>,
+  mirrorFrame: invoke<IpcMirrorFrame>,
   createCaptureSession: invoke<Desktop.IpcCreateCaptureSession>,
   getDisplaySize: invoke<Desktop.IpcGetDisplaySize>,
   startCaptureScreen: invoke<Desktop.IpcStartCaptureScreen>,

@@ -1,4 +1,4 @@
-import type { BrowserWindow, Rectangle } from 'electron'
+import type { Rectangle } from 'electron'
 import type { MirrorLayout, MirrorLayoutRequest } from 'common/types'
 import type { MirrorSource } from './mergedMirrors'
 import { closeMergedMirrors, showMergedMirrors, getMergedMirrorWindow } from './mergedMirrors'
@@ -44,12 +44,13 @@ export function applyMirrorLayout(request: MirrorLayoutRequest, provider: () => 
     throw new Error('Invalid mirror layout request')
   const keys = request.deviceKeys === undefined ? undefined : new Set(request.deviceKeys)
   const selected = () => provider().filter(source => !source.window.isDestroyed() && (!keys || keys.has(source.deviceKey)))
-  const windows: BrowserWindow[] = selected().map(source => source.window)
+  const windows = selected().map(source => source.window)
   if (!windows.length) throw new Error('No active mirrors selected')
   if (request.layout === 'side-by-side') assertMirrorsCanArrange(windows)
   arranged = undefined
   if (request.layout === 'merged') { showMergedMirrors(selected); return }
   closeMergedMirrors()
+  for (const window of windows) window.restoreFrame?.(false)
   if (request.layout === 'side-by-side') {
     arrangeMirrors(windows, area)
     if (!keys) arranged = geometry(provider)
