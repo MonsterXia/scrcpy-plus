@@ -24,7 +24,7 @@ export const VisualCheck = observer(function VisualCheck({ saved, current }: Pai
     setResult(undefined)
     if (oversized || !target) return
     const abort = new AbortController()
-    void renderDifference(target, saved.png, current, width, height, abort.signal).then(counts => {
+    void renderDifference(target, saved.png, current, width, height, abort.signal, saved.info.regions).then(counts => {
       if (!abort.signal.aborted) setResult({ saved, current, counts })
     }).catch(() => {
       if (!abort.signal.aborted) setResult({ saved, current })
@@ -55,14 +55,14 @@ export const VisualCheck = observer(function VisualCheck({ saved, current }: Pai
       </select>
       <label>{t('visualLimit')}
         <input data-flow="visual-threshold" type="number" min="0" max="100" step="0.01"
-          value={threshold} onChange={e => setThreshold(e.target.value)} aria-invalid={!!counts && !verdict} />
+          value={threshold} onChange={e => setThreshold(e.target.value)} aria-invalid={!!counts?.total && !verdict} />
       </label>
     </div>
     <p role="status" data-visual-verdict={status}>
       {verdict && counts ? t(verdict.passed ? 'visualPass' : 'visualFail', {
         percent: verdict.percent, changed: counts.changed, total: counts.total, threshold,
       }) : oversized ? t('visualLarge') : !fresh ? t('visualPending') :
-        counts ? t('visualInvalidLimit') : t('visualDecodeError')}
+        counts?.total === 0 ? t('visualAllIgnored') : counts ? t('visualInvalidLimit') : t('visualDecodeError')}
     </p>
   </section>
 })

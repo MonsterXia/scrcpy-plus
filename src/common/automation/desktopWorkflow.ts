@@ -116,6 +116,7 @@ export interface WorkflowResponse {
   currentVersion?: string
   historyFailed?: boolean
   issueText?: string
+  issueId?: string
   issueLogs?: (ReportLogs & { start: number; end: number }) | 'unavailable' | 'tooLarge'
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
@@ -155,6 +156,7 @@ export interface ReportPreview {
 }
 export interface WorkflowRunInfo {
   id: number
+  issueId?: string
   repairRows?: number[]
   retryOf?: number
   // Present when capture was requested, even after the renderer drops its

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto'
 import { invalid, isRecord } from '../../common/automation/protocol'
+import { parseIssueId } from '../../common/automation/reproduction'
 import { maxDevices, maxSteps } from '../../common/automation/workflow'
 import type { Workflow, WorkflowReport } from '../../common/automation/workflow'
 import type { WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
@@ -49,6 +50,7 @@ function readEntry(value: unknown): HistoryEntry {
     skipped: integer(value.skipped, steps * maxDevices),
     failures: value.failures.map(index => integer(index, steps, 1)),
   }
+  if (value.issueId !== undefined) entry.issueId = parseIssueId(value.issueId)
   if (value.retryOf !== undefined) entry.retryOf = value.retryOf === null ? null : integer(value.retryOf, id - 1, 1)
   if (value.failuresWithoutChecks !== undefined)
     entry.failuresWithoutChecks = integer(value.failuresWithoutChecks, entry.failed)
@@ -102,6 +104,7 @@ export class LocalWorkflowHistory {
       steps: script.steps.length, version: scriptVersion(script), assertions: script.steps.some(isAssertion),
       verified: 0, executed: 0, failed: 0, cancelled: 0, unrun: 0, skipped: 0, failures: [],
     }
+    if (info.issueId !== undefined) entry.issueId = info.issueId
     if (info.retryOf !== undefined) entry.retryOf = previous?.run === info.retryOf ? previous.entry : null
     for (const row of report.results) {
       // The runner reports a synthetic first-step cancellation for queued devices.

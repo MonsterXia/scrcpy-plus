@@ -5,6 +5,7 @@ import { workflowTools, type McpPolicy } from '../common/automation/mcp'
 import { AutomationFault, invalid, transportOperations, validateParameters } from '../common/automation/protocol'
 import { Recording } from '../common/automation/recording'
 import { projectSchema } from '../common/automation/workflowProject'
+import { reproductionSchema } from '../common/automation/reproduction'
 import {
   maxDevices,
   maxParallel,
@@ -58,7 +59,10 @@ export function automationTools(policy: McpPolicy) {
     type: 'object',
     required: ['version', 'steps'],
     additionalProperties: false,
-    properties: { version: { type: 'integer', enum: [1] }, steps, project: projectSchema },
+    properties: {
+      version: { type: 'integer', enum: [1] }, steps, project: projectSchema,
+      reproduction: reproductionSchema(maxSteps),
+    },
   }
   return {
     ...Object.fromEntries(

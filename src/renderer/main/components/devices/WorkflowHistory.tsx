@@ -73,6 +73,7 @@ const Trends = observer(function Trends({ history, current }: { history: Workflo
             <strong>{entryTitle(row)}</strong>
             <time dateTime={new Date(row.startedAt).toISOString()}>{date.format(row.startedAt)}</time>
             <code>{row.version.slice(0, 12)}</code>
+            {row.issueId && <span>{t('reproIssue', { id: row.issueId })}</span>}
           </div>
           <div className={Style.duration}>
             <div aria-hidden="true"><span style={{ width: 100 * row.elapsedMs / (peak || 1) + '%' }} /></div>

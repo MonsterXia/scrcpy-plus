@@ -11,7 +11,7 @@
   [data-action='baseline-delete'] { color: var(--workspace-danger); }
   [data-visual-verdict='pass'] { color: var(--workspace-success); }
   &:has([data-visual-mode]) {
-    --visual-height: clamp(128px, 100vh - 502px, 440px);
+    --visual-height: clamp(128px, 100vh - 536px, 440px);
     gap: 6px;
   }
   &:has([data-visual-mode='saved']) img[data-baseline='current'],

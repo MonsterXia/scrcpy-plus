@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import type { IgnoreRegion } from 'common/automation/checkpointBaseline'
+
 export interface PixelCounts {
   changed: number
   total: number
@@ -21,14 +23,33 @@ export function visualVerdict(counts: PixelCounts, threshold: string) {
 
 // Write the highlight into a temporary copy of the current pixels. Retain
 // grayscale context so even changes to originally red content stand out.
-export function highlightChanges(before: ImageData, after: ImageData): PixelCounts {
+export function highlightChanges(before: ImageData, after: ImageData, regions: IgnoreRegion[] = [], top = 0): PixelCounts {
   const { width, height, data } = after
   const total = width * height
   if (before.width !== width || before.height !== height || !total ||
     data.length !== total * 4 || data.length !== before.data.length) throw Error('Invalid comparison buffers')
+  // A strip-sized mask counts overlapping rectangles just once. Coordinates
+  // are in the original baseline, including for the final partial strip.
+  const excluded = regions.length ? new Uint8Array(total) : undefined
+  if (excluded) {
+    for (const region of regions) {
+      const bottom = Math.min(top + height, region.y + region.height)
+      for (let y = Math.max(top, region.y); y < bottom; y++) {
+        const start = (y - top) * width + region.x
+        excluded.fill(1, start, start + region.width)
+      }
+    }
+  }
   let changed = 0
+  let ignored = 0
   for (let i = 0; i < data.length; i += 4) {
-    if (data[i] !== before.data[i] || data[i + 1] !== before.data[i + 1] ||
+    if (excluded?.[i / 4]) {
+      ++ignored
+      data[i] = 48
+      data[i + 1] = 122
+      data[i + 2] = 214
+      data[i + 3] = 255
+    } else if (data[i] !== before.data[i] || data[i + 1] !== before.data[i + 1] ||
         data[i + 2] !== before.data[i + 2] || data[i + 3] !== before.data[i + 3]) {
       ++changed
       data[i] = 235
@@ -40,7 +61,7 @@ export function highlightChanges(before: ImageData, after: ImageData): PixelCoun
       data[i] = data[i + 1] = data[i + 2] = gray
     }
   }
-  return { changed, total }
+  return { changed, total: total - ignored }
 }
 
 export const maxVisualPixels = 16 * 1024 * 1024
@@ -52,6 +73,7 @@ export async function renderDifference(
   width: number,
   height: number,
   signal: AbortSignal,
+  regions: IgnoreRegion[] = [],
 ): Promise<PixelCounts> {
   if (!width || !height || width * height > maxVisualPixels) throw Error('Invalid comparison size')
   const images: ImageBitmap[] = []
@@ -72,6 +94,7 @@ export async function renderDifference(
     if (!read || !output) throw Error('Canvas unavailable')
     read.globalCompositeOperation = 'copy'
     let changed = 0
+    let total = 0
     for (let y = 0; y < height; y += rows) {
       signal.throwIfAborted()
       const h = Math.min(rows, height - y)
@@ -79,12 +102,14 @@ export async function renderDifference(
         read.drawImage(image, 0, y, width, h, 0, 0, width, h)
         return read.getImageData(0, 0, width, h)
       })
-      changed += highlightChanges(before, after).changed
+      const counts = highlightChanges(before, after, regions, y)
+      changed += counts.changed
+      total += counts.total
       output.putImageData(after, 0, y)
       if (read.isContextLost() || output.isContextLost()) throw Error('Canvas unavailable')
       if (y + h < height) await new Promise(resolve => setTimeout(resolve, 0))
     }
-    return { changed, total: width * height }
+    return { changed, total }
   } finally {
     for (const image of images) image.close()
   }

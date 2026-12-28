@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import escape from '@scrcpy-plus/utilities/escape'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { reportDocument } from '../lib/reportDocument'
 import { failureSummary, imageNote } from '../../common/automation/workflowIssue'
 import { getLocale, t } from '../../common/util'
@@ -22,12 +22,14 @@ import { actionNames, reason, verdictLabel } from '../../common/automation/workf
 function redact(report: WorkflowReport, script: WorkflowStep[], info: WorkflowRunInfo) {
   return {
     id: info.id,
+    issueId: info.issueId,
     retryOf: info.retryOf,
     elapsedMs: report.elapsedMs,
     checks: script.some(isAssertion),
     devices: report.results.map(
       (row, index) =>
         ({
+          issueId: info.issueId ?? randomUUID(),
           missing: info.missingImages?.[index],
           verdict: workflowVerdict(row, script),
           elapsedMs: row.elapsedMs,
@@ -55,7 +57,10 @@ function preview(data: ReturnType<typeof redact>): ReportPreview {
       total: devices.length,
       ms: data.elapsedMs,
     }),
-    run: retryOf === undefined ? t('flowRunId', { id }) : t('flowRetryResult', { id, original: retryOf }),
+    run: [
+      retryOf === undefined ? t('flowRunId', { id }) : t('flowRetryResult', { id, original: retryOf }),
+      ...(data.issueId ? [t('reproIssue', { id: data.issueId })] : []),
+    ].join(' · '),
     devices: devices.map((row, i) => ({
       name: t('flowAnonymousDevice', { number: i + 1 }),
       verdict: verdictLabel(row.verdict),
@@ -208,7 +213,7 @@ export class WorkflowExport {
     const digest = createHash('sha256').update(JSON.stringify([row, logs?.token])).update(html).digest('hex')
     if (value.command === 'preview-issue') {
       this.reviewed = digest
-      return { issueText: text }
+      return { issueText: text, issueId: result.issueId }
     }
     if (!save || this.reviewed !== digest) invalid()
     return this.write(html, save, checkLogs)
