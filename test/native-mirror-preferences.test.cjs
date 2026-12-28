@@ -170,6 +170,43 @@ for (const stage of ['before opening', 'after failure', 'while preparing']) {
   })
 }
 
+test('USB replacement during iPhone startup opens a fresh backend and publishes the restored mode', async t => {
+  const f = application(t)
+  const phone = iphone('01234567')
+  const first = await f.open(phone)
+  await f.invoke('nativeMirrorVideo', first, false)
+  await f.close(first)
+
+  const started = Promise.withResolvers(), resume = Promise.withResolvers()
+  const generations = [], original = f.Android.prototype.start
+  f.Android.prototype.start = async function(...args) {
+    generations.push(this.target.connectionGeneration)
+    started.resolve()
+    await resume.promise
+    return original.apply(this, args)
+  }
+  const opening = f.open({ ...iphone('01234567', 2), transientIdentity: true })
+  await started.promise
+  const replacement = iphone('01234567', 3)
+  f.live.set(phone.key, replacement)
+  await f.nativeMirrors.reconcileIos([replacement])
+  resume.resolve()
+  const win = await opening
+  await f.nativeMirrors.reconcileIos([replacement])
+  const info = await f.invoke('nativeMirrorInfo', win)
+  assert.deepEqual(generations, [2, 3])
+  assert.equal(f.backends[1].closed, true)
+  assert.equal(f.backends[1].videoEnabled, undefined)
+  assert.equal(f.backends[2].videoEnabled, undefined)
+  assert.equal(info.target.connectionGeneration, 3)
+  assert.equal(info.videoMode, 'screenshot')
+  assert.equal(info.preferenceStatus, undefined)
+  const state = win.frames.filter(([name]) => name === 'nativeMirrorState').at(-1)[1]
+  assert.equal(state.state, 'running')
+  assert.equal(state.videoMode, 'screenshot')
+  assert.equal(state.preferenceStatus, undefined)
+})
+
 test('an open iPhone window rechecks the USB generation and ignores a transient replacement', async t => {
   const f = application(t)
   const phone = iphone('01234567')

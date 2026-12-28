@@ -489,10 +489,8 @@ class NativeMirrors {
         }
         throw error
       })
-      if (backend instanceof IosMirror) {
-        this.restoreIosMode(session)
-        if (session.videoRequested) await this.enableIosVideo(session, backend)
-      }
+      if (backend instanceof IosMirror && !session.nextIosTarget && session.videoRequested)
+        await this.enableIosVideo(session, backend)
     })().catch(async error => {
       let cleaned = false, cleanupError: unknown
       try {
@@ -516,7 +514,19 @@ class NativeMirrors {
       }
       console.error('Native mirror startup failed:', error instanceof Error ? error.message : 'unknown')
       throw new Error('Native mirror connection failed')
-    }).finally(() => { session.starting = undefined })
+    }).then(() => {
+      session.starting = undefined
+      // Discovery may replace the phone during start() or video negotiation.
+      // Close the old transport before applying the next identity and its mode.
+      if (session.nextIosTarget && !session.usbMissing && !session.manualSetup && inUse(session)) {
+        this.state(session, 'disconnected')
+        session.reconnectPending = false
+        return this.open(session)
+      }
+    }, error => {
+      session.starting = undefined
+      throw error
+    })
     return session.starting
   }
 
