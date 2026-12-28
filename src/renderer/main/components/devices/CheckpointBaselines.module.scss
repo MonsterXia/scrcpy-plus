@@ -7,8 +7,25 @@
   label { display: grid; min-width: 0; gap: 4px; }
   select, input { width: 100%; min-width: 0; }
   small { display: block; margin-top: 4px; }
-  [role='alert'], [data-baseline-match], [data-action='baseline-delete'] { color: var(--workspace-danger); }
-  [data-baseline-match='compatible'] { color: var(--workspace-success); }
+  [role='alert'], [data-visual-verdict='unavailable'], [data-visual-verdict='fail'],
+  [data-action='baseline-delete'] { color: var(--workspace-danger); }
+  [data-visual-verdict='pass'] { color: var(--workspace-success); }
+  &:has([data-visual-mode]) {
+    --visual-height: clamp(128px, 100vh - 502px, 440px);
+    gap: 6px;
+  }
+  &:has([data-visual-mode='saved']) img[data-baseline='current'],
+  &:has([data-visual-mode='current']) img[data-baseline='saved'],
+  &:has([data-visual-mode='diff']) .pair img { display: none; }
+  &:has([data-visual-mode='saved'], [data-visual-mode='current']) .pair {
+    section { display: contents; }
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 12px;
+    label { grid-row: 1; }
+    img { grid-row: 2; grid-column: 1 / -1; }
+    small { grid-row: 3; }
+  }
 }
 
 .pair {
@@ -20,12 +37,36 @@
   img {
     display: block;
     width: 100%;
-    height: clamp(132px, 100vh - 435px, 440px);
+    height: var(--visual-height, clamp(132px, 100vh - 435px, 440px));
     margin-top: 8px;
     border-radius: 8px;
     background: var(--workspace-bg);
     object-fit: contain;
   }
+}
+
+.visual {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  background: var(--workspace-bg);
+  border-radius: 8px;
+  canvas {
+    width: 100%;
+    height: var(--visual-height);
+    object-fit: contain;
+  }
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  strong { margin-right: auto; }
+  select { width: auto; max-width: 100%; }
+  label { display: flex; align-items: center; gap: 6px; }
+  input[type='number'] { width: 86px; }
 }
 
 .actions {

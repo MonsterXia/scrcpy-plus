@@ -9,10 +9,10 @@ import {
   baselineLimit, baselineMatch, noteLimit, type BaselineEntry, type BaselineImage, type BaselineInfo,
 } from 'common/automation/checkpointBaseline'
 import Style from './CheckpointBaselines.module.scss'
+import { VisualCheck } from './VisualCheck'
 
 const reasons = {
   missing: () => t('baselineUnavailable'),
-  compatible: () => t('baselineCompatible'),
   checkpoint: () => t('baselineCheckpoint'),
   size: () => t('baselineSize'),
   platform: () => t('baselinePlatform'),
@@ -55,7 +55,8 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
   const closeButton = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     // A disabled or removed action can drop keyboard focus onto the document.
-    if (!pending && !writing && document.activeElement === document.body) {
+    const active = document.activeElement
+    if (!pending && !writing && (active === document.body || active?.matches(':disabled'))) {
       const target = savedPicker.current ?? closeButton.current
       target?.focus()
     }
@@ -129,7 +130,7 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
             <Preview key={saved.id + saved.info.capturedAt} side="saved" png={saved.png} name={saved.info.note}
               failed={() => setSaved(undefined)} />
             <small>{details(saved.info)}</small>
-          </> : pending ? <p>{t('workspaceLoading')}</p> : selected ? <p role="alert">{t('baselineMissing')}</p>
+          </> : pending ? <p>{t('workspaceLoading')}</p> : selected ? <p role="alert" data-visual-verdict="unavailable">{t('baselineMissing')}</p>
             : !error && <p data-flow="baseline-empty">{t('baselineNone')}</p>}
         </section>
         {checkpoint && <section>
@@ -147,11 +148,14 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
             <Preview key={frame} side="current" png={current.png} name={names.get(row.device) ?? t('baselineChoose')}
               failed={() => setBroken(true)} />
             <small>{details({ ...current.metadata, platform: row.platform })}</small>
-          </> : row?.shot.status === 'platform' ? <p role="status">{t('checkpointPlatform')}</p>
+          </> : row?.shot.status === 'platform' ? <p role="status" data-visual-verdict="unavailable">{t('checkpointPlatform')}</p>
             : row && !match && <p>{t('baselineUnavailable')}</p>}
         </section>}
       </div>
-      {match && row?.shot.status !== 'platform' && <p role="status" data-baseline-match={match}>{reasons[match]()}</p>}
+      {match === 'compatible' ? saved && current && <div inert={writing} data-baseline-match={match} title={t('baselineCompatible')}>
+        <VisualCheck saved={saved} current={current.png} />
+      </div> : match && row?.shot.status !== 'platform' && <p role="status" data-visual-verdict="unavailable"
+        data-baseline-match={match}>{reasons[match]()}</p>}
       {full && <p>{t('baselineLimit', { count: baselineLimit })}</p>}
       <div className={Style.actions}>
         {current && <>
