@@ -205,6 +205,86 @@ test('process real UI rows support keyboard selection, stop confirmation and imm
   assert.equal(f.host.querySelectorAll('.ui-data-grid-node').length, 1)
 })
 
+test('Harmony sampling is scoped to a recognized row, active page and HDC generation', async t => {
+  const store = processStore()
+  const reads = [], cancels = []
+  const f = await fixture(t, 'process/Process', {
+    store, globals: { crypto: require('node:crypto') },
+    main: {
+      getBundles: async () => ['com.example.app'],
+      getProcesses: async () => [...processes, { pid: '3', name: 'com.example.app:worker' },
+        { pid: '4', name: 'com.example.app/truncated' }],
+      sampleHarmonyProcess: async (device, request, target) => {
+        if (!target) return cancels.push(request)
+        const reply = deferred()
+        reads.push({ device, request, target, reply })
+        return reply.promise
+      },
+    },
+  })
+  const select = async pid => act(async () => f.host.querySelector('[data-process-pid="' + pid + '"]').click())
+  const click = async key => act(async () => button(f.host, key).click())
+  const point = { state: 'ok', uid: '20001', start: '123', rssKiB: 4608 }
+  await delay()
+  for (const pid of [2, 4]) {
+    await select(pid)
+    assert.ok(button(f.host, 'processSampleStart').disabled)
+  }
+  await select(1)
+  await click('processSampleStart')
+  await click('pause')
+  await click('resume')
+  await select(3)
+  await click('processSampleStart')
+  assert.deepEqual(structuredClone(reads[2].target), {
+    pid: 3, generation: 7, name: 'com.example.app:worker', bundle: 'com.example.app',
+  })
+  await act(async () => runInAction(() => { store.toolDevice.connectionGeneration = 8 }))
+  assert.deepEqual(cancels, reads.map(read => read.request))
+  await delay()
+  assert.ok(button(f.host, 'processSampleStart').disabled)
+  await select(1)
+  await click('processSampleStart')
+  assert.equal(reads[3].target.generation, 8)
+  await act(async () => { for (const read of reads.slice(0, 3)) read.reply.resolve(point) })
+  assert.equal(f.host.querySelectorAll('[data-point]').length, 0)
+  await act(async () => runInAction(() => { store.panel = 'devices' }))
+  assert.equal(cancels[3], reads[3].request)
+  await act(async () => reads[3].reply.resolve(point))
+  assert.equal(f.host.querySelector('[data-harmony-performance]'), null)
+})
+
+test('Harmony RSS keeps identity across pause and stops on changed UID, restart, exit or restricted data', async t => {
+  const store = processStore()
+  const point = { state: 'ok', uid: '20001', start: '123', rssKiB: 4608 }
+  const samples = []
+  const f = await fixture(t, 'process/Process', {
+    store, globals: { crypto: require('node:crypto') },
+    main: {
+      getBundles: async () => ['com.example.app'],
+      getProcesses: async () => processes,
+      sampleHarmonyProcess: async () => samples.shift(),
+    },
+  })
+  const click = async key => act(async () => button(f.host, key).click())
+  await delay()
+  await act(async () => f.host.querySelector('[data-process-pid="1"]').click())
+  for (const next of [{ ...point, uid: '20002' }, { ...point, start: '345' },
+    { state: 'denied' }, { state: 'unavailable' }, { state: 'gone' }]) {
+    samples.push(point, next)
+    await click('processSampleStart')
+    assert.equal(f.host.querySelector('[data-reading="memory"]').textContent, '4.5')
+    assert.equal(f.host.querySelectorAll('[data-reading]').length, 1)
+    assert.match(f.host.textContent, /VmRSS 4608 kB/)
+    await click('pause')
+    await click('resume')
+    assert.equal(f.host.querySelector('[data-sampling]').dataset.sampling, 'stopped')
+    assert.equal(f.host.querySelector('[data-reading="memory"]').textContent, '—')
+    assert.deepEqual([...f.host.querySelectorAll('[data-point]')].map(row => row.dataset.point),
+      [next.state === 'ok' ? 'changed' : next.state, 'paused', 'ok'])
+  }
+})
+
 test('Android process sampling cancels stale reads on pause, selection change and page exit', async t => {
   const store = processStore()
   store.toolDevice = { key: 'android:test', platform: 'android', connectionGeneration: 2 }

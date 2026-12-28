@@ -14,6 +14,7 @@ import ConfirmDialog from '../workspace/ConfirmDialog'
 import { useProcessSnapshot, type ProcessSnapshotRow } from './useProcessSnapshot'
 import Style from './Process.module.scss'
 import AndroidPerformance from './AndroidPerformance'
+import HarmonyPerformance from './HarmonyPerformance'
 
 function column(id: string, title: string) {
   return { id, title, sortable: true }
@@ -55,6 +56,8 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
       .map(row => ({ ...row, identity: processIdentity(row) }))
   }, [rows, filter, onlyBundle])
   const selected = active && !failed ? visible.find(row => row.identity === selectedIdentity) : undefined
+  const harmonySelection = scope?.platform === 'harmony' && scope.connectionGeneration === generation &&
+    !store.toolDevice?.ambiguousIdentity && !store.toolDevice?.transientIdentity ? selected : undefined
   const confirmed = active && !failed && confirmation && scope &&
     scope.connectionGeneration === confirmation.scope.connectionGeneration && scope.androidUserId === confirmation.scope.androidUserId &&
     rows.some(row => processIdentity(row) === confirmation.identity)
@@ -131,6 +134,8 @@ const ProcessPanel = observer(function ProcessPanel({ device, generation }: { de
           generation: scope.connectionGeneration, user: scope.androidUserId, uid: selected.uid,
           pid: Number(selected.pid), name: selected.name,
         } : undefined} />}
+      {active && device && store.toolDevice?.platform === 'harmony' && <HarmonyPerformance
+        key={harmonySelection?.identity} device={device} generation={generation} selected={harmonySelection} />}
       <div className={Style.table} aria-busy={reading}>
         <Grid selectable selectOnNavigate uniqueId="identity" columns={tableColumns.get()} data={visible} rowHeight={28}
           rowAccessibility={row => ({

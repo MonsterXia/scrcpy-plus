@@ -38,6 +38,7 @@ const args = {
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start', true],
   resetMirrorPreference: [], harmonyQuality: [1, 0.5],
   sampleAndroidProcess: ['android:fixture', 'request'], androidDraws: ['request', 10, 3],
+  sampleHarmonyProcess: ['harmony-fixture', 'request'],
   androidLab: [{ command: 'stop', id: 'lab-fixture' }],
   measureAndroidLaunch: ['android:fixture', 'request', {
     name: 'org.example.notes', activity: 'org.example.notes/.Main', field: 'text', value: 'Home',
