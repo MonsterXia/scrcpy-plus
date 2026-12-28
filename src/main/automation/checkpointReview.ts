@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: MIT
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { PNG } from 'pngjs'
 import {
   checkLength, checkLimit, maskLimit, reviewPixelLimit, validMask, type ReviewFinding, type ReviewFrame,
 } from '../../common/automation/checkpointReview'
 import type { WorkflowCheckpoint } from '../../common/automation/desktopWorkflow'
-import { phonePlatforms, type PhonePlatform } from '../../common/automation/phone'
+import type { PhonePlatform } from '../../common/automation/phone'
 import { AutomationFault, invalid, isRecord, MAX_IMAGE_BYTES, transportOperations, validateParameters } from '../../common/automation/protocol'
 import { parseFindings } from '../../common/automation/reviewFindings'
+import { parseConnection, parseField, ReviewPairs, type ReviewPair } from './reviewPairs'
 
 type Params = Record<string, unknown>
-interface Pair {
-  clientId: string
-  nonce: string
-  platforms: PhonePlatform[]
-  expiresAt: number
-  timer: NodeJS.Timeout
-}
 interface Preview {
-  pair: Pair
+  pair: ReviewPair
   runId: number
   id: string
   checks: string[]
@@ -30,11 +24,6 @@ interface Preview {
 
 function unavailable(): never {
   throw new AutomationFault('NOT_FOUND', 'No active review for this connection')
-}
-
-function parse(value: unknown): unknown {
-  if (typeof value !== 'string') invalid()
-  try { return JSON.parse(value) } catch { invalid() }
 }
 
 // Never pass through the source PNG, even without masks. Strip ancillary
@@ -80,36 +69,32 @@ async function redact(row: WorkflowCheckpoint['frames'][number], masks: unknown)
 }
 
 export class CheckpointReview {
-  private pairs = new Map<string, Pair>()
+  private pairs = new ReviewPairs(pair => {
+    if (this.current?.pair === pair) this.current = undefined
+  })
   private current?: Preview
   private rendering = false
   private epoch = 0
 
   constructor(private allowed: () => readonly PhonePlatform[] = () => []) {}
 
-  private remove(pair: Pair) {
-    clearTimeout(pair.timer)
-    for (const [code, entry] of this.pairs) if (entry === pair) this.pairs.delete(code)
-    if (this.current?.pair === pair) this.current = undefined
-  }
-
   // Starting another run or discarding a checkpoint revokes an approved
   // transfer immediately, including an in-flight preview.
   discard() {
     this.epoch++
-    if (this.current) this.remove(this.current.pair)
+    if (this.current) this.pairs.remove(this.current.pair)
   }
 
   reset() {
     this.discard()
-    for (const pair of this.pairs.values()) this.remove(pair)
+    this.pairs.reset()
   }
 
-  private authorize(pair: Pair, frames: ReviewFrame[]) {
+  private authorize(pair: ReviewPair, frames: ReviewFrame[]) {
     const allowed = this.allowed()
     if (Date.now() >= pair.expiresAt || !allowed.length ||
         frames.some(f => !allowed.includes(f.platform) || !pair.platforms.includes(f.platform))) {
-      this.remove(pair)
+      this.pairs.remove(pair)
       unavailable()
     }
   }
@@ -169,7 +154,7 @@ export class CheckpointReview {
 
   cancel(value: Params) {
     const state = this.match(value)
-    if (state.shared) this.remove(state.pair)
+    if (state.shared) this.pairs.remove(state.pair)
     else this.current = undefined
     return {}
   }
@@ -178,32 +163,19 @@ export class CheckpointReview {
     const state = this.match(value)
     if (!state.shared) unavailable()
     const { findings } = state
-    if (findings) this.remove(state.pair)
+    if (findings) this.pairs.remove(state.pair)
     return { findings }
   }
 
   client(value: Params, clientId: string) {
     validateParameters(transportOperations['workflow.review'], value)
     const { command, frame, findings, reviewId, nonce } = value
-    const platforms = parse(value.platforms)
-    if (!clientId || typeof nonce !== 'string' || !Array.isArray(platforms) || !platforms.length ||
-        !platforms.every(p => phonePlatforms.includes(p)) || new Set(platforms).size !== platforms.length) invalid()
+    const connection = parseConnection(value, clientId)
+    const { platforms } = connection
     if (command === 'pair') {
       if (frame !== undefined || findings !== undefined || reviewId !== undefined) invalid()
       if (!this.allowed().some(p => platforms.includes(p))) unavailable()
-      for (const pair of this.pairs.values()) {
-        if (pair.expiresAt <= Date.now() || (pair.clientId === clientId && pair.nonce === nonce)) this.remove(pair)
-      }
-      if (this.pairs.size >= 8) throw new AutomationFault('BUSY', 'Too many pending reviews')
-      const lifetime = 10 * 60_000
-      const expiresAt = Date.now() + lifetime
-      let code: string
-      do { code = randomBytes(6).toString('hex') } while (this.pairs.has(code))
-      const pair: Pair = {
-        clientId, nonce, platforms, expiresAt, timer: setTimeout(() => this.remove(pair), lifetime).unref(),
-      }
-      this.pairs.set(code, pair)
-      return { code, expiresAt }
+      return this.pairs.create(connection)
     }
     // The desktop pairing code never grants read access. Only the private
     // adapter identity and nonce of the selected stdio connection can read.
@@ -220,7 +192,7 @@ export class CheckpointReview {
       return { reviewId: state.id, checks: state.checks, total, frame: { index: frame, platform }, bytes: png }
     }
     if (command !== 'submit' || frame !== undefined || reviewId !== state.id || state.read.size !== total) invalid()
-    const rows = parseFindings(parse(findings))
+    const rows = parseFindings(parseField(findings))
     if (rows.length !== total * state.checks.length ||
         rows.some(row => row.frame > total || row.check > state.checks.length) ||
         new Set(rows.map(row => row.check + '/' + row.frame)).size !== rows.length) invalid()

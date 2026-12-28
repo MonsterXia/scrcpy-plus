@@ -2,6 +2,7 @@
 import { AutomationFault, invalid, isRecord, type AutomationContext } from '../../common/automation/protocol'
 import { bindWorkflowTarget, canRetryFailure, groupConnection, variableTarget, type WorkflowLogTarget } from '../../common/automation/workflowRetry'
 import type { WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
+import type { PhonePlatform } from '../../common/automation/phone'
 import type { WorkflowRun, WorkflowReport } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
 
@@ -52,6 +53,7 @@ export class WorkflowRetry {
     const id = this.sequence
     const identities = new Map<string, string>()
     const logTargets = new Map<string, WorkflowLogTarget>()
+    const platforms = new Map<string, PhonePlatform>()
     const bindings = new Map<string, NonNullable<ReturnType<typeof bindWorkflowTarget>>>()
     // Compare the whole selection before leasing any device. Both project
     // preflight and queued workers must retain the same service-side snapshot.
@@ -130,6 +132,7 @@ export class WorkflowRetry {
           }
           if (retryOf !== undefined && (initial?.status !== 'stable' || initial.connection !== allowed.get(device)))
             changed()
+          if (initial) platforms.set(device, initial.platform)
         } else if (group && (operation === 'sessions.get' || operation === 'layout.dump' ||
           operation === 'apps.top' || operation === 'apps.list' || operation === 'apps.info')) {
           // A reused session and a by-key lookup can outlive the selected
@@ -152,6 +155,6 @@ export class WorkflowRetry {
       if (id === this.sequence) this.previous = { info, script, group }
       return info
     }
-    return { id, requestFor, finish, logTargets, checkGroup }
+    return { id, requestFor, finish, logTargets, platforms, checkGroup }
   }
 }

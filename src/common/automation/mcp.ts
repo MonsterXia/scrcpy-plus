@@ -116,6 +116,7 @@ export const toolAccess: Record<string, McpAccess> = {
 }
 export const workflowTools = [
   'phone_parallel', 'phone_test', 'phone_record', 'phone_replay', 'phone_draft', 'phone_review',
+  'phone_analyze_failure',
 ] as const
 export function enabledTools(policy: McpPolicy) {
   const names = Object.keys(toolAccess).filter(

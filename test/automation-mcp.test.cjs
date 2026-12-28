@@ -21,10 +21,10 @@ test('real SDK stdio lists shared schemas, validates before dispatch and preserv
  let calls=0;const f=await fixture(t,async r=>{calls++;return r.operation==='input.key'?{apiVersion:1,requestId:r.requestId,ok:false,error:{code:'UNSUPPORTED',message:'view only',retryable:false,outcome:'not-started'}}:ok(r,{devices:[]})})
  const {tools}=await f.client.listTools();const schema=load('src/common/automation/protocol.ts').operations
  assert.equal(tools.length,Object.keys(schema).length)
- const hidden = ['phone_draft','workflow_draft','phone_review','workflow_review']
+ const hidden = ['phone_draft','workflow_draft','phone_review','workflow_review','phone_analyze_failure','workflow_analysis']
  assert.ok(!tools.some(({name})=>hidden.includes(name)))
  const {operations}=load('src/common/automation/protocol.ts').publicSchema()
- for(const operation of ['workflow.draft','workflow.review']) assert.equal(Object.hasOwn(operations,operation),false)
+ for(const operation of ['workflow.draft','workflow.review','workflow.analysis']) assert.equal(Object.hasOwn(operations,operation),false)
  for(const name of hidden) assert.equal((await f.client.callTool({name,arguments:{}})).isError,true)
  const tap=tools.find(t=>t.name==='input_tap');assert.equal(tap.inputSchema.additionalProperties,false);assert.equal(tap.annotations.readOnlyHint,false);assert.equal(tap.annotations.destructiveHint,true)
  assert.equal(tools.find(t=>t.name==='screen_capture').annotations.readOnlyHint,true)

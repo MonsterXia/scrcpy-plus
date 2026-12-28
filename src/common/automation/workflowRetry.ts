@@ -52,7 +52,7 @@ export function workflowConnection(inventory: unknown, device: string) {
   const logTarget: WorkflowLogTarget | undefined = platform !== 'ios' && status !== 'conflict' &&
     typeof generation === 'number' && Number.isSafeInteger(generation) && generation > 0
     ? { device, platform, generation } : undefined
-  return { connection, status, logTarget }
+  return { connection, status, logTarget, platform }
 }
 
 // Capture immutable values, not an ITarget that a reconnect may update in place.

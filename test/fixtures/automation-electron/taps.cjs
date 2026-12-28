@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 const assert = require('node:assert/strict')
 
-module.exports = function taps({ page, flow, field, button, act, capture, audit, device, phone }) {
+module.exports = function taps({ page, app, flow, field, button, act, capture, audit, device, phone }) {
   const dialog = flow.getByRole('dialog')
   const binding = flow.locator('[data-variable="input1"]')
   const fill = (key, value) => act(field(key), 'fill', value)
@@ -92,6 +92,7 @@ module.exports = function taps({ page, flow, field, button, act, capture, audit,
         await field('report').getByText('已跳过 2 步').waitFor()
         assert.equal(await inputCount(), before)
         await capture(label === 'Continue' ? 'tap-ambiguous' : 'tap-missing')
+        if (label === 'Absent') await require('./failure-analysis.cjs')({ page, app, act, capture, audit }, true)
       }
       await act(button('clear'))
       await act(field('action'), 'selectOption', 'tap')

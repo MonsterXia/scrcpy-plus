@@ -122,6 +122,18 @@ export const transportOperations: Record<string, OperationSchema> = {
     },
     required: ['command', 'platforms', 'nonce'],
   },
+  'workflow.analysis': {
+    description: descriptions.phone_analyze_failure,
+    readOnly: false,
+    parameters: {
+      command: { type: 'string', enum: ['pair', 'read', 'submit'] },
+      platforms: { type: 'string', minLength: 1, maxLength: 64 },
+      nonce: { type: 'string', minLength: 36, maxLength: 36 },
+      analysisId: { type: 'string', minLength: 36, maxLength: 36 },
+      analysis: { type: 'string', minLength: 1, maxLength: 16384 },
+    },
+    required: ['command', 'platforms', 'nonce'],
+  },
 }
 export interface AutomationRequest {
   apiVersion: 1; requestId: string; clientId: string; operation: string
