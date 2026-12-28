@@ -61,7 +61,7 @@ async function sampleProcess(key: string, request: string, target?: AndroidProce
     if (controller.signal.aborted || workspaceLease !== lease ||
         target.generation !== generation) return { state: 'changed' }
     const [sample, draws] = await Promise.all([
-      readProcessSample(adb, target, controller.signal),
+      readProcessSample(adb, target, controller.signal, target.network === true),
       nativeMirrors.androidDraws(key, adb, controller.signal),
     ])
     if (controller.signal.aborted || workspaceLease !== lease) return { state: 'changed' }

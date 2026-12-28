@@ -252,6 +252,8 @@ Canvas pointer 事件
 
 `hdc/controlRecovery.ts` 记录普通控制 daemon 的 PID 和 `/proc` starttime，恢复前先结束本应用原生流和控制连接；拒绝替换后的进程、其他原生捕获或 TCP 8012 活跃连接。只终止仍匹配的单个控制进程，并确认消失后才由 `UiDriver.clearStoppedCapture` 清除私有捕获回调，再重新初始化。每条恢复检查通过 `finiteShell` 限制为 5 秒；ps 及独立 IPv4/IPv6 表要求命令完成标记并校验数据行，部分读取不能证明无其他客户端。后台准备、普通输入、关闭窗口均不主动重置控制服务，未知结果输入不重放。SDK 检查结果必须有明确标记，错误或空输出不能被当作 SDK 缺失。初始 HDC shell/转发仍无统一截止，不能将上述预算外推为完整启动期限。
 
+投屏工具栏共用 `renderer/components/ReportTools.tsx`。每个文档通过 `setReportRewind` 单独开启[画面回溯](../../../../docs/scrcpy-plus/report-rewind.md)，`renderer/lib/rewindCapture.ts` 只从该分栏的报告画布采样。`rewindBuffer.ts` 限制时间、帧数和容量，`ReportClip.tsx` 预览选区。保存时仅将明确勾选的范围交给 `saveProblemReport`。主进程 `automation/reportActions.ts` 分开管理回溯与操作记录，文档退役时撤销两者，`reportRewindStopped` 通知投屏页释放画面并使旧附件失效。
+
 投屏工具栏的「记录问题」共用 `renderer/components/ProblemReport.tsx`。`window/problemReport.ts` 的 `reportDetails` 从发起投屏的主 frame 识别设备，并按后端实例或文档代次复核读取。`saveProblemReport` 接收预览文字、可选 PNG 和附件校验令牌，由主进程选择路径并原子保存离线 HTML。`window/reportLogs.ts` 的 `reportLogs` 通过 `requestReportLogs` / `replyReportLogs` 向工作区请求已筛选的消息，读取和写盘前都核对文档、ADB 连接或 HDC 代次。合并分栏复用原投屏文档，截图仅从当前分栏有效画布读取。`setReportRecording` 单独启停 `automation/reportActions.ts` 的内存记录。`nativeMirrorInput`、`screencastInput`、`screencastKey` 和鸿蒙触控在确认发送后才提交去除原文的动作。`reportDetails` 在查询环境前冻结最近 50 步，停用或文档退役后 `reportRecordingStopped` 清除预览，并使旧令牌失效。`ScreencastClient.subscribeState` 提供 loading/ready/failed；连续三次已结算启动仍无首图时停止自动重试，界面显示「暂时无法连接」和「重试」。`screencast/App.tsx` 的目标读取失败和 `components/Screencast.tsx` 的采集失败共用 `ScreencastStatus`，由公共 `MirrorStatus` 渲染标题、提示和操作。运行 `node script/check-harmony-mirror.mjs` 验证双语、双主题和重试。手动重试重新计数，真实画面绘制才进入 ready；只有启动成功结算且已绘图才清零失败次数，预览后的启动拒绝仍计入失败并恢复 loading。组件销毁退订状态；此上限不能处理底层 Promise 永不结算的 HDC 准备阶段。验证见 `docs/maintenance/screencast-control-timeout.md`。
 
 `CaptureUiDriver` 先用只读 `getDisplaySize` 准备控制服务，再启动本会话的实时 JPEG 预览，原生取流成功后才停止该 JPEG。首帧静止沉默继续沿用 JPEG；不会发送无归属的 JPEG stop。JPEG 尝试发出即标记可能活动，stop 失败继续保留状态；原生与 JPEG 的停止独立尝试。HDC 客户端的 `UiDriver` 控制 RPC 默认 10 秒、JPEG stop 回复 3 秒、TCP 连接 3 秒、Driver.create 1 秒截止；断开/超时/主动关闭拒绝全部等待、销毁旧 socket，下次调用重新握手。未知结果命令不自动重发，不把超时当作停止确认。HDC shell/SDK 准备尚未全部有限化，不能将 RPC 截止外推为整个启动链路的总时限。证据见 `docs/maintenance/screencast-first-frame-recovery.md` 和 `docs/maintenance/screencast-static-start.md`。
@@ -374,6 +376,8 @@ Android 投屏拖入 APK 时，`nativeMirror.ts` 以发送窗口、主文档和�
 Android 进程采样从 `process/AndroidPerformance.tsx` 发起 `sampleAndroidProcess`（`android:sampleProcess`）。`androidApps.ts` 的进程快照携带 ADB 连接代次、当前用户和 UID，`androidTools.ts` 只在原工作区连接上调用 `androidPerformance.ts` 的限时只读查询。不传目标会取消对应请求。投屏分栏按需响应 `androidDrawRequest`，以 `androidDraws` 返回实际绘制计数和最近绘制的帧序号，`nativeMirror.ts` 校验文档、请求和视频代次。`performanceHistory.ts` 将进程计数器与投屏计数器各自换算为速率，暂停或样本缺失后重新取基准。
 
 [设备实验室](../../../../docs/scrcpy-plus/performance.md#本地设备实验室)从 `devices/DeviceLab.tsx` 按列调用主窗口专用的 `androidLab`（`android:lab`）。`androidLab.ts` 按列持有独立的 ADB 连接引用，并对应校验发现时的 `androidAttachment` 和连接代次。前台进程身份来自 `androidInspection.ts`。投屏绘制回执按请求标识分发。进程页与设备实验室共用 `PerformanceTrends.tsx`，仅进程页的「保存摘要」会写入 `performanceSummaries`。
+
+在进程页勾选 [UID 网络用量](../../../../docs/scrcpy-plus/performance.md#查看网络用量)后，采样目标携带 `network: true`。`androidTools.ts` 仅为本轮主采样启用网络读取。`androidPerformance.ts` 在设备上筛选目标 UID 的收发计数，`performanceHistory.ts` 按设备时间计算增量和速率。设备实验室、帧检查的进程复核和版本摘要均不采集网络数据。
 
 显式勾选[应用帧耗时](../../../../docs/scrcpy-plus/performance.md#查看应用帧耗时)后，采样目标另带 `bundle`。`androidFrameProbe.ts` 校验包、独占 UID 和进程起始计数，`androidFrameStats.ts` 只读解析对应 PID 的 gfxinfo 表。`process/frameWindow.ts` 按设备时间分离相邻采样的新帧，`FrameDetails.tsx` 按当前选点显示慢帧起止和投屏绘制读数。默认采样和本地版本摘要不采集或保存帧明细。
 

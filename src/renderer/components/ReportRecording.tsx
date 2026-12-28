@@ -6,7 +6,7 @@ import ToolbarIcon from 'share/renderer/components/ToolbarIcon'
 import { t } from 'common/util'
 import Style from './ProblemReport.module.scss'
 
-export default observer(function ReportRecording() {
+export default observer(function ReportRecording({ rewinding }: { rewinding: boolean }) {
   const [host, setHost] = useState(() => document.fullscreenElement ?? document.body)
   const [enabled, setEnabled] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -30,6 +30,9 @@ export default observer(function ReportRecording() {
     <ToolbarIcon icon={enabled ? 'pause' : 'list'} title={t(enabled ? 'reportStop' : 'reportStart')}
       pressed={enabled} disabled={busy} onClick={toggle} />
     {failed && <span role="alert">{t('reportDisconnected')}</span>}
-    {enabled && createPortal(<span className={Style.recording} data-report-recording="" role="status">{t('reportRecording')}</span>, host)}
+    {(enabled || rewinding) && createPortal(<div className={Style.indicators} data-report-recording="">
+      {enabled && <span role="status">{t('reportRecording')}</span>}
+      {rewinding && <span className={Style.rewinding} role="status">{t('rewindRecording')}</span>}
+    </div>, host)}
   </>
 })

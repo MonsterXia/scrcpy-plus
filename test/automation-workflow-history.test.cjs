@@ -100,6 +100,47 @@ test('local history is opt-in, retains distinct retries across restarts and omit
   assert.deepEqual((await open().handle(history)).history, { limit: 0, entries: [] })
 })
 
+test('opt-in history links failed and verified reproductions by the validated issue ID alone', async t => {
+  const file = profile(t)
+  const issueId = 'd74ecb34-f205-4389-bd64-385dc97eb170'
+  const reproduction = { issueId, platform: 'android', total: 2, indices: [1, 2], uncertain: false }
+  const script = { version: 1, steps: [top, top], reproduction }
+  const run = { command: 'run', devices: [keys[0]], script, parallelism: 1, variables: {} }
+  let fixed = false
+  const open = (filename = file) => fixture([keys[0]], async op => {
+    if (op === 'apps.top') return { name: fixed ? top.name : 'org.other' }
+  }, undefined, new Store(filename))
+  const flow = open()
+  await flow.handle(run)
+  assert.equal(fs.existsSync(file), false)
+  await flow.handle(enable)
+  const first = await flow.handle(run)
+  assert.equal(first.runInfo.issueId, issueId)
+  fixed = true
+  await flow.handle({ ...run, retryOf: first.runInfo.id })
+  await flow.run(script.steps)
+  const [failed, passed, unrelated] = (await open().handle(history)).history.entries
+  assert.equal(failed.failed, 1)
+  assert.equal(passed.verified, 1)
+  assert.equal(passed.retryOf, failed.id)
+  assert.equal(failed.issueId, issueId)
+  assert.equal(passed.issueId, issueId)
+  assert.equal(Object.hasOwn(unrelated, 'issueId'), false)
+  const another = open(profile(t))
+  await another.handle(enable)
+  await another.handle(run)
+  const [separate] = (await another.handle(history)).history.entries
+  assert.equal(separate.issueId, failed.issueId)
+  assert.equal(separate.verified, 1)
+  assert.equal(separate.retryOf, undefined)
+  const raw = fs.readFileSync(file, 'utf8')
+  assert.doesNotMatch(raw, /private|android|reproduction|indices|uncertain|assert_app|device/i)
+  const data = JSON.parse(raw)
+  data.history.entries[0].issueId = issueId.replace('-4389-', '-1389-')
+  fs.writeFileSync(file, JSON.stringify(data))
+  assert.deepEqual(await open().handle(history), { error: 'INVALID_ARGUMENT' })
+})
+
 test('cancellation distinguishes the active device from work still in the queue', async t => {
   let signalStarted
   const started = new Promise(resolve => { signalStarted = resolve })

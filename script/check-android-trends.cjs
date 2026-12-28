@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// node script/check-android-trends.cjs [--compare|--lab|--workflow] after building main, preload and renderer. No device I/O.
+// node script/check-android-trends.cjs [--compare|--lab|--network|--workflow] after building main, preload and renderer. No device I/O.
 const assert = require('node:assert/strict')
 const { once } = require('node:events')
 const fs = require('node:fs/promises')
@@ -108,17 +108,21 @@ function boot() {
   assert.ok(Number(process.env.OHOS_HDC_SERVER_PORT) > 0)
   const name = 'org.example.trend'
   const row = { name, pid: '71', uid: '10100', user: 'u0_a100', bundleName: name }
+  const network = process.env.PLUS_TREND_SCENE === 'network'
+  const second = { name: 'org.example.other', pid: '72', uid: '10101', user: 'u0_a101', bundleName: 'org.example.other' }
   const scope = { platform: 'android', androidUserId: '0', connectionGeneration: 1 }
   globalThis.samples = []
   const reads = ['lab', 'workflow'].includes(process.env.PLUS_TREND_SCENE) ? labReads() : {
     getDevices: () => ({ targets: [device], errors: [] }),
     getDeviceOverview: () => ({ name: device.name, osVersion: 'Android 16' }),
     'android:selectTools': (_, key) => key === device.key ? device.connectionGeneration : undefined,
-    'android:getProcesses': () => ({ rows: [row], scope }),
+    'android:getProcesses': () => ({ rows: network ? [row, second] : [row], scope }),
     'android:sampleProcess'(_, key, request, target) {
       if (!target) return // Cancel an outstanding read.
       assert.equal(key, device.key)
-      assert.deepEqual(target, { generation: 1, user: '0', uid: row.uid, pid: 71, name })
+      const selected = network && target.pid === 72 ? second : row
+      assert.deepEqual(target, { generation: 1, user: '0', uid: selected.uid, pid: Number(selected.pid),
+        name: selected.name, ...(network && { network: true }) })
       return globalThis.samples.shift() ?? { state: 'unavailable' }
     },
   }
@@ -438,6 +442,54 @@ async function drive({ app, page, language, evidence, report, phase, profile }) 
   await page.locator('[data-process-pid="71"]').waitFor()
   assert.ok(await button('processSampleStart').isDisabled())
   await page.locator('[data-process-pid="71"]').press('Enter')
+  const option = panel.getByRole('checkbox', { name: t.processNetworkOption })
+  assert.ok(!await option.isChecked())
+  if (phase === 'network') {
+    const point = (time, rx, tx, uid = '10100') => ({ ...sample(time, 50 * time, 16, time),
+      network: { state: 'ok', uid, rx, tx } })
+    const status = trends.locator('[data-network-status]')
+    const rate = metric => trends.locator('[data-reading="' + metric + '"]')
+    await option.check()
+    await feed([point(10, 400, 10), point(12, 2400, 510), point(14, 2400, 710),
+      point(16, 10, 10), { ...sample(18, 900, 16, 18), network: { state: 'denied' } }])
+    await button('processSampleStart').click()
+    assert.ok(await option.isDisabled())
+    await trends.locator('[data-network-status="denied"]').waitFor({ timeout: 15000 })
+    assert.equal(await status.innerText(), t.processNetworkDenied)
+    assert.ok((await panel.locator('[data-network-scope]').innerText()).includes('10100'))
+    assert.ok(await trends.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    await capture('permission')
+    await cursor.press('Home')
+    assert.equal(await status.innerText(), t.processNetworkBaseline)
+    await cursor.press('ArrowRight')
+    assert.equal(await rate('rxRate').textContent(), '1000.0')
+    assert.equal(await rate('txRate').textContent(), '250.0')
+    assert.equal(await status.innerText(), t.processNetworkDelta.replace('{{rx}}', '2000').replace('{{tx}}', '500'))
+    for (const metric of ['rxRate', 'txRate'])
+      assert.match(await trends.locator('[data-metric="' + metric + '"] path').first().getAttribute('d'), /L/)
+    await capture('delta')
+    await cursor.press('ArrowRight')
+    assert.equal(await rate('rxRate').textContent(), '0.0')
+    await cursor.press('ArrowRight')
+    assert.equal(await status.innerText(), t.processNetworkReset)
+    assert.equal(await rate('rxRate').textContent(), '—')
+    await capture('reset')
+    await page.locator('[data-process-pid="72"]').press('Enter')
+    await button('processSampleStart').waitFor()
+    await feed([point(20, 6000, 5000, '10101'), point(22, 6100, 5000, '10101')])
+    await button('processSampleStart').click()
+    await trends.locator('[data-network-status="baseline"]').waitFor()
+    assert.equal(await panel.locator('[data-point]').count(), 1)
+    assert.equal(await rate('rxRate').textContent(), '—')
+    assert.ok((await panel.locator('[data-network-scope]').innerText()).includes('10101'))
+    await capture('switch')
+    await trends.locator('[data-network-status="ok"]').waitFor()
+    await button('processSampleStop').click()
+    assert.equal(await rate('rxRate').textContent(), '50.0')
+    assert.equal(await rate('txRate').textContent(), '0.0')
+    assert.deepEqual((await panel.locator('tbody tr').first().locator('td').allTextContents()).slice(4, 6), ['100', '0'])
+    return capture('second')
+  }
   await feed([sample(10, 100, 16, 10), sample(12, 350, 64, 130), sample(14, 350, 0, 130)])
   await button('processSampleStart').click()
   if (phase === 'compare') {
@@ -567,8 +619,8 @@ async function verify(language, theme, evidence, scenario) {
 
 async function main() {
   const flag = process.argv[2]
-  const scenario = ['--compare', '--lab', '--workflow'].includes(flag) ? flag.slice(2) : 'trends'
-  assert.equal(process.argv.length, scenario === 'trends' ? 2 : 3, 'Expected no arguments, --compare, --lab or --workflow')
+  const scenario = ['--compare', '--lab', '--network', '--workflow'].includes(flag) ? flag.slice(2) : 'trends'
+  assert.equal(process.argv.length, scenario === 'trends' ? 2 : 3, 'Expected no arguments, --compare, --lab, --network or --workflow')
   const base = path.join(root, '.device-regression/evidence')
   await fs.mkdir(base, { recursive: true })
   const evidence = await fs.mkdtemp(path.join(base, 'android-' + (scenario === 'compare' ? 'comparison' : scenario) + '-'))

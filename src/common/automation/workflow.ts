@@ -3,6 +3,7 @@ import type { McpAccess } from './mcp'
 import { phonePlatforms, type PhonePlatform } from './phone'
 import { AutomationFault, invalid, isRecord, validateParameters } from './protocol'
 import type { ErrorCode, Outcome, ParameterSchema } from './protocol'
+import { parseReproduction, type Reproduction } from './reproduction'
 import { androidId, checkProjectKey, parseProject, projectKey, type ProjectIssue, type WorkflowProject } from './workflowProject'
 
 export const maxDevices = 8
@@ -37,6 +38,7 @@ export type WorkflowStep = { delayMs?: number; platform?: PhonePlatform } & (
 export interface Workflow {
   version: 1
   project?: WorkflowProject
+  reproduction?: Reproduction
   steps: WorkflowStep[]
 }
 export interface WorkflowRun {
@@ -199,7 +201,16 @@ export function workflowShape(value: unknown) {
   const steps: unknown[] = Array.isArray(record.steps) ? record.steps : []
   if (record.version !== 1) errors.push('version')
   if (!steps.length || steps.length > maxSteps) errors.push('steps')
-  if (Object.keys(record).some((k) => k !== 'version' && k !== 'steps' && k !== 'project')) errors.push('fields')
+  if (Object.keys(record).some(k => !['version', 'steps', 'project', 'reproduction'].includes(k))) errors.push('fields')
+  let reproduction: Reproduction | undefined
+  if (Object.hasOwn(record, 'reproduction')) {
+    try {
+      reproduction = parseReproduction(record.reproduction, maxSteps)
+    } catch (error) {
+      if (!(error instanceof AutomationFault)) throw error
+      errors.push('fields')
+    }
+  }
   let project: WorkflowProject | undefined
   if (Object.hasOwn(record, 'project')) {
     try {
@@ -209,15 +220,16 @@ export function workflowShape(value: unknown) {
       errors.push('project')
     }
   }
-  return { errors, steps, project }
+  return { errors, steps, project, reproduction }
 }
 
 export function parseWorkflow(value: unknown, allow: readonly McpAccess[] = desktopAccess): Workflow {
-  const { errors, steps, project } = workflowShape(value)
+  const { errors, steps, project, reproduction } = workflowShape(value)
   if (errors.includes('project')) invalid('Invalid test project')
   if (errors.length) invalid('Expected a version 1 recording with 1–100 steps')
   return {
     version: 1,
+    ...(reproduction && { reproduction }),
     ...(project && { project }),
     steps: Array.from(steps, (step, index) => {
       try {

@@ -3,7 +3,7 @@ import { observer } from 'mobx-react-lite'
 import { useMemo, useState, type ReactNode } from 'react'
 import { t } from 'common/util'
 import type { Point } from './performanceHistory'
-import { metrics, timeAxis, trend } from './performanceTrend'
+import { metrics, networkMetrics, timeAxis, trend } from './performanceTrend'
 import FrameDetails from './FrameDetails'
 import Style from './AndroidPerformance.module.scss'
 
@@ -24,6 +24,17 @@ export function reading(value?: number) {
   return value === undefined ? '—' : value.toFixed(1)
 }
 
+export function networkNote(point: Point) {
+  switch (point.network) {
+    case 'baseline': return t('processNetworkBaseline')
+    case 'reset': return t('processNetworkReset')
+    case 'interval': return t('processNetworkInterval')
+    case 'denied': return t('processNetworkDenied')
+    case 'unavailable': return t('processNetworkUnavailable')
+    default: return ''
+  }
+}
+
 interface Timeline {
   axis: number[]
   cursor: number
@@ -31,9 +42,10 @@ interface Timeline {
   markers: ReactNode
 }
 
-export const Trends = observer(function Trends({ points, clock, timeline }: {
+export const Trends = observer(function Trends({ points, clock, network, timeline }: {
   points: Point[]
   clock: Intl.DateTimeFormat
+  network?: boolean
   timeline?: Timeline
 }) {
   const [pinned, setPinned] = useState<Point>()
@@ -41,13 +53,14 @@ export const Trends = observer(function Trends({ points, clock, timeline }: {
   const axis = timeline?.axis ?? timeAxis(samples)
   const cursor = timeline?.cursor ?? (pinned && samples.includes(pinned) ? samples.indexOf(pinned) : samples.length - 1)
   const current = samples[cursor]
-  const labels = { cpu: t('processSampleCpu'), memory: t('processSampleRss'), fps: t('processSampleFps') }
+  const labels = { cpu: t('processSampleCpu'), memory: t('processSampleRss'), fps: t('processSampleFps'),
+    rxRate: t('processNetworkRxRate'), txRate: t('processNetworkTxRate') }
   function select(i: number) {
     if (timeline) return timeline.select(i)
     setPinned(i === samples.length - 1 ? undefined : samples[i])
   }
   return <div className={Style.trends} data-trends="">
-    {metrics.map(metric => {
+    {(network ? networkMetrics : metrics).map(metric => {
       const { path, heights, peak } = trend(samples, axis, metric)
       return <div key={metric} className={Style.track}>
         <span>{labels[metric]} <b data-reading={metric}>{reading(current?.[metric])}</b></span>
@@ -75,6 +88,11 @@ export const Trends = observer(function Trends({ points, clock, timeline }: {
       {clock.format(samples[samples.length - 1].time)}
     </div>}
     {current && <div>{t('processSampleTime')} {clock.format(current.time)} {note(current)}</div>}
+    {current && network && <div data-network-status={current.network}>
+      {current.network === 'ok'
+        ? t('processNetworkDelta', { rx: current.rx, tx: current.tx })
+        : networkNote(current)}
+    </div>}
     {current?.frames && <FrameDetails frames={current.frames} fps={current.fps} />}
   </div>
 })

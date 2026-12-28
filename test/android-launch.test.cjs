@@ -13,8 +13,9 @@ const ps = '  PID   UID\n    1     0\n 2323 1201000'
 const foreground = 'topResumedActivity=ActivityRecord{6cbb u12 com.example.notes/.Main t8}'
 const node = '<node package="com.example.notes" text="Read &amp; edit" resource-id="com.example.notes:id/open" enabled="true" bounds="[4,10][108,70]"/>'
 const hierarchy = content => '<?xml version="1.0"?><hierarchy rotation="0">' + content + '</hierarchy>'
+const missingFile = script => `cat: ${script.match(/uiautomator dump (\S+)/)[1]}: No such file or directory\n`
 
-function fixture(t) {
+function fixture(t, dumpMs = 900) {
   let now = 0
   t.mock.method(performance, 'now', () => now)
   const cancel = new AbortController()
@@ -33,9 +34,9 @@ function fixture(t) {
     const command = script.startsWith('trap ') && script.includes('uiautomator dump ') ? 'xml'
       : script.startsWith('dumpsys activity activities |') ? 'activity' : script.split(';')[0]
     calls.push(command)
-    const output = typeof raw[command] === 'function' ? raw[command]() : raw[command]
+    const output = typeof raw[command] === 'function' ? raw[command](script) : raw[command]
     if (output == null) throw Error('Unexpected command ' + script)
-    now += command === 'xml' ? 900 : 10
+    now += command === 'xml' ? dumpMs : 10
     const bytes = output + (script.includes('SCRCPY_EXIT') ? '\nSCRCPY_EXIT:0\n' : '')
     return { output: new ReadableStream({ start(c) { c.enqueue(Buffer.from(bytes)); c.close() } }),
       exited: Promise.resolve(), kill() {} }
@@ -113,6 +114,71 @@ test('a missing resumed record during launch can recover, persistent absence is 
   assert.equal((await f.run()).elapsedMs, 1220)
   f.raw.activity = 'mResumedActivity=null'
   assert.equal((await f.run()).state, 'unavailable')
+})
+
+test('a missing UI Automator file retries the entire page check within the same cold launch', async t => {
+  const f = fixture(t)
+  const dumps = []
+  f.raw.xml = script => {
+    dumps.push(script)
+    return dumps.length === 1 ? missingFile(script) : hierarchy(node)
+  }
+  assert.deepEqual(await f.run(), { state: 'ready', before: 'stopped', release: '16', elapsedMs: 2120 })
+  assert.equal(dumps.length, 2)
+  assert.notEqual(missingFile(dumps[0]), missingFile(dumps[1]))
+  assert.equal(f.calls.filter(c => c === launch).length, 1)
+  assert.deepEqual(f.calls.slice(f.calls.indexOf(launch) + 1), [
+    'am get-current-user', 'activity', 'xml',
+    'am get-current-user', 'activity', 'xml', 'activity', 'am get-current-user',
+  ])
+})
+
+test('missing files do not prove page access, extend the deadline or erase a valid miss', async t => {
+  const f = fixture(t)
+  f.raw.xml = missingFile
+  assert.deepEqual(await f.run(), { state: 'unavailable', before: 'stopped', release: '16' })
+  assert.equal(f.calls.filter(c => c === 'xml').length, 13)
+  let reads = 0
+  f.raw.xml = script => ++reads === 1 ? hierarchy(node.replace('edit', 'loading')) : missingFile(script)
+  assert.deepEqual(await f.run(), { state: 'timeout', before: 'stopped', release: '16' })
+  assert.equal(reads, 13)
+})
+
+test('a match arriving after the original 15 seconds cannot yield a duration', async t => {
+  const f = fixture(t, 7400)
+  let reads = 0
+  f.raw.xml = script => ++reads === 1 ? missingFile(script) : hierarchy(node)
+  assert.deepEqual(await f.run(), { state: 'unavailable', before: 'stopped', release: '16' })
+  assert.equal(reads, 2)
+})
+
+test('only a missing file for this dump can retry, never denied, corrupt or unrelated output', async t => {
+  const f = fixture(t)
+  for (const output of [
+    script => missingFile(script).replace('No such file or directory', 'Permission denied'),
+    () => 'cat: /data/local/tmp/other.xml: No such file or directory\n',
+    script => 'Permission denied\n' + missingFile(script),
+    () => hierarchy('<node>'),
+    () => '',
+  ]) {
+    let reads = 0
+    f.raw.xml = script => ++reads === 1 ? output(script) : hierarchy(node)
+    assert.equal((await f.run()).state, 'unavailable')
+    assert.equal(reads, 1)
+  }
+})
+
+test('a missing dump cannot hide a user change, lost lease or cancellation', async t => {
+  const f = fixture(t)
+  f.raw.xml = script => { f.raw['am get-current-user'] = '0'; return missingFile(script) }
+  assert.equal((await f.run()).state, 'unavailable')
+  f.raw['am get-current-user'] = '12'
+  f.raw.xml = script => { f.raw.lost = true; return missingFile(script) }
+  assert.equal((await f.run()).state, 'unavailable')
+  f.raw.lost = false
+  f.raw.xml = script => { f.cancel.abort(); return missingFile(script) }
+  await assert.rejects(f.run(), { name: 'AbortError' })
+  assert.equal(f.calls.filter(c => c === 'xml').length, 3)
 })
 
 test('page access errors and lost connections cannot produce timing claims', async t => {
