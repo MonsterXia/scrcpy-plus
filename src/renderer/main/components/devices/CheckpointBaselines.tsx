@@ -55,7 +55,8 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
   const closeButton = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     // A disabled or removed action can drop keyboard focus onto the document.
-    if (!pending && !writing && document.activeElement === document.body) {
+    const active = document.activeElement
+    if (!pending && !writing && (active === document.body || active?.matches(':disabled'))) {
       const target = savedPicker.current ?? closeButton.current
       target?.focus()
     }
@@ -149,7 +150,7 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
           </> : row && !match && <p>{t('baselineUnavailable')}</p>}
         </section>}
       </div>
-      {match === 'compatible' ? saved && current && <div data-baseline-match={match} title={t('baselineCompatible')}>
+      {match === 'compatible' ? saved && current && <div inert={writing} data-baseline-match={match} title={t('baselineCompatible')}>
         <VisualCheck saved={saved} current={current.png} />
       </div> : match && <p role="status" data-visual-verdict="unavailable"
         data-baseline-match={match}>{reasons[match]()}</p>}
