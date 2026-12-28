@@ -2,6 +2,7 @@
 import type { AutomationContext, ErrorCode } from './protocol'
 import type { ComparisonFrame, FrameMetadata } from './frames'
 import type { Workflow, WorkflowReport } from './workflow'
+import type { LayoutCommand, LayoutPage } from './layoutComparison'
 import type { PhonePlatform } from './phone'
 import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpointBaseline'
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
@@ -70,6 +71,7 @@ export type WorkflowVariableRow = {
   values: Record<string, string>
 }
 export type WorkflowCommand =
+  | LayoutCommand
   | ReviewCommand
   | ProjectFileCommand
   | { command: 'preview-repair'; runId: number; row: number; script: Workflow }
@@ -139,6 +141,7 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  comparison?: LayoutPage[]
   performance?: WorkflowTimeline[]
   review?: ReviewPreview
   findings?: ReviewFinding[]
