@@ -27,3 +27,21 @@ html[data-mirror-label] {
     z-index: 1;
   }
 }
+
+// The compact strip sits outside the phone viewport in both window layouts.
+html[data-mirror-borderless] {
+  --frame-strip-height: 32px;
+  --frame-restore-width: 28px;
+  @media (min-width: 320px) { --frame-restore-width: 124px; }
+  .cet-titlebar { display: none !important; }
+  .cet-container { top: 0 !important; }
+  #app { top: var(--frame-strip-height); }
+  #merged-tap-primary { inset: 2px auto auto 2px; width: 28px; height: 28px; padding: 0; }
+  #merged-mirror-label {
+    inset: 0 calc(64px + var(--frame-restore-width)) auto 56px;
+    height: var(--frame-strip-height);
+    font-size: 13px;
+    pointer-events: none;
+    small { display: none; }
+  }
+}

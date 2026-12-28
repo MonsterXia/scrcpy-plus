@@ -19,6 +19,10 @@ export interface MirrorWindow extends BrowserWindow {
   focusMirrorTile?: () => Promise<void>
   syncMirrorTitlebar?: () => void
   syncMirrorPin?: () => void
+  syncMirrorFrame?: () => void
+  presentation?: BrowserWindow
+  restoreFrame?: (show?: boolean) => void
+  layoutViews?: () => void
 }
 
 interface WindowOptions {
@@ -74,10 +78,14 @@ export function sendAll(channel: string, ...args: unknown[]) {
   for (const name of namedWindows.keys()) sendTo(name, channel, ...args)
 }
 
+export function mirrorsIn(host: BrowserWindow) {
+  return [...namedWindows.values()].filter(win =>
+    win.mirrorView && !win.isDestroyed() && (win.mirrorHost ?? win) === host)
+}
+
 export function sendToMirrors(host: BrowserWindow, channel: string, ...args: unknown[]) {
-  for (const win of namedWindows.values()) {
-    if (!win.mirrorView || win.isDestroyed() || (win.mirrorHost ?? win) !== host) continue
-    const contents = win.mirrorView.webContents
+  for (const win of mirrorsIn(host)) {
+    const contents = pageContents(win)
     if (!contents.isDestroyed()) contents.send(channel, ...args)
   }
 }
@@ -135,6 +143,7 @@ function attachMirror(win: MirrorWindow, webPreferences?: WebPreferences) {
     view.setBounds({ x: 0, y: 0, width, height })
   }
   resize()
+  win.layoutViews = resize
   win.on('resize', resize)
   contents.on('page-title-updated', (_event, title) => {
     if (!win.isDestroyed()) win.setTitle(title)

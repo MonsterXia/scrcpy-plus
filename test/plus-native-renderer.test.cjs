@@ -9,6 +9,7 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   const main = {
     mirrorPin: async id => listeners.get('mirrorPinChanged')({ windowId: 8, pinned: id === 8 }),
     mirrorOpacity: async change => listeners.get('mirrorOpacityChanged')({ windowId: 8, percent: change?.percent ?? 100 }),
+    mirrorFrame: async () => listeners.get('mirrorFrameChanged')({ windowId: 8, borderless: false }),
     beginMirrorApkBatch: async () => 'batch-1',
     installMirrorApk: async (_batch, file) => { installs.push(file) },
     endMirrorApkBatch: async () => {},
@@ -98,7 +99,7 @@ test('Android performance requests count completed canvas draws and invalidate d
 
 function pointer(canvas, type, x, y, pointerId = 1) {
   const event = new window.Event(type, { bubbles: true, cancelable: true })
-  Object.assign(event, { clientX: x, clientY: y, pointerId, isPrimary: pointerId === 1, button: 0 })
+  Object.assign(event, { clientX: x, clientY: y, screenX: x + 30, screenY: y + 40, pointerId, isPrimary: pointerId === 1, button: 0 })
   canvas.dispatchEvent(event)
 }
 test('opacity follows the current host, restores it and explains unsupported platforms', async t => {
@@ -123,6 +124,66 @@ test('opacity follows the current host, restores it and explains unsupported pla
   await act(async () => f.listeners.get('mirrorOpacityChanged')({ windowId: 11, percent: null }))
   assert.equal(control(), null)
   assert.match(f.host.textContent, /mirrorOpacityUnsupported/)
+  assert.deepEqual(f.inputs, [])
+})
+
+for (const platform of ['android', 'ios']) test(platform + ' borderless controls move and resize only the current window', async t => {
+  const f = await fixture(t, platform, 'usb')
+  const query = selector => document.querySelector(selector)
+  const toggle = query('[aria-controls="' + platform + '-mirror-tools"]')
+  const frame = f.listeners.get('mirrorFrameChanged')
+  const calls = [], captured = []
+  const openCount = f.opens.length
+  let opacityReads = 0
+  f.main.mirrorOpacity = async () => { opacityReads++ }
+  f.main.mirrorFrame = async ({ action, windowId, x, y }) => {
+    calls.push([action, windowId, x, y])
+    if (action === 'enter' || action === 'exit') frame({ windowId, borderless: action === 'enter' })
+  }
+  await act(async () => toggle.click())
+  await act(async () => query('[data-enter-borderless]').click())
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+  assert.equal(document.activeElement, toggle)
+  assert.ok(query('html[data-mirror-borderless]'))
+  const move = query('[data-move-mirror]')
+  assert.equal(move.closest('[inert]'), null)
+  assert.equal(move.getAttribute('aria-label'), 'mirrorFrameMove')
+  move.setPointerCapture = id => captured.push(id)
+  await act(async () => {
+    pointer(move, 'pointerdown', 2, 3, 2)
+    pointer(move, 'pointerdown', 5, 9)
+    pointer(move, 'pointermove', 8, 12, 2)
+    pointer(move, 'pointermove', 11, 13)
+    pointer(move, 'pointerup', 11, 13)
+    pointer(move, 'lostpointercapture', 11, 13)
+    frame({ windowId: 12, borderless: true })
+  })
+  const resize = query('[data-resize-mirror]')
+  resize.setPointerCapture = id => captured.push(id)
+  await act(async () => {
+    pointer(resize, 'pointerdown', 0, 2)
+    pointer(resize, 'pointercancel', 1, 2)
+    pointer(resize, 'pointermove', 3, 4)
+    resize.dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, key: 'ArrowLeft' }))
+    resize.click()
+  })
+  assert.deepEqual(captured, [1, 1])
+  await act(async () => toggle.click())
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+  await act(async () => toggle.dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, key: 'Escape' })))
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+  await act(async () => query('[data-exit-borderless]').click())
+  assert.equal(query('html[data-mirror-borderless]'), null)
+  assert.equal(query('[data-exit-borderless]'), null)
+  assert.ok(query('[data-enter-borderless]'))
+  assert.equal(document.activeElement, toggle)
+  assert.equal(opacityReads, 3)
+  assert.deepEqual(calls, [
+    ['enter', 8, undefined, undefined], ['move', 8, 35, 49], ['drag', 8, 41, 53], ['end', 8, undefined, undefined],
+    ['resize', 12, 30, 42], ['end', 12, undefined, undefined], ['shrink', 12, undefined, undefined],
+    ['grow', 12, undefined, undefined], ['exit', 12, undefined, undefined],
+  ])
+  assert.equal(f.opens.length, openCount)
   assert.deepEqual(f.inputs, [])
 })
 

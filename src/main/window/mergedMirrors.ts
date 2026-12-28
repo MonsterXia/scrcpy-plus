@@ -1,6 +1,7 @@
 import { screen } from 'electron'
-import type { BrowserWindow, WebContents, WebContentsView } from 'electron'
+import type { WebContents, WebContentsView } from 'electron'
 import type { MirrorHeading, MirrorPlatform } from 'common/types'
+import { minimumFrameTileWidth, mirrorTileGap as gap } from 'common/mirrorFrame'
 import * as windows from 'share/main/lib/window'
 
 export interface MirrorSource {
@@ -27,9 +28,8 @@ const order: MirrorPlatform[] = ['android', 'harmony', 'ios']
 // Keep AppKit’s non-interactive strip above the visible content. The renderer
 // offsets its header by the same amount so its buttons stay inside the hit area.
 const toolInset = process.platform === 'darwin' ? 28 : 0
-const gap = 12,
-  header = 44
-let host: BrowserWindow | undefined
+const header = 44
+let host: windows.MirrorWindow | undefined
 let arrangement = Symbol()
 let sources: () => MirrorSource[] = () => []
 let interval: ReturnType<typeof setInterval> | undefined
@@ -38,9 +38,10 @@ let fullscreenTile: Tile | undefined
 let requestedFocus: Tile | undefined
 const tiles = new Map<number, Tile>()
 
-function attach(source: MirrorSource, parent: BrowserWindow) {
+function attach(source: MirrorSource, parent: windows.MirrorWindow) {
   const child = source.window,
     view = child.mirrorView!
+  child.restoreFrame?.(false)
   const tile: Tile = {
     id: child.id,
     source,
@@ -63,9 +64,10 @@ function attach(source: MirrorSource, parent: BrowserWindow) {
   child.mirrorHost = parent
   child.focusMirrorTile = async () => {
     requestedFocus = tile
-    if (parent.isMinimized()) parent.restore()
-    parent.show()
-    parent.focus()
+    const current = parent.presentation ?? parent
+    if (current.isMinimized()) current.restore()
+    current.show()
+    current.focus()
     if (fullscreenTile && fullscreenTile !== tile) {
       await fullscreenTile.contents.executeJavaScript(
         'document.fullscreenElement && document.exitFullscreen()',
@@ -82,6 +84,7 @@ function attach(source: MirrorSource, parent: BrowserWindow) {
   child.hide()
   tile.label()
   child.syncMirrorPin?.()
+  child.syncMirrorFrame?.()
 }
 
 function release(tile: Tile) {
@@ -105,6 +108,7 @@ function release(tile: Tile) {
   view.setBounds({ x: 0, y: 0, width, height })
   contents.send('mergedMirrorLabel', null)
   child.syncMirrorPin?.()
+  child.syncMirrorFrame?.()
   if (tile.visible) child.showInactive()
   child.syncMirrorTitlebar?.()
 }
@@ -121,14 +125,20 @@ function ratio(tile: Tile) {
 
 function position() {
   if (!host || host.isDestroyed()) return
-  const [width, height] = host.getContentSize()
+  const [width, height] = (host.presentation ?? host).getContentSize()
+  const inset = host.presentation ? 0 : toolInset
   const sorted = sortedTiles()
   const total = sorted.reduce((sum, tile) => sum + ratio(tile), 0)
   const available = Math.max(1, width - (sorted.length - 1) * gap)
+  // A landscape neighbour must not squeeze another view's exit controls out.
+  const minimum = host.presentation && sorted.some(tile => available * ratio(tile) / total < minimumFrameTileWidth)
+    ? Math.min(minimumFrameTileWidth, available / sorted.length) : 0
+  const extra = available - minimum * sorted.length
   let sum = 0
+  const edge = (count: number) => Math.round(minimum * count + extra * sum / total)
   sorted.forEach((tile, i) => {
     if (tile.contents.isDestroyed()) return
-    const left = Math.round((available * sum) / total)
+    const left = edge(i)
     sum += ratio(tile)
     const visible = !fullscreenTile || fullscreenTile === tile
     tile.view.setVisible(visible)
@@ -138,9 +148,9 @@ function position() {
           ? { x: 0, y: 0, width, height }
           : {
               x: i * gap + left,
-              y: -toolInset,
-              width: Math.max(1, Math.round((available * sum) / total) - left),
-              height: Math.max(1, height) + toolInset,
+              y: -inset,
+              width: Math.max(1, edge(i + 1) - left),
+              height: Math.max(1, height) + inset,
             },
       )
   })
@@ -152,6 +162,7 @@ function sync(initial = false) {
     (s) => !s.window.isDestroyed() && s.window.mirrorView,
   )
   const ids = new Set(active.map((s) => s.window.id))
+  if (tiles.size !== ids.size || active.some(s => !tiles.has(s.window.id))) host.restoreFrame?.()
   if (initial && active.some((source) => source.window.isAlwaysOnTop())) {
     host.setAlwaysOnTop(true)
   }
@@ -168,7 +179,7 @@ function sync(initial = false) {
     .join(',')
   if (key === layoutKey) return
   layoutKey = key
-  if (!host.isFullScreen() && !host.isMaximized()) {
+  if (!host.presentation && !host.isFullScreen() && !host.isMaximized()) {
     const frame = host.getBounds(),
       content = host.getContentBounds()
     const area = screen.getDisplayMatching(frame).workArea
@@ -204,7 +215,7 @@ export function pinMergedTile(key: string) {
   const tile = [...tiles.values()].find(t => t.source.deviceKey === key)
   if (!parent || !tile) return
   const original = arrangement
-  return () => host === parent && !parent.isDestroyed() && original === arrangement &&
+  return () => (host?.presentation ?? host) === parent && !parent.isDestroyed() && original === arrangement &&
     tiles.get(tile.id) === tile && !tile.contents.isDestroyed() &&
     sources().some(s => s.window === tile.source.window && s.deviceKey === key)
 }
@@ -227,11 +238,12 @@ export function getMergedMirrorWindow(deviceKey?: string) {
     sync()
     if (![...tiles.values()].some(tile => tile.source.deviceKey === deviceKey)) return undefined
   }
-  return host
+  return host?.presentation ?? host
 }
 
-function detachAll(parent: BrowserWindow) {
+function detachAll(parent: windows.MirrorWindow) {
   if (host !== parent) return
+  parent.restoreFrame?.(false)
   clearInterval(interval)
   host = undefined
   for (const tile of tiles.values()) release(tile)
@@ -251,8 +263,9 @@ export function showMergedMirrors(provider: () => MirrorSource[]) {
   sources = provider
   if (host && !host.isDestroyed()) {
     sync()
-    host?.show()
-    host?.focus()
+    const current = host?.presentation ?? host
+    current?.show()
+    current?.focus()
     return
   }
   const parent = windows.create({
@@ -267,6 +280,7 @@ export function showMergedMirrors(provider: () => MirrorSource[]) {
   })
   parent.setTitle('Scrcpy Plus')
   host = parent
+  parent.layoutViews = position
   parent.on('always-on-top-changed', () => {
     if (host === parent) {
       for (const tile of tiles.values()) tile.source.window.syncMirrorPin?.()

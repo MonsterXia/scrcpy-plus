@@ -377,6 +377,8 @@ Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`And
 
 `main/window/mirrorOpacity.ts` 处理 `mirrorOpacity`。滑杆读取和调整均以当前宿主为准，`mirrorOpacityChanged` 将系统读回的百分比分发给同一窗口的投屏文档，`null` 表示系统无法调整。窗口不透明度不写入配置。
 
+`main/window/mirrorFrame.ts` 只接受当前投屏主文档的 `mirrorFrame` 请求。独立或合并窗口的 `presentation` 保存临时无边框宿主，所有成员共用原有 WebContentsView。`mirrorFrameChanged` 同步当前宿主和边框状态。退出、换成员或拆分时先归还视图，`restoreFrame` 清理屏幕监听和临时宿主。三端工具栏的 `MirrorFrameControl` 在手机输入面之外提供移动、缩放和恢复按钮。
+
 投屏来源的 `claimGui` 回调在聚焦现有窗口时声明 GUI 所有权。选择合并中的设备会恢复宿主、退出其他设备的 HTML 全屏，再将键盘焦点交给所选设备的 WebContents。F12 直接打开触发快捷键的文档的开发者工具。自动化最后一个 lease 释放后，GUI 已接管的会话继续运行。iPhone 手动准备期间，同一设备的自动重连暂停，准备成功后由设置对话框重新打开会话。Android 临时概览连接单独保留清理所有权，关闭失败后必须重试释放，其他读取或投屏连接才能再次取得 USB。
 
 ## iOS USB WDA / ReplayKit

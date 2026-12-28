@@ -23,7 +23,7 @@ export function initMirrorPin() {
     // Never redirect a delayed click to a newly merged or split window.
     if (expectedWindowId === current.id) {
       current.setAlwaysOnTop(!current.isAlwaysOnTop())
-      if (current === owner && harmony.has(owner)) {
+      if ((current === owner || current === owner.presentation) && harmony.has(owner)) {
         getScreencastStore().set('alwaysOnTop', current.isAlwaysOnTop())
       }
     }

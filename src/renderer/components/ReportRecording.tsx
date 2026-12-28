@@ -30,6 +30,6 @@ export default observer(function ReportRecording() {
     <ToolbarIcon icon={enabled ? 'pause' : 'list'} title={t(enabled ? 'reportStop' : 'reportStart')}
       pressed={enabled} disabled={busy} onClick={toggle} />
     {failed && <span role="alert">{t('reportDisconnected')}</span>}
-    {enabled && createPortal(<span className={Style.recording} role="status">{t('reportRecording')}</span>, host)}
+    {enabled && createPortal(<span className={Style.recording} data-report-recording="" role="status">{t('reportRecording')}</span>, host)}
   </>
 })
