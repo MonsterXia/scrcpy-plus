@@ -4,8 +4,12 @@ import { appliesTo, phonePlatforms, type PhonePlatform } from './phone'
 import type { Workflow } from './workflow'
 
 export type AppMapping = Partial<Record<PhonePlatform, string>>
+export type ControlText = { label: string; role?: string } | { role: string; label?: string }
+export type ControlSelector = ControlText | { resourceId: string }
+export type ControlMapping = Partial<Record<PhonePlatform, ControlSelector>>
 export interface WorkflowProject {
   apps: Record<string, AppMapping>
+  controls?: Record<string, ControlMapping>
 }
 export interface ProjectIssue {
   device: string
@@ -21,11 +25,37 @@ const identifier = {
   ios: /^[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*$/,
 }
 const maxApps = 30
+const maxControls = 100
+export const androidId = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+:id\/[A-Za-z_][A-Za-z0-9_.]*$/
+const selectorText = { type: 'string', minLength: 1, maxLength: 120 }
+const byText = {
+  type: 'object',
+  additionalProperties: false,
+  minProperties: 1,
+  properties: { label: selectorText, role: selectorText },
+}
+const byId = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['resourceId'],
+  properties: { resourceId: { type: 'string', pattern: androidId.source, maxLength: 255 } },
+}
 export const projectSchema = {
   type: 'object',
   required: ['apps'],
   additionalProperties: false,
   properties: {
+    controls: {
+      type: 'object',
+      propertyNames: projectKey,
+      maxProperties: maxControls,
+      additionalProperties: {
+        type: 'object',
+        additionalProperties: false,
+        minProperties: 1,
+        properties: { android: { oneOf: [byText, byId] }, harmony: byText, ios: byText },
+      },
+    },
     apps: {
       type: 'object',
       propertyNames: projectKey,
@@ -46,8 +76,45 @@ export function checkProjectKey(value: unknown) {
   if (typeof value !== 'string' || !alias.test(value)) invalid('Invalid project key')
 }
 
+function parseSelector(platform: PhonePlatform, value: unknown): ControlSelector {
+  if (!isRecord(value) || !Object.keys(value).length) invalid('Expected a control selector')
+  if (Object.hasOwn(value, 'resourceId')) {
+    const { resourceId } = value
+    if (platform !== 'android' || Object.keys(value).length !== 1 || typeof resourceId !== 'string' ||
+        resourceId.length > 255 || !androidId.test(resourceId)) invalid('Invalid Android control selector')
+    return { resourceId }
+  }
+  for (const [key, field] of Object.entries(value)) {
+    if ((key !== 'label' && key !== 'role') || typeof field !== 'string' || !field.trim() ||
+        field.includes('\0') || field.length > selectorText.maxLength) invalid('Invalid control text or role')
+  }
+  return { ...value } as ControlText
+}
+
+function parseControls(value: unknown) {
+  if (!isRecord(value) || Object.keys(value).length > maxControls) invalid('Expected up to 100 control mappings')
+  const controls: Record<string, ControlMapping> = {}
+  for (const [key, mapping] of Object.entries(value)) {
+    checkProjectKey(key)
+    if (!isRecord(mapping) || !Object.keys(mapping).length) invalid('Expected a control mapping')
+    const control: ControlMapping = {}
+    for (const [name, selector] of Object.entries(mapping)) {
+      const platform = name as PhonePlatform
+      if (!phonePlatforms.includes(platform)) invalid('Invalid control platform')
+      control[platform] = parseSelector(platform, selector)
+    }
+    controls[key] = control
+  }
+  return controls
+}
+
+export function mappedControl(project: WorkflowProject | undefined, key: string, platform: PhonePlatform) {
+  const controls = project?.controls
+  if (controls && Object.hasOwn(controls, key)) return controls[key][platform]
+}
+
 export function parseProject(value: unknown): WorkflowProject {
-  if (!isRecord(value) || Object.keys(value).some(k => k !== 'apps') ||
+  if (!isRecord(value) || Object.keys(value).some(k => k !== 'apps' && k !== 'controls') ||
       !isRecord(value.apps) || Object.keys(value.apps).length > maxApps)
     invalid('Expected a project with up to 30 app mappings')
   const apps: Record<string, AppMapping> = {}
@@ -63,7 +130,7 @@ export function parseProject(value: unknown): WorkflowProject {
     }
     apps[key] = app
   }
-  return { apps }
+  return Object.hasOwn(value, 'controls') ? { apps, controls: parseControls(value.controls) } : { apps }
 }
 
 export function mappedApp(project: WorkflowProject | undefined, key: string, platform: PhonePlatform) {

@@ -22,6 +22,7 @@ import { actionNames } from 'common/automation/workflowLabels'
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowExample } from './WorkflowExample'
 import { ProjectEditor, ProjectIssues } from './WorkflowProject'
+import { ControlPreview } from './WorkflowControls'
 import { WorkflowDrafts } from './WorkflowDrafts'
 import { WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowJson } from './WorkflowJson'
@@ -90,6 +91,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const suggestions = useRef(new WeakMap<WorkflowStep, { label: string; role: string }>())
   const [undo, setUndo] = useState<Workflow>()
   const [panel, setPanel] = useState<'json' | 'library' | 'example' | 'project' | 'drafts'>()
+  const [initialControl, setInitialControl] = useState<string>()
   const [values, setValues] = useState<Record<string, string>>({})
   const [parallelism, setParallelism] = useState(maxParallel)
   const [recording, setRecording] = useState<RecordingStatus>()
@@ -495,7 +497,10 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             data-action="flow-project"
             disabled={panel === 'json'}
             aria-pressed={panel === 'project'}
-            onClick={() => setPanel(panel === 'project' ? undefined : 'project')}
+            onClick={() => {
+              setInitialControl(undefined)
+              setPanel(panel === 'project' ? undefined : 'project')
+            }}
           >
             {t('flowProject')}
           </button>
@@ -526,11 +531,15 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           <p data-flow="unverified">{t('flowNoAssertions')}</p>
         )}
         {panel === 'project' ? (
-          <ProjectEditor script={script} change={replace} close={() => setPanel(undefined)} />
+          <ProjectEditor script={script} initialControl={initialControl} change={replace} close={() => setPanel(undefined)} />
         ) : panel === 'json' ? (
           <WorkflowJson active={active} script={script} change={replace} close={() => setPanel(undefined)} />
         ) : (
-          <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current} />
+          <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current}
+            editControl={control => {
+              setInitialControl(control)
+              setPanel('project')
+            }} />
         )}
         {!editing && !!names.length && !running && (
           <div className={Style.variables}>
@@ -553,6 +562,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         )}
       </fieldset>
       <div ref={runArea} className={Style.execution}>
+        {!busy && !editing && <ControlPreview script={script} name={name}
+          targets={ready.filter(target => devices.includes(target.key))} />}
         {!busy && !editing && !!missing.length && <ProjectIssues issues={missing} name={name} />}
         {historyFailed && <p role="alert">{t('historyWriteFailed')}</p>}
         <div className={Style.bar}>
