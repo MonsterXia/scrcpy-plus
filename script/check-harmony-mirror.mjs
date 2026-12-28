@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Build preload and renderer, then run: node script/check-harmony-mirror.mjs
-// Optionally set MIRROR_TEST_EVIDENCE to save failure cards and rewind previews.
+// Optionally set MIRROR_TEST_EVIDENCE to save failure cards, issue and rewind previews.
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, readFile } from 'node:fs/promises'
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -12,6 +12,93 @@ import { Desktop } from '../test/device-regression/desktop.mjs'
 import { verifyRewind } from '../test/fixtures/report-rewind.mjs'
 
 const require = createRequire(import.meta.url)
+
+async function checkIssueTemplates({ page, language, id }, dialog, labels, withAttachments) {
+  const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  const report = dialog.locator('pre:not([data-issue-preview])')
+  const draft = await report.textContent()
+  const image = await dialog.locator('img').evaluateAll(nodes => nodes.map(node => node.src))
+  // Accept a fresh renderer write only. Keep the OS clipboard and issue trackers untouched.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async text => { window.verificationCopy = text } },
+    })
+    document.addEventListener('copy', event => event.preventDefault())
+  })
+  const requests = []
+  await page.route(/^https?:\/\//, route => {
+    requests.push(route.request().method())
+    return route.abort()
+  })
+  await page.setViewportSize({ width: 280, height: 500 })
+  const panel = dialog.locator('details[data-issue-templates]')
+  const summary = panel.locator('summary')
+  assert.equal(await summary.textContent(), labels.reportIssueTemplates)
+  await summary.press('Enter')
+  const preview = panel.locator('pre[data-issue-preview]')
+  await preview.filter({ hasText: labels.issueMissing }).waitFor()
+  await page.keyboard.press('Tab')
+  assert.ok(await panel.evaluate(el => el.contains(document.activeElement) && !document.activeElement.matches('summary')))
+  const fields = {
+    title: 'Fixture <A> & B ' + 'long-title-'.repeat(8),
+    expected: 'One result\nC:\\Users\\Fixture\\demo.txt\nTEST_TOKEN=fixture-parameter',
+    actual: '- Item <1>\n- Item & 2',
+  }
+  const field = name => panel.locator(`[data-issue-field="${name}"]`)
+  for (const [name, value] of Object.entries(fields)) await field(name).fill(value)
+  const copy = panel.locator('button[data-copy-issue]')
+  for (const [format, heading] of [
+    ['github', '## ' + labels.issueSummary],
+    ['jira', 'h2. ' + labels.issueSummary],
+    ['zentao', '[' + labels.issueSummary + ']'],
+  ]) {
+    await panel.locator('select').selectOption(format)
+    await preview.filter({ hasText: heading }).waitFor()
+    const text = await preview.textContent()
+    for (const value of [heading, fields.title, 'Step <1> & reproduce', 'One result', labels.issueRedacted,
+      fields.actual, 'HarmonyOS fixture', withAttachments ? 'Alpha' : 'Beta']) {
+      assert.ok(text.includes(value), `${language} ${format} missing ${value}`)
+    }
+    for (const value of [labels.issueLogs, labels.issueImage, 'Tap 25%, 50%']) {
+      assert.equal(text.includes(value), withAttachments, `${format} selection: ${value}`)
+    }
+    assert.equal(text.includes(labels.issueNoAttachments), !withAttachments)
+    assert.doesNotMatch(text, /private\.app|mirror-[ab]|fixture-private-passcode| s · (Power|Home|Back)/)
+    assert.doesNotMatch(text, /frame-[12]|private fixture path|fixture-late-log|before range|data:image|iVBORw0KGgo/)
+    assert.doesNotMatch(text, /demo\.txt|Users\\Fixture|fixture-parameter/)
+    assert.equal(await report.textContent(), draft)
+    assert.deepEqual(await dialog.locator('img').evaluateAll(nodes => nodes.map(node => node.src)), image)
+    for (const [name, value] of Object.entries(fields)) assert.equal(await field(name).inputValue(), value)
+    assert.ok(await panel.evaluate(async el => {
+      await document.fonts.ready
+      const box = el.getBoundingClientRect()
+      const footer = el.closest('dialog').querySelector('footer').getBoundingClientRect()
+      return box.width > 0 && box.left >= 0 && box.right <= innerWidth && footer.bottom <= innerHeight &&
+        [el, el.querySelector('pre'), el.querySelector('button')].every(node => node.scrollWidth <= node.clientWidth)
+    }), 'Issue text and actions fit a narrow mirror')
+    await page.evaluate(() => { delete window.verificationCopy })
+    await copy.press('Enter')
+    await page.waitForFunction(() => typeof window.verificationCopy === 'string')
+    await panel.getByRole('status').waitFor()
+    assert.equal(await page.evaluate(() => window.verificationCopy), text)
+    if (process.env.MIRROR_TEST_EVIDENCE) {
+      // Playwright can stall on repeated captures of the hidden mirror window.
+      const png = await Promise.race([
+        app.evaluate(async ({ webContents }, id) =>
+          (await webContents.fromId(id).capturePage()).toPNG().toString('base64'), id),
+        delay(30000, undefined, { ref: false }).then(() => { throw Error('Issue capture timed out') }),
+      ])
+      assert.ok(png.length, 'The hidden preview must produce a screenshot')
+      await writeFile(path.join(process.env.MIRROR_TEST_EVIDENCE, `issue-${language}-${format}.png`), Buffer.from(png, 'base64'))
+    }
+  }
+  await summary.press('Enter')
+  await preview.waitFor({ state: 'detached' })
+  assert.equal(await report.textContent(), draft)
+  assert.deepEqual(requests, [])
+  await page.setViewportSize(viewport)
+}
+
 const profile = await mkdtemp(path.join(tmpdir(), 'plus-mirror-page-'))
 let app
 try {
@@ -196,6 +283,8 @@ try {
     await page.waitForFunction(() => !document.querySelector('dialog footer button').disabled)
     await assert.rejects(readFile(file), { code: 'ENOENT' })
     await app.evaluate((_, id) => global.mirrorFixture.enableSaving(id), id)
+    // The second mirror still has its original, unedited screenshot selected.
+    await checkIssueTemplates(target, dialog, labels, target === first)
     if (target === second) await button(labels.reportRemoveImage).click()
     await button(labels.reportSave).click()
     await dialog.getByText(labels.reportSaved).waitFor()
@@ -226,6 +315,14 @@ try {
       assert.equal(await readFile(file, 'utf8'), html)
       await dialog.getByLabel(labels.reportAttachLogs).uncheck()
       await dialog.getByLabel(labels.reportAttachSteps).uncheck()
+      const templates = dialog.locator('details[data-issue-templates]')
+      await templates.locator('summary').click()
+      const issue = templates.locator('[data-issue-preview]')
+      await issue.filter({ hasText: labels.issueImage }).waitFor()
+      assert.ok(!(await issue.textContent()).includes(labels.issueLogs))
+      assert.doesNotMatch(await issue.textContent(), /Tap 25%|Input hidden/)
+      await templates.locator('summary').click()
+      await issue.waitFor({ state: 'detached' })
       await button(labels.reportSave).click()
       await dialog.getByText(labels.reportSaved).waitFor()
       assert.doesNotMatch(await readFile(file, 'utf8'), /at frame-1|Tap 25%|Input hidden/)
@@ -241,6 +338,7 @@ try {
     }
   }
   console.log('Offline reports match both previews with device info, PNG, selected logs and confirmed actions, cancellation and removal')
+  console.log('GitHub, Jira and ZenTao previews match isolated keyboard copies in both languages without changing the report')
   for (const [channel, target] of [first, second].entries()) {
     const labels = require(`../src/common/langs/${target.language}.json`)
     await verifyRewind(app, profile, target, labels, channel)

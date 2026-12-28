@@ -9,6 +9,7 @@ import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
 import type { IpcMergedVideo } from 'common/mergedVideo'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
+import type { IpcProjectDeployment } from 'common/automation/deployment'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
 import type { CompareMirror, FrameResponse, FrameState } from 'common/automation/frames'
 import type { IpcIosSetup } from 'common/iosProvisioning'
@@ -38,6 +39,7 @@ const named = bindNamed({
   mcpSetup: invoke<IpcMcpSetup>,
   testMcp: invoke<IpcMcpTest>,
   phoneWorkflow: invoke<IpcPhoneWorkflow>,
+  projectDeployment: invoke<IpcProjectDeployment>,
   setSettingsStore: invoke<IpcSetStore>,
   getScreencastStore: invoke<IpcGetStore>,
   setScreencastStore: invoke<IpcSetStore>,
@@ -45,6 +47,7 @@ const named = bindNamed({
   updateAction: invoke<Desktop.IpcUpdateAction>,
 
   getDevices: invoke<Desktop.IpcGetDevices>,
+  runWorkspaceShortcut: invoke<Desktop.IpcRunWorkspaceShortcut>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
   openIosMirror: invoke<Desktop.IpcOpenIosMirror>,
   runDeviceFiles: (channel: string): RunDeviceFiles => {

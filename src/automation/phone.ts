@@ -14,7 +14,7 @@ import { elementsFor, layoutMatches, phoneLayout, recordableTarget } from './pho
 import type { PhoneElement, PhoneLayout } from './phoneLayout'
 import { projectedTap, type TapFrame } from './phoneHit'
 import { childContext, malformed, PhoneSession, resolveApp } from './phoneSession'
-import type { PhoneLease, PhoneRequest } from './phoneSession'
+import type { PhoneLease, PhoneRequest, WorkflowTarget } from './phoneSession'
 
 export interface PhonePresentation {
   annotate?: (bytes: Uint8Array, frame: { width: number; height: number }, elements: PhoneElement[]) => Uint8Array
@@ -22,8 +22,8 @@ export interface PhonePresentation {
 }
 
 interface StepOptions {
+  target?: WorkflowTarget
   project?: WorkflowProject
-  platform?: PhonePlatform
   device: string
   variables: Record<string, string>
   image: boolean
@@ -92,6 +92,9 @@ export class PhoneController {
   ) {
     this.session = new PhoneSession(call, platforms, options.role ?? 'interactive')
     this.ids = options.ids ?? { next: 1 }
+  }
+  workflowTarget(device: string, deadline: number, signal: AbortSignal) {
+    return this.exclusive(deadline, signal, c => this.session.workflowTarget(device, c))
   }
   async evidence(device: string, deadline: number, signal: AbortSignal) {
     return this.exclusive(deadline, signal, async (c) => {
@@ -202,10 +205,10 @@ export class PhoneController {
     return this.exclusive(deadline, signal, async (c) => {
       this.latest = undefined
       if (step.delayMs) await pause(step.delayMs, c)
-      const lease = await this.session.ensure(device, c, pinned)
+      const lease = await this.session.ensure(device, c, pinned, options.target)
       checkContext(c)
-      if (options.platform && lease.platform !== options.platform)
-        throw new AutomationFault('UNAVAILABLE', 'Platform changed since project preflight')
+      if (options.target && lease.platform !== options.target.platform)
+        throw new AutomationFault('UNAVAILABLE', 'Workflow target platform changed')
       const appName = (target: { name: string } | { app: string }) => {
         if ('name' in target) return target.name
         const id = mappedApp(options.project, target.app, lease.platform)

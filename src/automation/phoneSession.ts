@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { PhonePlatform } from '../common/automation/phone'
+import { bindWorkflowTarget } from '../common/automation/workflowRetry'
 import { createPhoneIdentity, type PhoneRole } from './clientIdentity'
 import { AutomationFault, checkContext, invalid, isRecord } from '../common/automation/protocol'
 import type { AutomationContext } from '../common/automation/protocol'
@@ -15,6 +16,10 @@ export interface PhoneLease {
   session: string
   lease: string
 }
+export interface WorkflowTarget {
+  platform: PhonePlatform
+  binding: NonNullable<ReturnType<typeof bindWorkflowTarget>>
+}
 export function childContext(c: AutomationContext, duration: number) {
   return { ...c, deadline: Math.min(c.deadline, Date.now() + duration) }
 }
@@ -27,12 +32,13 @@ export class PhoneSession {
   readonly identity: ReturnType<typeof createPhoneIdentity>
   private selected?: string
   private current?: PhoneLease
+  private attachment?: WorkflowTarget['binding']
   private pendingRelease?: Promise<void>
   constructor(readonly call: PhoneRequest, private platforms: readonly PhonePlatform[], role: PhoneRole) {
     this.identity = createPhoneIdentity(role)
   }
 
-  async list(c: AutomationContext) {
+  private async discover(c: AutomationContext) {
     const result = await this.call('devices.list', {}, c)
     if (!isRecord(result) || !Array.isArray(result.devices)) malformed()
     const devices = result.devices.flatMap((item) => {
@@ -53,10 +59,27 @@ export class PhoneSession {
           .filter((e) => isRecord(e) && this.platforms.includes(e.platform as PhonePlatform))
           .map((e) => e.platform)
       : []
-    return { devices, ...(errors.length ? { discoveryFailed: errors } : {}) }
+    return { inventory: result.devices, list: { devices, ...(errors.length ? { discoveryFailed: errors } : {}) } }
   }
 
-  async ensure(device: string | undefined, c: AutomationContext, pinned = false) {
+  async list(c: AutomationContext) {
+    return (await this.discover(c)).list
+  }
+
+  async workflowTarget(device: string, c: AutomationContext): Promise<WorkflowTarget> {
+    const { inventory, list } = await this.discover(c)
+    checkContext(c)
+    const matches = list.devices.filter(item => item.device === device)
+    if (matches.length !== 1) throw new AutomationFault('NOT_FOUND', 'Workflow target unavailable')
+    const target = matches[0]
+    if (target.state === 'unauthorized') throw new AutomationFault('UNAUTHORIZED', 'Authorize the selected phone')
+    if (target.state !== 'ready') throw new AutomationFault('UNAVAILABLE', 'Workflow target not ready')
+    const binding = bindWorkflowTarget(inventory, device)
+    if (!binding) throw new AutomationFault('NOT_FOUND', 'Cannot identify the workflow target')
+    return { platform: target.platform, binding }
+  }
+
+  async ensure(device: string | undefined, c: AutomationContext, pinned = false, expected?: WorkflowTarget) {
     if (this.pendingRelease) await this.pendingRelease
     const selected = device ?? this.selected
     if (this.current && selected === this.current.device) {
@@ -64,7 +87,24 @@ export class PhoneSession {
         if (error instanceof AutomationFault && error.code === 'NOT_FOUND') return undefined
         throw error
       })
-      if (isRecord(info) && info.state === 'running') return this.current
+      if (isRecord(info) && info.state === 'running') {
+        // phone_parallel can borrow a lease created by an earlier phone_observe.
+        // A running session alone cannot prove it belongs to the new discovery.
+        if (expected) {
+          try {
+            if (this.current.platform !== expected.platform ||
+                this.attachment?.connection !== expected.binding.connection ||
+                this.attachment.status !== expected.binding.status)
+              throw new AutomationFault('NOT_FOUND', 'Workflow target changed')
+            // A step delay or session lookup can outlive the original attachment.
+            expected.binding.check((await this.discover(c)).inventory)
+          } catch (error) {
+            if (this.identity.clientRole === 'interactive') await this.release()
+            throw error
+          }
+        }
+        return this.current
+      }
       // Pinned workflows release in finally so a failed diagnostic read
       // cannot swallow a separate failure to release the original lease.
       if (!pinned || this.identity.clientRole !== 'workflow') await this.release()
@@ -74,7 +114,14 @@ export class PhoneSession {
         'UNAVAILABLE',
         'The original mirror session ended. Check the phone before restarting.',
       )
-    const { devices, discoveryFailed } = await this.list(c)
+    const { inventory, list: { devices, discoveryFailed } } = await this.discover(c)
+    if (expected) {
+      const matches = devices.filter(item => item.device === selected)
+      if (matches.length !== 1 || matches[0].platform !== expected.platform)
+        throw new AutomationFault('UNAVAILABLE', 'Workflow target platform changed')
+      if (matches[0].state === 'unauthorized') throw new AutomationFault('UNAUTHORIZED', 'Authorize the selected phone')
+      expected.binding.check(inventory)
+    }
     if (!devices.length)
       throw new AutomationFault(
         'UNAVAILABLE',
@@ -90,6 +137,7 @@ export class PhoneSession {
       )
     if (target.state !== 'ready')
       throw new AutomationFault('UNAVAILABLE', 'Unlock the selected phone and authorize it in Scrcpy Plus')
+    const attachment = bindWorkflowTarget(inventory, target.device)
     await this.release()
     checkContext(c)
     this.selected = target.device
@@ -103,9 +151,13 @@ export class PhoneSession {
       lease: result.leaseId,
     }
     this.current = lease
+    this.attachment = attachment
     try {
       if (result.deviceKey !== target.device || result.platform !== target.platform) malformed()
       await this.call('sessions.wait', { session: lease.session, state: 'running' }, c)
+      // Session creation performs its own discovery. Recheck the original selection
+      // before the CLI or MCP can send its first action to the newly opened session.
+      if (expected) expected.binding.check((await this.discover(c)).inventory)
       return lease
     } catch (error) {
       // The workflow runner records lease cleanup separately from the
@@ -120,6 +172,7 @@ export class PhoneSession {
     const previous = this.current
     if (!previous) return
     this.current = undefined
+    this.attachment = undefined
     const context = {
       ...this.identity,
       signal: new AbortController().signal,

@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MIT
+import type { ITarget } from '../types'
+import type { Workflow } from './workflow'
+
+export type Platform = ITarget['platform']
+export type PackageMetadata = { identifier: string; version: string; versionCode?: string }
+export type InstallResult = 'success' | 'rejected' | 'unknown' | 'disconnected' | 'user-changed' | 'cancelled'
+export interface DeploymentRow {
+  key: string
+  platform: Platform
+  expected?: string
+  file?: string
+  metadata?: PackageMetadata
+  user?: string
+  status: InstallResult | 'missing' | 'unsupported' | 'mismatch' | 'changed' | 'invalid' | 'ready' | 'installing'
+  cleanupFailed?: boolean
+}
+export interface DeploymentPreview {
+  id: string
+  rows: DeploymentRow[]
+  state: 'preview' | 'running' | 'finished'
+}
+export type DeploymentCommand =
+  | { command: 'choose'; platform: Platform; targets: ITarget[]; project: NonNullable<Workflow['project']>; app: string }
+  | { command: 'choose'; platform: Platform; id: string }
+  | { command: 'confirm' | 'status' | 'cancel' | 'discard'; id: string }
+export type DeploymentResponse = { preview?: DeploymentPreview; error?: 'invalid' | 'expired' }
+export type IpcProjectDeployment = (value: DeploymentCommand) => Promise<DeploymentResponse>

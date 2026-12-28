@@ -4,6 +4,7 @@ import { dirname } from 'node:path'
 import { DOMImplementation, XMLSerializer } from '@xmldom/xmldom'
 import { invalid } from '../common/automation/protocol'
 import type { WorkflowReport } from '../common/automation/workflow'
+import { isAssertion } from '../common/automation/workflowVerdict'
 
 // Reject common destination mistakes before sending any input to a device.
 // The final publish independently enforces no replacement in case of a race.
@@ -35,13 +36,30 @@ export function workflowJUnit(report: WorkflowReport) {
   suite.setAttribute('time', seconds(report.elapsedMs))
   let failures = 0
   let errors = 0
+  let skipped = 0
   for (const [i, result] of report.results.entries()) {
     const test = doc.createElement('testcase')
     test.setAttribute('classname', 'ScrcpyPlus.workflow')
     test.setAttribute('name', `Device ${i + 1}`)
     test.setAttribute('time', seconds(result.elapsedMs))
     suite.appendChild(test)
-    if (result.passed && !result.cleanupFailed) continue
+    // A successful action alone does not verify a platform whose checks were all skipped.
+    const unchecked = result.passed && result.platformSkips?.some(isAssertion) && !result.steps.some(isAssertion)
+    const omit = !result.cleanupFailed && (result.noApplicableSteps || unchecked)
+    if (omit) {
+      const excluded = doc.createElement('skipped')
+      excluded.setAttribute('message', result.noApplicableSteps ? 'NO_APPLICABLE_STEPS' : 'NO_APPLICABLE_ASSERTIONS')
+      test.appendChild(excluded)
+      skipped++
+    }
+    if (result.platformSkips?.length) {
+      const info = doc.createElement('system-out')
+      info.appendChild(doc.createTextNode(result.platformSkips.map(step =>
+        `Step ${step.index} (${step.action}) skipped: ${step.reason}, requires ${step.platform}`,
+      ).join('\n')))
+      test.appendChild(info)
+    }
+    if (omit || (result.passed && !result.cleanupFailed)) continue
 
     // Only include the runner's structured fields. Free text, device keys,
     // arguments and diagnostic attachments may contain private data.
@@ -58,10 +76,10 @@ export function workflowJUnit(report: WorkflowReport) {
     problem.setAttribute('type', reason)
     problem.setAttribute('message', message)
     problem.appendChild(doc.createTextNode(message))
-    test.appendChild(problem)
+    test.insertBefore(problem, test.firstChild)
   }
   suite.setAttribute('failures', String(failures))
   suite.setAttribute('errors', String(errors))
-  suite.setAttribute('skipped', '0')
+  suite.setAttribute('skipped', String(skipped))
   return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(doc) + '\n'
 }
