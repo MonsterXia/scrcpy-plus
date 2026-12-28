@@ -24,6 +24,7 @@ exports.screencastMain = function (
     driver,
     mainShows = 0
   const errors = []
+  const screencastStore = options.screencastStore ?? new Map()
   let endpoint = { host: '127.0.0.1', port: 8710 }
   const deviceEvents = new EventEmitter()
   const cleanupRoutes = new Map()
@@ -175,7 +176,8 @@ exports.screencastMain = function (
             return { endpoint, signal, assertCurrent: () => signal.throwIfAborted() }
           },
         }
-        if (id === '../lib/store') return { getScreencastStore: () => ({ get: () => false }) }
+        if (id === '../lib/store') return { getScreencastStore: () => screencastStore }
+        if (id === './mirrorPreferences') return options.mirrorPreferences ?? {}
         if (id === './uitestDriverPool') {
           const { UiTestDriverPool, openUiTestDriver } = load(path.resolve(path.dirname(file), id + '.ts'))
           return { UiTestDriverPool: class extends UiTestDriverPool {

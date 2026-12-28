@@ -11,7 +11,7 @@ async function fixture(independentCleanup = false) {
   let selected = { key: 'saved-device' }, size = 1, quits = 0, shutdowns = 0, release, captureShutdowns = 0
   const exits = []
   store.get = () => selected; scale.get = () => size
-  const starts = [], stops = []
+  const starts = [], stops = [], preferences = new EventEmitter(), saved = new Map()
   app.on('before-quit', event => { if (independentCleanup) event.preventDefault() })
   // Match the existing optional HDC shutdown handler's event guard.
   app.on('before-quit', event => { if (!event.defaultPrevented) shutdowns++ })
@@ -19,7 +19,9 @@ async function fixture(independentCleanup = false) {
   app.quit = () => { quits++; quit() }
   app.exit = code => exits.push(code)
   const modules = {
-    electron: { app }, './hdc': { deviceEvents: events }, './store': { getMainStore: () => store, getScreencastStore: () => scale },
+    electron: { app }, './hdc': { deviceEvents: events }, './store': {
+      getMainStore: () => store, getScreencastStore: () => scale, getMirrorPreferenceStore: () => preferences,
+    },
     './hdc/uitest': {
       prepareTarget: async (key, value, valid) => { starts.push({ key, scale: value, valid }); await new Promise(resolve => { release = resolve }); return true },
       cancelCapturePreparation: async key => { stops.push(key) },
@@ -28,13 +30,31 @@ async function fixture(independentCleanup = false) {
   }
   const module = { exports: {} }
   vm.runInNewContext(code, { module, exports: module.exports, require: id => modules[id] || require(id), setTimeout, clearTimeout, console })
-  module.exports.init()
+  module.exports.init(key => saved.get(key))
   return { starts, stops, events, quit, exits, captureShutdowns: () => captureShutdowns, release: () => release(), counts: () => ({ quits, shutdowns }),
     finishIndependentCleanup() { independentCleanup = false; app.quit() },
+    save(key, value) { saved.set(key, value); preferences.emit('change', 'harmony/' + key) },
     select(key) { selected = key ? { key } : null; store.emit('change', 'target', selected) },
   }
 }
 const flush = () => new Promise(resolve => setImmediate(resolve))
+
+test('warmup uses the selected Harmony scale and reverts to the legacy scale on single-device reset', async () => {
+  const f = await fixture()
+  f.save('saved-device', 0.5)
+  f.events.emit('targets', ['saved-device', 'other-device'])
+  assert.equal(f.starts[0].scale, 0.5)
+  f.save('other-device', 0.5)
+  assert.equal(f.starts.length, 1)
+  f.release()
+  await flush()
+  f.save('saved-device', undefined)
+  assert.equal(f.starts[1].scale, 1)
+  assert.equal(f.starts[0].valid(), false)
+  f.release()
+  f.quit()
+  await flush()
+})
 
 test('hung preparation only releases the HDC barrier while independent cleanup continues', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })

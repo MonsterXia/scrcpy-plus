@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { makeAutoObservable, observable, runInAction } from 'mobx'
-import type { ScreencastState, ScreencastTarget } from 'common/types'
+import type { MirrorPreferenceStatus, ScreencastState, ScreencastTarget } from 'common/types'
 import { AutomationFrameSource } from '../lib/AutomationFrameSource'
 import ScreencastClient from './lib/ScreencastClient'
 
@@ -10,7 +10,7 @@ export interface CaptureSession {
 }
 
 // The old driver rounded the reciprocal to an integer divisor.
-function quality(saved: unknown): number {
+function quality(saved: unknown): 1 | 0.5 {
   if (typeof saved !== 'number' || saved < 0.5 || saved > 1) return 1
   return Math.round(1 / saved) === 2 ? 0.5 : 1
 }
@@ -20,6 +20,9 @@ class MirrorPage {
   failed = false
   disconnected = false
   scale = 1
+  savingScale = false
+  scaleStatus: MirrorPreferenceStatus = 'saved'
+  captureFailed = false
 
   constructor() {
     makeAutoObservable(this, { session: observable.ref })
@@ -28,6 +31,9 @@ class MirrorPage {
   async open(signal: AbortSignal) {
     this.failed = false
     this.disconnected = false
+    this.savingScale = false
+    this.scaleStatus = 'saved'
+    this.captureFailed = false
     let documentGeneration: number | undefined
     let reported: ScreencastState | undefined
     const report = (state: ScreencastState) => {
@@ -49,7 +55,7 @@ class MirrorPage {
       }
       documentGeneration = target.documentGeneration
       report('starting')
-      const scale = await main.getScreencastStore('scale')
+      const { scale, status } = await main.harmonyQuality(documentGeneration)
       if (signal.aborted) return
 
       let client: ScreencastClient
@@ -57,6 +63,7 @@ class MirrorPage {
       try {
         client = runInAction(() => {
           this.scale = quality(scale)
+          this.scaleStatus = status
           const capture = new ScreencastClient(target.key, frames)
           this.session = { target, client: capture }
           return capture
@@ -66,6 +73,7 @@ class MirrorPage {
         throw error
       }
       const stopReporting = client.subscribeState(state => {
+        runInAction(() => { this.captureFailed = state === 'failed' })
         report(state === 'ready' ? 'running' : state === 'failed' ? 'error' : 'starting')
       })
       signal.addEventListener('abort', () => {
@@ -81,12 +89,30 @@ class MirrorPage {
     }
   }
 
-  setScale(value: number) {
-    const scale = quality(value)
-    if (!this.session || this.scale === scale) return
-    this.scale = scale
-    void this.session.client.start()
-    void main.setScreencastStore('scale', scale)
+  async setScale(value: number | null) {
+    const session = this.session
+    const next = value === null ? null : quality(value)
+    if (!session || this.savingScale || this.scale === next) return
+    this.savingScale = true
+    try {
+      const { scale, status } = await main.harmonyQuality(session.target.documentGeneration, next)
+      runInAction(() => {
+        if (this.session !== session) return
+        this.scaleStatus = status
+        const resolved = quality(scale)
+        if (status === 'failed' || (resolved === this.scale && !this.captureFailed)) return
+        this.scale = resolved
+        void session.client.start()
+      })
+    } catch {
+      runInAction(() => {
+        if (this.session === session) this.scaleStatus = 'failed'
+      })
+    } finally {
+      runInAction(() => {
+        if (this.session === session) this.savingScale = false
+      })
+    }
   }
 }
 

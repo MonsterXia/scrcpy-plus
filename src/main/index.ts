@@ -29,6 +29,7 @@ import { registerWorkspaceShortcuts } from './window/workspaceShortcuts'
 import { initMirrorOpacity } from './window/mirrorOpacity'
 import { initMirrorFrame } from './window/mirrorFrame'
 import { initAndroidPlaybackPreferences } from './window/androidPlaybackPreferences'
+import { initMirrorPreferences, readMirrorPreference } from './window/mirrorPreferences'
 import { showWin } from './window/main'
 
 const logger = log('main')
@@ -50,7 +51,13 @@ app.on('ready', () => {
     dispatch: runtime.dispatch,
   }), code => logger.error(code))
 
-  initScreencastPreparation()
+  initMirrorPreferences(devices.getMirrorPreferenceDevice)
+  initScreencastPreparation(key => {
+    const target = devices.getMirrorPreferenceDevice(key)
+    if (target?.platform !== 'harmony') return
+    const scale = readMirrorPreference(target)
+    return typeof scale === 'number' ? scale : undefined
+  })
   initMirrorPin()
   initMirrorOpacity()
   initMirrorFrame()

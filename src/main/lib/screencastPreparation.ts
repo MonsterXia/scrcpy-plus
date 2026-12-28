@@ -1,10 +1,10 @@
 import { app } from 'electron'
 import { deviceEvents } from './hdc'
-import { getMainStore, getScreencastStore } from './store'
+import { getMainStore, getMirrorPreferenceStore, getScreencastStore } from './store'
 import { prepareTarget, cancelCapturePreparation, shutdownCaptures } from './hdc/uitest'
 import { CaptureWarmup } from './hdc/captureWarmup'
 
-export function init() {
+export function init(preferredScale: (key: string) => number | undefined) {
   const store = getMainStore()
   const screencast = getScreencastStore()
   const online = new Set<string>()
@@ -16,11 +16,16 @@ export function init() {
   const select = () => {
     const target = store.get('target')
     const key = !target?.platform || target.platform === 'harmony' ? target?.key : undefined
-    warmup.select(typeof key === 'string' && key.length <= 1024 ? key : undefined, screencast.get('scale'))
+    const selected = typeof key === 'string' && key.length <= 1024 ? key : undefined
+    warmup.select(selected, (selected ? preferredScale(selected) : undefined) ?? screencast.get('scale'))
   }
   store.on('change', (name) => { if (name === 'target') select() })
   screencast.on('change', (name) => { if (name === 'scale') select() })
-  const update = () => warmup.setTargets([...online])
+  getMirrorPreferenceStore().on('change', name => { if (name.startsWith('harmony/')) select() })
+  const update = () => {
+    select()
+    warmup.setTargets([...online])
+  }
   deviceEvents.on('targets', (keys: string[]) => {
     online.clear()
     for (const key of keys) online.add(key)

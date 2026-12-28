@@ -38,6 +38,10 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
     '../automation/mirrorRecording': recording,
     '../lib/updateQuit': load('src/main/lib/updateQuit.ts', {}),
     './mirrorTitle': load('src/main/window/mirrorTitle.ts', {}),
+    './mirrorPreferences': provisioning.preferences ?? {
+      canRememberMirrorPreference: () => false,
+      readMirrorPreference: () => undefined, writeMirrorPreference: () => 'temporary',
+    },
     '../lib/ios-provisioning/manager': require('./load-ios.cjs')('src/main/lib/ios-provisioning/manager.ts'),
     '../lib/ios-provisioning': { setIosProvisioningBusy() {}, prepareManagedIos: async () => {}, cancelIosSetup() {}, iosSetup: async (_udid, action) => ({phase:'idle', action:action.action}), ...provisioning },
     electron: { dialog: provisioning.dialog, ipcMain: { handle: (key, handler) => handlers.set(key, handler) },

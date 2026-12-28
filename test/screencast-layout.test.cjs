@@ -19,7 +19,7 @@ const bundle = build({
         b.onResolve(
           {
             filter:
-              /^(electron|share\/main\/lib\/window|share\/main\/lib\/util|\.\.\/lib\/store|\.\.\/lib\/hdc\/captureSessions)$/,
+              /^(electron|share\/main\/lib\/window|share\/main\/lib\/util|\.\/mirrorPreferences|\.\.\/lib\/store|\.\.\/lib\/hdc\/captureSessions)$/,
           },
           (args) => ({ path: args.path, external: true }),
         )
@@ -50,6 +50,8 @@ async function open(area, restored) {
     exports: {},
     require(id) {
       switch (id) {
+        case './mirrorPreferences':
+          return {}
         case '../lib/hdc/captureSessions':
           return { registerCaptureWindow: () => () => {} }
         case 'node:crypto': return require('node:crypto')

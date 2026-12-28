@@ -35,6 +35,7 @@ const args = {
   setReportRecording: [false], setReportRewind: [false], reportLogs: [], replyReportLogs: ['request', 'unavailable'],
   reportDetails: [], saveProblemReport: [{ text: 'Sample report' }],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start', true],
+  resetMirrorPreference: [], harmonyQuality: [1, 0.5],
   sampleAndroidProcess: ['android:fixture', 'request'], androidDraws: ['request', 10, 3],
   androidLab: [{ command: 'stop', id: 'lab-fixture' }],
   measureAndroidLaunch: ['android:fixture', 'request', {

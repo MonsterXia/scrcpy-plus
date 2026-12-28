@@ -162,14 +162,22 @@ export default observer(function Toolbar() {
             {t(captureStatus.upgrading ? 'screencastSwitchingVideo' : 'screencastRetryVideo')}
           </button>
         )}
-        <MirrorToolsSelect label={t('scale')} title={t('screencastScaleHint')} value={store.scale} disabled={!session}
+        <MirrorToolsSelect label={t('scale')} title={t('screencastScaleHint')} value={store.scale} disabled={!session || store.savingScale}
           onChange={event => {
-            store.setScale(Number(event.currentTarget.value))
+            void store.setScale(Number(event.currentTarget.value))
             if (!keyboardInteraction.current) setEditing(false)
           }}>
           <option value="1">{t('screencastOriginalScale')}</option>
           <option value="0.5">{t('screencastSmoothScale')}</option>
         </MirrorToolsSelect>
+        <button type="button" data-reset-mirror-preference="" className={Style.resetQuality}
+          disabled={!session || store.savingScale} onClick={() => { void store.setScale(null) }}>
+          {t('mirrorPreferenceReset')}
+        </button>
+        {store.scaleStatus !== 'saved' && <span role="status" className={Style.modeHint}>
+          {t(store.scaleStatus === 'failed' ? 'settingsSaveFailed' : 'mirrorPreferenceTemporary')}
+        </span>}
+        {store.captureFailed && <span role="status" className={Style.modeHint}>{t('mirrorPreferenceRetry')}</span>}
       </>}>
         {deviceButtons.map(group => (
           <Fragment key={group[0].icon}>

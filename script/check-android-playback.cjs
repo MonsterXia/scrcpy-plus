@@ -61,6 +61,7 @@ function fixture({ locale, serial }) {
     nativeMirrorOpen: async () => {},
     nativeMirrorFit: async () => {},
     mirrorPin: async () => ({ windowId: 1, pinned: false }),
+    mirrorFrame: async () => listeners.get('mirrorFrameChanged')({ windowId: 1, borderless: false }),
     mirrorOpacity: async change => listeners.get('mirrorOpacityChanged')({ windowId: 1, percent: change?.percent ?? 100 }),
     automationFrameState: async () => {},
     automationFrameResult: async () => {},

@@ -65,6 +65,7 @@ const { registerProblemReports } = load('src/main/window/problemReport.ts', {
 })
 registerProblemReports()
 const prefs = { alwaysOnTop: true, scale: 0.6 }
+const quality = new Map()
 const calls = []
 let nextLease = 0
 function handle(channel, fn) {
@@ -83,7 +84,16 @@ handle('mirrorOpacity', (doc, change) => {
   doc.win.webContents.send('mirrorOpacityChanged', { windowId: doc.win.id, percent: change?.percent ?? 100 })
 })
 handle('setScreencastStore', (_, key, value) => { prefs[key] = value })
-handle('getScreencastTarget', doc => ({ key: doc.key, name: doc.key, mirrorTitle: doc.key }))
+handle('getScreencastTarget', doc => ({
+  key: doc.key, name: doc.key, mirrorTitle: doc.key, documentGeneration: doc.win.webContents.id,
+}))
+handle('reportScreencastState')
+handle('harmonyQuality', (doc, generation, scale) => {
+  if (generation !== doc.win.webContents.id) throw Error('Unexpected document generation')
+  if (scale === null) quality.delete(doc.key)
+  else if (scale !== undefined) quality.set(doc.key, scale)
+  return { scale: quality.get(doc.key) ?? prefs.scale, status: 'saved' }
+})
 handle('mirrorPin', (doc, id) => {
   if (id === doc.win.id) prefs.alwaysOnTop = !prefs.alwaysOnTop
   doc.win.webContents.send('mirrorPinChanged', { windowId: doc.win.id, pinned: prefs.alwaysOnTop })
