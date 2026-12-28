@@ -1,5 +1,25 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 投屏恢复、进程采样与工作流验收（2026-12-28）
+
+两批 8 张工单共合入 9 个 PR，其中一项补充修正了复现报告的复制提示。[#523](https://github.com/MonsterXia/scrcpy-plus/issues/523)、[#524](https://github.com/MonsterXia/scrcpy-plus/issues/524)、[#531](https://github.com/MonsterXia/scrcpy-plus/issues/531)、[#535](https://github.com/MonsterXia/scrcpy-plus/issues/535) 已关闭。其余四项已通过离线验证，仍待授权手机复核。各项测试、独立审查和 CI 见[维护来源记录](docs/maintenance/SOURCES.md#投屏恢复进程采样与工作流验收)。
+
+主干 [`bc29323b`](https://github.com/MonsterXia/scrcpy-plus/commit/bc29323bf4b670c654ca4d012ad9e54d3c63f055) 在 Windows x64 上使用 Node 22.22.2 验证。`npm test` 应用测试通过 4,311 项，跳过 20 项，失败与取消均为 0。工具库两轮各通过 606 项，各有 4 项待测。另有 522 项定向测试通过。类型、lint、双语词条、桌面与 CLI 构建均通过。使用锁定依赖离线构建 iOS USB 流库后，Python 协议与生命周期测试 131 项通过。
+
+Electron 45 使用临时配置、模拟设备与隔离剪贴板。`npm run verify:desktop` 的 10 个标准场景全部通过。计入下列专项后，共核对 272 对截图与无障碍快照，33 个实例全部正常退出。
+
+- [Android USB](docs/scrcpy-plus/android-usb-reconnect.md) 用模拟清单和合成画面核对等待、取消和首帧前禁用输入，另一台设备仍可操作。主进程用例核对合并分栏保留和旧会话清理。
+- [鸿蒙](docs/scrcpy-plus/harmony-performance.md) 和 [USB iPhone](docs/maintenance/ios-performance.md) 复用趋势图。向两个渲染组件分别提供合成的 33,280 KiB 和 34,078,720 字节，均显示 32.5 MiB。暂停时取消读取，恢复后从 8.0 MiB 另起一段，迟到的 128 MiB 未写入。另在中英文界面复核了 Android 原有的性能趋势和网络视图。
+- 重置工作流窗口会取消布局对比、撤销日志分析授权并使未保存的预览失效。已保存的视觉结果可查看，直到明确删除。该场景只读取设备清单，未发送触摸指令或调用外部模型。
+- 手动操作草稿补全后以待填变量代替输入。测试项目中的三份脚本均不含原始输入、设备键、本机组合和问题来源。英文导出后用全新中文配置导入，重新绑定后才运行。单独复制复现报告时按序给设备编号，普通报告仍含设备键。
+
+### 仍需授权手机复核的项目
+
+- [#426](https://github.com/MonsterXia/scrcpy-plus/issues/426) 验证已连接的无线 Android 首帧、输入、断开重连，以及单独停止投屏后原连接是否保留。[#492](https://github.com/MonsterXia/scrcpy-plus/issues/492) 实际拔插 USB，核对 60 秒等待期、原窗口和分栏恢复、其他设备可用和身份冲突时重新选择。确认旧手势不会重发，安装、声音、录屏和自动化租约不会自动恢复。
+- [#540](https://github.com/MonsterXia/scrcpy-plus/issues/540) 对照鸿蒙同一进程的 `VmRSS` 原始读数。[#541](https://github.com/MonsterXia/scrcpy-plus/issues/541) 核对 USB iPhone 系统版本、开发者服务和 `memResidentSize` 原始列。两端都要记录实际指标、权限限制、切换和断连清理。
+
+本轮未使用实体手机、正式签名成品或新版安装包，未发布。
+
 ## 多端投屏与离线工作流验收（2026-12-28）
 
 截至主干 [`d2ffc6cd`](https://github.com/MonsterXia/scrcpy-plus/commit/d2ffc6cd2dc60230b94bcd787011ad39d74b15b4)，本批覆盖投屏、项目脚本、问题报告、MCP、性能测量和交付检查。对应测试、送审提交、独立审查结论及各 PR 的实际 CI 结果见[维护来源记录](docs/maintenance/SOURCES.md#多端投屏与离线工作流验收)。
