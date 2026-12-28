@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import type { PhonePlatform } from './automation/phone'
+
 export interface ReportEnvironment {
   os?: string
   model?: string
@@ -8,12 +10,14 @@ export interface ReportEnvironment {
 
 export type ReportAction = {
   ms: number
-  kind: 'tap' | 'swipe' | 'scroll' | 'input' | 'home' | 'back' | 'volumeUp' | 'volumeDown' | 'power'
+  kind: 'tap' | 'swipe' | 'gesture' | 'scroll' | 'input' | 'keys' | 'home' | 'back' | 'volumeUp' | 'volumeDown' | 'power'
   geometry?: number[]
 }
 export interface ReportHistory {
   token: string
   steps: ReportAction[]
+  truncated?: boolean
+  platform?: PhonePlatform
 }
 export type IpcSetReportRecording = (enabled: boolean) => Promise<boolean>
 export type IpcSetReportRewind = (enabled: boolean) => Promise<string | undefined>

@@ -57,7 +57,8 @@ const { registerProblemReports } = load('src/main/window/problemReport.ts', {
     isCaptureDocument: sender => documents.has(sender.id),
     reportSource: event => {
       const doc = documents.get(event.sender.id)
-      return { connected: () => doc.generation > 0, target: { key: doc.key, connectionGeneration: 1, model: doc.language === 'zh-CN' ? 'Beta' : 'Alpha' } }
+      return { connected: () => doc.generation > 0, target: { platform: 'harmony', key: doc.key,
+        connectionGeneration: 1, model: doc.language === 'zh-CN' ? 'Beta' : 'Alpha' } }
     },
   },
   './nativeMirror': {}, '../lib/devices/ios': { IosMirror: class {} },

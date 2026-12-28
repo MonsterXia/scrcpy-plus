@@ -6,6 +6,7 @@ import type { ReportAction, ReportDetails, ReportPreview } from 'common/problemR
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ScreenshotEditor from './ScreenshotEditor'
 import ReportSteps, { describeStep } from './ReportSteps'
+import MirrorDraft from './MirrorDraft'
 import ReportLogs, { type LogSelection } from './ReportLogs'
 import ReportClip, { seconds } from './ReportClip'
 import { frameEnd, trimRewind, type RewindClip } from '../lib/rewindBuffer'
@@ -139,6 +140,7 @@ export default observer(function ProblemReport({ capture, dismiss, restoreFocus,
       {rewind && <ReportClip clip={rewind.clip} selection={selection} change={select}
         discard={() => { setStatus('idle'); discardRewind() }} />}
       {details?.history?.steps.length ? <ReportSteps history={details.history} onChange={setSteps} /> : null}
+      {details?.history && steps.length > 0 && <MirrorDraft history={details.history} steps={steps} />}
       <ReportLogs device={details?.model || t('reportCurrentPane')} onChange={setLogs} />
       <h3>{t('reportPreview')}</h3>
       <pre>{text}</pre>

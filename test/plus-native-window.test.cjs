@@ -1633,8 +1633,8 @@ test('mirror recording only includes confirmed GUI events on the chosen phone an
   f.backends[0].input=async()=>{throw Error('Rejected')}
   await assert.rejects(send({type:'key',keyCode:3}),/Rejected/)
   const report = f.reportActions.snapshot(sender)
-  assert.deepEqual(report.steps.map(s => s.kind), ['tap', 'input', 'swipe', 'scroll', 'back', 'power'])
-  assert.deepEqual(report.steps[2].geometry, [20, 40, 30, 50])
+  assert.deepEqual(report.steps.map(s => s.kind), ['tap', 'input', 'keys', 'swipe', 'scroll', 'back', 'power'])
+  assert.deepEqual(report.steps[3].geometry, [20, 40, 30, 50])
   assert.doesNotMatch(JSON.stringify(report), /PRIVATE|DATA|android:/)
   f.backends[0].state('disconnected')
   assert.equal(f.reportActions.snapshot(sender), undefined)
