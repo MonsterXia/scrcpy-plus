@@ -121,6 +121,23 @@ test('recording requires consent on each live mirror and late acknowledgements c
   assert.deepEqual(b.sent, [['reportRecordingStopped']])
 })
 
+test('stationary holds and paths ending at the start are never confirmed as ordinary taps', t => {
+  const sender = mirror()
+  let now = 1000
+  t.mock.method(Date, 'now', () => now)
+  actions.start(sender, () => true)
+  actions.touch(sender, 'down', .1, .2)()
+  now += 500
+  actions.touch(sender, 'up', .1, .2)()
+  actions.touch(sender, 'down', .1, .2)()
+  actions.touch(sender, 'move', .7, .4)()
+  actions.touch(sender, 'up', .1, .2)()
+  assert.deepEqual(actions.snapshot(sender).steps, [
+    { kind: 'gesture', ms: 500, geometry: [10, 20] },
+    { kind: 'gesture', ms: 500, geometry: [10, 20] },
+  ])
+})
+
 test('bounded history contains relative time, coarse geometry and redacted placeholders only', () => {
   const sender = mirror()
   actions.start(sender, () => true)
@@ -128,20 +145,24 @@ test('bounded history contains relative time, coarse geometry and redacted place
   actions.harmonyInput(sender, { type: 'text', text: secret, clipboard: secret })()
   actions.native(sender, { type: 'text', text: secret, variable: secret })()
   actions.harmonyInput(sender, { type: 'keys', keys: [2054] })()
+  actions.native(sender, key(66))()
   actions.touch(sender, 'down', .5, .5)()
   actions.touch(sender, 'cancel', .5, .5)()
   actions.touch(sender, 'up', .5, .5)()
   actions.touch(sender, 'down', .20142, .765)()
   actions.touch(sender, 'up', .8, 1)()
   const preview = actions.snapshot(sender)
-  assert.deepEqual(preview.steps.map(s => s.kind), ['input', 'swipe'])
+  assert.deepEqual(preview.steps.map(s => s.kind), ['input', 'keys', 'swipe'])
   assert.deepEqual(Object.keys(preview.steps[0]).sort(), ['kind', 'ms'])
+  assert.deepEqual(Object.keys(preview.steps[1]).sort(), ['kind', 'ms'])
   assert.doesNotMatch(JSON.stringify(preview.steps), /fixture-password|clipboard|variable|2054/)
-  assert.deepEqual(preview.steps[1].geometry, [20.1, 76.5, 80, 100])
+  assert.deepEqual(preview.steps[2].geometry, [20.1, 76.5, 80, 100])
   assert.ok(preview.steps.every(s => s.ms >= 0 && s.ms < Date.now()))
   for (let i = 0; i < 52; i++) actions.native(sender, key())()
-  assert.equal(preview.steps.length, 2, 'frozen preview')
+  assert.equal(preview.steps.length, 3, 'frozen preview')
+  assert.ok(!preview.truncated)
   const latest = actions.snapshot(sender)
+  assert.equal(latest.truncated, true)
   assert.equal(latest.steps.length, 50)
   assert.ok(latest.steps.every(s => s.kind === 'home'))
 })

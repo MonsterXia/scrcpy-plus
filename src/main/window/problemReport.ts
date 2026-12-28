@@ -58,7 +58,9 @@ export function registerProblemReports() {
       ? await Promise.race([environment(origin, signal).catch(() => ({})), expired]) : {}
     if (!origin.connected()) return { client, disconnected: true }
     const details: ReportDetails = { ...data, client, disconnected: false }
-    if (history && reportActions.valid(event.sender, history.token)) details.history = history
+    if (history && reportActions.valid(event.sender, history.token)) {
+      details.history = { ...history, platform: origin.target.platform }
+    }
     return details
   })
 

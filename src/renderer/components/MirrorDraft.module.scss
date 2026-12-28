@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: MIT
+.draft {
+  summary { color: var(--dialog-accent); font-weight: 600; }
+  p, label { margin-block: 8px; }
+  ol { padding-inline-start: 24px; }
+  li { border-block-start: 1px solid var(--dialog-line); padding-block: 8px; }
+  strong { color: var(--dialog-accent); }
+  pre { background: var(--dialog-hover); max-height: 35vh; overflow: auto; }
+  input[type='number'] {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 7px;
+    margin-top: 5px;
+    color: inherit;
+    font: inherit;
+    border: 1px solid var(--dialog-line);
+    border-radius: 7px;
+    background: var(--dialog-surface);
+  }
+}

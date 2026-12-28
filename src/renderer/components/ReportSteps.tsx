@@ -7,7 +7,8 @@ import { t } from 'common/util'
 export function describeStep(step: ReportAction) {
   const labels = {
     tap: t('reportTap'), swipe: t('reportSwipe'), scroll: t('reportScroll'), input: t('reportInput'),
-    power: t('power'), home: t('home'), back: t('back'), volumeUp: t('volumeUp'), volumeDown: t('volumeDown'),
+    gesture: t('reportGesture'), keys: t('reportKeys'), power: t('power'), home: t('home'), back: t('back'),
+    volumeUp: t('volumeUp'), volumeDown: t('volumeDown'),
   }
   const values = step.geometry
   const geometry = !values ? '' : step.kind === 'scroll' ? ' Δ ' + values.join(', ')

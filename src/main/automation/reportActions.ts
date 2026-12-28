@@ -8,7 +8,7 @@ type Point = { x: number; y: number }
 interface Session extends ReportHistory {
   started: number
   current: () => boolean
-  gesture?: { from: Point; last: Point; pending: number }
+  gesture?: { from: Point; last: Point; pending: number; started: number; moved: boolean }
 }
 
 const sessions = new WeakMap<WebContents, Session>()
@@ -65,7 +65,7 @@ function start(sender: WebContents, current: () => boolean) {
 
 function snapshot(sender: WebContents): ReportHistory | undefined {
   const session = active(sender)
-  return session && { token: session.token, steps: session.steps.slice() }
+  return session && { token: session.token, steps: session.steps.slice(), truncated: session.truncated }
 }
 
 function valid(sender: WebContents, token?: string) {
@@ -81,9 +81,13 @@ function entry(sender: WebContents, kind: ReportAction['kind'], geometry?: numbe
     if (session !== active(sender)) return
     const ms = Math.max(0, Date.now() - session.started)
     const previous = session.steps.at(-1)
-    if (kind === 'input' && previous?.kind === kind && ms - previous.ms < 1500) return
+    // Coalesce only within the same class. A key batch cannot become text.
+    if ((kind === 'input' || kind === 'keys') && previous?.kind === kind && ms - previous.ms < 1500) return
     session.steps.push(geometry ? { ms, kind, geometry } : { ms, kind })
-    if (session.steps.length > 50) session.steps.shift()
+    if (session.steps.length > 50) {
+      session.steps.shift()
+      session.truncated = true
+    }
   }
 }
 
@@ -94,7 +98,8 @@ function touch(sender: WebContents, phase: 'down' | 'move' | 'up' | 'cancel', x:
   const position = { x: point(x), y: point(y) }
   // Capture the gesture on submission. A rejected, dropped or still pending
   // move must prevent even a successful cleanup release from confirming it.
-  if (phase === 'down') session.gesture = { from: position, last: position, pending: 0 }
+  const time = Date.now()
+  if (phase === 'down') session.gesture = { from: position, last: position, pending: 0, started: time, moved: false }
   const gesture = session.gesture
   if (phase === 'up' || phase === 'cancel') session.gesture = undefined
   if (gesture && (phase === 'down' || phase === 'move')) gesture.pending++
@@ -102,6 +107,7 @@ function touch(sender: WebContents, phase: 'down' | 'move' | 'up' | 'cancel', x:
     if (!gesture || session !== active(sender) || phase === 'cancel') return
     if (phase !== 'up') {
       gesture.pending--
+      if (phase === 'move') gesture.moved = true
       if (releaseLast) gesture.last = position
       return
     }
@@ -109,8 +115,10 @@ function touch(sender: WebContents, phase: 'down' | 'move' | 'up' | 'cancel', x:
     // Android releases the last injected position, regardless of the UI's up coordinates.
     const to = releaseLast ? gesture.last : position
     if (pending || ![from.x, from.y, to.x, to.y].every(Number.isFinite)) return
-    if (from.x === to.x && from.y === to.y) entry(sender, 'tap', [from.x, from.y])?.()
-    else entry(sender, 'swipe', [from.x, from.y, to.x, to.y])?.()
+    // A hold or a path back to the start is not a confirmed single tap.
+    if (from.x === to.x && from.y === to.y) {
+      entry(sender, gesture.moved || time - gesture.started >= 500 ? 'gesture' : 'tap', [from.x, from.y])?.()
+    } else entry(sender, 'swipe', [from.x, from.y, to.x, to.y])?.()
   }
 }
 
@@ -119,17 +127,17 @@ function native(sender: WebContents, input: NativeMirrorInput, releaseLast = fal
   if (input.type === 'scroll') return entry(sender, 'scroll', [input.dx, input.dy])
   if (input.type === 'text') return input.text ? entry(sender, 'input') : undefined
   const keys: Record<number, ReportAction['kind']> = { 3: 'home', 4: 'back', 24: 'volumeUp', 25: 'volumeDown', 26: 'power' }
-  return entry(sender, keys[input.keyCode] ?? 'input')
+  return entry(sender, keys[input.keyCode] ?? 'keys')
 }
 
 function harmonyKey(sender: WebContents, code: number) {
   const keys: Record<number, ReportAction['kind']> = { 1: 'home', 2: 'back', 16: 'volumeUp', 17: 'volumeDown', 18: 'power' }
-  if (keys[code]) return entry(sender, keys[code])
+  return entry(sender, keys[code] ?? 'keys')
 }
 
 function harmonyInput(sender: WebContents, input: ScreencastInputAction) {
   if (input.type === 'text' && !input.text) return
-  return entry(sender, 'input')
+  return entry(sender, input.type === 'text' ? 'input' : 'keys')
 }
 
 export const reportActions = {

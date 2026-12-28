@@ -227,8 +227,28 @@ try {
       await dialog.getByLabel(labels.reportFirst).selectOption('2')
       await dialog.getByLabel(/s · Back/).uncheck()
       assert.doesNotMatch(await preview.textContent(), / s · (Home|Back)/)
+      const panel = dialog.locator('[data-mirror-draft]')
+      await panel.locator('summary').press('Enter')
+      const confirm = panel.locator('[data-confirm-draft]')
+      assert.ok(await confirm.isDisabled())
+      await panel.locator('[data-orientation]').selectOption('portrait')
+      await confirm.check()
+      assert.equal(await panel.locator('[data-copy-draft]').count(), 0)
+      await panel.locator('[data-preview-draft]').click()
+      const json = panel.locator('[data-draft-json]')
+      const script = JSON.parse(await json.textContent())
+      assert.equal(script.reproduction.platform, 'harmony')
+      assert.deepEqual(script.reproduction.indices, [2, 4])
+      assert.deepEqual(script.steps, [
+        { action: 'tap', x: .25, y: .5, orientation: 'portrait' },
+        { action: 'type', variable: 'input1' },
+      ])
+      assert.doesNotMatch(JSON.stringify(script), /fixture|private|mirror-[ab]|Alpha|reproduce/)
+      await panel.locator('summary').press('Enter')
+      await json.waitFor({ state: 'detached' })
     } else {
       assert.ok((await preview.textContent()).includes(labels.reportNotRecording))
+      assert.equal(await dialog.locator('[data-mirror-draft]').count(), 0)
     }
     await dialog.getByText(labels.reportFields, { exact: true }).click()
     await dialog.getByLabel(labels.reportApp, { exact: true }).uncheck()
