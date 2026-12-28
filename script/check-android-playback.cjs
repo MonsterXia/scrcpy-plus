@@ -61,7 +61,7 @@ function fixture({ locale, serial }) {
     nativeMirrorOpen: async () => {},
     nativeMirrorFit: async () => {},
     mirrorPin: async () => ({ windowId: 1, pinned: false }),
-    mirrorOpacity: async () => ({ windowId: 1, percent: 100 }),
+    mirrorOpacity: async change => listeners.get('mirrorOpacityChanged')({ windowId: 1, percent: change?.percent ?? 100 }),
     automationFrameState: async () => {},
     automationFrameResult: async () => {},
     nativeMirrorInput: async () => audit.forbidden.push('device input'),
@@ -111,11 +111,13 @@ async function verify() {
         await slider.waitFor()
         return {
           volume: value => slider.fill(String(value)),
+          stepDown: () => slider.press('ArrowLeft'),
           click: key => button(key).click(),
           async check(volume, muted) {
             await button(muted ? 'androidSoundUnmute' : 'androidSoundMute').waitFor()
             await page.waitForFunction(([v, m]) => audit.saved?.volume === v && audit.saved.muted === m, [volume, muted])
             assert.equal(await slider.inputValue(), String(volume))
+            assert.equal(await page.locator('[data-mirror-opacity]').inputValue(), '100')
             const sample = await page.evaluate(() => {
               const before = audit.played
               window.sample()
@@ -142,7 +144,9 @@ async function verify() {
         await a.check(phase === 1 ? 25 : 100, phase === 1)
         await b.check(phase === 0 ? 100 : 80, false)
         if (phase === 0) {
-          await a.volume(25)
+          await a.volume(26)
+          await a.check(26, false)
+          await a.stepDown()
           await a.check(25, false)
           await a.click('androidSoundMute')
           await b.volume(80)
