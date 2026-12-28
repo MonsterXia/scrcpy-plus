@@ -171,6 +171,8 @@ React 组件 / MobX store
 
 合并投屏的「同步点击」入口在 `renderer/main.tsx` 的合并标题按钮与 `Devices.tsx`。标题按钮只能通过 `chooseTapPrimary` 请求打开主窗口，由 `mergedMirrors.ts` 核对来源。仅主文档可调用 `syncTap`。桌面端 `TapGroupDialog` 只在静态主设备预览上选点。`automation/tapGroup.ts` 在主进程保存本组的选点和单次确认，借 `AutomationController.claimTap` 占用已存在的可见投屏。切换跟随方式时，`syncTap` 的 `refresh` 在原组内撤销预览再取图。按控件跟随由 `tapControl.ts` 在主进程核对唯一控件与各自中心，预览和确认共用同一套匹配逻辑。入口、页面校验、输入与终止边界详见[同步点击](../../../../docs/scrcpy-plus/sync-taps.md)。
 
+「多端投屏」的空设备页还可打开 `ComparisonDemo.tsx`。`orderSamples.ts` 在渲染进程本地绘制三张订单图，只向 `ComparisonGallery` 和 `renderSheet` 提供图片、尺寸和展示名称。演示层拦截文件拖放，不创建设备或投屏会话。发现更新仍由原设备页处理，关闭时释放图片与拼图预览。
+
 多端投屏的「对比画面」由 `CompareScreens.tsx` 通过 `compareMirror` 请求与取消。主进程 `mcpDesktop.ts` 核对主文档，`MirrorComparison` 管理各栏截止与取消，`AutomationController.compare` 核对 GUI 会话和镜像文档上的新绘制帧。采集只读取镜像 PNG，不持有控制租约或自动保存文件。联动与叠加只读取内存图片。用户在拼图预览中确认保存后，复用系统文件对话框与预加载的 `node.writeFileAtomically`，将已预览的 PNG 原子写入所选位置。详见[页面对比](../../../../docs/scrcpy-plus/screen-comparison.md)。模拟验证见[多端投屏](../../verify-scrcpy-plus/features/mirrors.md)。
 
 Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFiles.tsx`，设备选择沿用 `overviewTarget`。由 `main/lib/devices/deviceFiles.ts` 验证主窗口来源和设备归属、在本地文件对话框之前固定连接，并按请求发送传输和最终写入阶段。Android 目录返回实际 ADB 连接代次，后续操作必须带回该代次。鸿蒙仍按 HDC 发现代次校验。目录沿用自动化目录读取，文件传输由 `deviceFileTransport.ts` 分派到 ADB Sync 或固定端点的 HDC 子进程，`deviceFileOperations.ts` 负责合法路径、暂存和设备端无覆盖发布，`src/common/hostFilePublish.ts` 供桌面和 Node 客户端无覆盖发布文件。文件请求按设备串行，取消在进入最终写入前生效。传输或清理结果无法确认时保留暂存路径，工作区在切换设备后仍可查看恢复提示。批量上传和多选下载使用 `deviceFileBatch.ts`，整队复用同一连接和单文件传输函数。预加载仅通过 `webUtils.getPathForFile` 从拖放的原生文件解析路径。主进程通过 `deviceFileBatch` 发送确认清单和逐项进度，`confirmDeviceFileBatch` 只放行当前队列。`FileBatch.tsx` 展示来源、目标与结果，取消时保留已经进入最终写入的项目。文件页只传输拖入的安装包。USB iPhone 文件仍使用原 AFC 工作区。

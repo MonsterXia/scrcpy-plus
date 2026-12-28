@@ -3,14 +3,17 @@ import type { ITarget } from 'common/types'
 import { t } from 'common/util'
 import Style from './Devices.module.scss'
 
-export const DeviceGuidance = observer(function DeviceGuidance({ found, allRunning }: {
+export const DeviceGuidance = observer(function DeviceGuidance({ found, allRunning, demo }: {
   found: number
   allRunning: boolean
+  demo: () => void
 }) {
   if (found) return <p className={Style.empty}>{t(allRunning ? 'plusAllMirroring' : 'plusAllInSessions')}</p>
   return <div className={Style.empty}>
     <p>{t('plusNoAvailableDevices')}</p>
     <p>{t('plusIosSetupTrust')}</p>
+    <button type="button" data-action="comparison-demo" aria-haspopup="dialog"
+      onClick={demo}>{t('compareDemoStart')}</button>
   </div>
 })
 
