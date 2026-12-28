@@ -888,6 +888,7 @@ test('a workflow can resume only the selected open log stream for one run', asyn
     mocks: { '../deviceLogs/workflowLogs': shared },
     props: { active: true, initial: ['B'], targets, sessions: [], setBusy() {} },
     main: {
+      getMainStore: async () => [],
       phoneWorkflow(request) {
         if (request.command !== 'run') return Promise.resolve({})
         const call = deferred()
