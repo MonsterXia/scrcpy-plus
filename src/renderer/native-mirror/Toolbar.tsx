@@ -25,6 +25,7 @@ interface IosTools {
 
 interface AndroidTools {
   quality: AndroidQuality
+  qualityReset: number
   paints: RefObject<PaintCounter>
   connected: boolean
   onKey: (keyCode: number) => void
@@ -73,7 +74,7 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
     <MirrorToolsPanel id={panelId} expanded={expanded}
       onCollapse={() => { setExpanded(false); toggle.current?.focus() }} footer={<>{'onKey' in props ?
       <><AndroidAudio connected={connected} />
-        <Quality quality={props.quality} paints={props.paints} connected={connected} expanded={expanded} /></> : ios && <>
+        <Quality key={props.qualityReset} quality={props.quality} paints={props.paints} connected={connected} expanded={expanded} /></> : ios && <>
       <span className={FloatingStyle.status} role="status"
         title={t(mode === 'video' ? 'plusIosVideoMode' : 'plusIosScreenshotMode')}>
         {transitioning ? t('plusSessionStarting') : mode === 'video' ? 'ReplayKit' : 'WDA'}
@@ -92,7 +93,9 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
       {mode === 'screenshot' && <p className={FloatingStyle.modeHint}>{t('plusIosBroadcastHint')}</p>}
     </>}
       {connected && <button type="button" data-reset-mirror-preference="" className={FloatingStyle.resetQuality}
-        disabled={props.resetting || transitioning} onClick={props.resetPreference}>{t('mirrorPreferenceReset')}</button>}
+        disabled={props.resetting || transitioning} onClick={props.resetPreference}>
+        {t(ios ? 'mirrorModeReset' : 'mirrorPreferenceReset')}
+      </button>}
       {props.preferenceStatus === 'temporary' && <p className={FloatingStyle.modeHint}>{t('mirrorPreferenceTemporary')}</p>}
       {props.preferenceStatus === 'failed' && <p role="alert" className={FloatingStyle.modeHint}>{t('settingsSaveFailed')}</p>}
     </>}>

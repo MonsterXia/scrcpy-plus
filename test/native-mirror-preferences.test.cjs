@@ -70,6 +70,21 @@ test('Android saves only a connected preset and ignores failed changes or a late
   assert.equal(f.saved(replacement), 'smooth')
 })
 
+test('manually retrying a failed Android change persists only after the retry paints', async t => {
+  const f = application(t)
+  const device = android('retry')
+  const win = await f.open(device)
+  await f.invoke('androidQuality', win, 'detail')
+  const original = f.Android.prototype.start
+  f.Android.prototype.start = async function() { throw Error('busy') }
+  await assert.rejects(f.invoke('androidQuality', win, 'smooth'), /connection failed/)
+  assert.equal(f.saved(device), 'detail')
+  f.Android.prototype.start = original
+  await f.invoke('nativeMirrorOpen', win)
+  assert.equal(f.backends.at(-1).preset, 'smooth')
+  assert.equal(f.saved(device), 'smooth')
+})
+
 test('a conflicting Android uses temporary quality and the original can reset an unsupported saved preset', async t => {
   const f = application(t)
   const device = android('one')
@@ -115,6 +130,45 @@ test('iPhone screenshot choice follows the original phone across restart and a n
   assert.equal(next.backends[0].videoEnabled, true)
   assert.equal(next.saved(phone), undefined)
 })
+
+for (const stage of ['before opening', 'after failure', 'while preparing']) {
+  test('an iPhone conflict ' + stage + ' cannot inherit the old screenshot mode', async t => {
+    const f = application(t)
+    const phone = iphone('01234567')
+    const first = await f.open(phone)
+    await f.invoke('nativeMirrorVideo', first, false)
+    await f.close(first)
+    await f.nativeMirrors.start(phone)
+    const win = f.windows.at(-1)
+    const original = f.Android.prototype.start
+    const started = Promise.withResolvers(), resume = Promise.withResolvers()
+    let opening
+    if (stage === 'after failure') {
+      f.Android.prototype.start = async () => { throw Error('busy') }
+      await assert.rejects(f.invoke('nativeMirrorOpen', win), /connection failed/)
+      f.Android.prototype.start = original
+    }
+    if (stage === 'while preparing') {
+      f.Android.prototype.start = async function(...args) {
+        started.resolve()
+        await resume.promise
+        return original.apply(this, args)
+      }
+      opening = f.invoke('nativeMirrorOpen', win)
+      await started.promise
+    }
+    const live = { ...phone, connectionGeneration: stage === 'while preparing' ? 1 : 2, ambiguousIdentity: true }
+    f.live.set(live.key, live)
+    await f.nativeMirrors.reconcileIos([live])
+    resume.resolve()
+    await (opening ?? f.invoke('nativeMirrorOpen', win))
+    const info = await f.invoke('nativeMirrorInfo', win)
+    assert.equal(info.target.connectionGeneration, live.connectionGeneration)
+    assert.equal(info.preferenceStatus, 'temporary')
+    assert.equal(info.videoMode, 'video')
+    assert.equal(f.backends.at(-1).videoEnabled, true)
+  })
+}
 
 test('an open iPhone window rechecks the USB generation and ignores a transient replacement', async t => {
   const f = application(t)

@@ -52,6 +52,8 @@ interface Session {
   reconnectPending?: boolean
   videoRequested?: boolean
   restoreMode?: boolean
+  nextIosTarget?: ITarget
+  pendingQuality?: AndroidPreset
   hasConnected?: boolean
   recovery?: Promise<void>
   lastRunnerRecovery?: number
@@ -133,6 +135,16 @@ class NativeMirrors {
     session.recovery = recovery
     return recovery
   }
+  private restoreIosMode(session: Session) {
+    const target = session.nextIosTarget
+    if (!target) return
+    session.nextIosTarget = undefined
+    session.target.connectionGeneration = target.connectionGeneration
+    session.target.ambiguousIdentity = target.ambiguousIdentity
+    session.target.transientIdentity = target.transientIdentity
+    if (session.restoreMode) session.videoRequested = readMirrorPreference(session.target) !== 'screenshot'
+    session.info.preferenceStatus = canRememberMirrorPreference(session.target) ? undefined : 'temporary'
+  }
   async reconcileIos(targets: ITarget[]) {
     const devices = new Map(targets.map(target => [target.key, target]))
     await Promise.all([...this.sessions.values()].map(async session => {
@@ -159,9 +171,13 @@ class NativeMirrors {
           if (session.backend !== backend) await session.backend?.close()
         }))
       }
-      if (session.recovery) return session.recovery
-      if (missing || !target || session.manualSetup) return
+      if (missing || !target) return
       const replaced = target.connectionGeneration !== session.target.connectionGeneration
+      // A new USB lifetime can arrive before the first document opens or while WDA is preparing.
+      if (session.nextIosTarget || replaced || !!target.ambiguousIdentity !== !!session.target.ambiguousIdentity ||
+        !!target.transientIdentity !== !!session.target.transientIdentity) session.nextIosTarget = target
+      if (session.recovery) return session.recovery
+      if (session.manualSetup) return
       if (replaced && !session.starting && session.info.state === 'running') {
         session.reconnectPending = true
         this.state(session, 'disconnected')
@@ -175,17 +191,8 @@ class NativeMirrors {
         }
         return
       }
-      if (replaced) {
-        if (session.restoreMode) session.videoRequested = readMirrorPreference(target) !== 'screenshot'
-        session.info.preferenceStatus = canRememberMirrorPreference(target) ? undefined : 'temporary'
-      }
       return this.trackRecovery(session, this.open(session).then(() => {
-        if (!session.usbMissing && inUse(session)) {
-          session.reconnectPending = false
-          session.target.connectionGeneration = target.connectionGeneration
-          session.target.ambiguousIdentity = target.ambiguousIdentity
-          session.target.transientIdentity = target.transientIdentity
-        }
+        if (!session.usbMissing && inUse(session)) session.reconnectPending = false
       }))
     }))
   }
@@ -227,7 +234,6 @@ class NativeMirrors {
       width: 480, height: 800, minWidth: 320, minHeight: 400,
     })
     const contents = win.mirrorView?.webContents ?? win.webContents
-    const preference = gui && !screenshotsOnly ? readMirrorPreference(target) : undefined
     const session: Session = { info: { id, deviceKey: key, name: target.name,
       brand: target.brand, platform: target.platform, state: 'starting' },
       target: createMirrorTarget(target,
@@ -235,11 +241,12 @@ class NativeMirrors {
       window: win, contents, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(),
       drawRequests: new Map(),
       restoreMode: gui && !screenshotsOnly,
-      videoRequested: !screenshotsOnly && target.platform === 'ios' && target.transport === 'usb' && preference !== 'screenshot' }
+      nextIosTarget: target.platform === 'ios' ? target : undefined,
+      videoRequested: !screenshotsOnly && target.platform === 'ios' && target.transport === 'usb' }
     if (!canRememberMirrorPreference(target)) session.info.preferenceStatus = 'temporary'
     contents.on('blur', () => { session.pasteEpoch = Symbol() })
     if (target.platform === 'android') {
-      session.info.quality = { requested: preference === 'smooth' || preference === 'detail' ? preference : 'default' }
+      session.info.quality = { requested: 'default' }
       session.audio = new AndroidAudio(state => {
         if (session.ready && !contents.isDestroyed()) contents.send('androidAudioState', state)
       }, (data, sequence) => {
@@ -387,7 +394,7 @@ class NativeMirrors {
       console.warn('ReplayKit returned to screenshot mode:', error instanceof Error ? error.message : 'unknown')
     }
   }
-  private open(session: Session, preset?: AndroidPreset, remember = false): Promise<void> {
+  private open(session: Session, preset?: AndroidPreset): Promise<void> {
     if (!inUse(session) || session.usbMissing) return Promise.reject(new Error('Mirror device unavailable'))
     if (session.manualSetup) return Promise.reject(new Error('iOS setup in progress'))
     if (session.starting) return session.starting
@@ -430,6 +437,13 @@ class NativeMirrors {
       }
       session.gate.reset(true)
       if (!inUse(session) || session.usbMissing) throw new Error('Mirror device unavailable')
+      if (session.target.platform === 'ios') this.restoreIosMode(session)
+      else if (!preset && !session.pendingQuality && !session.hasConnected && session.restoreMode && session.info.quality) {
+        const saved = readMirrorPreference(session.target)
+        session.info.quality.requested = saved === 'smooth' || saved === 'detail' ? saved : 'default'
+        if (!canRememberMirrorPreference(session.target)) session.info.preferenceStatus = 'temporary'
+      }
+      const proposed = session.pendingQuality
       backend = session.target.platform === 'android' ? new AndroidMirror(session.target, session.info.quality?.requested) : new IosMirror(session.target)
       session.videoRetriesLeft = session.hasConnected || session.lastRunnerRecovery ? 3 : undefined
       session.backend = backend
@@ -460,9 +474,10 @@ class NativeMirrors {
       }, (value: string, failure?: 'timeout') => {
         if (session.usbMissing || session.backend !== backend) return
         // Only a painted frame from the backend opened for this choice can commit it.
-        if (remember && preset && value === 'connected' && session.ready && inUse(session))
-          session.info.preferenceStatus = writeMirrorPreference(session.target, preset)
-        if (value === 'connected' || value === 'disconnected' || value === 'error') remember = false
+        if (proposed && proposed === session.pendingQuality && value === 'connected' && session.ready && inUse(session)) {
+          session.info.preferenceStatus = writeMirrorPreference(session.target, proposed)
+          session.pendingQuality = undefined
+        }
         if (failure && session.info.quality) session.info.quality.failure = failure
         this.state(session, value)
       }).catch(async error => {
@@ -474,7 +489,10 @@ class NativeMirrors {
         }
         throw error
       })
-      if (backend instanceof IosMirror && session.videoRequested) await this.enableIosVideo(session, backend)
+      if (backend instanceof IosMirror) {
+        this.restoreIosMode(session)
+        if (session.videoRequested) await this.enableIosVideo(session, backend)
+      }
     })().catch(async error => {
       let cleaned = false, cleanupError: unknown
       try {
@@ -783,7 +801,8 @@ class NativeMirrors {
           if (backend instanceof AndroidMirror && backend.busyForQuality) throw Error('Mirror busy')
         }
         if (reset) save(session, null)
-        await this.open(session, preset, !reset)
+        session.pendingQuality = reset ? undefined : preset
+        await this.open(session, preset)
       }
       return session.automation ? session.automation.input(undefined, run) : run()
     }

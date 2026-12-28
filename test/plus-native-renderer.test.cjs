@@ -46,6 +46,20 @@ async function fixture(t, platform = 'android', transport, extraGlobals = {}, in
   if (!initialSession) await act(async () => listeners.get('nativeMirrorState')({ id: 'owned-session', state: 'running' }))
   return { host, installs, notices, menus, listeners, inputs, acks, decoded, outputs, fits, frameStates, decoderErrors, decoderResets, videos, opens, main }
 }
+test('reset clears an unapplied Android preset even if the running preset is already default', async t => {
+  const f = await fixture(t)
+  f.main.resetMirrorPreference = async () => {}
+  const choice = () => f.host.querySelector('select')
+  await act(async () => {
+    choice().value = 'detail'
+    choice().dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  assert.equal(choice().value, 'detail')
+  await act(async () => f.host.querySelector('[data-reset-mirror-preference]').click())
+  assert.equal(choice().value, 'default')
+  assert.doesNotMatch(f.host.textContent, /androidQualityApply/)
+})
+
 test('an unsupported saved quality can be reset before the first Android frame', async t => {
   const f = await fixture(t)
   let resets = 0

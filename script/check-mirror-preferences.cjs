@@ -142,7 +142,7 @@ async function exercise(app, phase, locale) {
       await page.goto(url.href)
       const button = key => page.getByRole('button', { name: labels[key], exact: true })
       const select = page.getByRole('combobox', { name: labels[label], exact: true })
-      const reset = page.locator('[data-reset-mirror-preference]').and(button('mirrorPreferenceReset'))
+      const reset = page.locator('[data-reset-mirror-preference]').and(button(platform === 'ios' ? 'mirrorModeReset' : 'mirrorPreferenceReset'))
       const tools = page.locator('button[aria-controls$="-tools"]')
       async function open() {
         if (await tools.getAttribute('aria-expanded') === 'false') await tools.press('Enter')

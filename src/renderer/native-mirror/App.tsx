@@ -32,6 +32,7 @@ export default observer(function App() {
   const [quality, setQuality] = useState<AndroidQuality>({ requested: 'default' })
   const [preferenceStatus, setPreferenceStatus] = useState<MirrorSession['preferenceStatus']>()
   const [resetting, setResetting] = useState(false)
+  const [qualityReset, setQualityReset] = useState(0)
   const toolsToggle = useRef<HTMLButtonElement>(null)
   const keyboard = useRef<KeyboardHandle>(null)
   const presented = useRef(false)
@@ -332,7 +333,8 @@ export default observer(function App() {
   }
   function resetPreference() {
     setResetting(true)
-    void main.resetMirrorPreference().catch(() => notify(t('mirrorPreferenceResetFailed'), { icon: 'error' }))
+    void main.resetMirrorPreference().then(() => setQualityReset(value => value + 1))
+      .catch(() => notify(t('mirrorPreferenceResetFailed'), { icon: 'error' }))
       .finally(() => setResetting(false))
   }
   if (cleanupOnly && info) {
@@ -377,7 +379,7 @@ export default observer(function App() {
           decoding ? t('plusNativeDecodeError') : failed || status === 'authorizing' || status === 'waiting' ? statusLabel(status, connectionIssue, presented.current) : t('plusConnectionWaiting')}
         busy={!failed} setup={setup}
         recovery={<>
-          {restore && <button type="button" className={StatusStyle.retryButton} onClick={() => {
+          {restore && restore !== 'default' && <button type="button" className={StatusStyle.retryButton} onClick={() => {
             void main.androidQuality(restore).catch(() => notify(t('androidQualityBusy'), { icon: 'error' }))
           }}>{t('androidQualityRestore', { name: presetLabel(restore) })}</button>}
           {android && failed && quality.requested !== 'default' && <button className={StatusStyle.retryButton}
@@ -395,7 +397,7 @@ export default observer(function App() {
       <span>{t('plusNativeInputError')}</span>
       <button className={StatusStyle.retryButton} type="button" onClick={() => void reconnect(true)}>{t('plusReconnectControl')}</button>
     </div>}
-    {android && <Toolbar capture={reportFrame} quality={quality} paints={paints} toggle={toolsToggle}
+    {android && <Toolbar capture={reportFrame} quality={quality} qualityReset={qualityReset} paints={paints} toggle={toolsToggle}
       preferenceStatus={preferenceStatus} resetting={resetting} resetPreference={resetPreference}
       connected={status === 'running'} onKey={keyCode => send({ type: 'key', keyCode })} />}
     {iosUsb && <Toolbar capture={reportFrame} toggle={toolsToggle} mode={videoMode} busy={videoBusy || resetting}
