@@ -8,6 +8,7 @@ import { AndroidLab } from './androidLab'
 import { nativeMirrors } from '../../window/nativeMirror'
 import { readProcessSample } from './androidPerformance'
 import type { AndroidAppScope, AppCatalogQuery, ITarget } from 'common/types'
+import { withFrameStats } from './androidFrameProbe'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
 import { measureLaunch } from './androidLaunch'
 import { acquireAndroidAdb, AndroidConnectionChanged, AndroidUserChanged, installAndroidApk } from './android'
@@ -64,7 +65,11 @@ async function sampleProcess(key: string, request: string, target?: AndroidProce
       nativeMirrors.androidDraws(key, adb, controller.signal),
     ])
     if (controller.signal.aborted || workspaceLease !== lease) return { state: 'changed' }
-    return sample.state === 'ok' ? { ...sample, draws } : sample
+    if (sample.state !== 'ok') return sample
+    const result = target.bundle === undefined ? sample :
+      await withFrameStats(adb, target, sample, controller.signal)
+    if (controller.signal.aborted || workspaceLease !== lease) return { state: 'changed' }
+    return result.state === 'ok' ? { ...result, draws } : result
   } catch {
     return { state: disconnected || workspaceLease !== lease ? 'changed' : 'unavailable' }
   } finally {

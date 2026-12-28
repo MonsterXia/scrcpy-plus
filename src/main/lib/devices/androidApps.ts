@@ -70,12 +70,16 @@ async function supportsCacheOnly(adb: Adb, signal?: AbortSignal) {
   return /^\s*(?:pm\s+)?clear\s+[^\n]*\[--cache-only\]/m.test(help)
 }
 
-function parseBundle(name: string, dump: string, user: string, supportsCleanCache: boolean): IBundleInfo {
+function packageBlock(name: string, dump: string) {
   const packages = dump.split(/^Packages:\s*$/m)[1]
   if (!packages) throw new Error('Missing Android package metadata')
   const block = packages.trimStart().split(/\n(?=\S| {2}Package \[)/)[0]
   if (!block.startsWith(`Package [${name}]`))
     throw new Error('Android package metadata does not match requested package')
+  return block
+}
+
+function parseBundle(name: string, block: string, user: string, supportsCleanCache: boolean): IBundleInfo {
   const users = block.split(/^\s*User (\d+):/m)
   const userIndex = users.findIndex((id, index) => index % 2 === 1 && id === user)
   const userState = userIndex > 0 ? users[userIndex + 1] : ''
@@ -94,9 +98,32 @@ function parseBundle(name: string, dump: string, user: string, supportsCleanCach
   }
 }
 
+// Verify directly on the lease that dispatched the install. No helper upload
+// or display-name fallback, and no package belonging only to another user.
+export async function verifyInstalledApk(adb: Adb, user: string,
+  { identifier, version, versionCode }: { identifier: string; version: string; versionCode?: string },
+  signal: AbortSignal) {
+  await currentUser(adb, signal, user)
+  const dump = await shell(adb, `dumpsys package ${packageArgument(identifier)}`, undefined, signal)
+  const block = packageBlock(identifier, dump)
+  const info = parseBundle(identifier, block, user, false)
+  const code = block.match(/^\s*versionCode=(\d+)\b/m)?.[1]
+  await currentUser(adb, signal, user)
+  return (!version || info.versionName === version) && (!versionCode || versionCode === code)
+}
+
 export function isActivity(name: string, component: string) {
   return typeof component === 'string' && component.startsWith(`${name}/`) &&
     /^\.?[\w$]+(?:\.[\w$]+)*$/.test(component.slice(name.length + 1))
+}
+
+async function resolveActivity(adb: Adb, name: string, user: string, signal?: AbortSignal) {
+  const resolver = await shell(adb,
+    `cmd package resolve-activity --brief --user ${user} -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${name}`,
+    undefined, signal,
+  ).catch(() => '')
+  signal?.throwIfAborted()
+  return resolver.split(/\r?\n/).map(line => line.trim()).find(line => isActivity(name, line))
 }
 
 function mapPackageRecord(record: unknown, names: string[], supportsCleanCache: boolean): IBundleInfo {
@@ -152,13 +179,8 @@ export function androidGetBundleInfos(key: AndroidTarget, names: string[], signa
       for (const name of batch) {
         try {
           const dump = await shell(adb, `dumpsys package ${name}`, undefined, signal)
-          const info = parseBundle(name, dump, user, cacheOnly)
-          const resolver = await shell(adb,
-            `cmd package resolve-activity --brief --user ${user} -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${name}`,
-            undefined, signal,
-          ).catch(() => '')
-          signal?.throwIfAborted()
-          info.launchEntry = resolver.split(/\r?\n/).map(line => line.trim()).find(line => isActivity(name, line))
+          const info = parseBundle(name, packageBlock(name, dump), user, cacheOnly)
+          info.launchEntry = await resolveActivity(adb, name, user, signal)
           infos.push(info)
         } catch {
           signal?.throwIfAborted()
@@ -174,8 +196,26 @@ export function androidGetBundleInfos(key: AndroidTarget, names: string[], signa
 export function androidStartBundle(key: AndroidTarget, name: string, activity: string, beforeWrite?: () => void, expectedUser?: string, signal?: AbortSignal) {
   packageArgument(name)
   if (!isActivity(name, activity)) throw new Error('Invalid Android activity')
+  return startActivity(key, name, activity, beforeWrite, expectedUser, signal)
+}
+
+// Resolve the launcher on the same attachment and user as the eventual write.
+// No metadata helper, uploaded JAR or activity name from a saved shortcut.
+export function androidStartFavorite(
+  target: { key: string; androidAttachment: number }, name: string, user: string,
+  beforeWrite: () => void, signal: AbortSignal,
+) {
+  return startActivity(target, packageArgument(name), undefined, beforeWrite, user, signal)
+}
+
+function startActivity(
+  key: AndroidTarget, name: string, activity: string | undefined, beforeWrite?: () => void,
+  expectedUser?: string, signal?: AbortSignal,
+) {
   return withAndroidAdb(key, async (adb, lease) => {
     const user = await currentUser(adb, signal, expectedUser)
+    const entry = activity ?? await resolveActivity(adb, name, user, signal)
+    if (!entry) throw new Error('Missing Android activity')
     if (lease.verifyAttachment) {
       await lease.verifyAttachment()
       // Enumeration can take time. Recheck the user on the pinned transport.
@@ -183,7 +223,7 @@ export function androidStartBundle(key: AndroidTarget, name: string, activity: s
     }
     lease.assertCurrent()
     beforeWrite?.()
-    const output = await shell(adb, `am start --user ${user} -n '${activity}'`, undefined, signal)
+    const output = await shell(adb, `am start --user ${user} -n '${entry}'`, undefined, signal)
     if (!/^Starting: Intent\b/m.test(output) || /^\s*(?:Error|Exception|SecurityException)\b/im.test(output))
       throw new Error('Android activity launch failed')
   }, signal)

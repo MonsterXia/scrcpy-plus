@@ -16,6 +16,33 @@ test('source never reports an unpresented canvas and records actual presentation
  f.source.presented();assert.equal(f.states.length,1)
  f.canvas.width=3;f.source.presented();assert.equal(f.states.length,2)
 })
+test('video scales only presented pixels into a fixed column after rotation and rejects a stale canvas', async t => {
+  const original = global.OffscreenCanvas
+  t.after(() => { if (!original) delete global.OffscreenCanvas; else global.OffscreenCanvas = original })
+  const drawn = [], f = fixture()
+  global.OffscreenCanvas = class {
+    constructor(w, h) { assert.deepEqual([w, h], [360, 640]) }
+    getContext() {
+      return {
+        drawImage: (source, ...bounds) => { assert.equal(source, f.canvas); drawn.push(bounds) },
+        getImageData: () => ({ data: new Uint8ClampedArray(360 * 640 * 4) }),
+      }
+    }
+  }
+  const read = async () => { await f.request({ method: 'video', requestId: 'test' }); return f.replies.at(-1)[1] }
+  assert.equal((await read()).ok, false)
+  Object.assign(f.canvas, { width: 720, height: 1280 })
+  f.source.presented()
+  assert.equal((await read()).rgba.byteLength, 360 * 640 * 4)
+  Object.assign(f.canvas, { width: 1280, height: 720 })
+  assert.equal((await read()).ok, false)
+  f.source.presented({ rotation: 90 })
+  assert.equal((await read()).metadata.rotation, 90)
+  assert.deepEqual(drawn, [[0, 0, 360, 640], [0, 218.75, 360, 202.5]])
+  f.source.reset('disconnected')
+  assert.equal((await read()).ok, false)
+})
+
 test('async PNG encoding retains the metadata of the bitmap at request time',async()=>{
  const f=fixture();f.source.presented();let encode
  f.canvas.toBlob=cb=>{encode=cb}

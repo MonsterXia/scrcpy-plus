@@ -73,6 +73,7 @@ function load(cleanup = {}, windowAvailable = true) {
     },
     './window/problemReport': () => ({ registerProblemReports() {} }),
     './window/mirrorPin': () => ({ initMirrorPin() {} }),
+    './window/workspaceShortcuts': () => ({ registerWorkspaceShortcuts: emit('shortcuts') }),
     './window/mirrorOpacity': () => ({ initMirrorOpacity() {} }),
     electron: () => ({ app }),
     'node:crypto': () => ({ randomUUID() {
@@ -96,6 +97,7 @@ function load(cleanup = {}, windowAvailable = true) {
       assert.equal(id, instanceId)
       assert.equal(activity, runtime.activity)
       assert.equal(controller, runtime.controller)
+      return () => {}
     } }),
     './automation/runtime': () => ({ createAutomationRuntime(id, appVersion) {
       assert.equal(id, instanceId)
@@ -198,7 +200,7 @@ test('desktop entry consumes the profile before shared imports and wires startup
   assert.equal(desktop.events[0][1], 'app ready')
   assert.deepEqual(desktop.events.slice(1), [
     'updater', 'terminal', 'HDC', 'create UUID', 'create automation runtime',
-    'attach automation lifecycle', 'prepare screencast', 'show window', 'GUI workspace',
+    'attach automation lifecycle', 'prepare screencast', 'show window', 'shortcuts', 'GUI workspace',
     'Android and Harmony files', 'WDA tools', 'devices', 'Android tools', 'menu',
   ])
   assert.equal(await desktop.start(), desktop.server)

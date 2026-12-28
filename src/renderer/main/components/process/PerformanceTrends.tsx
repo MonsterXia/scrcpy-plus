@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { t } from 'common/util'
 import type { Point } from './performanceHistory'
 import { metrics, timeAxis, trend } from './performanceTrend'
+import FrameDetails from './FrameDetails'
 import Style from './AndroidPerformance.module.scss'
 
 export function note(point: Point) {
@@ -60,5 +61,6 @@ export const Trends = observer(function Trends({ points, clock }: { points: Poin
       {clock.format(samples[samples.length - 1].time)}
     </div>
     <div>{t('processSampleTime')} {clock.format(current.time)} {note(current)}</div>
+    {current.frames && <FrameDetails frames={current.frames} fps={current.fps} />}
   </div>
 })
