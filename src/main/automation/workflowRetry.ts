@@ -8,7 +8,7 @@ import type { PhoneRequest } from '../../automation/phoneSession'
 // Only the latest execution can authorize a retry. Retain neither variable
 // bindings nor screen or hierarchy data. Only service discovery grants identity.
 export class WorkflowRetry {
-  private previous?: { info: WorkflowRunInfo; script: string }
+  private previous?: { info: WorkflowRunInfo; script: string; group: boolean }
   private sequence = 0
 
   clear() {
@@ -24,6 +24,9 @@ export class WorkflowRetry {
     const expected: string[] | undefined = Array.isArray(groupConnections) ? [...groupConnections] : undefined
     const script = JSON.stringify(run.script)
     const previous = this.previous
+    // A retry can be a subset of the original selection. Follow the previous
+    // run's validated identities, never the current editor's checkboxes.
+    const group = !!expected || (retryOf !== undefined && !!previous?.group)
     const allowed = new Map(previous?.info.eligible.map(({ device, identity }) => [device, identity]))
     if (
       retryOf !== undefined &&
@@ -79,7 +82,7 @@ export class WorkflowRetry {
         // A later step may follow a long wait. Check again immediately
         // before a retry sends input or launches an app by device key.
         const writing = operation.startsWith('input.') || operation === 'apps.start'
-        if ((retryOf !== undefined || expected) && writing) {
+        if ((retryOf !== undefined || group) && writing) {
           identities.delete(device)
           confirm(await call('devices.list', {}, context))
         }
@@ -99,7 +102,7 @@ export class WorkflowRetry {
           else initial = bindWorkflowTarget(devices(result), device)
           if (retryOf !== undefined && (initial?.status !== 'stable' || initial.connection !== allowed.get(device)))
             changed()
-        } else if (expected && (operation === 'sessions.get' || operation === 'layout.dump' ||
+        } else if (group && (operation === 'sessions.get' || operation === 'layout.dump' ||
           operation === 'apps.top' || operation === 'apps.list' || operation === 'apps.info')) {
           // A reused session and a by-key lookup can outlive the selected
           // attachment. Discard the observation before it can pass a check.
@@ -118,7 +121,7 @@ export class WorkflowRetry {
         return !cancelled && identity && canRetryFailure(row) ? [{ device: row.device, identity }] : []
       })
       const info = { id, ...(typeof retryOf === 'number' ? { retryOf } : {}), eligible }
-      if (id === this.sequence) this.previous = { info, script }
+      if (id === this.sequence) this.previous = { info, script, group }
       return info
     }
     return { id, requestFor, finish, logTargets, checkGroup }

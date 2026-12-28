@@ -158,6 +158,23 @@ for (const [boundary, step] of [
   assert.deepEqual(runInfo.eligible, [])
 })
 
+test('a group retry cannot accept an assertion from a replacement while reusing a session', async () => {
+  let attempts = 0
+  const f = fixture([android], op => {
+    if (op === 'sessions.get') f.devices[0].androidAttachment++
+    if (op === 'apps.top') return { name: attempts++ === 0 ? 'org.other' : bundle }
+  })
+  const groupConnections = [workflowIdentity(f.devices, android)]
+  const steps = [check, check]
+  const first = await f.run(steps, { groupConnections })
+  assert.equal(first.runInfo.eligible.length, 1)
+  const retry = await f.run(steps, { retryOf: first.runInfo.id })
+  assert.equal(retry.report.passed, false)
+  assert.equal(retry.report.results[0].steps[1].ok, false)
+  assert.deepEqual(retry.runInfo.eligible, [])
+  assert.equal(attempts, 2)
+})
+
 test('a manual run without group connections still accepts a one-off device', async () => {
   const f = setup([android])
   f.devices[0].transientIdentity = true
