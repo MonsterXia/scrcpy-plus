@@ -342,6 +342,11 @@
     "resolution": "56e45c81560c5c79eb6defc6d6b70b7342fde7ed4fd9c70d26356f225ed0061f",
     "LICENSE": "3677dc86e6e5f119b500c308cc24cf533e2eb44c41050ea64584e049e5b70161"
   },
+  "node_modules/pngjs": {
+    "id": "pngjs@7.0.0",
+    "resolution": "667eb1467d812108525a59a2bb666a09c41168214ef54c68f7a8882231a2f61c",
+    "LICENSE": "be75ef59c5cf59715588a17a82dff7dd3e83c4dba3c458676bb9311e05fbedc5"
+  },
   "node_modules/proxy-from-env": {
     "id": "proxy-from-env@2.1.0",
     "resolution": "4bdefab01e3216284ea8be7a5a28a3660ff23d498cecbd7cdd7246a5519faa2f",
