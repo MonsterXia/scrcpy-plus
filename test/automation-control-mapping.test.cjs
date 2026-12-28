@@ -4,8 +4,52 @@ const assert = require('node:assert/strict')
 const load = require('./helpers/load-automation.cjs')
 const { parseWorkflow } = load('src/common/automation/workflow.ts')
 const { mappedControl } = load('src/common/automation/workflowProject.ts')
+const { phoneControlLayout, elementsFor } = load('src/automation/phoneLayout.ts')
+const { mappedControlId } = load('src/automation/phoneSteps.ts')
 const { automationTools } = load('src/mcp/workflowTools.ts')
 const tap = { action: 'tap', control: 'ok', delayMs: 2 }
+
+function lookup(nodes, selector = { role: 'Button' }) {
+  const size = { width: 300, height: 400 }
+  const layout = phoneControlLayout('android', {
+    artifact: { ...size, mimeType: 'application/xml' },
+    bytes: Buffer.from('<hierarchy rotation="0">' + nodes + '</hierarchy>'),
+  })
+  return mappedControlId({ ...size, layout, elements: elementsFor(layout, size, 1) }, selector)
+}
+
+test('a long package prefix cannot invent a role or hide another match', () => {
+  const prefix = 'com.' + 'z'.repeat(109) + '.'
+  const node = role => '<node class="' + prefix + role + '" clickable="true" bounds="[0,0][50,50]"/>'
+  assert.throws(() => lookup(node('ButtonDisabled')), { code: 'NOT_FOUND' })
+  assert.equal(lookup(node('Extra.Button')), 1)
+  assert.throws(() => lookup(node('Extra.Button') + '<Button bounds="[0,60][50,90]"/>'),
+    { code: 'AMBIGUOUS_TARGET' })
+  assert.throws(() => lookup(node('A'.repeat(121))), { code: 'UNAVAILABLE' })
+})
+
+test('hidden control wrappers still count for ambiguity but cannot label a visible parent', () => {
+  const target = '<Button text="Save" bounds="[0,0][50,50]"/>'
+  const duplicate = '<Button visible="false"><Text text="Save"/></Button>'
+  assert.throws(() => lookup(target + duplicate, { label: 'Save' }), { code: 'AMBIGUOUS_TARGET' })
+  assert.throws(() => lookup('<Button bounds="[0,0][50,50]"><Text visible="false" text="Save"/></Button>',
+    { label: 'Save' }), { code: 'NOT_FOUND' })
+})
+
+test('the iOS secure field mask is not a visible label', () => {
+  const layout = phoneControlLayout('ios', {
+    artifact: { mimeType: 'application/json' },
+    bytes: Buffer.from(JSON.stringify({
+      screenWidth: 300, screenHeight: 400, elements: [{
+        type: 'XCUIElementTypeSecureTextField', label: 'Login PIN', rect: { x: 10, y: 10, width: 50, height: 40 },
+      }],
+    })),
+  })
+  const screen = { width: 300, height: 400, layout, elements: elementsFor(layout, layout, 1) }
+  assert.throws(() => mappedControlId(screen, { label: 'SecureTextField' }), { code: 'NOT_FOUND' })
+  assert.equal(mappedControlId(screen, { role: 'SecureTextField' }), 1)
+})
+
 const mapping = {
   android: { resourceId: 'org.example:id/confirm' },
   harmony: { label: '确认', role: 'Button' },
