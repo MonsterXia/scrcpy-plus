@@ -7,6 +7,7 @@ import store from '../../store'
 import { retainApps, type AppDestination } from '../application/appSearch'
 import { loadProfiles } from '../devices/deviceProfiles'
 import { searchResults, verifyResult, type SearchResult } from './searchResults'
+import { modalOpen } from './shortcutKeys'
 import Style from './WorkspaceSearch.module.scss'
 
 type Props = { onJump: (app?: AppDestination) => void }
@@ -104,9 +105,7 @@ export default observer(function WorkspaceSearch({ onJump }: Props) {
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.isComposing || event.repeat || event.altKey || event.shiftKey || event.metaKey === event.ctrlKey ||
-          event.key.toLowerCase() !== 'k' || document.querySelector('dialog[open]')) return
-      const overlays = document.querySelectorAll('[aria-modal="true"]:not(dialog)')
-      if (Array.from(overlays).some(node => !node.closest('[inert], [hidden], [aria-hidden="true"]'))) return
+          event.key.toLowerCase() !== 'k' || modalOpen()) return
       event.preventDefault()
       event.stopPropagation()
       setOpen(true)

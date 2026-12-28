@@ -12,11 +12,13 @@ import { harmonyMembers, verifyStagedHarmonyResources } from './lib/harmony-host
 import { installMacPackageUsb } from './lib/host-libusb.mjs'
 import { checkInstallerLicense } from './lib/installer-license.mjs'
 import { macReleaseConfig } from './lib/macos-release.mjs'
+import { windowsReleaseConfig } from './lib/windows-release.mjs'
 import { buildNsisExtractor, prepareShortcutTemplates, verifyNsisInstaller } from './lib/nsis-shortcuts.mjs'
 import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
 import { validatePlatformBackends } from './platform-backend-resources.mjs'
 
 function desktopConfiguration(manifest, { output, channel, release, adhoc, swapUsb, platform }) {
+  const windows = windowsReleaseConfig(process, manifest)
   const mac = {
     ...release.mac,
     target: [{ target: 'dmg' }, ...(release.forceCodeSigning || adhoc ? [{ target: 'zip' }] : [])],
@@ -35,12 +37,14 @@ function desktopConfiguration(manifest, { output, channel, release, adhoc, swapU
 
   return {
     ...release,
+    ...(windows.azureSignOptions ? { forceCodeSigning: true } : {}),
     appId: manifest.appId,
     directories: { output },
     artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
     publish: { ...manifest.publish, channel },
     mac,
     win: {
+      ...windows,
       target: [{ target: 'nsis' }],
       extraFiles: [{ from: '../vendor/nsis', to: 'licenses/nsis', filter: ['**/*', '!StdUtils-*'] }],
     },

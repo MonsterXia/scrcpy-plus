@@ -117,6 +117,15 @@ export function isActivity(name: string, component: string) {
     /^\.?[\w$]+(?:\.[\w$]+)*$/.test(component.slice(name.length + 1))
 }
 
+async function resolveActivity(adb: Adb, name: string, user: string, signal?: AbortSignal) {
+  const resolver = await shell(adb,
+    `cmd package resolve-activity --brief --user ${user} -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${name}`,
+    undefined, signal,
+  ).catch(() => '')
+  signal?.throwIfAborted()
+  return resolver.split(/\r?\n/).map(line => line.trim()).find(line => isActivity(name, line))
+}
+
 function mapPackageRecord(record: unknown, names: string[], supportsCleanCache: boolean): IBundleInfo {
   if (!record || typeof record !== 'object') throw new Error('Missing Android package')
   const fields = record as Record<string, unknown>
@@ -171,12 +180,7 @@ export function androidGetBundleInfos(key: AndroidTarget, names: string[], signa
         try {
           const dump = await shell(adb, `dumpsys package ${name}`, undefined, signal)
           const info = parseBundle(name, packageBlock(name, dump), user, cacheOnly)
-          const resolver = await shell(adb,
-            `cmd package resolve-activity --brief --user ${user} -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${name}`,
-            undefined, signal,
-          ).catch(() => '')
-          signal?.throwIfAborted()
-          info.launchEntry = resolver.split(/\r?\n/).map(line => line.trim()).find(line => isActivity(name, line))
+          info.launchEntry = await resolveActivity(adb, name, user, signal)
           infos.push(info)
         } catch {
           signal?.throwIfAborted()
@@ -192,8 +196,26 @@ export function androidGetBundleInfos(key: AndroidTarget, names: string[], signa
 export function androidStartBundle(key: AndroidTarget, name: string, activity: string, beforeWrite?: () => void, expectedUser?: string, signal?: AbortSignal) {
   packageArgument(name)
   if (!isActivity(name, activity)) throw new Error('Invalid Android activity')
+  return startActivity(key, name, activity, beforeWrite, expectedUser, signal)
+}
+
+// Resolve the launcher on the same attachment and user as the eventual write.
+// No metadata helper, uploaded JAR or activity name from a saved shortcut.
+export function androidStartFavorite(
+  target: { key: string; androidAttachment: number }, name: string, user: string,
+  beforeWrite: () => void, signal: AbortSignal,
+) {
+  return startActivity(target, packageArgument(name), undefined, beforeWrite, user, signal)
+}
+
+function startActivity(
+  key: AndroidTarget, name: string, activity: string | undefined, beforeWrite?: () => void,
+  expectedUser?: string, signal?: AbortSignal,
+) {
   return withAndroidAdb(key, async (adb, lease) => {
     const user = await currentUser(adb, signal, expectedUser)
+    const entry = activity ?? await resolveActivity(adb, name, user, signal)
+    if (!entry) throw new Error('Missing Android activity')
     if (lease.verifyAttachment) {
       await lease.verifyAttachment()
       // Enumeration can take time. Recheck the user on the pinned transport.
@@ -201,7 +223,7 @@ export function androidStartBundle(key: AndroidTarget, name: string, activity: s
     }
     lease.assertCurrent()
     beforeWrite?.()
-    const output = await shell(adb, `am start --user ${user} -n '${activity}'`, undefined, signal)
+    const output = await shell(adb, `am start --user ${user} -n '${entry}'`, undefined, signal)
     if (!/^Starting: Intent\b/m.test(output) || /^\s*(?:Error|Exception|SecurityException)\b/im.test(output))
       throw new Error('Android activity launch failed')
   }, signal)

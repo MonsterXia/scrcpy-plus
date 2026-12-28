@@ -187,6 +187,15 @@ export async function startBundle(
   )
 }
 
+export async function startHarmonyFavorite(key: string, name: string, generation: number, beforeWrite: () => void) {
+  validateDesktopBundleName(name)
+  const route = bindHdcRoute(key, generation, beforeWrite)
+  const { dump } = parseBundleDump(await route.shell('bm dump -n ' + name), name)
+  const ability = dump.mainEntry ? findLaunchAbility(dump) : undefined
+  if (!ability) throw new Error('Missing HarmonyOS launch ability')
+  await startBundle(key, name, ability, undefined, route)
+}
+
 export async function stopBundle(
   connectKey: string,
   bundleName: string,

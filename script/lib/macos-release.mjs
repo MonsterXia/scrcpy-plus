@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import os from 'node:os'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import yaml from 'js-yaml'
+import { verifyUpdateArtifact } from './update-artifact.mjs'
 import { buildBlockMap } from 'app-builder-lib/out/targets/blockmap/blockmap.js'
 
 export function runSigningCommand(command, args, timeout = 120_000) {
@@ -50,26 +48,6 @@ export async function finalizeMacArtifact(event, { profile, keychain, teamId, ru
   // the DMG bytes: replace both it and the event consumed by PublishManager.
   // Release mode never publishes during packaging, so no stale blockmap uploads.
   event.updateInfo = await buildBlockMap(file, 'gzip', `${file}.blockmap`)
-}
-
-async function verifyUpdateArtifact(file) {
-  const sha256 = createHash('sha256')
-  const sha512 = createHash('sha512')
-  let size = 0
-  for await (const bytes of createReadStream(file)) {
-    sha256.update(bytes)
-    sha512.update(bytes)
-    size += bytes.length
-  }
-  const temporary = await mkdtemp(path.join(os.tmpdir(), 'plus-blockmap-check-'))
-  try {
-    const expected = path.join(temporary, 'expected.blockmap')
-    await buildBlockMap(file, 'gzip', expected)
-    assert.ok((await readFile(`${file}.blockmap`)).equals(await readFile(expected)), `Stale or corrupt blockmap for ${path.basename(file)}`)
-  } finally {
-    await rm(temporary, { recursive: true, force: true })
-  }
-  return { sha256: sha256.digest('hex'), sha512: sha512.digest('base64'), size }
 }
 
 export async function verifyMacUpdateMetadata(file, version) {
