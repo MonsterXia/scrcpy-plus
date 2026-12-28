@@ -13,6 +13,7 @@ import { maxSteps, parseDevices, parseRun, parseWorkflow } from '../../common/au
 import type { PhoneRequest } from '../../automation/phoneSession'
 import { runWorkflow } from '../../automation/workflowRunner'
 import { createPhoneIdentity } from '../../automation/clientIdentity'
+import { LayoutComparison } from './layoutComparison'
 import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
@@ -50,6 +51,7 @@ function fields(value: Record<string, unknown>, ...keys: string[]) {
 
 export class DesktopWorkflow {
   readonly reviews: CheckpointReview
+  private comparison = new LayoutComparison()
   private transfer = new ProjectTransfer()
   private baselines?: CheckpointBaselines
   private checkpoint?: WorkflowCheckpoint & { script: string }
@@ -77,6 +79,7 @@ export class DesktopWorkflow {
 
   reset() {
     this.visuals?.reset()
+    this.comparison.reset()
     this.reviews.reset()
     this.transfer.clear()
     this.drafts.clear()
@@ -97,6 +100,14 @@ export class DesktopWorkflow {
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'compare-layout':
+          fields(value, 'requestId', 'project', 'app', 'anchor', 'controls', 'devices', 'connections')
+          if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
+          return { comparison: await this.comparison.read(value, this.deps.call, () => this.deps.ready()) }
+        case 'cancel-layout':
+          fields(value, 'requestId')
+          this.comparison.cancel(value.requestId)
+          return {}
         case 'review-preview':
           fields(value, 'runId', 'code', 'checks', 'frames')
           return await this.reviews.preview(value, this.checkpoint)
@@ -231,7 +242,7 @@ export class DesktopWorkflow {
             capacity > maxSteps
           )
             invalid()
-          if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
+          if (this.running || recorder.status || this.comparison.busy) throw new AutomationFault('BUSY', 'Busy')
           const [device] = parseDevices([value.device])
           if (!this.deps.canRecord(device)) throw new AutomationFault('UNAVAILABLE', 'Open a mirror first')
           this.retries.clear()
@@ -268,7 +279,7 @@ export class DesktopWorkflow {
           fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets',
             'parallelism', 'captureFailures', 'checkpoint', 'retryOf', 'groupConnections', 'performance')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
-          if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
+          if (this.running || recorder.status || this.comparison.busy) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
           const selections = parseSelections(value.performance, run.devices)
           const index = value.checkpoint

@@ -15,6 +15,7 @@ export interface IosLayoutElement {
   enabled?: boolean
   visible?: boolean
   availabilityUnknown?: true
+  incomplete?: true
   focused?: boolean
   depth: number
 }

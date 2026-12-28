@@ -1,5 +1,23 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 多端投屏与离线工作流验收（2026-12-28）
+
+截至主干 [`d2ffc6cd`](https://github.com/MonsterXia/scrcpy-plus/commit/d2ffc6cd2dc60230b94bcd787011ad39d74b15b4)，本批覆盖投屏、项目脚本、问题报告、MCP、性能测量和交付检查。对应测试、送审提交、独立审查结论及各 PR 的实际 CI 结果见[维护来源记录](docs/maintenance/SOURCES.md#多端投屏与离线工作流验收)。
+
+在 Windows x64 上使用 Node 22.22.2 对同一版本运行 `npm test`，应用测试通过 4,201 项、跳过 20 项，失败和取消均为 0。工具库两种加载方式各通过 606 项、各有 4 项待外部夹具。应用与 Vite 类型检查、lint、中英文词条检查、桌面端和 CLI 构建通过。Electron 45 的 10 个隔离场景均通过，15 个实例全部退出，163 对截图与无障碍快照齐全。
+
+用两份脚本复测[项目分享](docs/scrcpy-plus/automation/project-files.md)，确认导出保留显式选中的应用与控件映射，去掉本机组合和问题来源，导入不触发设备操作。在英文界面导出后，使用全新的中文配置导入并手动绑定变量，核对了 13 对截图与无障碍快照，4 个实例均正常退出。Ubuntu 上也用 Windows 导出的示例重新绑定变量并通过模拟执行。
+
+Android 16 隔离模拟器上，[启动复测](docs/scrcpy-plus/android-launch.md#修复后复测2026-12-28)命中目标文字的冷启动耗时 8,581 毫秒，普通打开耗时 2,899 毫秒。有画面但目标不存在时仍超时。[网络采样](docs/scrcpy-plus/performance.md#uid-网络用量验证记录)在两个各自独占 UID 的测试应用中与系统收发计数一致。模拟器和临时凭据均已清理。
+
+本批未使用实体手机或正式签名凭据，也未发布版本。以下是仍需补充的验收。
+
+- [#490](https://github.com/MonsterXia/scrcpy-plus/issues/490)、[#491](https://github.com/MonsterXia/scrcpy-plus/issues/491)、[#501](https://github.com/MonsterXia/scrcpy-plus/issues/501)、[#510](https://github.com/MonsterXia/scrcpy-plus/issues/510)、[#539](https://github.com/MonsterXia/scrcpy-plus/issues/539) 的软件改动已合入。需复核中文输入与粘贴、演示时接入手机、三端 SP Check 同批启动及授权设备的网络采样。
+- [#505](https://github.com/MonsterXia/scrcpy-plus/issues/505)、[#506](https://github.com/MonsterXia/scrcpy-plus/issues/506) 的签名与安装检查已合入。正式签名成品以及从 1.0.5 升级到同一新版候选的 Windows、macOS 安装验收仍待具备相应环境。
+- [#406](https://github.com/MonsterXia/scrcpy-plus/issues/406)、[#426](https://github.com/MonsterXia/scrcpy-plus/issues/426)、[#492](https://github.com/MonsterXia/scrcpy-plus/issues/492)、[#540](https://github.com/MonsterXia/scrcpy-plus/issues/540)、[#541](https://github.com/MonsterXia/scrcpy-plus/issues/541) 仍需设备或原始读数验证。发布任务 [#507](https://github.com/MonsterXia/scrcpy-plus/issues/507) 另待候选和发行条件就绪。
+
+视觉历史、跨平台布局、手动复现草稿和日志辅助分析的进展分别见 [#523](https://github.com/MonsterXia/scrcpy-plus/issues/523)、[#524](https://github.com/MonsterXia/scrcpy-plus/issues/524)、[#531](https://github.com/MonsterXia/scrcpy-plus/issues/531)、[#535](https://github.com/MonsterXia/scrcpy-plus/issues/535)。
+
 ## 桌面验收与鸿蒙概览（2026-12-27）
 
 [#487](https://github.com/MonsterXia/scrcpy-plus/pull/487) 统一了九处桌面验收的临时配置。两个鸿蒙概览脚本也使用同一配置入口，分别检查故障恢复和断连重连。空闲统计区分后台设备发现和页面概览读取。Windows x64 上的 [13 个测试文件](docs/maintenance/SOURCES.md#桌面验收与鸿蒙概览)共通过 172 项，类型、代码和双语检查通过。

@@ -13,6 +13,11 @@ export function parseIosLayout(root: unknown): IosLayoutElement[] {
       throw new Error('Invalid XCTest element')
     }
     const element: IosLayoutElement = { type: type.slice(0, 128), depth }
+    // Preserve incompleteness through the flattened WDA transport. A partial
+    // subtree cannot establish that a mapped control is absent.
+    if ((value as Record<string, unknown>).truncated || type.length > 128 ||
+        [name, label].some(text => text != null && (typeof text !== 'string' || text.length > 512)))
+      element.incomplete = true
     if (typeof name === 'string' && name) element.name = name.slice(0, 512)
     if (typeof label === 'string' && label) element.label = label.slice(0, 512)
     for (const key of ['enabled', 'visible', 'focused'] as const) {
