@@ -20,6 +20,7 @@ import { initIosWorkspace } from './lib/devices/ios-workspace'
 import { init as initHdc } from './lib/hdc'
 import { initHarmonyToolDocument } from './lib/hdc/toolDocument'
 import { init as initMenu } from './lib/menu'
+import { initScreenshotOcr } from './lib/screenshotOcr'
 import { init as initScreencastPreparation } from './lib/screencastPreparation'
 import { init as initUpdater } from './lib/updater'
 import { registerProblemReports } from './window/problemReport'
@@ -60,6 +61,7 @@ app.on('ready', () => {
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
   const disposeDeviceFiles = initDeviceFiles(webContents, devices.getCurrentDevice, refreshAndroidWorkspace)
   const reconcileWda = initIosWdaTools(devices.getCurrentDevice)
+  const disposeOcr = initScreenshotOcr(webContents)
 
   devices.init(async () => {
     const cleanups = [
@@ -69,6 +71,7 @@ app.on('ready', () => {
       disposeDeviceFiles,
       () => runtime.usbPorts.dispose(),
       () => runtime.iosWorkspace.dispose(),
+      disposeOcr,
     ]
     const results = await Promise.allSettled(cleanups.map(async cleanup => cleanup()))
     const failure = results.find(result => result.status === 'rejected')
