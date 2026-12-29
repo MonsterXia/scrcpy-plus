@@ -2,6 +2,7 @@ export interface IosAppRow {
   bundleId: string
   name: string
   version: string
+  versionCode?: string
   user: boolean
   fileSharing?: boolean
 }

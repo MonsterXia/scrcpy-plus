@@ -15,13 +15,13 @@ import type {
   WorkflowTimeline,
 } from 'common/automation/desktopWorkflow'
 import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automation/workflow'
-import { missingMappings } from 'common/automation/workflowProject'
+import { workflowRequirements } from 'common/automation/workflowProject'
 import { isAssertion } from 'common/automation/workflowVerdict'
 import { variableTarget } from 'common/automation/workflowRetry'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
 import { CheckpointResults } from './CheckpointResults'
 import { CheckpointBaselines } from './CheckpointBaselines'
-import { actionNames } from 'common/automation/workflowLabels'
+import { actionNames, platformName } from 'common/automation/workflowLabels'
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowRunButton } from './WorkflowRunButton'
 import { RecordedAssertionRow, type RecordedAssertion } from './RecordedAssertions'
@@ -108,6 +108,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [panel, setPanel] = useState<'json' | 'library' | 'example' | 'project' | 'drafts'>()
   const [initialControl, setInitialControl] = useState<string>()
   const [parallelism, setParallelism] = useState(maxParallel)
+  const [requireAssertions, setRequireAssertions] = useState(false)
   const [recording, setRecording] = useState<RecordingStatus>()
   const [pending, setPending] = useState(false)
   const [running, setRunning] = useState<RunStatus>()
@@ -266,15 +267,18 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       setPending(false)
     }
   }
-  async function run(selected: string[], data: WorkflowBindings, retryOf?: number) {
+  async function run(selected: string[], data: WorkflowBindings, retryOf?: number, deploymentId?: string) {
     if (busy || editing || !selected.length || !steps.length) return
+    const smoke = !!deploymentId || (retryOf !== undefined && !!report?.results[0]?.smoke)
     reset()
     clearResults()
-    captureRequested.current = captureFailures
-    keepCheckpoint.current = !!checkpoint
+    captureRequested.current = !smoke && captureFailures
+    keepCheckpoint.current = !smoke && !!checkpoint
     const participants = targets.filter(t => selected.includes(t.key)).map(({ key, platform }) =>
       ({ key, platform, name: name(key) }))
-    setRunNames(new Map(selected.map((device) => [device, name(device)])))
+    setRunNames(new Map(deploymentId && deployment
+      ? deployment.map(target => [target.key, target.name + ' · ' + platformName(target.platform)])
+      : selected.map((device) => [device, name(device)])))
     setPlatforms(new Map(participants.map(target => [target.key, target.platform])))
     setPanel(undefined)
     setRunning({
@@ -283,7 +287,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       progress: selected.map((device) => ({ device, completed: 0 })),
     })
     bindings.clear()
-    const stopReceiving = receiveDuringRun(log === availableLog ? log : undefined, selected)
+    const stopReceiving = receiveDuringRun(!smoke && log === availableLog ? log : undefined, selected)
     const performance = sampling.filter(item => selected.includes(item.device) && ready.some(device =>
       device.key === item.device && device.platform === 'android' && !device.ambiguousIdentity &&
       !device.transientIdentity && device.androidAttachment === item.attachment))
@@ -292,14 +296,16 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       const result = await main.phoneWorkflow({
         command: 'run',
         devices: selected,
-        ...(retryOf === undefined && group.connections && { groupConnections: group.connections }),
+        ...(!smoke && retryOf === undefined && group.connections && { groupConnections: group.connections }),
+        ...(deploymentId && { deploymentId }),
         retryOf,
         script,
         ...data,
         parallelism,
-        captureFailures,
-        ...(performance.length && { performance }),
-        ...(checkpoint ? { checkpoint } : {}),
+        requireAssertions,
+        captureFailures: !smoke && captureFailures,
+        ...(!smoke && performance.length && { performance }),
+        ...(!smoke && checkpoint ? { checkpoint } : {}),
       })
       if (result.error === 'NOT_FOUND' && group.connections && retryOf === undefined) {
         group.invalidate()
@@ -386,7 +392,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const all = devices.length === Math.min(selectable.length, maxDevices)
   const canRecord = !busy && !editing && devices.length === 1 && steps.length < maxSteps
   const missing = ready.filter(target => devices.includes(target.key)).flatMap(target =>
-    missingMappings(script, target.platform).map(key => ({ device: target.key, key, reason: 'missing-app' as const })),
+    workflowRequirements(script, target.key, target.platform, requireAssertions && !!steps.length),
   )
   const canRun = !busy && !editing && steps.length > 0 && !!devices.length && bindings.ready && !missing.length
   const runName = (key: string) => runNames.get(key) ?? key
@@ -510,7 +516,21 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             <p>{t(recording.stopped ? 'flowStopped' : 'flowRecordingHint')}</p>
           </div>
         ) : (
-          <p>{t(keys.length ? 'flowChoose' : 'flowNoTargets')}</p>
+          <div className={Style.bar}>
+            <p>{t(keys.length ? 'flowChoose' : 'flowNoTargets')}</p>
+            {!!keys.length && (
+              <label className={Style.strict}>
+                <input
+                  type="checkbox"
+                  data-flow="require-assertions"
+                  disabled={busy || editing}
+                  checked={requireAssertions}
+                  onChange={e => setRequireAssertions(e.currentTarget.checked)}
+                />
+                {t('flowRequireAssertions')}
+              </label>
+            )}
+          </div>
         )}
         <WorkflowGroupView {...groupView} disabled={busy || editing}
           choose={item => {
@@ -526,7 +546,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       )}
       {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
       {deployment && script.project && active && (
-        <DeploymentDialog targets={deployment} project={script.project} close={() => setDeployment(undefined)} />
+        <DeploymentDialog targets={deployment} project={script.project} script={script} close={() => setDeployment(undefined)}
+          review={tapReview} requireAssertions={requireAssertions}
+          smoke={(id, selected, data) => {
+            setDeployment(undefined)
+            void run(selected, data, undefined, id)
+          }} />
       )}
       {comparison && script.project && active && (
         <LayoutComparison targets={comparison} project={script.project} close={() => setComparison(undefined)} />
@@ -633,7 +658,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         ) : panel === 'json' ? (
           <WorkflowJson active={active} script={script} change={replace} imported={load} close={() => setPanel(undefined)} />
         ) : (
-          <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current}
+          <WorkflowSteps steps={steps} controls={Object.keys(script.project?.controls ?? {})}
+            change={change} suggestions={suggestions.current}
             editControl={control => {
               setInitialControl(control)
               setPanel('project')

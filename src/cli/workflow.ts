@@ -18,6 +18,7 @@ export interface WorkflowArgs {
   file: string
   devices: string[]
   parallelism?: number
+  requireAssertions?: boolean
   bindings: boolean
   junit?: string
 }
@@ -26,12 +27,15 @@ export function workflowHelp() {
     'workflow validate --file <script.json|-> [--json]',
     'workflow run --file <script.json|-> --device <key> [--device <key> ...]',
     '  [--parallelism <1..4>] [--variables-stdin] [--profile <absolute-path>] [--timeout-ms <1..600000>]',
-    '  [--junit <new-file.xml>] [--json]',
+    '  [--require-assertions] [--junit <new-file.xml>] [--json]',
+    'With --require-assertions, every selected device needs an applicable text or foreground app assertion.',
+    'A missing assertion blocks the whole batch before the first step and exits 1.',
     'JUnit writes one anonymized test case per device to a new file in an existing directory.',
     'Use a version 1 recording. Validate works offline. Run requires a running desktop service.',
     'Use app keys in open_app and assert_app with project.apps mappings for android, harmony and ios.',
     'Tap by exact label, screen fractions or full Android resourceId (com.example.app:id/confirm).',
     'For platform-specific taps, use a control alias with project.controls. Each selector must be unique.',
+    'wait_clickable checks a control alias without tapping. timeoutMs is 1..60000 (default 15000).',
     'Set platform on a step to android, harmony or ios. Omit it for all. No applicable steps exit 1.',
     'Read variables as a JSON object from stdin. Never place sensitive values in command-line arguments.',
     'Exit 0 if all devices pass, 1 for a failed run or report write, 2 for invalid arguments, 130 for cancellation.',
@@ -68,7 +72,9 @@ export async function workflowCommand(
     }
   }
   const variables = args.bindings ? await readJson('-', options) : {}
-  const run = parseRun(script, { devices: args.devices, parallelism: args.parallelism, variables })
+  const run = parseRun(script, {
+    devices: args.devices, parallelism: args.parallelism, requireAssertions: args.requireAssertions, variables,
+  })
   if (args.junit !== undefined) await checkJUnitPath(args.junit)
   const call = phoneClient(options.profilePath)
   const report = await runWorkflow(run, {

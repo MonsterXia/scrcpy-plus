@@ -92,9 +92,13 @@ export async function readIpaMetadata(file: string) {
   check(bytes.length <= 512 * 1024)
   const values = bytes.toString('utf8', 0, 8) === 'bplist00' ? binaryFields(bytes) : xmlFields(bytes)
   const identifier = values.get('CFBundleIdentifier') || ''
-  // This order matches app_row in native/ios-device/workspace.py.
-  const version = values.get('CFBundleShortVersionString') || values.get('CFBundleVersion') || ''
+  // Keep a missing short version distinct from a build with the same text.
+  const version = values.get('CFBundleShortVersionString') || ''
+  const versionCode = values.get('CFBundleVersion')
   check(/^[a-z0-9][a-z0-9.-]{0,254}$/i.test(identifier) && !identifier.includes('..') && !identifier.endsWith('.'))
-  check(!!version && version.length <= 512 && version.trim() === version && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(version))
-  return { identifier, version }
+  check(!!(version || versionCode))
+  for (const value of [version, versionCode]) {
+    if (value !== undefined) check(value.length <= 512 && value.trim() === value && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value))
+  }
+  return { identifier, version, versionCode }
 }

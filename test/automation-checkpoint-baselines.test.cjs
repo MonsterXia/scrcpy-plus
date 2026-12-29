@@ -7,7 +7,7 @@ const path = require('node:path')
 const { PNG } = require('pngjs')
 const load = require('./helpers/load-automation.cjs')
 const fixture = require('./helpers/workflow-fixture.cjs')
-const { baselineMatch, noteLimit, regionLimit } = load('src/common/automation/checkpointBaseline.ts')
+const { baselineMatch, noteLimit, regionLimit, regionNameLimit } = load('src/common/automation/checkpointBaseline.ts')
 const { parseWorkflow } = load('src/common/automation/workflow.ts')
 const { checkpointIdentity } = load('src/main/automation/checkpointBaselines.ts')
 const keys = ['ios:private-first', 'android:private-second']
@@ -116,6 +116,37 @@ test('overlapping ignore regions survive restart without modifying the selected 
   assert.equal((await update(cleared, regions)).error, 'INVALID_ARGUMENT')
   assert.deepEqual((await read(baseline.id)).baseline, replaced)
   assert.deepEqual(restarted.calls, [])
+})
+
+test('critical rules survive mask-only edits and restart, and clear explicitly or on replacement', async t => {
+  const directory = await storage(t)
+  const { capture, save, update, read } = setup(directory)
+  const { runId } = await capture()
+  const { baseline } = await save(runId)
+  const rect = { x: 1, y: 1, width: 1, height: 3 }
+  const rule = { ...rect, name: '图标', threshold: '0.01' }
+  for (const critical of [
+    null, Array(1), [null], Array(regionLimit + 1).fill(rule),
+    ...[{ name: '  ' }, { name: 'a\nb' }, { name: '字'.repeat(regionNameLimit + 1) }, { threshold: 1 }, { threshold: '0.001' },
+      { threshold: '100.01' }, { width: 2 }, { y: 0.5 }, { png: [1] }].map(fields => [{ ...rule, ...fields }]),
+  ]) assert.equal((await update(baseline, [], { critical })).error, 'INVALID_ARGUMENT')
+  assert.deepEqual((await read(baseline.id)).baseline, baseline)
+  const critical = Array.from({ length: regionLimit }, (_, i) => ({
+    ...rule, name: String(i).padStart(regionNameLimit, '图'), threshold: i ? '100.00' : '0',
+  }))
+  const { baseline: added } = await update(baseline, [], { critical })
+  const regions = Array(regionLimit).fill({ ...rect, x: 0 })
+  const { baseline: masked } = await update(added, regions)
+  assert.deepEqual(masked.info, { ...baseline.info, critical, regions })
+  assert.deepEqual(masked.png, baseline.png)
+  assert.deepEqual((await setup(directory).read(baseline.id)).baseline, masked)
+  assert.equal((await update(added, [], { critical: [] })).error, 'INVALID_ARGUMENT')
+  const { baseline: cleared } = await update(masked, regions, { critical: [] })
+  assert.deepEqual(cleared.info, { ...baseline.info, regions })
+  const { baseline: edited } = await update(cleared, regions, { critical: [rule] })
+  assert.deepEqual(edited.info.critical, [rule])
+  const { baseline: replaced } = await save(runId, { replace: edited.id })
+  assert.deepEqual(replaced.info, baseline.info)
 })
 
 test('v1 baselines without write stamps support region edits and reject concurrent or corrupted updates', async t => {

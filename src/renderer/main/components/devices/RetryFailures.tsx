@@ -32,7 +32,7 @@ export const RetryFailures = observer(function RetryFailures({
 }: Props) {
   const [selected, setSelected] = useState<string[]>([])
   const [confirmed, setConfirmed] = useState(false)
-  const failed = report.results.filter((row) => !row.passed && !row.noApplicableSteps)
+  const failed = report.results.filter((row) => !row.passed && !row.noApplicableSteps && !row.smoke?.reason)
   const eligible = runInfo.eligible.filter(
     ({ device, identity }) => workflowIdentity(targets, device) === identity,
   )

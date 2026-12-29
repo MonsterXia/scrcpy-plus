@@ -10,6 +10,7 @@
 - `assertion-suggestion-zh`、`assertion-edited-en`、`assertion-cancelled-en` 核对本次录制的下一页断言建议、逐条取舍和误入取消页时的失败。
 - `library-saved`、`library-confirm`、`library-deleted` 保存、加载和确认删除，核对脚本库文件。
 - `invalid-script`、`script` 导入导出 JSON，拒绝错误版本，检查多台设备、并行数和运行变量。
+- `strict-no-assertions` 和 `strict-missing-ios` 核对「每台设备都须执行断言」默认关闭。开启后，仅暂停时列出两台设备，只有 Android 断言时只列出 iPhone，均禁用运行。关闭后保留原有运行行为。补齐两端断言后重新开启，`platform-mixed` 应显示两端都通过。
 - `passed`、`report-copied`、`partial-failure`、`cancelled` 核对两台通过、报告内容、仅一台未通过和同时停止。确认变量清理和租约释放。
 - `checkpoint`、`checkpoint-failed` 核对步骤成功后采集、单台失败、顺序、复制报告排除图像、关闭释放与下次运行默认关闭。
 - `automation-zh-dark` 切换中文深色，确认所选目标不变。导入仓库的只读 SP Check 示例，确认默认窗口能同时展示页面标题、三个步骤和运行按钮。
@@ -44,6 +45,8 @@ Preconditions:
 - **问题草稿分析**　英文浅色的 `analysis-preview-en` 仅选择模拟 iOS 失败步骤，`analysis-result-en` 显示资料不足和原步骤引用。中文深色的 `analysis-preview-zh` 在模拟 Android 失败后只选两行，核对遮挡、未选行未传、预览前后默认无授权。`analysis-result-zh` 核对事实、假设、建议与日志引用。两次都用独立本机模拟客户端验证读取一次、关闭恢复焦点、无额外设备请求。只使用测试文本。
 
 - **控件修复**　在同一临时配置中重新启动，选模拟 iPhone，用旧名称 Next 找不到按钮。中文深色的 `repair-local-zh` 比较本地候选 Continue，拒绝后检查原稿和输入计数不变。英文浅色下只勾选 Continue，`repair-share-en` 中复制的请求不得含其他控件、设备、变量值或脚本。模拟客户端回传候选 ID 和理由，核对 `repair-diff-en`。重名应阻止保存。改名另存副本，单独载入并重新勾选目标和填写变量，点击运行后 `repair-trial` 才能出现输入和通过结果。最后从脚本库载入原稿核对定位不变。
+
+- **等待控件可点击**　在控件修复后的模拟 iPhone 上，`wait-clickable-timeout-en` 用两个同类型按钮验证超时跳过点击。`wait-clickable-add-en` 在英文浅色下添加别名等待，切换中文深色后编辑并校验上限，检查 `wait-clickable-invalid-zh`，按 Esc 恢复焦点。`wait-clickable-executed-zh` 核对仅 iOS、3000 毫秒、已执行且未验证，复制报告并检查两次运行均零输入。
 
 - **坐标风险**　在控件修复后重新启动，选择模拟 Pixel，导入带项目、控件别名、iOS 限定点击和横屏坐标的脚本，追加录制一次 Continue。点「运行 / 回放」，英文浅色和中文深色下列表都应仅显示第 3、4 步，分别提示方向冲突和 Continue 按钮建议。用 Tab、Esc 与取消按钮检查焦点和原稿。编辑第 4 步采用建议，核对项目与别名不变，撤销后重新采纳。移除横屏和别名步骤后，确认没有设备命令。再次运行，`coordinate-repaired` 只应点击上移后的 (540, 1600)，原坐标 (540, 1800) 已是 Cancel。另导入指向新中心的坐标，确认无原录制建议，明确保留后才多一次点击，`coordinate-kept` 核对坐标不变。
 

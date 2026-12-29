@@ -112,6 +112,113 @@ test('retained versions keep the original script, checkpoint and baseline revisi
   assert.deepEqual(restarted.calls, [])
 })
 
+test('retention binds every local count to the unmasked portion of its original critical region', async t => {
+  const { capture, handle, directory, keep, baseline, preview } = await setup(t)
+  const { runId } = await capture(5) // (1, 1) changed, column 0 ignored
+  assert.deepEqual(await keep(runId, 'legacy', 5), { retained: true })
+  const critical = [
+    { x: 0, y: 0, width: 2, height: 2, name: '<b>private-icon</b>', threshold: '49.99' },
+    { x: 2, y: 2, width: 2, height: 2, name: 'Badge', threshold: '0' },
+  ]
+  const local = [{ changed: 1, total: 2 }, { changed: 0, total: 4 }]
+  const edit = (revision, rules) => handle({
+    command: 'baseline-regions', id: baseline.id, revision, regions, critical: rules,
+  })
+  const { baseline: edited } = await edit(baseline.revision, critical)
+  const fields = { revision: edited.revision, threshold: '8.34', local }
+  for (const extra of [
+    { critical }, { local: undefined }, { local: [local[0]] }, { local: local.toReversed() },
+    { local: [{ ...local[0], total: 4 }, local[1]] }, { local: [{ ...local[0], changed: 2 }, local[1]] },
+    { local: [local[0], { ...local[1], name: 'forged' }] },
+  ]) assert.deepEqual(await keep(runId, 'invalid', 5, { ...fields, ...extra }), invalid)
+  assert.deepEqual(await keep(runId, 'checked', 5, fields), { retained: true })
+  const { baseline: hidden } = await edit(edited.revision, [{ ...critical[0], width: 1 }])
+  assert.deepEqual(await keep(runId, 'stale', 5, fields), invalid)
+  assert.deepEqual(await keep(runId, 'hidden', 5, {
+    revision: hidden.revision, local: [{ changed: 0, total: 0 }],
+  }), invalid)
+  const rows = await simulate(directory).list()
+  assert.equal(rows.length, 2)
+  const row = rows.find(item => item.version === 'checked')
+  assert.equal(row.replaced, true)
+  assert.deepEqual(row.critical, critical)
+  assert.deepEqual(row.local, local)
+  const { visualPreview: plain } = await preview([choice(row.id)])
+  assert.match(plain.html, /49\.99%/)
+  assert.match(plain.html, /50%/)
+  assert.doesNotMatch(plain.html, /private-icon|Badge|<svg/)
+  const { visualPreview: named } = await preview([choice(row.id, false, true)])
+  assert.match(named.html, /&lt;b&gt;private-icon&lt;\/b&gt;/)
+  assert.doesNotMatch(named.html, /<svg/)
+  const { visualPreview: mapped } = await preview([choice(row.id, true)])
+  assert.match(mapped.html, /<svg/)
+  assert.doesNotMatch(mapped.html, /private-icon|Badge/)
+})
+
+test('tolerance and both sets of counts survive restart without changing an earlier exact verdict', async t => {
+  const { capture, handle, directory, keep, baseline } = await setup(t)
+  const critical = [{ x: 0, y: 0, width: 2, height: 2, name: 'Icon', threshold: '49' }]
+  const { baseline: { revision } } = await handle({
+    command: 'baseline-regions', id: baseline.id, revision: baseline.revision, regions, critical,
+  })
+  // The red channel at (1, 1) changes by 255. The ignored column leaves two local pixels.
+  const { runId } = await capture(5)
+  const exact = { revision, local: [{ changed: 1, total: 2 }] }
+  assert.deepEqual(await keep(runId, 'legacy', 5, exact), { retained: true })
+  const tolerance = { red: 255, green: 17, blue: 23 }
+  const local = [{ rawChanged: 1, changed: 0, total: 2 }]
+  assert.deepEqual(await keep(runId, 'filtered', -1, {
+    revision, tolerance, rawChanged: 1, changed: 0, local,
+  }), { retained: true })
+  const restarted = simulate(directory)
+  const rows = await restarted.list()
+  assert.equal(rows.length, 2)
+  const legacy = rows.find(row => row.version === 'legacy')
+  const filtered = rows.find(row => row.version === 'filtered')
+  assert.equal(legacy.changed, 1)
+  assert.deepEqual(legacy.local, exact.local)
+  assert.deepEqual(filtered.tolerance, tolerance)
+  assert.deepEqual(filtered.local, local)
+  assert.equal(filtered.rawChanged, 1)
+  assert.equal(filtered.changed, 0)
+  assert.ok(filtered.cells.every(count => count === 0))
+  const { visualPreview: before } = await restarted.preview([choice(legacy.id)])
+  assert.match(before.html, /Visual check failed|视觉检查未通过/)
+  const { visualPreview: after } = await restarted.preview([choice(filtered.id)])
+  assert.match(after.html, /255\D+17\D+23/)
+  assert.match(after.html, /8\.333333333%/)
+  assert.match(after.html, /50%/)
+  assert.match(after.html, /\b0%/)
+  assert.match(after.html, /full image and all required regions passed|全图和所有关键区域均通过/)
+})
+
+test('retention rejects incomplete RGB settings and inconsistent raw, filtered or regional counts', async t => {
+  const { capture, handle, keep, list, baseline } = await setup(t)
+  const { runId } = await capture(5)
+  const tolerance = { red: 1, green: 0, blue: 0 }
+  for (const extra of [
+    { tolerance }, { rawChanged: 1 }, { tolerance: null, rawChanged: 1 }, { tolerance: { red: 1 }, rawChanged: 1 },
+    ...[0, 1.5, 13, '1'].map(rawChanged => ({ tolerance, rawChanged })),
+    ...[{ red: -1 }, { green: 256 }, { blue: 0.5 }, { red: '1' }, { alpha: 1 }]
+      .map(overrides => ({ tolerance: { ...tolerance, ...overrides }, rawChanged: 1 })),
+    { tolerance: { ...tolerance, red: 0 }, rawChanged: 2 },
+  ]) assert.deepEqual(await keep(runId, 'invalid', 5, extra), invalid)
+  const { baseline: { revision } } = await handle({
+    command: 'baseline-regions', id: baseline.id, revision: baseline.revision, regions,
+    critical: [{ x: 0, y: 0, width: 2, height: 2, name: 'Icon', threshold: '0' }],
+  })
+  const counts = { changed: 1, total: 2 }
+  const fields = { revision, tolerance, rawChanged: 1 }
+  for (const item of [
+    counts, { ...counts, rawChanged: 0 }, { ...counts, rawChanged: 2 },
+    { ...counts, changed: 0, rawChanged: 1 }, // No pixel was filtered globally.
+  ]) {
+    assert.deepEqual(await keep(runId, 'invalid', 5, { ...fields, local: [item] }), invalid)
+  }
+  assert.deepEqual(await keep(runId, 'invalid', 5, { revision, local: [{ ...counts, rawChanged: 1 }] }), invalid)
+  assert.deepEqual(await list(), [])
+})
+
 test('retention rejects stale captures, incompatible frames, changed mappings and injected data', async t => {
   const { first, capture, keep, display, handle, list } = await setup(t)
   const { runId } = await capture(5)
@@ -119,6 +226,7 @@ test('retention rejects stale captures, incompatible frames, changed mappings an
     { frame: 1 }, { frame: 2 }, { frame: -1 }, { frame: 0.5 }, { runId: runId - 1 }, { id: '../other' },
     { revision: first.revision }, { version: '<script>' }, { version: 'private/path' }, { threshold: '101' },
     { total: 16 }, { changed: 2 }, { cells: [1] }, { cells: null }, { cells: [2, ...Array(15).fill(0)] },
+    { local: [{ changed: 1, total: 2 }] },
     { cells: [1, ...Array(15).fill(0)] }, // This pixel belongs to the ignored column.
     { script: scriptVersion(script) }, { note: 'forged' }, { regions: [] }, { png: [1] }, { device: keys[0] },
   ]) assert.deepEqual(await keep(runId, '1.0.1', 5, extra), invalid)

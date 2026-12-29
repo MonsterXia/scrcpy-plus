@@ -60,6 +60,7 @@ export function automationTools(policy: McpPolicy) {
       additionalProperties: { type: 'string', minLength: 1, maxLength: 16384 },
     },
   }
+  const workflow = { ...batch, requireAssertions: { type: 'boolean' } }
   const recording = {
     type: 'object',
     required: ['version', 'steps'],
@@ -113,13 +114,13 @@ export function automationTools(policy: McpPolicy) {
     phone_test: {
       description: descriptions.phone_test,
       readOnly: false,
-      parameters: { ...batch, steps, project: projectSchema },
+      parameters: { ...workflow, steps, project: projectSchema },
       required: ['devices', 'steps'],
     },
     phone_replay: {
       description: descriptions.phone_replay,
       readOnly: false,
-      parameters: { ...batch, recording },
+      parameters: { ...workflow, recording },
       required: ['devices'],
     },
   }
@@ -382,13 +383,10 @@ export class PhoneAutomation {
     }
     const interactive = name === 'phone_parallel'
     const field = interactive ? 'step' : name === 'phone_test' ? 'steps' : 'recording'
-    if (
-      Object.keys(params).some(
-        (key) => !['devices', 'image', 'variables', 'parallelism', field].includes(key) &&
-          !(name === 'phone_test' && key === 'project'),
-      )
-    )
-      invalid('Unknown workflow parameter')
+    const fields = ['devices', 'image', 'variables', 'parallelism', field]
+    if (!interactive) fields.push('requireAssertions')
+    if (name === 'phone_test') fields.push('project')
+    if (Object.keys(params).some(key => !fields.includes(key))) invalid('Unknown workflow parameter')
     const script = interactive
       ? { version: 1, steps: [params.step] }
       : name === 'phone_test'

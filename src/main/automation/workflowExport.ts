@@ -17,7 +17,7 @@ import type {
 import type { WorkflowReport, WorkflowStep } from '../../common/automation/workflow'
 import { mappedApp, mappedControl, type WorkflowProject } from '../../common/automation/workflowProject'
 import { isAssertion, reportSteps, skippedAssertions, workflowVerdict } from '../../common/automation/workflowVerdict'
-import { actionNames, reason, verdictLabel } from '../../common/automation/workflowLabels'
+import { actionNames, reason, smokeNotes, verdictLabel } from '../../common/automation/workflowLabels'
 import { type analysisScope, selectLines, selectSteps, snapshotLines } from './analysisEvidence'
 
 // Take only structured outcome fields. Never retain identifiers, names,
@@ -35,6 +35,7 @@ function redact(report: WorkflowReport, script: WorkflowStep[], info: WorkflowRu
           issueId: info.issueId ?? randomUUID(),
           missing: info.missingImages?.[index],
           verdict: workflowVerdict(row, script),
+          smoke: row.smoke,
           elapsedMs: row.elapsedMs,
           skipped: row.skipped,
           unchecked: skippedAssertions(row, script),
@@ -74,6 +75,7 @@ function preview(data: ReturnType<typeof redact>): ReportPreview {
         ...('reason' in step ? { time: '' } : { time: time(step.elapsedMs), ok: step.ok }),
       })),
       notes: [
+        ...(row.smoke ? smokeNotes(row.smoke, row.verdict !== 'notApplicable') : []),
         t('flowRemaining', { count: row.skipped }),
         ...(row.unchecked ? [t('flowUnchecked')] : []),
         ...(row.cleanupFailed ? [t('flowCleanup')] : []),

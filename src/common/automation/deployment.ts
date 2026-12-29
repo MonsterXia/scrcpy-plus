@@ -12,6 +12,7 @@ export interface DeploymentRow {
   expected?: string
   file?: string
   metadata?: PackageMetadata
+  installed?: PackageMetadata
   user?: string
   status: InstallResult | 'missing' | 'unsupported' | 'mismatch' | 'changed' | 'invalid' | 'ready' | 'installing'
   cleanupFailed?: boolean

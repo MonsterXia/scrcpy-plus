@@ -6,6 +6,7 @@ import { appliesTo, phonePlatforms, type PhonePlatform } from '../common/automat
 import { PhoneController, type PhonePresentation } from './phone'
 import type { PhoneRequest, WorkflowTarget } from './phoneSession'
 import { MissingTapTarget, StepFailure } from './phoneSteps'
+import { WaitFailure } from './phoneWait'
 import { createPhoneIdentity } from './clientIdentity'
 import { preflightProject } from './projectPreflight'
 
@@ -34,7 +35,9 @@ interface Result extends DeviceReport {
   screen?: Record<string, unknown>
 }
 
-function failedStep(error: unknown): Pick<StepReport, 'code' | 'message' | 'outcome'> {
+function failedStep(error: unknown): Pick<StepReport, 'code' | 'message' | 'outcome' | 'waitReason'> {
+  if (error instanceof WaitFailure)
+    return { code: error.code, waitReason: error.waitReason, message: error.message, outcome: 'not-started' }
   if (error instanceof StepFailure)
     return { code: error.code, message: error.message, outcome: 'not-started' }
   if (error instanceof AutomationFault) {
@@ -56,7 +59,7 @@ function failedStep(error: unknown): Pick<StepReport, 'code' | 'message' | 'outc
 export async function runWorkflow(run: WorkflowRun, options: ScriptOptions): Promise<WorkflowReport> {
   const { requestFor, platforms = phonePlatforms, annotate, ids } = options
   let targets: Map<string, WorkflowTarget> | undefined
-  if (run.script.steps.some(step => 'app' in step || 'control' in step)) {
+  if (run.requireAssertions || run.script.steps.some(step => 'app' in step || 'control' in step)) {
     const start = Date.now()
     const plan = await preflightProject(run, platforms, requestFor(run.devices[0]), {
       ...createPhoneIdentity('workflow'), signal: options.signal, deadline: options.deadline,

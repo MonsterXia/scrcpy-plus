@@ -95,6 +95,14 @@
   gap: 8px;
 }
 .bar {
+  label.strict {
+    margin-inline-start: auto;
+    gap: 6px;
+    cursor: pointer;
+    input {
+      accent-color: var(--workspace-accent);
+    }
+  }
   label {
     display: flex;
     align-items: center;
@@ -287,6 +295,9 @@
   li + li {
     border-top: 1px solid var(--workspace-line);
   }
+  li[data-step='wait_clickable'] {
+    flex-wrap: wrap;
+  }
   strong {
     font-weight: 550;
   }
@@ -303,6 +314,7 @@
     display: flex;
     gap: 2px;
     button[data-action='flow-edit-tap'],
+    button[data-action='flow-edit-wait'],
     button[data-action='flow-edit-control'] {
       width: auto;
       padding-inline: 6px;

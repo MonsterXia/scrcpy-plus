@@ -100,7 +100,13 @@ export const VisualHistoryDialog = observer(function VisualHistoryDialog({ close
               <p>{t('baselineNote')} · {row.note}</p>
               {row.replaced && <small data-flow="baseline-changed">{t('visualReplaced')}</small>}
               <p>{labels.conditions}</p>
+              <p>{labels.colors}</p>
+              {labels.global.raw && <p>{labels.global.raw}</p>}
               <p>{labels.result}</p>
+              {!!labels.local.length && <p data-global-verdict={labels.global.status}>
+                {t('visualGlobal')} · {labels.global.text}
+              </p>}
+              {labels.local.map((area, i) => <p key={i} data-region-verdict={area.status}>{area.text}</p>)}
             </div>
             {row.cells ? <svg role="img" aria-label={t('visualLegend')} viewBox={map.viewBox}
               preserveAspectRatio="none" style={{ aspectRatio: row.width / row.height }}>
@@ -118,7 +124,7 @@ export const VisualHistoryDialog = observer(function VisualHistoryDialog({ close
             <label><input type="checkbox" data-flow="include-note" disabled={!selected}
               checked={!!selected?.note} onChange={event =>
                 setChoices(choices.map(c => c.id === id ? { ...c, note: event.target.checked } : c))} />
-              {t('visualIncludeNote')}</label>
+              {t(row.critical?.length ? 'visualIncludeNames' : 'visualIncludeNote')}</label>
             <button type="button" data-action="visual-delete" onClick={() => setRemove(row)}>{t('visualDelete')}</button>
           </div>
         </article>

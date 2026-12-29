@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { noteLimit, regionLimit, type IgnoreRegion } from './checkpointBaseline'
+import { noteLimit, validRegions, validThreshold, type CriticalRegion, type IgnoreRegion } from './checkpointBaseline'
 import type { PhonePlatform } from './phone'
 import { isRecord } from './protocol'
 import { maxSteps } from './workflow'
@@ -9,27 +9,48 @@ export const maxVisualPixels = 16 * 1024 * 1024
 export const versionLimit = 48
 export const mapSide = 64
 
+export interface ColorTolerance {
+  red: number
+  green: number
+  blue: number
+}
+
+export function validTolerance(value: unknown): value is ColorTolerance {
+  return isRecord(value) && Object.keys(value).length === 3 &&
+    [value.red, value.green, value.blue].every(n => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 255)
+}
+
 export interface PixelCounts {
   changed: number
   total: number
+  rawChanged?: number
+}
+
+export interface VisualCounts extends PixelCounts {
+  local?: PixelCounts[]
+  tolerance?: ColorTolerance
+}
+
+// At the pixel cap, a difference from a two-decimal limit can be as
+// small as 0.01 / 16,777,216 percentage points. Keep it visible.
+export function pixelPercent(changed: number, total: number) {
+  return Number((100 * changed / total).toFixed(9))
 }
 
 export function visualVerdict(counts: PixelCounts, threshold: string) {
-  if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(threshold)) return
+  if (!validThreshold(threshold)) return
   const limit = Math.round(Number(threshold) * 100)
   const { changed, total } = counts
   if (limit > 10000 || !Number.isSafeInteger(total) || total < 1 ||
     !Number.isSafeInteger(changed) || changed < 0 || changed > total) return
   // Never compare a rounded display value with the user's limit.
   return {
-    // At the pixel cap, a difference from a two-decimal limit can be as
-    // small as 0.01 / 16,777,216 percentage points. Keep it visible.
-    percent: Number((100 * changed / total).toFixed(9)),
+    percent: pixelPercent(changed, total),
     passed: changed * 10000 <= total * limit,
   }
 }
 
-export interface VisualRecord extends PixelCounts {
+export interface VisualRecord extends VisualCounts {
   id: string
   version: string
   script: string
@@ -44,6 +65,7 @@ export interface VisualRecord extends PixelCounts {
   capturedAt: number
   threshold: string
   regions: IgnoreRegion[]
+  critical?: CriticalRegion[]
   cells?: number[]
 }
 
@@ -56,8 +78,8 @@ export interface VisualChoice {
 export type VisualCommand =
   | { command: 'visual-list' }
   | { command: 'visual-delete'; id: string }
-  | { command: 'visual-keep'; runId: number; frame: number; id: string; revision: string; version: string;
-      threshold: string; changed: number; total: number; cells?: number[] }
+  | ({ command: 'visual-keep'; runId: number; frame: number; id: string; revision: string; version: string;
+      threshold: string; cells?: number[] } & VisualCounts)
   | { command: 'preview-visual-report'; choices: VisualChoice[] }
   | { command: 'save-visual-report'; token: string }
 
@@ -81,18 +103,45 @@ export function validCells(record: VisualRecord) {
     const bottom = Math.ceil((y + 1) * height / rows)
     if (!Number.isInteger(cells[i]) || cells[i] < 0 || cells[i] > (right - left) * (bottom - top)) return false
     if (cells[i] && record.regions.length) {
-      const clipped = record.regions.flatMap(r => {
-        const x = Math.max(left, r.x)
-        const y = Math.max(top, r.y)
-        const w = Math.min(right, r.x + r.width) - x
-        const h = Math.min(bottom, r.y + r.height) - y
-        return w > 0 && h > 0 ? [{ x, y, width: w, height: h }] : []
-      })
-      if (cells[i] + area(clipped) > (right - left) * (bottom - top)) return false
+      if (cells[i] > included(record.regions, { x: left, y: top, width: right - left, height: bottom - top })) return false
     }
     sum += cells[i]
   }
   return sum === changed
+}
+
+function included(masks: IgnoreRegion[], box: IgnoreRegion) {
+  const clipped = masks.flatMap(r => {
+    const x = Math.max(box.x, r.x)
+    const y = Math.max(box.y, r.y)
+    const width = Math.min(box.x + box.width, r.x + r.width) - x
+    const height = Math.min(box.y + box.height, r.y + r.height) - y
+    return width > 0 && height > 0 ? [{ x, y, width, height }] : []
+  })
+  return box.width * box.height - area(clipped)
+}
+
+// Pre-tolerance records contain only exact counts. New records must account
+// for every pixel as unchanged, filtered or still changed.
+function validRawCounts({ changed, total, rawChanged }: PixelCounts, tolerance?: ColorTolerance) {
+  if (tolerance === undefined) return rawChanged === undefined
+  return typeof rawChanged === 'number' && Number.isInteger(rawChanged) && rawChanged >= changed &&
+    rawChanged <= total && (rawChanged === changed || tolerance.red + tolerance.green + tolerance.blue > 0)
+}
+
+function validLocalCounts(record: VisualRecord) {
+  const { critical, local, regions, changed, total, tolerance, rawChanged = changed } = record
+  if (critical === undefined) return local === undefined
+  if (!validRegions(critical, record, true) || !Array.isArray(local) ||
+    local.length !== critical.length || Object.keys(local).length !== local.length) return false
+  return critical.every((rule, i) => {
+    const counts = local[i]
+    if (!isRecord(counts) || Object.keys(counts).length !== (tolerance ? 3 : 2) ||
+        !visualVerdict(counts, rule.threshold) || !validRawCounts(counts, tolerance)) return false
+    const raw = counts.rawChanged ?? counts.changed
+    return counts.total === included(regions, rule) && counts.changed <= changed &&
+      raw - counts.changed <= rawChanged - changed && counts.total - raw <= total - rawChanged
+  })
 }
 
 // Count the union without allocating an image while browsing saved results.
@@ -112,7 +161,8 @@ function area(regions: IgnoreRegion[]) {
 }
 
 const keys = new Set(['id', 'version', 'script', 'index', 'baselineId', 'revision', 'note', 'platform',
-  'width', 'height', 'rotation', 'capturedAt', 'changed', 'total', 'threshold', 'regions', 'cells'])
+  'width', 'height', 'rotation', 'capturedAt', 'changed', 'total', 'threshold', 'regions', 'critical', 'local', 'cells',
+  'tolerance', 'rawChanged'])
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 const digest = /^[0-9a-f]{64}$/
 
@@ -130,13 +180,9 @@ export function validVisualRecord(value: unknown): value is VisualRecord {
       !Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
       width > 16384 || height > 16384 || width * height > maxVisualPixels ||
       !Number.isSafeInteger(capturedAt) || capturedAt < 0 || capturedAt > 8640000000000000 ||
-      typeof threshold !== 'string' || !visualVerdict(record, threshold) ||
-      !Array.isArray(regions) || regions.length > regionLimit || Object.keys(regions).length !== regions.length) return false
-  for (const r of regions) {
-    if (!isRecord(r) || Object.keys(r).length !== 4 ||
-        ![r.x, r.y, r.width, r.height].every(Number.isInteger) ||
-        r.x < 0 || r.y < 0 || r.width < 1 || r.height < 1 ||
-        r.x + r.width > width || r.y + r.height > height) return false
-  }
-  return total === width * height - area(regions) && (record.cells === undefined || validCells(record))
+      !visualVerdict(record, threshold) || !validRegions(regions, record) ||
+      (record.tolerance !== undefined && !validTolerance(record.tolerance)) ||
+      !validRawCounts(record, record.tolerance)) return false
+  return total === width * height - area(regions) && validLocalCounts(record) &&
+    (record.cells === undefined || validCells(record))
 }

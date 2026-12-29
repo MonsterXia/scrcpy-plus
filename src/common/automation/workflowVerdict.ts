@@ -10,13 +10,14 @@ export function reportSteps(row: Pick<DeviceReport, 'steps' | 'platformSkips'>) 
   return [...row.steps, ...(row.platformSkips ?? [])].sort((a, b) => a.index - b.index)
 }
 
-export function hasApplicableChecks(row: DeviceReport, steps: WorkflowStep[]) {
+export function hasApplicableChecks(row: Pick<DeviceReport, 'platform'>, steps: WorkflowStep[]) {
   return steps.some(step => isAssertion(step) && appliesTo(step, row.platform))
 }
 
 // The legacy passed field describes successful execution, even for scripts
 // without assertions. Derive the desktop verdict from this run's steps only.
 export function workflowVerdict(row: DeviceReport, steps: WorkflowStep[]) {
+  if (row.smoke?.reason) return 'untested'
   const failure = row.steps.find((step) => !step.ok)
   if (failure?.outcome === 'unknown' || failure?.code === 'OUTCOME_UNKNOWN') return 'unknown'
   if (failure?.outcome === 'completed') return 'completed'

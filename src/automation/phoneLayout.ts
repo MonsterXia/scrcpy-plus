@@ -13,6 +13,7 @@ interface NodeInfo {
   bounds?: Bounds
   key: string
   enabled: boolean
+  availabilityUnknown?: boolean
   actionable: boolean
   checked?: boolean
   focused?: boolean
@@ -25,6 +26,7 @@ interface NodeInfo {
 }
 interface AndroidResource {
   target?: NodeInfo | 'ambiguous' | 'unavailable'
+  unavailableReason?: 'hidden' | 'disabled' | 'unreachable'
 }
 // A comparison reads all selected IDs from the same hierarchy. Keep its
 // results local to the caller, separate from a tap's single fingerprint.
@@ -74,6 +76,10 @@ function controlRole(name: string, strict?: boolean) {
 }
 const actions =
   /(?:Button|Switch|CheckBox|Radio|TextInput|EditText|TextField|TextArea|SearchField|SearchBar|Link|Cell|MenuItem|PickerWheel|Segment|Tab|Toggle|Slider|ComboBox)$/i
+// Explicit loading indicators may intercept a tap without exposing a click
+// action. Treat their visible bounds as blockers, never as numbered targets.
+const loadingRegion =
+  /^(?:ProgressBar|ProgressIndicator|LoadingProgress|ActivityIndicator|LoadingIndicator|BusyIndicator|LoadingMask|LoadingOverlay|Mask|Overlay)$/i
 const inputRole = /Input|EditText|TextField|TextArea|Search|Password|Secure|Keyboard|AutoComplete/i
 // Match field names in both accessibility descriptions and resource IDs.
 // Split acronyms before lowercasing (PINValue, apiKey, pin_value, api-key).
@@ -93,19 +99,20 @@ interface Lookup {
   resourceId?: string
   controlTap?: boolean
   comparison?: ComparisonLookup
+  wait?: boolean
 }
 
 function xmlLayout(
   source: string,
   artifact: Record<string, unknown>,
   platform: PhonePlatform,
-  { resourceId, controlTap, comparison, recording }: Lookup,
+  { resourceId, controlTap, comparison, wait, recording }: Lookup,
 ) {
   if (/<!DOCTYPE|<!ENTITY/i.test(source)) unavailable()
   const doc = new DOMParser({ onError: () => unavailable() }).parseFromString(source, 'application/xml')
   const root = doc.documentElement
   if (!root) unavailable()
-  const strict = comparison || recording
+  const strict = comparison || wait || recording
   if (strict && (!Number.isInteger(artifact.width) || !Number.isInteger(artifact.height))) unavailable()
   let width = Number(artifact.width),
     height = Number(artifact.height)
@@ -131,10 +138,11 @@ function xmlLayout(
   for (const el of elements) {
     const get = (key: string) => el.getAttribute(key) ?? ''
     if (strict && el.hasAttribute('truncated') && !/^(?:false|0)$/i.test(get('truncated'))) unavailable()
+    if ((wait || recording) && el.hasAttribute('incomplete') && !/^(?:false|0)$/i.test(get('incomplete'))) unavailable()
     if (recording && ['sensitive', 'isSensitive', 'secure', 'isSecure', 'isPasswordField'].some(
       key => el.hasAttribute(key) && !/^(?:false|0)$/i.test(get(key)),
     )) unavailable()
-    if (strict && ['password', 'isPassword', 'editable', 'isEditable'].some(
+    if ((comparison || recording) && ['password', 'isPassword', 'editable', 'isEditable'].some(
       key => el.hasAttribute(key) && !/^(?:true|false|0|1)$/i.test(get(key)),
     )) unavailable()
     if (
@@ -172,6 +180,7 @@ function xmlLayout(
       label: password ? '' : clean(rawLabel, 121),
       bounds: coords ? (coords.slice(1).map(Number) as Bounds) : undefined,
       enabled: parent?.enabled !== false && get('enabled') !== 'false',
+      availabilityUnknown: wait && !get('enabled'),
       actionable:
         clickable === 'true' || get('editable') === 'true' || (clickable !== 'false' && actions.test(role)),
       checked: get('checkable') === 'true' ? get('checked') === 'true' : undefined,
@@ -194,17 +203,21 @@ function xmlLayout(
         !hidden
       ) {
         resource.target = node
-      } else resource.target = 'unavailable'
+      } else {
+        resource.target = 'unavailable'
+        if (wait) resource.unavailableReason = hidden ? 'hidden' : !node.enabled ? 'disabled' : 'unreachable'
+      }
     }
     nodes.push(node)
   }
   return { width, height, rotation, nodes, android, reliable }
 }
 
-function iosLayout(source: string, { controlTap, comparison }: Lookup) {
+function iosLayout(source: string, { controlTap, comparison, wait }: Lookup) {
   const data = JSON.parse(source)
   if (!isRecord(data) || !Array.isArray(data.elements) || data.elements.length > 10000) unavailable()
-  if (comparison && (data.truncated || !Number.isInteger(data.screenWidth) || !Number.isInteger(data.screenHeight)))
+  if ((comparison || wait) && (data.truncated || data.incomplete ||
+      !Number.isInteger(data.screenWidth) || !Number.isInteger(data.screenHeight)))
     unavailable()
   const nodes: NodeInfo[] = []
   const ancestors: NodeInfo[] = []
@@ -217,7 +230,7 @@ function iosLayout(source: string, { controlTap, comparison }: Lookup) {
     }
     const depth = Number(item.depth ?? 0)
     if (!Number.isInteger(depth) || depth < 0 || depth > 128) unavailable()
-    if (comparison && (item.truncated || item.incomplete || depth > ancestors.length || !item.type.trim() ||
+    if ((comparison || wait) && (item.truncated || item.incomplete || depth > ancestors.length || !item.type.trim() ||
         ['label', 'name'].some(key => key in item && typeof item[key] !== 'string'))) unavailable()
     ancestors.length = depth
     const parent = ancestors[depth - 1]
@@ -245,6 +258,7 @@ function iosLayout(source: string, { controlTap, comparison }: Lookup) {
       synthetic: role === 'SecureTextField' || !clean(item.label),
       hidden: parent?.hidden || item.visible === false,
       enabled: parent?.enabled !== false && item.enabled !== false,
+      availabilityUnknown: wait && (item.visible === undefined || item.enabled === undefined),
       actionable: actions.test(role) || role === 'TextView',
       focused: item.focused === true || undefined,
     }
@@ -275,6 +289,17 @@ export function phoneControlLayout(platform: PhonePlatform, result: unknown, loo
     : { controlTap: true, comparison: lookup })
 }
 
+// A polling sample cannot use the best-effort, shortened observation list
+// to establish uniqueness. Reject malformed or partial trees as a whole.
+export function phoneWaitLayout(platform: PhonePlatform, result: unknown, resourceId?: string) {
+  try {
+    const layout = parseLayout(platform, result, { controlTap: true, wait: true, resourceId })
+    if (!layout.truncated && layout.hitboxes && (layout.text.length || layout.regions?.length)) return layout
+  } catch {
+    // The next sample may contain a complete tree.
+  }
+}
+
 function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): PhoneLayout {
   if (
     !isRecord(result) ||
@@ -285,7 +310,8 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
     result.artifact.mimeType !== (platform === 'ios' ? 'application/json' : 'application/xml')
   )
     unavailable()
-  const strict = lookup.comparison || lookup.recording
+  const strict = lookup.comparison || lookup.wait || lookup.recording
+  if ((lookup.wait || lookup.recording) && (result.artifact.incomplete || result.truncated || result.incomplete)) unavailable()
   if (strict && result.artifact.byteLength !== undefined &&
       result.artifact.byteLength !== result.bytes.byteLength) unavailable()
   const source = strict
@@ -324,7 +350,8 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
       }
       continue
     }
-    const region = node.actionable || actions.test(node.role)
+    const region = node.actionable || actions.test(node.role) ||
+      ((lookup.controlTap || android) && loadingRegion.test(node.role))
     // A visible control with missing or clipped bounds might cover the
     // proposed center even if excluded from the numbered list.
     if (!node.bounds) {

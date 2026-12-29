@@ -6,11 +6,12 @@ import type { ReadCheckpoint } from '../common/automation/desktopWorkflow'
 import type { PhonePlatform } from '../common/automation/phone'
 import type { PhoneRole } from './clientIdentity'
 import type { Recording } from '../common/automation/recording'
-import type { WorkflowStep } from '../common/automation/workflow'
+import { defaultWaitMs, type WorkflowStep } from '../common/automation/workflow'
 import { mappedApp, mappedControl, type WorkflowProject } from '../common/automation/workflowProject'
 import { assertText, mappedControlId, pointerParams, recordedAction, StepFailure } from './phoneSteps'
 import type { PhoneParams, StepParams } from './phoneSteps'
-import { elementsFor, layoutMatches, phoneControlLayout, phoneLayout, recordableTarget } from './phoneLayout'
+import { elementsFor, layoutMatches, phoneControlLayout, phoneLayout, phoneWaitLayout, recordableTarget } from './phoneLayout'
+import { clickableIndex, WaitFailure, waitForPage } from './phoneWait'
 import type { PhoneElement, PhoneLayout } from './phoneLayout'
 import { projectedTap, type TapFrame } from './phoneHit'
 import { childContext, malformed, PhoneSession, resolveApp } from './phoneSession'
@@ -220,7 +221,9 @@ export class PhoneController {
         case 'observe':
           return this.observe(lease, p, c)
         case 'wait':
-          return this.wait(lease, { ...p, text: step.text }, childContext(c, step.timeoutMs ?? 15000))
+          return this.wait(lease, { ...p, text: step.text }, childContext(c, step.timeoutMs ?? defaultWaitMs))
+        case 'wait_clickable':
+          return this.waitClickable(lease, step.control, options, childContext(c, step.timeoutMs ?? defaultWaitMs))
         case 'pause':
           await pause(step.ms, c)
           return returnScreen ? this.observe(lease, p, c) : undefined
@@ -349,6 +352,7 @@ export class PhoneController {
     c: AutomationContext,
     afterAction?: string,
     knownLayout?: PhoneLayout,
+    knownFrame?: Awaited<ReturnType<PhoneController['capture']>>,
   ) {
     const params = {
       session: lease.session,
@@ -375,7 +379,7 @@ export class PhoneController {
     }
     checkContext(c)
     const issued = Date.now()
-    const capture = await this.capture(params, c)
+    const capture = knownFrame ?? await this.capture(params, c)
     const { frameId, width, height } = capture
     let elements: PhoneElement[] = []
     if (layout) {
@@ -419,6 +423,48 @@ export class PhoneController {
       ...(warning ? { warning } : {}),
       ...(p.image === false ? {} : { bytes }),
     }
+  }
+
+  private async waitClickable(lease: PhoneLease, control: string, options: StepOptions, context: AutomationContext) {
+    const selector = mappedControl(options.project, control, lease.platform)
+    if (!selector) throw new WaitFailure('unmapped')
+    const resource = 'resourceId' in selector ? selector.resourceId : undefined
+    const { device } = lease
+    return waitForPage(context, async c => {
+      if (resource) {
+        try {
+          await this.requireResourceApp(lease, resource, c)
+        } catch (error) {
+          if (error instanceof StepFailure) return 'wrong-app'
+          throw error
+        }
+        checkContext(c)
+      }
+      const data = await this.call('layout.dump', { device, withDisplay: true }, c)
+      checkContext(c)
+      const layout = phoneWaitLayout(lease.platform, data, resource)
+      if (!layout) return 'incomplete'
+      const index = clickableIndex(layout, selector)
+      if (typeof index === 'string') return index
+      const frame = await this.capture({ session: lease.session }, c)
+      checkContext(c)
+      const tap = projectedTap(layout, frame, index)
+      if (tap === 'ambiguous') return 'obscured'
+      if (tap === 'unreachable') return tap
+      if (!options.returnScreen) return {}
+      const screen = await this.observe(lease, { image: options.image }, c, undefined, layout, frame)
+      this.latest = undefined
+      return { screen }
+    }, async c => {
+      // The session and the discovery snapshot must still be the original
+      // ones after every sample, including the one that would end the wait.
+      try {
+        await this.session.ensure(device, c, true, options.target)
+      } catch (error) {
+        if (error instanceof AutomationFault && error.code === 'UNAVAILABLE') throw new WaitFailure('disconnected')
+        throw error
+      }
+    })
   }
 
   private async wait(lease: PhoneLease, p: PhoneParams, c: AutomationContext) {

@@ -3,7 +3,7 @@ import { appliesTo, iosKeyCodes, type PhonePlatform } from '../common/automation
 import { checkContext, isRecord, type AutomationContext } from '../common/automation/protocol'
 import type { WorkflowRun } from '../common/automation/workflow'
 import { bindWorkflowTarget } from '../common/automation/workflowRetry'
-import { mappedControl, missingMappings, type ProjectIssue } from '../common/automation/workflowProject'
+import { mappedControl, workflowRequirements, type ProjectIssue } from '../common/automation/workflowProject'
 import { malformed, type PhoneRequest, type WorkflowTarget } from './phoneSession'
 
 function supported({ script, image }: WorkflowRun, platform: PhonePlatform, capabilities: unknown) {
@@ -20,7 +20,8 @@ function supported({ script, image }: WorkflowRun, platform: PhonePlatform, capa
     if (step.action === 'assert_app') operations.add('apps.top')
     if (step.action === 'wait' || step.action === 'assert_text' || step.action === 'assert_not_text')
       operations.add('layout.dump')
-    if (step.action === 'observe' || step.action === 'wait') operations.add('screen.capture')
+    if (step.action === 'observe' || step.action === 'wait' || step.action === 'wait_clickable')
+      operations.add('screen.capture')
     if (platform === 'ios' && (step.action === 'back' ||
         (step.action === 'key' && !Object.hasOwn(iosKeyCodes, step.key)))) return false
     if ('resourceId' in step) {
@@ -65,13 +66,18 @@ export async function preflightProject(
     const platform = item?.platform as PhonePlatform
     const binding = bindWorkflowTarget(inventory.devices, device)
     if (!binding || matches.length !== 1 || !platforms.includes(platform) || item.state !== 'ready' ||
-        item.transport === 'receiver' || (platform === 'ios' && item.transport !== 'usb') ||
-        !supported(run, platform, item.capabilities)) {
+        item.transport === 'receiver' || (platform === 'ios' && item.transport !== 'usb')) {
       issues.push({ device, reason: 'unsupported' })
       continue
     }
-    for (const key of missingMappings(run.script, platform))
-      issues.push({ device, reason: 'missing-app', key })
+    const required = workflowRequirements(run.script, device, platform, run.requireAssertions)
+    if (!supported(run, platform, item.capabilities)) {
+      // Coverage is known even if another step is unsupported. Keep the
+      // existing project diagnostic and identify unchecked devices in JUnit.
+      issues.push({ device, reason: 'unsupported' }, ...required.filter(issue => issue.reason === 'missing-assertion'))
+      continue
+    }
+    issues.push(...required)
     targets.set(device, { platform, binding })
   }
   return { targets, issues }

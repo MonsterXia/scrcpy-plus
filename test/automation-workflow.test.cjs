@@ -347,6 +347,8 @@ test('unverifiable or sensitive pages cannot supply text assertions', async () =
       hierarchy(title('ExampleOnly', `resource-id="demo:id/${id}"`))),
     hierarchy(title('ExampleOnly', 'content-desc="API key"')),
     hierarchy(title('Private', 'truncated="true"')), hierarchy(title('Private'), { truncated: true }),
+    hierarchy(title('Private', 'incomplete="true"')), hierarchy(title('Private'), { incomplete: true }),
+    { ...hierarchy(title('Private')), incomplete: true },
     hierarchy(title('Private'), { byteLength: 1 }), hierarchy(title('Private'), { width: 900 }),
     hierarchy('<node class="EditText" text="Private" bounds="[0,0][10,10]"/>' + title('Private')),
     hierarchy('<node class="TextInput">' + title('Private') + '</node>'),

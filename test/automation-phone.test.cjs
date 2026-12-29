@@ -1859,6 +1859,45 @@ function desktopWorkflow(f) {
   })
 }
 
+test('packaged CLI and MCP reject an unchecked iPhone before starting Android and accept the corrected script', async t => {
+  const { deviceCapabilities } = load('src/common/automation/capabilities.ts')
+  const enabled = new Set(['sessions.start', 'apps.top'])
+  const inventory = [android, iphone].map(target => ({
+    ...target, connectionId: target.key.split(':')[1], androidAttachment: 1, connectionGeneration: 1,
+    capabilities: deviceCapabilities(target, enabled),
+  }))
+  const f = await fixture(t, { mode: 'automation', devices: inventory, flags: ['--allow', 'view'] })
+  const devices = inventory.map(item => item.key)
+  const args = devices.flatMap(key => ['--device', key])
+  const tests = (await f.client.listTools()).tools.filter(tool => ['phone_test', 'phone_replay'].includes(tool.name))
+  assert.equal(tests.length, 2)
+  for (const tool of tests) assert.equal(tool.inputSchema.properties.requireAssertions.type, 'boolean')
+  const steps = [{ action: 'pause', ms: 1 }, { action: 'assert_app', name: app, platform: 'android' }]
+  for (const complete of [false, true]) {
+    if (complete) steps.push({ action: 'assert_app', name: app, platform: 'ios' })
+    const recording = { version: 1, steps }
+    const xmlPath = path.join(f.profilePath, complete ? 'verified.xml' : 'unchecked.xml')
+    const { code, body } = await workflowCli(f)(
+      ['run', '--file', '-', ...args, '--require-assertions', '--junit', xmlPath], JSON.stringify(recording),
+    )
+    assert.equal(code, complete ? 0 : 1)
+    const xml = await fs.readFile(xmlPath, 'utf8')
+    assert.match(xml, complete ? /errors="0"/ : /NO_APPLICABLE_ASSERTIONS/)
+    assert.doesNotMatch(xml, /android:a|ios:b|com\.example/)
+    for (const report of [
+      body.data,
+      data(await f.call('phone_test', { devices, steps, requireAssertions: true })),
+      data(await f.call('phone_replay', { devices, recording, requireAssertions: true })),
+    ]) {
+      assert.equal(report.passed, complete)
+      if (!complete) assert.deepEqual(report.preflight, [{ device: iphone.key, reason: 'missing-assertion' }])
+    }
+    assert.equal(only(f, 'sessions.start').length, complete ? 6 : 0)
+    assert.equal(only(f, 'apps.top').length, complete ? 6 : 0)
+    assert.equal(only(f, 'sessions.release').length, complete ? 6 : 0)
+  }
+})
+
 async function spCheckBatch(t, wrong) {
   const apps = require('./device-apps/apps.json')
   const { deviceCapabilities } = load('src/common/automation/capabilities.ts')

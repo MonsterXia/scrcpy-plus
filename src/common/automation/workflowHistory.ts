@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: MIT
+import type { SmokeEvidence } from './smoke'
+import type { workflowVerdict } from './workflowVerdict'
+
+export const smokeStates = ['passed', 'failed', 'unknown', 'completed', 'cancelled', 'skipped', 'unrun'] as const
+export interface SmokeRecord extends SmokeEvidence {
+  verdict: ReturnType<typeof workflowVerdict>
+  steps: (typeof smokeStates)[number][]
+}
 export const historyLimits = [0, 20, 50, 100, 200] as const
 export type HistoryLimit = (typeof historyLimits)[number]
 
@@ -6,6 +14,8 @@ export const outcomes = ['verified', 'executed', 'failed', 'cancelled', 'unrun']
 export type OutcomeCounts = Record<(typeof outcomes)[number], number>
 
 export interface HistoryEntry extends OutcomeCounts {
+  smoke?: SmokeRecord[]
+  appDigest?: string
   id: number
   issueId?: string
   // A retry can outlive the original summary or start after retention was enabled.

@@ -6,7 +6,7 @@ import { AutomationFault, invalid, isRecord } from '../../common/automation/prot
 import { validCells, validVisualRecord, visualHistoryLimit, type VisualRecord } from '../../common/automation/visualHistory'
 
 const filename = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.spv$/
-const headerLimit = 4096
+const headerLimit = 12 * 1024
 const fileLimit = 48 * 1024
 const writing = new Set<string>()
 

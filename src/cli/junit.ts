@@ -64,13 +64,15 @@ export function workflowJUnit(report: WorkflowReport) {
     // Only include the runner's structured fields. Free text, device keys,
     // arguments and diagnostic attachments may contain private data.
     const step = result.steps.find(entry => !entry.ok)
-    const reason = report.preflight?.length ? 'PREFLIGHT_FAILED' :
+    const missing = report.preflight?.some(issue => issue.device === result.device && issue.reason === 'missing-assertion')
+    const reason = missing ? 'NO_APPLICABLE_ASSERTIONS' : report.preflight?.length ? 'PREFLIGHT_FAILED' :
       step ? step.code ?? 'INTERNAL' : result.cleanupFailed ? 'CLEANUP_FAILED' : 'INTERNAL'
     const assertion = reason === 'ASSERTION_FAILED'
     if (assertion) failures++
     else errors++
     const problem = doc.createElement(assertion ? 'failure' : 'error')
     let message = step ? `Step ${step.index} (${step.action}) ${reason}` : reason
+    if (step?.waitReason) message += ` (${step.waitReason})`
     if (step?.outcome) message += ` (outcome ${step.outcome})`
     if (step && result.cleanupFailed) message += ' & CLEANUP_FAILED'
     problem.setAttribute('type', reason)

@@ -24,6 +24,7 @@ interface Props {
   review: TapReview
   devices: string[]
   retry?: boolean
+  smoke?: ITarget[]
   disabled: boolean
   run: () => void
 }
@@ -40,7 +41,7 @@ function coordinateTaps({ steps, targets }: TapReview, devices: string[]) {
 // Keep bindings and execution options with the original run/retry button.
 // A stale selection or draft must not inherit approval from the dialog.
 export const WorkflowRunButton = observer(function WorkflowRunButton({
-  review, devices, retry, disabled, run,
+  review, devices, retry, smoke, disabled, run,
 }: Props) {
   const { active, targets, steps } = review
   const scope = JSON.stringify(devices.map(key => variableTarget(targets, key)))
@@ -50,15 +51,19 @@ export const WorkflowRunButton = observer(function WorkflowRunButton({
   useEffect(() => {
     if (pending && !current) setPending(undefined)
   }, [pending, current])
-  const taps = coordinateTaps(review, devices)
+  // A refresh can temporarily empty the live inventory. Determine applicable
+  // taps from the frozen deployment, keeping the live scope for invalidation.
+  const taps = coordinateTaps(smoke ? { ...review, targets: smoke } : review, devices)
   return (
     <>
-      <button type="button" data-action={retry ? 'flow-retry' : 'flow-run'}
-        className={retry ? undefined : Style.primary} disabled={disabled}
+      <button type="button" data-action={smoke ? 'deploy-smoke' : retry ? 'flow-retry' : 'flow-run'}
+        className={retry || smoke ? undefined : Style.primary} disabled={disabled}
+        data-tone={smoke ? 'primary' : undefined}
         aria-haspopup={taps.length ? 'dialog' : undefined}
         onClick={() => taps.length ? setPending({ scope, steps }) : run()}>
-        {!retry && <span className="icon-play" aria-hidden="true" />}
-        {retry ? t('flowRetrySelected', { count: devices.length }) : t('flowRun')}
+        {!retry && !smoke && <span className="icon-play" aria-hidden="true" />}
+        {smoke ? t('smokeConfirm', { count: devices.length }) :
+          retry ? t('flowRetrySelected', { count: devices.length }) : t('flowRun')}
       </button>
       {current && <TapRisks review={review} devices={devices} taps={taps} close={close}
         proceed={() => { close(); run() }} />}
