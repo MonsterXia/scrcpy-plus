@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const path = require('node:path')
 
 const target = {
-  key: 'ios:0123456789abcdef', connectionId: '0123456789abcdef', connectionGeneration: 1,
+  key: 'ios:0123456789abcdef', connectionId: '0123456789abcdef', connectionGeneration: 17,
   name: 'iPhone fixture', platform: 'ios', transport: 'usb', state: 'ready',
 }
 
@@ -34,7 +34,10 @@ function boot() {
     getDeviceOverview: () => ({ name: target.name, osVersion: fixture.version ?? 'iOS 26' }),
     'ios:workspace'(_, key, request, id) {
       if (key !== target.key || !fixture.targets.length || !id) return unexpected('workspace target')
-      if (request.op === 'processes' && request.sampling === true) return fixture.rows
+      if (request.op === 'processes' && request.sampling === true) {
+        if (fixture.listError) throw Error(fixture.listError)
+        return fixture.rows
+      }
       if (request.op !== 'performance') return unexpected(request.op)
       const row = fixture.rows.find(item => item.pid === request.pid)
       if (pending || !row?.bundleId || request.bundleId !== row.bundleId || request.started !== row.started)
@@ -140,27 +143,47 @@ async function main() {
       await select(43).click()
       await pending(43)
       await app.evaluate(({ BrowserWindow }) => {
-        globalThis.iosPerformance.targets = []
+        const state = globalThis.iosPerformance
+        state.targets = [{ ...state.targets[0], connectionGeneration: 18 }]
+        state.rows = [{ pid: 42, name: 'Reattached', bundleId: 'org.example.reader', started: '18:1700000300000000' }]
         BrowserWindow.getAllWindows()[0].webContents.send('changeTarget')
       })
       await released(6)
+      await panel.getByText('Reattached', { exact: false }).first().waitFor()
+      assert.equal(await details.count(), 0)
+      await capture('reattached')
+      await select(42).click()
+      await pending(42)
+      await app.evaluate(({ BrowserWindow }) => {
+        globalThis.iosPerformance.targets = []
+        BrowserWindow.getAllWindows()[0].webContents.send('changeTarget')
+      })
+      await released(7)
       await page.locator('#panel-overview[aria-hidden="false"] #workspace-device:disabled').waitFor()
       await capture('disconnected')
       await app.evaluate((_, device) => {
         globalThis.iosPerformance.targets = [device]
         globalThis.iosPerformance.version = 'iOS 17.3'
         globalThis.iosPerformance.rows = [{ pid: 42, name: 'Reader', reason: 'developer-usb-version' }]
-      }, { ...target, connectionGeneration: 2 })
+      }, { ...target, connectionGeneration: 19 })
       await page.locator('#panel-overview [data-action="refresh-devices"]').click()
       await page.locator('#workspace-device:enabled').waitFor()
       await nav('process').click()
       assert.ok(await select(42).isDisabled())
       await panel.getByText(labels.iosSampleVersion, { exact: false }).first().waitFor()
       await capture('unsupported')
+      for (const [reason, message] of [['developer-usb-version', labels.iosSampleVersion], ['developer-services', labels.iosSampleDenied]]) {
+        await app.evaluate((_, code) => { globalThis.iosPerformance.listError = code }, reason)
+        await panel.getByRole('button', { name: labels.refresh, exact: true }).click()
+        await panel.getByRole('alert').filter({ hasText: message }).waitFor()
+        assert.equal(await panel.getByText(labels.iosToolsNoMatch).count(), 0)
+        assert.equal(await panel.locator('[data-ios-sample]').count(), 0)
+        await capture('empty-' + reason)
+      }
       run.audit = await audit()
       assert.deepEqual(run.audit, {
-        reads: [42, 42, 42, 42, 42, 42, 43, 43, 44, 42, 43],
-        cancelled: [42, 42, 42, 43, 42, 43], pending: null, unexpected: [],
+        reads: [42, 42, 42, 42, 42, 42, 43, 43, 44, 42, 43, 42],
+        cancelled: [42, 42, 42, 43, 42, 43, 42], pending: null, unexpected: [],
       })
     },
   })

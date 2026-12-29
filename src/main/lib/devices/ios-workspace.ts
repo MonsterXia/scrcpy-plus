@@ -16,7 +16,7 @@ import {
 } from './ios-workspace-operations'
 
 export function initIosWorkspace(contents: WebContents, find: (key: string) => ITarget | undefined) {
-  const calls = new Map<string, { key: string; abort: AbortController }>()
+  const calls = new Map<string, { key: string; generation?: number; abort: AbortController }>()
   const running = new Set<Promise<void>>()
   const recovering = new Map<string, AbortController>()
   const retryAfter = new Map<string, number>()
@@ -26,9 +26,6 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
   const url = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   function owner(event: IpcMainInvokeEvent) {
     if (event.sender !== contents || event.senderFrame !== contents.mainFrame || event.senderFrame?.url !== url) throw Error('protocol')
-  }
-  function device(key: string) {
-    return iosWorkspaceDevice(find(key), key)
   }
   function cancelRequests() {
     for (const { abort } of calls.values()) abort.abort(Error('cancelled'))
@@ -85,12 +82,22 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
     owner(event)
     if (disposed) throw Error('cancelled')
     const request = validateIosWorkspaceRequest(input)
-    device(key)
+    const target = find(key)
+    iosWorkspaceDevice(target, key)
+    const sampling = request.op === 'performance' || (request.op === 'processes' && request.sampling)
+    const generation = sampling ? target?.connectionGeneration : undefined
+    if (sampling && (!generation || !Number.isSafeInteger(generation) || generation < 1 || generation > 0xffffffff ||
+        (request.op === 'performance' && !request.started.startsWith(generation + ':')))) throw Error('disconnected')
+    const device = () => {
+      const current = find(key)
+      if (sampling && current?.connectionGeneration !== generation) throw Error('disconnected')
+      return iosWorkspaceDevice(current, key)
+    }
     if (typeof id !== 'string' || !/^[a-z0-9_-]{1,100}$/i.test(id) || calls.has(id) || calls.size >= 16) throw Error('protocol')
     const mutation = ['install', 'uninstall', 'launch', 'terminate'].includes(request.op)
     const release = mutation ? reserveIosWorkspaceMutation(key) : undefined
     const abort = new AbortController()
-    calls.set(id, { key, abort })
+    calls.set(id, { key, generation, abort })
     type Row = IosWorkspaceRows[keyof IosWorkspaceRows]
     let rows: Row[] = [], bytes = 0
     let flushTimer: ReturnType<typeof setTimeout> | undefined
@@ -115,7 +122,7 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
       abort.signal.throwIfAborted()
       const timeout = request.op === 'install' ? 600000 : request.op === 'files' ? 125000 : 60000
       if (request.op !== 'logs') deadline = setTimeout(() => abort.abort(Error('timeout')), timeout)
-      const work = runIosWorkspace(() => device(key), helperInput, abort.signal, row => {
+      const work = runIosWorkspace(device, helperInput, abort.signal, row => {
         if (request.op === 'logs') {
           rows.push(row)
           if (rows.length > 300) rows.shift()
@@ -128,10 +135,12 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
       })
       running.add(work)
       try { await work } finally { running.delete(work) }
-      if (request.op === 'performance' || (request.op === 'processes' && request.sampling)) {
+      if (sampling) {
         // Cancellation can race the helper's successful exit and its final stdout row.
         abort.signal.throwIfAborted()
-        device(key)
+        device()
+        if (rows.some(row => 'started' in row && row.started && !row.started.startsWith(generation + ':')))
+          throw Error('disconnected')
       }
       if (request.op === 'logs') flush()
       return rows
@@ -150,8 +159,12 @@ export function initIosWorkspace(contents: WebContents, find: (key: string) => I
   return {
     stopAll,
     reconcile(targets: ITarget[]) {
-      const ready = new Set(targets.filter(target => target.transport === 'usb' && target.state === 'ready').map(target => target.key))
-      for (const call of calls.values()) if (!ready.has(call.key)) call.abort.abort(Error('disconnected'))
+      // A reattached phone can keep its key without ever appearing offline between discoveries.
+      const ready = new Map(targets.filter(target => target.transport === 'usb' && target.state === 'ready')
+        .map(target => [target.key, target.connectionGeneration]))
+      for (const { key, generation, abort } of calls.values()) {
+        if (!ready.has(key) || (generation !== undefined && ready.get(key) !== generation)) abort.abort(Error('disconnected'))
+      }
       for (const [key, abort] of recovering) if (!ready.has(key)) abort.abort(Error('disconnected'))
       for (const key of retryAfter.keys()) if (!ready.has(key)) retryAfter.delete(key)
       const checks: Array<Promise<void> | undefined> = []

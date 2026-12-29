@@ -8,7 +8,7 @@ function fixture(helper, choose = async () => ({ canceled: true }), profile = '/
   const sender = Object.assign(new EventEmitter(), { mainFrame: { url: 'http://localhost:8080/' },
     send: (...args) => messages.push(args), isDestroyed: () => false })
   const key = 'ios:01234567'
-  const device = { key, connectionId: '01234567', transport: 'usb', platform: 'ios', state: 'ready' }
+  const device = { key, connectionId: '01234567', connectionGeneration: 9, transport: 'usb', platform: 'ios', state: 'ready' }
   const { initIosWorkspace } = load('src/main/lib/devices/ios-workspace.ts', {
     electron: { app: { getPath: () => profile }, ipcMain: { handle: (name, fn) => handlers.set(name, fn) }, BrowserWindow: { fromWebContents: () => ({}) }, dialog: { showOpenDialog: choose } },
     'share/common/util': { isDev: () => true }, 'share/main/lib/util': {},
@@ -58,6 +58,56 @@ test('iPhone samples bind the user process lifetime, drop extra fields and cance
   await f.workspace.reconcile([])
   await assert.rejects(sample, /disconnected/)
   assert.deepEqual(JSON.parse(JSON.stringify(seen)), [{ op: 'processes', sampling: true }, target])
+})
+
+for (const request of [{ op: 'processes', sampling: true },
+  { op: 'performance', pid: 77, bundleId: 'me.demo', started: '9:1700000000000000' }]) {
+  test('iPhone ' + request.op + ' sampling discards a late success on same-key USB replacement', async () => {
+    const started = Promise.withResolvers(), release = Promise.withResolvers()
+    const f = fixture(async (_exe, _udid, _req, signal, row) => {
+      row(request.op === 'performance' ? { rssBytes: 123 } : { pid: 77, name: 'Demo' })
+      started.resolve(signal)
+      await release.promise
+    })
+    const pending = f.read(request)
+    const signal = await started.promise
+    await f.workspace.reconcile([{ ...f.device }])
+    const unchanged = signal.aborted
+    // The phone reconnects between inventories, without an intermediate empty list.
+    f.device.connectionGeneration = 10
+    await f.workspace.reconcile([f.device])
+    release.resolve()
+    await assert.rejects(pending, /disconnected/)
+    assert.equal(unchanged, false)
+    assert.equal(signal.aborted, true)
+  })
+}
+
+test('iPhone sampling list rejects missing or mismatched USB lifetimes without changing plain lists', async () => {
+  let runs = 0
+  const f = fixture(async (_exe, _udid, req, _signal, row) => {
+    runs++
+    row({ pid: 77, name: 'Demo', ...(req.sampling ? { bundleId: 'me.demo', started: '90:1' } : {}) })
+  })
+  await assert.rejects(f.read({ op: 'processes', sampling: true }), /disconnected/)
+  f.device.connectionGeneration = undefined
+  await assert.rejects(f.read({ op: 'processes', sampling: true }), /disconnected/)
+  assert.equal(runs, 1)
+  assert.equal((await f.read({ op: 'processes' }))[0].pid, 77)
+})
+
+test('iPhone samples recheck the USB lifetime before dispatch and delivery', async () => {
+  const target = { op: 'performance', pid: 77, bundleId: 'me.demo', started: '9:1700000000000000' }
+  let runs = 0
+  const f = fixture(async (_exe, _udid, _req, _signal, row) => {
+    row({ rssBytes: ++runs })
+    f.device.connectionGeneration = 10
+  })
+  await assert.rejects(f.read(target), /disconnected/)
+  await assert.rejects(f.read(target), /disconnected/)
+  assert.equal(runs, 1)
+  const rows = await f.read({ ...target, started: '10:1700000000000000' })
+  assert.equal(rows[0].rssBytes, 2)
 })
 
 test('install uses only a native chooser path and drops cancelled selections before spawning', async () => {
