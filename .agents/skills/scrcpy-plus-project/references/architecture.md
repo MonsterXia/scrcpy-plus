@@ -366,6 +366,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 `WorkflowWait.tsx` 编辑[等待控件可点击](../../../../docs/scrcpy-plus/automation/workflows.md#等待控件可点击)。`phone.ts` 按原租约所属平台取得映射，`phoneWait.ts` 限时串行读取并在每轮后复核连接。`phoneWaitLayout` 拒绝不完整的层级，`mappedRegions` 和 `projectedTap` 与点击定位共用匹配和落点检查。结果中的 `waitReason` 仅为固定分类，等待不计入断言。
 
+[等待加载遮罩消失](../../../../docs/scrcpy-plus/automation/workflows.md#等待加载遮罩消失)（`wait_gone`）与 `wait_clickable` 共用编辑器、串行轮询和连接复核。`phoneLayout.ts` 从原始可见节点匹配文字、静态指示器或控件别名，拒绝空页和不完整读数。`ios-layout.ts` 和 `layoutXml.ts` 分别在展平 XCTest 树和序列化鸿蒙 XML 时保留子树缺失标记。`androidInspection.ts` 严格解码层级，按资源 ID 确认消失还需层级中有该包的可见内容。纯文字模式无需项目映射，`workflowRunner.ts` 仍将它绑定到开始时的连接。
+
 步骤的可选 `platform` 来自 `common/automation/phone.ts` 的枚举。先校验整份脚本的权限和变量，再按已授权设备清单确定平台，执行前与实际租约复核。跳过记录 `platformSkips` 和执行记录 `steps` 均保留原编号。`workflowVerdict.ts` 合并展示顺序，桌面和 HTML 按适用断言判定结果。检查点的 `platform` 状态没有图像。无适用步骤时 `noApplicableSteps` 对应未执行设备，不能发起失败重跑。
 
 `src/automation/clientIdentity.ts` 统一生成 `phone.<uuid>` 交互身份和 `phone.workflow.<uuid>` 脚本身份，同步点击也用后者。服务鉴权和 v1 请求校验通过后按 `clientId` 识别角色，供请求上下文和租约复用。角色不作为请求字段或授权凭证。`sessions.ts` 拒绝竞争的脚本和其他输入，用户手动接管后停止余下的自动输入。iPhone 自动启动视频、断线恢复和解码失败回退通过 `AutomationWindowObserver.automaticVideo` 进入同一设备队列。只有用户输入或手动切换视频才走 `input` 触发接管。

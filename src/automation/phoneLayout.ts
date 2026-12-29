@@ -3,6 +3,7 @@ import { DOMParser } from '@xmldom/xmldom'
 import { createHash } from 'node:crypto'
 import { AutomationFault, isRecord, MAX_REQUEST_BYTES } from '../common/automation/protocol'
 import type { PhonePlatform } from '../common/automation/phone'
+import type { ControlSelector } from '../common/automation/workflowProject'
 import { compatibleFrame, frameBounds, projectedTap, type TapFrame } from './phoneHit'
 
 export type Bounds = [number, number, number, number]
@@ -13,6 +14,7 @@ interface NodeInfo {
   key: string
   enabled: boolean
   availabilityUnknown?: boolean
+  inResourceApp?: boolean
   actionable: boolean
   checked?: boolean
   focused?: boolean
@@ -83,11 +85,43 @@ const portableRole =
   /^(?:Button|ImageButton|ToggleButton|CheckBox|Switch|SwitchCompat|RadioButton|MenuItem|Tab|TabItem|Link|Cell|Segment|Toggle|Text|TextView|StaticText|LinearLayout|FrameLayout|RelativeLayout|ConstraintLayout|Row|Column|ListItem)$/
 const xmlRect = /^\[\s*(-?\d+),\s*(-?\d+)\s*\]\[\s*(-?\d+),\s*(-?\d+)\s*\]$/
 
+interface WaitLookup {
+  gone?: ControlSelector | string
+  present: boolean
+  hasContent: boolean
+  hasAppContent?: boolean
+}
+
+// Absence must include static indicators, disabled controls and secondary
+// accessibility labels. The numbered observation omits some of these.
+function inspectVisible(wait: WaitLookup, node: NodeInfo, labels: unknown[], resourceId?: string) {
+  const target = wait.gone
+  if (!target || node.hidden) return
+  if (typeof target !== 'string' && 'resourceId' in target) {
+    if (target.resourceId === resourceId) wait.present = true
+    return
+  }
+  const texts = labels.map(value => clean(value, 121)).filter(Boolean)
+  if (texts.some(text => text.length > 120)) unavailable()
+  if (typeof target === 'string') {
+    if (texts.some(text => text.toLowerCase().includes(target))) wait.present = true
+    return
+  }
+  if (target.label !== undefined && !texts.includes(target.label)) return
+  if (!target.role || node.role === target.role) wait.present = true
+  // A wrapper (including a non-interactive mask) can carry its label on
+  // a child. Keep waiting while the selected role encloses that label.
+  if (target.label && target.role) {
+    for (let parent = node.parent; parent && !wait.present; parent = parent.parent)
+      if (parent.role === target.role) wait.present = true
+  }
+}
+
 interface Lookup {
   resourceId?: string
   controlTap?: boolean
   comparison?: ComparisonLookup
-  wait?: boolean
+  wait?: WaitLookup
 }
 
 function xmlLayout(
@@ -118,6 +152,7 @@ function xmlLayout(
   const nodes: NodeInfo[] = []
   const parents = new Map<object, NodeInfo>()
   let reliable = true
+  const resourceApp = wait?.gone && resourceId?.split(':')[0]
   const android: PhoneLayout['android'] =
     resourceId && platform === 'android' && root.tagName === 'hierarchy' && root.hasAttribute('rotation')
       ? { fingerprint: createHash('sha256').update(source).digest('hex'), id: resourceId }
@@ -126,7 +161,7 @@ function xmlLayout(
     const get = (key: string) => el.getAttribute(key) ?? ''
     if ((comparison || wait) && el.hasAttribute('truncated') && !/^(?:false|0)$/i.test(get('truncated'))) unavailable()
     if (wait && el.hasAttribute('incomplete') && !/^(?:false|0)$/i.test(get('incomplete'))) unavailable()
-    if (comparison && ['password', 'isPassword', 'editable', 'isEditable'].some(
+    if ((comparison || wait?.gone) && ['password', 'isPassword', 'editable', 'isEditable'].some(
       key => el.hasAttribute(key) && !/^(?:true|false|0|1)$/i.test(get(key)),
     )) unavailable()
     if (
@@ -144,6 +179,7 @@ function xmlLayout(
     const role = controlRole(name.slice(name.lastIndexOf('.') + 1), controlTap) || 'View'
     const type = get('resource-id') || get('id') || get('key')
     const coords = xmlRect.exec(get('bounds'))
+    if (wait?.gone && el.hasAttribute('bounds') && !coords) unavailable()
     const clickable = get('clickable')
     const password = [get('password'), get('isPassword')].some(v => /^(true|1)$/i.test(v))
     const editable = [get('editable'), get('isEditable')].some(v => /^(true|1)$/i.test(v))
@@ -162,6 +198,7 @@ function xmlLayout(
       bounds: coords ? (coords.slice(1).map(Number) as Bounds) : undefined,
       enabled: parent?.enabled !== false && get('enabled') !== 'false',
       availabilityUnknown: wait && !get('enabled'),
+      inResourceApp: resourceApp ? get('package') === resourceApp : undefined,
       actionable:
         clickable === 'true' || get('editable') === 'true' || (clickable !== 'false' && actions.test(role)),
       checked: get('checkable') === 'true' ? get('checked') === 'true' : undefined,
@@ -172,6 +209,8 @@ function xmlLayout(
     // Count even hidden, disabled and co-located duplicates before building
     // the numbered list. A resource ID must belong to the foreground package.
     const id = get('resource-id')
+    if (wait?.gone) inspectVisible(wait, node, password ? [] :
+      [get('text'), get('description'), get('content-desc'), get('accessibilityText')], id)
     const resource = android && id === android.id ? android : comparison?.resources.get(id)
     if (resource) {
       if (resource.target) resource.target = 'ambiguous'
@@ -211,6 +250,7 @@ function iosLayout(source: string, { controlTap, comparison, wait }: Lookup) {
     }
     const depth = Number(item.depth ?? 0)
     if (!Number.isInteger(depth) || depth < 0 || depth > 128) unavailable()
+    if (wait?.gone && 'depth' in item && !Number.isInteger(item.depth)) unavailable()
     if ((comparison || wait) && (item.truncated || item.incomplete || depth > ancestors.length || !item.type.trim() ||
         ['label', 'name'].some(key => key in item && typeof item[key] !== 'string'))) unavailable()
     ancestors.length = depth
@@ -243,6 +283,7 @@ function iosLayout(source: string, { controlTap, comparison, wait }: Lookup) {
       actionable: actions.test(role) || role === 'TextView',
       focused: item.focused === true || undefined,
     }
+    if (wait?.gone) inspectVisible(wait, node, role === 'SecureTextField' ? [] : [item.label, item.name])
     if (comparison) {
       const rawLabel = typeof item.label === 'string' && item.label.trim() ? item.label : item.name
       comparison.observe(role, node.sensitive && typeof rawLabel === 'string' ? rawLabel : label, !!node.sensitive)
@@ -271,13 +312,22 @@ export function phoneControlLayout(platform: PhonePlatform, result: unknown, loo
 }
 
 // A polling sample cannot use the best-effort, shortened observation list
-// to establish uniqueness. Reject malformed or partial trees as a whole.
-export function phoneWaitLayout(platform: PhonePlatform, result: unknown, resourceId?: string) {
+// to establish uniqueness or absence. Reject partial trees as a whole.
+export function phoneWaitLayout(
+  platform: PhonePlatform, result: unknown, resourceId?: string, gone?: ControlSelector | string,
+): PhoneLayout | 'empty' | 'incomplete' | 'present' | 'wrong-app' {
   try {
-    const layout = parseLayout(platform, result, { controlTap: true, wait: true, resourceId })
-    if (!layout.truncated && layout.hitboxes && (layout.text.length || layout.regions?.length)) return layout
+    const wait: WaitLookup = { gone, present: false, hasContent: false }
+    const layout = parseLayout(platform, result, { controlTap: true, wait, resourceId })
+    if (layout.truncated || !layout.hitboxes || (resourceId && !layout.android)) return 'incomplete'
+    if (wait.present) return 'present'
+    if (gone ? !wait.hasContent : !layout.text.length && !layout.regions?.length) return 'empty'
+    // A resumed activity can be behind a system dialog. Its package must
+    // also own visible page content in the sampled hierarchy.
+    if (gone && resourceId && !wait.hasAppContent) return 'wrong-app'
+    return layout
   } catch {
-    // The next sample may contain a complete tree.
+    return 'incomplete'
   }
 }
 
@@ -334,6 +384,7 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
     // A visible control with missing or clipped bounds might cover the
     // proposed center even if excluded from the numbered list.
     if (!node.bounds) {
+      if (lookup.wait?.gone && node.label) unavailable()
       if ((android || lookup.controlTap) && node.actionable) unavailable()
       if (region) hitboxes = undefined
       continue
@@ -348,9 +399,16 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
       right > width ||
       bottom > height
     ) {
+      if (lookup.wait?.gone) unavailable()
       if ((android || lookup.controlTap) && node.actionable) unavailable()
       if (region) hitboxes = undefined
       continue
+    }
+    const wait = lookup.wait
+    if (wait?.gone && !/^(?:hierarchy|Root|Application|Window)$/i.test(node.role) &&
+        ((node.label && node.role !== 'SecureTextField') || (typeof wait.gone !== 'string' && node.actionable))) {
+      wait.hasContent = true
+      if (node.inResourceApp) wait.hasAppContent = true
     }
     if (node.label) {
       if (node.label.length > 120) {

@@ -47,6 +47,8 @@ Preconditions:
 
 - **等待控件可点击**　在控件修复后的模拟 iPhone 上，`wait-clickable-timeout-en` 用两个同类型按钮验证超时跳过点击。`wait-clickable-add-en` 在英文浅色下添加别名等待，切换中文深色后编辑并校验上限，检查 `wait-clickable-invalid-zh`，按 Esc 恢复焦点。`wait-clickable-executed-zh` 核对仅 iOS、3000 毫秒、已执行且未验证，复制报告并检查两次运行均零输入。
 
+- **等待文字或控件消失**　`wait-gone-add-zh` 在中文深色下添加控件别名，`wait-gone-present-zh` 核对遮罩仍在时超时，跳过后续点击。切换英文浅色，在 `wait-gone-edit-en` 改为文字，保留 iOS 限定，`wait-gone-executed-en` 核对首次可见、随后消失，至少读取两次层级，零输入且未验证业务结果。
+
 - **坐标风险**　在控件修复后重新启动，选择模拟 Pixel，导入带项目、控件别名、iOS 限定点击和横屏坐标的脚本，追加录制一次 Continue。点「运行 / 回放」，英文浅色和中文深色下列表都应仅显示第 3、4 步，分别提示方向冲突和 Continue 按钮建议。用 Tab、Esc 与取消按钮检查焦点和原稿。编辑第 4 步采用建议，核对项目与别名不变，撤销后重新采纳。移除横屏和别名步骤后，确认没有设备命令。再次运行，`coordinate-repaired` 只应点击上移后的 (540, 1600)，原坐标 (540, 1800) 已是 Cancel。另导入指向新中心的坐标，确认无原录制建议，明确保留后才多一次点击，`coordinate-kept` 核对坐标不变。
 
 ## Gotchas

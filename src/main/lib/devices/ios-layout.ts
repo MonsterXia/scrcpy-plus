@@ -15,7 +15,7 @@ export function parseIosLayout(root: unknown): IosLayoutElement[] {
     const element: IosLayoutElement = { type: type.slice(0, 128), depth }
     // Preserve incompleteness through the flattened WDA transport. A partial
     // subtree cannot establish that a mapped control is absent.
-    if ((value as Record<string, unknown>).truncated || type.length > 128 ||
+    if ((value as Record<string, unknown>).truncated || (value as Record<string, unknown>).incomplete || type.length > 128 ||
         [name, label].some(text => text != null && (typeof text !== 'string' || text.length > 512)))
       element.incomplete = true
     if (typeof name === 'string' && name) element.name = name.slice(0, 512)

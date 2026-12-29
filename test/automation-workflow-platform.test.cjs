@@ -416,6 +416,23 @@ test('a one-off USB selection with an emulator-like serial cannot be retargeted 
   assert.equal(borrowed.calls.filter(([op]) => op === 'sessions.release').length, 1)
 })
 
+test('phone_parallel pins a borrowed connection for unscoped loading text and rejects a replacement', async t => {
+  let replace = false
+  const f = setup(t, ['view'], (op, inventory) => {
+    if (op === 'layout.dump' && replace) inventory[0].androidAttachment++
+  })
+  await f.observe(android)
+  const wait = () => f.mcp('phone_parallel', {
+    devices: [android], image: false, step: { action: 'wait_gone', text: 'Loading', timeoutMs: 1000 },
+  })
+  assert.equal((await wait()).passed, true)
+  replace = true
+  const result = await wait()
+  assert.equal(result.passed, false)
+  assert.equal(result.results[0].steps[0].waitReason, 'disconnected')
+  assert.equal(f.calls.filter(([op]) => op === 'sessions.start').length, 1)
+})
+
 test('a platform-scoped action needs an identifiable connection even when the key matches', async t => {
   const f = setup(t, ['view', 'input'])
   delete f.inventory[0].connectionId
