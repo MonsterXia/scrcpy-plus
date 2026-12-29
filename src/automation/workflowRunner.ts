@@ -3,7 +3,7 @@ import { AutomationFault, checkContext, FrameGenerationChanged, isRecord, MAX_IM
 import type { DeviceReport, StepReport, WorkflowReport, WorkflowRun } from '../common/automation/workflow'
 import type { DeviceTiming, FailureImage, MissingImage, ReadCheckpoint, StepTiming, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
 import { appliesTo, phonePlatforms, type PhonePlatform } from '../common/automation/phone'
-import { PhoneController, type PhonePresentation } from './phone'
+import { PhoneController, type PhonePresentation, type StepObserver } from './phone'
 import type { PhoneRequest, WorkflowTarget } from './phoneSession'
 import { MissingTapTarget, StepFailure } from './phoneSteps'
 import { WaitFailure } from './phoneWait'
@@ -16,6 +16,10 @@ interface RunContext {
   signal: AbortSignal
 }
 interface BatchOptions extends RunContext {
+  pages?: {
+    device: string
+    sample(index: number, phase: 'before' | 'after', ...args: Parameters<StepObserver>): Promise<void>
+  }
   timings?: Map<string, DeviceTiming>
   missingTargets?: Set<number>
   failureImages?: FailureImage[]
@@ -193,7 +197,7 @@ async function executeBatch(
             checkContext({ clientId: '', deadline, signal })
             phone = controller(device)
             // Keep the initial attachment through acquisition. An excluded device takes no lease.
-            if (pinTarget) {
+            if (pinTarget || options.pages?.device === device) {
               target ??= await phone.workflowTarget(device, deadline, signal)
               result.platform = target.platform
               while (last >= 0 && !appliesTo(steps[last], result.platform)) last--
@@ -214,6 +218,8 @@ async function executeBatch(
           if (!result.steps.length) timeline?.start(device)
           const image = run.image && i === last
           const screen: Record<string, unknown> | undefined = await phone.step(step, {
+            before: options.pages?.device === device
+              ? (...args) => options.pages!.sample(entry.index, 'before', ...args) : undefined,
             mark: timing ? phase => { phases[phase] = Date.now() } : undefined,
             target,
             project: run.script.project,
@@ -264,6 +270,7 @@ async function executeBatch(
           }
         }
         if (i === last && entry.ok) timeline?.stop(device)
+        const completedAt = Date.now()
         if (checkpoints && (entry.code === 'CANCELLED' || (entry.ok && signal.aborted))) {
           // Preserve earlier shots, including the outcome of any completed failure diagnostics.
           for (const [step, group] of checkpoints.groups) {
@@ -278,6 +285,13 @@ async function executeBatch(
         result.skipped--
         options.progress?.(index, entry.index)
         if (!entry.ok) return result
+        const pages = options.pages
+        // A slow optional checkpoint cannot establish an immediate destination.
+        if (pages?.device === device && phone && !signal.aborted && Date.now() - completedAt <= 1200)
+          await phone.afterStep(device, Math.min(deadline, Date.now() + 5000), signal,
+            async (...args) => {
+              if (Date.now() - completedAt <= 1200) await pages.sample(entry.index, 'after', ...args)
+            }).catch(() => undefined)
       }
       if (result.steps.length) result.passed = true
       else result.noApplicableSteps = true

@@ -229,6 +229,199 @@ test('checkpoint anchors require continuous ownership and the same painted geome
   await f.controller.sessions.release(sessionId, leaseId, ctx(client))
 })
 
+test('page reads pin the existing workflow lease and painted target without opening or discovering a device', async () => {
+  const { pageConnection } = load('src/common/automation/pageMap.ts')
+  const phone = { ...target, connectionId: 'a', state: 'ready', transport: 'usb', androidAttachment: 6 }
+  const f = fixture(phone)
+  const { controller } = f
+  let current = { ...phone }
+  controller.options.current = () => current
+  const owner = { ...ctx('local-runner'), clientRole: 'workflow' }
+  const { sessionId, leaseId } = await controller.start(phone.key, owner)
+  controller.options.discover = controller.options.open = assert.fail
+  let pending, bound
+  const calls = []
+  const reader = (context = owner) => controller.pageReader(sessionId, context, selected => {
+    bound = selected
+    return {
+      current: () => true,
+      async read(op, c) {
+        assert.equal(c.deadline, owner.deadline)
+        assert.equal(c.clientId, owner.clientId)
+        c.checkWorkflowTarget()
+        calls.push([op, selected.androidAttachment])
+        return pending?.promise ?? op
+      },
+    }
+  })
+  assert.equal(reader(), undefined)
+  const win = f.windows[0]
+  f.present(win)
+  assert.equal(controller.sessions.hasGui(sessionId), false)
+  assert.equal(reader(ctx()), undefined)
+  assert.throws(() => reader({ ...owner, clientId: 'other' }), { code: 'UNAUTHORIZED' })
+  const first = reader()
+  assert.notEqual(bound, phone)
+  assert.equal(first.connection, pageConnection([phone], phone.key))
+  assert.equal(await first.top(owner.signal), 'apps.top')
+  current = { ...phone, androidAttachment: 7 }
+  await assert.rejects(first.read(owner.signal), { code: 'NOT_FOUND' })
+  assert.equal(reader(), undefined)
+  current = { ...phone }
+  assert.equal(first.current(), false)
+  pending = Promise.withResolvers()
+  const second = reader()
+  const read = second.read(owner.signal)
+  phone.androidAttachment++
+  assert.equal(bound.androidAttachment, 6)
+  pending.resolve('obsolete hierarchy')
+  await assert.rejects(read, { code: 'NOT_FOUND' })
+  phone.androidAttachment--
+  const third = reader()
+  f.report(win, 'starting')
+  f.present(win, 2)
+  await assert.rejects(third.top(owner.signal), { code: 'NOT_FOUND' })
+  assert.deepEqual(calls, [['apps.top', 6], ['layout.dump', 6]])
+  await controller.sessions.release(sessionId, leaseId, owner)
+})
+
+test('lease release, manual takeover and cancellation retire an in-flight page read', async () => {
+  for (const cause of ['release', 'manual', 'stop', 'sample']) {
+    const phone = { ...target, connectionId: 'a', state: 'ready', transport: 'usb', androidAttachment: 6 }
+    const f = fixture(phone)
+    const { controller } = f
+    const stop = new AbortController(), sample = new AbortController()
+    const owner = { ...ctx('local-runner'), signal: stop.signal, clientRole: 'workflow' }
+    const { sessionId, leaseId } = await controller.start(phone.key, owner)
+    f.present(f.windows[0])
+    f.windows[0].hook.guiOpened()
+    const gate = Promise.withResolvers()
+    let signal
+    const reader = controller.pageReader(sessionId, owner, () => ({
+      current: () => true,
+      read(_op, c) { signal = c.signal; return gate.promise },
+    }))
+    const result = reader.read(sample.signal)
+    if (cause === 'release') {
+      await controller.sessions.release(sessionId, leaseId, owner)
+      assert.notEqual((await controller.start(phone.key, owner)).leaseId, leaseId)
+    } else if (cause === 'manual') controller.sessions.manualInput(phone.key)
+    else if (cause === 'stop') stop.abort()
+    else sample.abort()
+    assert.equal(signal.aborted, true)
+    gate.resolve('obsolete layout')
+    await assert.rejects(result, { code: cause === 'release' ? 'UNAUTHORIZED' : 'CANCELLED' })
+    assert.equal(reader.current(), false)
+    await controller.sessions.terminate(sessionId)
+  }
+})
+
+function pageRuntime(f, getCurrentDevice, adapters) {
+  f.controller.options.current = getCurrentDevice
+  const { createAutomationRuntime } = load('src/main/automation/runtime.ts', {
+    electron: { ipcMain: { handle() {} } },
+    './controller': { AutomationController: class { constructor() { return f.controller } } },
+    '../window/mergedMirrors': {}, '../window/main': {},
+    '../window/nativeMirror': { nativeMirrors: { setAutomationHooks() {} } },
+    '../window/screencast': { setAutomationHooks() {} },
+    '../lib/devices': { getDevices: assert.fail, getCurrentDevice },
+    './adapters/iosTools': { createIosTools: () => ({ tools: {} }) },
+    './adapters/webTools': { harmonyWebTools: {} },
+    './adapters/usbPorts': { createUsbPorts: () => ({ tools: {} }) },
+    './adapters/androidTools': { androidTools: {} },
+    '../lib/hdc': {}, '../lib/hdc/port': {}, '../lib/hdc/hilog': {}, '../lib/hdc/uitest': {},
+    '../lib/hdc/base': {}, '../lib/hdc/bundle': {}, '../lib/hdc/screencastInput': {},
+    '../lib/hdc/captureSessions': { setCaptureInputGate() {} },
+    ...adapters,
+  })
+  return createAutomationRuntime('fixture', 'test')
+}
+
+test('runtime page handlers borrow the original Android attachment and invalidate a cached page before a GUI tap', async () => {
+  const { RecordingLayouts } = load('src/main/automation/recordingLayout.ts')
+  const { pageConnection } = load('src/common/automation/pageMap.ts')
+  const phone = { ...target, connectionId: 'a', state: 'ready', transport: 'usb', androidAttachment: 6 }
+  const f = fixture(phone)
+  let current = { ...phone }
+  const reads = []
+  const runtime = pageRuntime(f, () => current, {
+    './adapters/androidTools': { androidTools: {
+      async 'apps.top'(_params, _c, selected) {
+        reads.push(['top', selected.androidAttachment])
+        return { name: 'org.example' }
+      },
+      async 'layout.dump'(params, _c, selected) {
+        assert.deepEqual(params, { device: phone.key, withDisplay: true })
+        reads.push(['layout', selected.androidAttachment])
+        return {
+          artifact: { mimeType: 'application/xml', width: 2, height: 3 },
+          bytes: Buffer.from('<hierarchy rotation="0"><node package="org.example" class="Button" text="Next" bounds="[0,0][2,3]"/></hierarchy>'),
+        }
+      },
+    } },
+  })
+  const owner = { ...ctx('local-runner'), clientRole: 'workflow' }
+  const { sessionId, leaseId } = await f.controller.start(phone.key, owner)
+  f.present(f.windows[0])
+  const reader = runtime.pageReader(sessionId, owner)
+  await reader.top(owner.signal)
+  await reader.read(owner.signal)
+  assert.deepEqual(reads.splice(0), [['top', 6], ['layout', 6]])
+  f.windows[0].hook.guiOpened()
+  await f.controller.sessions.release(sessionId, leaseId, owner)
+  const grant = { app: 'org.example', platform: 'android', device: phone.key, connection: pageConnection([phone], phone.key) }
+  const layouts = new RecordingLayouts(phone.key, runtime.recordingSource, false, grant)
+  await layouts.refresh()
+  assert.deepEqual(reads, [['top', 6], ['layout', 6], ['top', 6]])
+  current = { ...phone, androidAttachment: 7 }
+  const layout = layouts.take()
+  assert.ok(layout.page.sample.key)
+  assert.equal(layout.target(0.5, 0.5, f.windows[0].meta), undefined)
+  layouts.afterAction(0, layout.page)
+  assert.deepEqual(layouts.releasePageMap().pairs.get(0), { before: { missing: 'changed' } })
+  assert.equal(runtime.recordingSource(phone.key).current(), true)
+  await f.controller.sessions.terminate(sessionId)
+})
+
+test('a replaced Harmony route or iOS USB connection cannot supply a workflow page', async () => {
+  for (const platform of ['harmony', 'ios']) {
+    const phone = { platform, key: platform === 'ios' ? 'ios:abcd1234' : 'abcd1234', connectionId: 'abcd1234',
+      connectionGeneration: 2, transport: 'usb', state: 'ready' }
+    const revision = Symbol()
+    const f = fixture(phone, () => revision)
+    const hdc = new AbortController()
+    let iosCurrent = true
+    const calls = []
+    const runtime = pageRuntime(f, () => phone, {
+      '../lib/hdc/base': { bindHdcRoute(key, generation) {
+        assert.deepEqual([key, generation], [phone.key, 2])
+        return { signal: hdc.signal, assertCurrent() { hdc.signal.throwIfAborted() } }
+      } },
+      '../lib/hdc/bundle': { getTopBundle: async () => { calls.push('harmony'); return { name: 'org.example' } } },
+      '../lib/devices/ios-usbmux': { async isCurrentIos(key, generation) {
+        assert.deepEqual([key, generation], [phone.key, 2])
+        return iosCurrent
+      } },
+      './adapters/iosTools': { createIosTools: () => ({ tools: {
+        async 'apps.top'() { calls.push('ios'); return { name: 'org.example' } },
+        async 'layout.dump'() { iosCurrent = false; return 'late' },
+      } }) },
+    })
+    const owner = { ...ctx('local-runner'), clientRole: 'workflow' }
+    const { sessionId } = await f.controller.start(phone.key, owner)
+    f.present(f.windows[0])
+    const reader = runtime.pageReader(sessionId, owner)
+    assert.deepEqual(await reader.top(owner.signal), { name: 'org.example' })
+    hdc.abort()
+    await assert.rejects(reader.read(owner.signal), { code: 'NOT_FOUND' })
+    assert.equal(reader.current(), false)
+    iosCurrent = true
+    await assert.rejects(reader.top(owner.signal), { code: 'NOT_FOUND' })
+    assert.deepEqual(calls, [platform])
+    await f.controller.sessions.terminate(sessionId)
+  }
+})
+
 test('checkpoint requires the same workflow lease and a post-step frame, including on a hidden mirror', async () => {
   const f = fixture()
   const client = 'phone.workflow.' + require('node:crypto').randomUUID()

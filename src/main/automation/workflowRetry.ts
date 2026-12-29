@@ -6,6 +6,8 @@ import type { PhonePlatform } from '../../common/automation/phone'
 import type { WorkflowRun, WorkflowReport } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
 import type { SmokePlan } from './deploymentSmoke'
+import { pageConnection } from '../../common/automation/pageMap'
+import type { WorkflowPages } from './workflowPages'
 
 // Only the latest execution can authorize a retry. Retain neither variable
 // bindings nor screen or hierarchy data. Only service discovery grants identity.
@@ -23,7 +25,7 @@ export class WorkflowRetry {
   }
 
   begin(run: WorkflowRun, retryOf: unknown, call: PhoneRequest, groupConnections?: unknown, variableTargets?: unknown,
-    deployment?: SmokePlan) {
+    deployment?: SmokePlan, pages?: WorkflowPages) {
     const selected = new Map<string, string>()
     // Legacy single-group requests predate connection previews. Per-device
     // bindings must always be tied to the connections that were previewed.
@@ -35,6 +37,10 @@ export class WorkflowRetry {
         if (typeof fingerprint !== 'string' || !fingerprint) invalid()
         selected.set(device, fingerprint)
       }
+    }
+    if (pages) {
+      if (selected.has(pages.device) && selected.get(pages.device) !== pages.grant.connection) invalid()
+      selected.set(pages.device, pages.grant.connection)
     }
     if (groupConnections !== undefined && (!Array.isArray(groupConnections) ||
         groupConnections.length !== run.devices.length ||
@@ -80,6 +86,9 @@ export class WorkflowRetry {
     const requestFor = (device: string): PhoneRequest => {
       const devices = (inventory: unknown) => isRecord(inventory) ? inventory.devices : undefined
       const expected = selected.get(device)
+      const mapping = pages?.device === device
+      const dispatch = mapping ? pages.watch(call) : call
+      const selection = mapping ? pageConnection : variableTarget
       let initial = smoke ? bindWorkflowTarget(smoke.targets, device) : bindings.get(device)
       if (smoke && !initial) invalid()
       const revoke = () => {
@@ -96,7 +105,7 @@ export class WorkflowRetry {
         const targets = devices(inventory)
         try {
           initial?.check(targets)
-          if (expected && variableTarget(targets, device) !== expected) changed()
+          if (expected && selection(targets, device) !== expected) changed()
         } catch (error) {
           revoke()
           throw error
@@ -116,9 +125,9 @@ export class WorkflowRetry {
         // The phone can reconnect after acquisition, including while a step
         // waits for a frame. Recheck the preview before sending each value.
         const writing = operation.startsWith('input.') || operation === 'apps.start'
-        if (writing && (retryOf !== undefined || group || (expected && (!initial || operation === 'input.text'))))
+        if (writing && (mapping || retryOf !== undefined || group || (expected && (!initial || operation === 'input.text'))))
           await confirm(context)
-        const result = await call(operation, params, context).catch(error => {
+        const result = await dispatch(operation, params, context).catch(error => {
           // The queue, adapter discovery or the transport can still reject
           // the original attachment after a successful devices.list.
           if (operation === 'devices.list') revoke()
@@ -139,11 +148,12 @@ export class WorkflowRetry {
             // devices. Reject a different or ambiguous ready target before leasing.
             if (expected && Array.isArray(targets) &&
                 targets.some(d => isRecord(d) && d.key === device && d.state === 'ready') &&
-                variableTarget(targets, device) !== expected) changed()
+                selection(targets, device) !== expected) changed()
             initial = bindWorkflowTarget(targets, device)
           }
           if (retryOf !== undefined && (initial?.status !== 'stable' || initial.connection !== allowed.get(device)))
             changed()
+          if (mapping && initial && initial.platform !== pages.grant.platform) changed()
           if (initial) platforms.set(device, initial.platform)
         } else if (group && (operation === 'sessions.get' || operation === 'layout.dump' ||
           operation === 'apps.top' || operation === 'apps.list' || operation === 'apps.info')) {

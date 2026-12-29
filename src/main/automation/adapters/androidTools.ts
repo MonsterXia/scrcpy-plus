@@ -83,7 +83,7 @@ export const androidTools: TargetTools = {
     if (!info) throw new AutomationFault('UNAVAILABLE', 'Application metadata is unavailable')
     return automationAppInfo(info)
   },
-  'apps.top': (_p, c, target) => waitForRead(c, () => androidGetTopBundle(target.key)),
+  'apps.top': (_p, c, target) => waitForRead(c, () => androidGetTopBundle(androidAttachmentTarget(target), c.signal)),
   'files.list': (p,c,target) => listShellDirectory(p, command =>
     withAndroidAdb(target.key, async adb =>
       (await readAndroidShellOutput(adb, command, MAX_REQUEST_BYTES, c.deadline - Date.now(), c.signal)).toString('utf8'), c.signal)),
@@ -116,10 +116,11 @@ export const androidTools: TargetTools = {
   'logs.capture': (p, c, target) => waitForRead(c, () => withAndroidAdb(target.key, adb =>
     captureLogcat(adb, Number(p.durationMs ?? 5000), Number(p.maxBytes ?? 1048576), c))),
   'layout.dump': async (p, c, target) => waitForRead(c, async () => {
-    const xml = Buffer.from(await androidDumpLayout(target.key, MAX_REQUEST_BYTES, c.signal))
+    const selected = androidAttachmentTarget(target)
+    const xml = Buffer.from(await androidDumpLayout(selected, MAX_REQUEST_BYTES, c.signal))
     if (!p.withDisplay) return workspaceArtifact('application/xml', xml)
     checkContext(c)
-    const output = await withAndroidAdb(target.key, adb =>
+    const output = await withAndroidAdb(selected, adb =>
       readAndroidShellOutput(adb, 'wm size', 4096, c.deadline - Date.now(), c.signal), c.signal)
     // UI Automator can omit status/navigation bars. Use the active override if present.
     const size = [...output.toString().matchAll(/(?:Physical|Override) size:\s*(\d+)x(\d+)/g)].at(-1)

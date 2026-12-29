@@ -16,6 +16,7 @@ import type {
 } from 'common/automation/desktopWorkflow'
 import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automation/workflow'
 import { workflowRequirements } from 'common/automation/workflowProject'
+import { appendRecording } from 'common/automation/pageMap'
 import { isAssertion } from 'common/automation/workflowVerdict'
 import { variableTarget } from 'common/automation/workflowRetry'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
@@ -45,6 +46,8 @@ import { WorkflowHistoryDialog } from './WorkflowHistory'
 import DeploymentDialog from './DeploymentDialog'
 import { LayoutComparison } from './LayoutComparison'
 import { WorkflowEntries } from './WorkflowEntries'
+import { usePageMap } from './usePageMap'
+import { PageMapButton } from './PageMapDialog'
 import Style from './AutomationPanel.module.scss'
 import { deviceLabels } from './deviceProfiles'
 import { receiveDuringRun, workflowLogFor, type WorkflowLog } from '../deviceLogs/workflowLogs'
@@ -67,22 +70,6 @@ const errorMessages = {
   uncertain: () => t('flowUncertain'),
 }
 
-function appendRecording(steps: WorkflowStep[], captured: WorkflowStep[]) {
-  const taken = new Set(variableNames(steps))
-  let i = 0
-  return [
-    ...steps,
-    ...captured.map((step) => {
-      if (step.action !== 'type') return step
-      let variable: string
-      do {
-        variable = 'input' + ++i
-      } while (taken.has(variable))
-      return { ...step, variable }
-    }),
-  ]
-}
-
 export default observer(function AutomationPanel({ active, targets, initial, sessions, setBusy }: Props) {
   const ready = targets.filter(
     (d) =>
@@ -92,6 +79,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [script, setScript] = useState<Workflow>({ version: 1, steps: [] })
   const group = useWorkflowGroup(active, initial, keys, targets, sessions, !script.reproduction)
   const { devices, select: setSelected } = group
+  const pages = usePageMap(active, script, devices, targets)
   const selectable = keys.filter(group.selectable)
   const stream = workflowLogFor(ready)
   const availableLog = stream && devices.includes(stream.device) ? stream : undefined
@@ -229,6 +217,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     clearResults()
     setPanel(undefined)
     const device = devices[0]
+    const pageMap = pages.take('recording', devices)
     try {
       const session = sessions.find((s) => s.deviceKey === device)
       const action = mirrorStartAction(session)
@@ -240,6 +229,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       const result = await main.phoneWorkflow({
         command: 'record',
         device,
+        ...(pageMap && { pageMap }),
         ...(recommendFor && recommendFor === recommendationTarget && { suggestAssertions: true }),
         capacity: maxSteps - steps.length,
       })
@@ -257,10 +247,11 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     revision.current++
     setPending(true)
     try {
-      const response = await main.phoneWorkflow({
-        command: discard ? 'discard' : 'finish',
+      const response = await main.phoneWorkflow(discard ? { command: 'discard' } : {
+        command: 'finish', ...(pages.recording() && { prefix: script }),
       })
       if (!valid(response)) return
+      pages.accept(discard ? undefined : response.pageTrace)
       setRecording(undefined)
       setRecommendFor(undefined)
       const captured = response.captured
@@ -286,6 +277,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   async function run(selected: string[], data: WorkflowBindings, retryOf?: number, deploymentId?: string) {
     if (busy || editing || !selected.length || !steps.length) return
     const smoke = !!deploymentId || (retryOf !== undefined && !!report?.results[0]?.smoke)
+    const pageMap = pages.take('workflow', smoke ? [] : selected)
     reset()
     clearResults()
     captureRequested.current = !smoke && captureFailures
@@ -313,6 +305,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       const result = await main.phoneWorkflow({
         command: 'run',
         devices: selected,
+        ...(pageMap && { pageMap }),
         ...(!smoke && retryOf === undefined && group.connections && { groupConnections: group.connections }),
         ...(deploymentId && { deploymentId }),
         retryOf,
@@ -329,6 +322,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         group.invalidate()
         setError('group')
       } else if (valid(result)) {
+        pages.accept(result.pageTrace)
         setHistoryFailed(!!result.historyFailed)
         setReport(result.report)
         setRunInfo(result.runInfo)
@@ -469,6 +463,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             </button>
             </>
           )}
+          {active && <PageMapButton pages={pages} targets={ready.filter(target => devices.includes(target.key))}
+            name={name} script={script} disabled={busy || editing} />}
           <button type="button" data-action="flow-history" aria-haspopup="dialog" disabled={busy}
             onClick={() => setShowHistory(true)}>
             {t('historyTitle')}

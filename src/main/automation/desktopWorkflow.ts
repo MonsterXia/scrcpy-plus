@@ -19,6 +19,8 @@ import { LayoutComparison } from './layoutComparison'
 import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
+import { pageGrant, recordedPages, WorkflowPages, type PageReaderFactory } from './workflowPages'
+import { appendRecording } from '../../common/automation/pageMap'
 import { RunRewinds, type PinRewind } from './runRewinds'
 import { parseSelections, WorkflowPerformance, type WorkflowSampler } from './workflowPerformance'
 import { WorkflowRepair } from './workflowRepair'
@@ -50,7 +52,8 @@ interface Dependencies {
   ready(): Promise<boolean>
   canRecord(device: string): boolean
   orientation?(device: string): Point['orientation']
-  recordingSource?(device: string): RecordingSource | undefined
+  recordingSource?(device: string, forPages?: boolean): RecordingSource | undefined
+  pageReader?: PageReaderFactory
   recorder: MirrorRecording
   store: LibraryStore
 }
@@ -309,7 +312,7 @@ export class DesktopWorkflow {
         case 'edit-folder':
           return workflowLibrary(this.deps.store, value)
         case 'record': {
-          fields(value, 'device', 'capacity', 'suggestAssertions')
+          fields(value, 'device', 'capacity', 'suggestAssertions', 'pageMap')
           if (value.suggestAssertions !== undefined && typeof value.suggestAssertions !== 'boolean') invalid()
           const { capacity = maxSteps } = value
           if (
@@ -321,6 +324,8 @@ export class DesktopWorkflow {
             invalid()
           if (this.running || recorder.status || this.comparison.busy) throw new AutomationFault('BUSY', 'Busy')
           const [device] = parseDevices([value.device])
+          const grant = pageGrant(value.pageMap, [device])
+          if (grant && (grant.platform === 'ios' || !this.deps.recordingSource)) invalid()
           if (!this.deps.canRecord(device)) throw new AutomationFault('UNAVAILABLE', 'Open a mirror first')
           this.retries.clear()
           this.repairs.clear()
@@ -332,16 +337,26 @@ export class DesktopWorkflow {
           this.rewind?.clear()
           this.rewind = undefined
           const source = this.deps.recordingSource
-          const layouts = source && new RecordingLayouts(device, source, value.suggestAssertions === true)
+          const layouts = source && new RecordingLayouts(device, source, value.suggestAssertions === true, grant)
           recorder.start(device, capacity, layouts)
           return { recording: recorder.status }
         }
         case 'finish':
         case 'discard': {
-          fields(value)
+          if (value.command === 'finish') fields(value, 'prefix')
+          else fields(value)
+          const prefix = value.prefix
+          if (prefix !== undefined && (!isRecord(prefix) || !Array.isArray(prefix.steps) ||
+              prefix.steps.length >= maxSteps)) invalid()
           const capture = value.command === 'discard' ? recorder.finish() : await recorder.finishConfirmed()
           if (!capture || value.command === 'discard') return {}
+          const pages = capture.pageMap
+          const steps = isRecord(prefix) ? prefix.steps as typeof capture.script.steps : []
+          const appended = pages && capture.script.steps.length
+            ? parseWorkflow({ ...(isRecord(prefix) ? prefix : { version: 1 }),
+              steps: appendRecording(steps, capture.script.steps) }) : undefined
           return {
+            ...(pages && appended && { pageTrace: recordedPages(pages, appended, steps.length) }),
             captured: {
               skipped: capture.skipped,
               script: capture.script,
@@ -359,20 +374,23 @@ export class DesktopWorkflow {
           return { running: this.running?.status }
         case 'run': {
           fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets', 'requireAssertions',
-            'parallelism', 'captureFailures', 'checkpoint', 'checkpoints', 'retryOf', 'groupConnections', 'performance', 'deploymentId')
+            'parallelism', 'captureFailures', 'checkpoint', 'checkpoints', 'retryOf', 'groupConnections', 'performance', 'deploymentId', 'pageMap')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status || this.comparison.busy) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
+          const grant = pageGrant(value.pageMap, run.devices)
+          if (grant && !this.deps.pageReader) invalid()
+          const pages = grant && new WorkflowPages(grant, this.deps.pageReader!, run.script)
           const selections = parseSelections(value.performance, run.devices)
           const indices = checkpointSteps(value, run.script.steps.length)
           if (indices.length && !this.deps.readCheckpoint) invalid()
           if (value.deploymentId !== undefined && (value.retryOf !== undefined || !this.deps.deployment)) invalid()
           // Reject incompatible options before consuming a one-shot plan or its retry.
           if ((value.deploymentId !== undefined || this.retries.isSmokeRetry(value.retryOf)) &&
-              (value.groupConnections !== undefined || selections.length || indices.length || value.captureFailures)) invalid()
+              (value.groupConnections !== undefined || selections.length || indices.length || value.captureFailures || pages)) invalid()
           const deployment = value.deploymentId === undefined ? undefined : this.deps.deployment!.takeSmoke(value.deploymentId, run)
           const attempt = this.retries.begin(run, value.retryOf, this.deps.call, value.groupConnections,
-            value.variableTargets, deployment)
+            value.variableTargets, deployment, pages)
           this.repairs.clear()
           const output = this.exports
           this.reviews.discard()
@@ -410,6 +428,7 @@ export class DesktopWorkflow {
             if (selections.length)
               timeline = new WorkflowPerformance(attempt.id, selections, abort.signal, this.deps.createSampler)
             const options: Parameters<typeof runWorkflow>[1] = {
+              pages,
               timings,
               timeline,
               missingTargets,
@@ -464,6 +483,7 @@ export class DesktopWorkflow {
             }
             return {
               ...(historyFailed && { historyFailed }),
+              ...(pages && { pageTrace: pages.trace(run.script, report, runInfo) }),
               report,
               runInfo,
               timing,

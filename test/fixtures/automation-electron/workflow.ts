@@ -13,6 +13,7 @@ import { saveWorkflowReport } from '../../../src/main/automation/saveWorkflowRep
 import { mirrorRecording } from '../../../src/main/automation/mirrorRecording'
 import { deviceCapabilities } from '../../../src/common/automation/capabilities'
 import { workflowConnection } from '../../../src/common/automation/workflowRetry'
+import { pageConnection } from '../../../src/common/automation/pageMap'
 import type { ITarget, NativeMirrorInput } from '../../../src/common/types'
 
 export function simulate(inventory: ITarget[], audit: {
@@ -20,7 +21,10 @@ export function simulate(inventory: ITarget[], audit: {
 }, scratch: string) {
   const devices = inventory.filter((d) => d.state === 'ready')
   const timeline = process.env.PLUS_VERIFY_SCENE === 'run-timeline'
+  const mapping = process.env.PLUS_VERIFY_SCENE === 'page-map'
+  let route = 0
   const enabled = new Set(['sessions.start', 'layout.dump', 'screen.capture', 'apps.top', 'input.tap', 'input.text'])
+  if (mapping) enabled.add('input.key')
   for (const device of devices) {
     device.connectionId = device.key.slice(device.key.indexOf(':') + 1)
     if (device.platform === 'android') device.androidAttachment = 1
@@ -35,6 +39,18 @@ export function simulate(inventory: ITarget[], audit: {
   const translatedDevices = new Set<string>()
   const loading = new Set<string>()
   const size = { width: 1080, height: 2400 }
+  function layoutFor(index: number) {
+    const id = ['shop_home', 'shop_search', 'shop_detail'][index]
+    if (!id) throw Error('Unknown sample page')
+    return {
+      artifact: { mimeType: 'application/xml', ...size },
+      bytes: Buffer.from(`<hierarchy rotation="0">
+        <node class="Button" package="com.example.app" resource-id="com.example.app:id/${id}"
+          text="Continue" enabled="true" clickable="true" bounds="[140,1750][940,1850]"/>
+        <node class="EditText" editable="true" text="test@example.invalid" bounds="[0,100][480,150]"/>
+      </hierarchy>`),
+    }
+  }
   function screen(first: number) {
     const image = new PNG({ ...size })
     image.data.fill(255)
@@ -62,7 +78,7 @@ export function simulate(inventory: ITarget[], audit: {
     await mirrorRecording.observe(
       device,
       async () => {
-        if (assertionScene && input.type === 'touch' && input.action === 'up') recordedTap = true
+        if ((assertionScene || mapping) && input.type === 'touch' && input.action === 'up') recordedTap = true
       },
       (capture, time, layout) => capture.native(input, time, layout),
     )
@@ -154,6 +170,22 @@ export function simulate(inventory: ITarget[], audit: {
     ready: async () => true,
     orientation: () => 'portrait',
     canRecord: (key) => session.has(key),
+    pageReader: (key, context) => {
+      if (!mapping || key !== devices[0].key) throw Error('Unexpected page request')
+      const connection = pageConnection(devices, key)
+      return {
+        connection, platform: 'android',
+        current: () => !context.signal.aborted && connection === pageConnection(devices, key),
+        top: async () => {
+          audit.commands.push(['page-top', key])
+          return { name: 'com.example.app' }
+        },
+        read: async () => {
+          audit.commands.push(['page-read', key])
+          return layoutFor(route)
+        },
+      }
+    },
     recordingSource: (key) => {
       const win = session.get(key)
       if (!win || devices.find((device) => device.key === key)?.platform !== 'android') return
@@ -163,13 +195,24 @@ export function simulate(inventory: ITarget[], audit: {
         height: 2400,
         rotation: 0,
         current: () => win === session.get(key),
-        read: async () => ({
-          artifact: { mimeType: 'application/xml', width: 1080, height: 2400 },
-          bytes: Buffer.from(recordedTap ? nextPage('Ready Android') : `<hierarchy rotation="0">
-            <node class="Button" text="Continue" bounds="[140,1750][940,1850]"/>
-            <node class="Button" text="Cancel" bounds="[140,1950][940,2050]"/>
-          </hierarchy>`),
-        }),
+        connection: pageConnection(devices, key),
+        top: async () => {
+          if (mapping) audit.commands.push(['manual-top', key])
+          return { name: 'com.example.app' }
+        },
+        read: async () => {
+          if (mapping) {
+            audit.commands.push(['manual-read', key])
+            return layoutFor(recordedTap ? 1 : 0)
+          }
+          return {
+            artifact: { mimeType: 'application/xml', width: 1080, height: 2400 },
+            bytes: Buffer.from(recordedTap ? nextPage('Ready Android') : `<hierarchy rotation="0">
+              <node class="Button" text="Continue" bounds="[140,1750][940,1850]"/>
+              <node class="Button" text="Cancel" bounds="[140,1950][940,2050]"/>
+            </hierarchy>`),
+          }
+        },
       }
     },
     // Normal saves and repair copies must share one production library and
@@ -188,6 +231,7 @@ export function simulate(inventory: ITarget[], audit: {
       audit.commands.push([op, key])
       switch (op) {
         case 'sessions.start':
+          if (mapping) route = 0
           if (platform === 'ios') loading.add(key)
           return { deviceKey: key, platform, sessionId: key, leaseId: key }
         case 'sessions.wait':
@@ -207,6 +251,7 @@ export function simulate(inventory: ITarget[], audit: {
             bytes: translated ? shifted : screenshot,
           }
         case 'layout.dump': {
+          if (mapping) return layoutFor(route)
           logTime = Date.now()
           const ios = platform === 'ios'
           // Every iOS session starts with transient text. It is gone on the next read.
@@ -246,7 +291,16 @@ export function simulate(inventory: ITarget[], audit: {
         case 'input.text':
           if (params.text !== 'demo-binding') throw Error('Wrong variable')
           return { observationToken: 'text' }
+        case 'input.key':
+          if (!mapping || params.key !== 'back' || route !== 2) throw Error('Unexpected navigation')
+          route--
+          return { observationToken: 'back' }
         case 'input.tap':
+          if (mapping) {
+            if (params.x !== 540 || params.y !== 1800) throw Error('Unexpected map tap')
+            route++
+            return { observationToken: 'go' }
+          }
           if (typeof params.x === 'number' && typeof params.y === 'number')
             (audit.taps ??= []).push([params.x, params.y])
           if (params.x !== 540 || params.y !== (translated ? 1400 : 1600)) throw Error('Wrong coordinates')

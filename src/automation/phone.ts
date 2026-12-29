@@ -23,7 +23,9 @@ export interface PhonePresentation {
   ids?: { next: number }
 }
 
+export type StepObserver = (lease: PhoneLease, context: AutomationContext) => Promise<void>
 interface StepOptions {
+  before?: StepObserver
   mark?: (phase: 'delayStart' | 'delayEnd' | 'actionStart') => void
   target?: WorkflowTarget
   project?: WorkflowProject
@@ -98,6 +100,12 @@ export class PhoneController {
   }
   workflowTarget(device: string, deadline: number, signal: AbortSignal) {
     return this.exclusive(deadline, signal, c => this.session.workflowTarget(device, c))
+  }
+  async afterStep(device: string, deadline: number, signal: AbortSignal, observe: StepObserver) {
+    return this.exclusive(deadline, signal, async c => {
+      const lease = await this.session.ensure(device, c, true)
+      await observe(lease, c)
+    })
   }
   async evidence(device: string, deadline: number, signal: AbortSignal) {
     return this.exclusive(deadline, signal, async (c) => {
@@ -226,6 +234,12 @@ export class PhoneController {
         const id = mappedApp(options.project, target.app, lease.platform)
         if (!id) invalid('Missing project app mapping')
         return id
+      }
+      if (options.before) {
+        await options.before(lease, c)
+        checkContext(c)
+        await this.session.ensure(device, c, true, options.target)
+        checkContext(c)
       }
       options.mark?.('actionStart')
       const p: StepParams = { device, image }

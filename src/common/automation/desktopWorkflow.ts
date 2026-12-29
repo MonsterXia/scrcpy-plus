@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { PageGrant, PageTrace } from './pageMap'
 import type { AutomationContext, ErrorCode } from './protocol'
 import type { ComparisonFrame, FrameMetadata } from './frames'
 import type { RewindFrameResult } from '../runRewind'
@@ -117,8 +118,9 @@ export type WorkflowCommand =
       omitted?: 'released' | 'broken'
     }
   | { command: 'preview-report' | 'save-report'; runId: number }
-  | { command: 'status' | 'list' | 'finish' | 'discard' | 'cancel' }
-  | { command: 'record'; device: string; capacity?: number; suggestAssertions?: boolean }
+  | { command: 'status' | 'list' | 'discard' | 'cancel' }
+  | { command: 'finish'; prefix?: Workflow }
+  | { command: 'record'; device: string; capacity?: number; suggestAssertions?: boolean; pageMap?: PageGrant }
   | { command: 'tap-orientations'; devices: string[] }
   | ({ command: 'save'; replace?: boolean } & SavedWorkflow)
   | { command: 'delete'; name: string; folder?: string }
@@ -128,6 +130,7 @@ export type WorkflowCommand =
   | { command: 'delete-folder'; id: string; confirm: true }
   | {
       command: 'run'
+      pageMap?: PageGrant
       deploymentId?: string
       devices: string[]
       groupConnections?: string[]
@@ -194,6 +197,7 @@ export interface RunTiming {
   rows: (DeviceTiming | null)[]
 }
 export interface WorkflowResponse {
+  pageTrace?: PageTrace
   timing?: RunTiming
   orientations?: (NonNullable<Point['orientation']> | null)[]
   comparison?: LayoutPage[]

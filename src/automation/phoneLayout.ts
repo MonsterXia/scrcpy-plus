@@ -36,6 +36,7 @@ export interface ComparisonLookup {
   appId: string
   resources: Map<string, AndroidResource>
   observe(role: string, label: string, sensitive: boolean): void
+  structure?(node: Pick<NodeInfo, 'role' | 'hidden' | 'sensitive' | 'bounds'>, owner?: string, resource?: string): void
 }
 export interface PhoneLayout {
   // Only populated for opt-in desktop recording, never a raw hierarchy.
@@ -227,6 +228,7 @@ function xmlLayout(
       focused: get('focused') === 'true' || undefined,
     }
     comparison?.observe(role, node.sensitive ? rawLabel : node.label, !!node.sensitive)
+    comparison?.structure?.(node, owner, get('resource-id'))
     parents.set(el, node)
     // Count even hidden, disabled and co-located duplicates before building
     // the numbered list. A resource ID must belong to the foreground package.
@@ -311,6 +313,7 @@ function iosLayout(source: string, { controlTap, comparison, wait }: Lookup) {
     if (comparison) {
       const rawLabel = typeof item.label === 'string' && item.label.trim() ? item.label : item.name
       comparison.observe(role, node.sensitive && typeof rawLabel === 'string' ? rawLabel : label, !!node.sensitive)
+      comparison.structure?.(node)
     }
     nodes.push(node)
     ancestors.push(node)
