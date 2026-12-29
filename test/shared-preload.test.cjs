@@ -69,7 +69,7 @@ test('desktop methods keep their IPC channels and Android tool routing', async (
   const tools = `screencap getBundles getBundleInfos installBundle startBundle stopBundle
     cleanBundleData cleanBundleCache uninstallBundle getProcesses createShell activateShell writeShell
     killShell dumpLayout getTopBundle getWebviews openDeviceLogs closeDeviceLogs pauseDeviceLogs resumeDeviceLogs`.split(/\s+/)
-  assert.deepEqual(Object.keys(bridge).sort(), [...fixedRequests.map(request => request.name), ...tools].sort())
+  assert.deepEqual(Object.keys(bridge).sort(), [...fixedRequests.map(request => request.name), ...tools, 'analyzePackage'].sort())
   for (const { name, channel, args } of fixedRequests) {
     await checkInvoke(invoke, bridge[name], channel, args)
     await checkInvoke(invoke, bridge[name], channel, ['example', 23, { test: true }])
@@ -106,6 +106,9 @@ test('file drops resolve native File objects in preload and never trust a render
   const request = { op: 'batchUpload', path: '/documents' }
   const sent = await bridge.runDeviceFiles('phone', request, 'id', 4, [native, '/private/path', { path: '/private/path' }])
   assert.deepEqual(Array.from(sent[5]), ['/picked/test.apk', '', ''])
+  assert.deepEqual(await bridge.analyzePackage('id', native), ['analyzePackage', 'id', '/picked/test.apk'])
+  assert.equal((await bridge.analyzePackage('id', '/private/path.apk')).error, 'invalid')
+  assert.equal((await bridge.analyzePackage('id', { path: '/private/path.apk' })).error, 'invalid')
 })
 
 test('TCP bridge exposes only the supported server and socket operations', () => {

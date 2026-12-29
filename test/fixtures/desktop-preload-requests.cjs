@@ -18,6 +18,7 @@ const args = {
   cancelDeviceFiles: ['request'],
   mcpSetup: [], testMcp: [], phoneWorkflow: [{ command: 'status' }],
   projectDeployment: [{ command: 'status', id: 'fixture' }],
+  cancelPackageAnalysis: ['request'],
   getDevices: [], getDeviceOverview: [key], getHarmonyTargets: [], getHarmonyOverview: [key],
   runWorkspaceShortcut: [
     { chord: 'Ctrl+Shift+A', kind: 'mirror', deviceId: 'harmony/fixture', deviceLabel: 'Phone' },
