@@ -47,6 +47,27 @@ test('desktop builds restore only the optional HDC cache before verified initial
   }
 })
 
+test('native input checks are opt-in on both desktop architectures without packaging', () => {
+  const ci = workflow('ci')
+  const input = ci.on.workflow_dispatch.inputs.verify_native_input
+  assert.equal(input.type, 'boolean')
+  assert.equal(input.default, false)
+  const job = ci.jobs['native-input']
+  assert.equal(job.if, "github.event_name == 'workflow_dispatch' && inputs.verify_native_input")
+  assert.equal(job.needs, undefined)
+  assert.equal(job.environment, undefined)
+  assert.deepEqual(job.permissions ?? ci.permissions, { contents: 'read' })
+  assert.equal(job.strategy['fail-fast'], false)
+  assert.deepEqual(job.strategy.matrix.include.map(({ target }) => target).sort(), ['darwin-arm64', 'win32-x64'])
+  assert.equal(uses(job.steps, 'actions/checkout').with['persist-credentials'], false)
+  for (const step of job.steps.filter(step => step.uses)) assert.match(step.uses, /^actions\/[\w-]+@[a-f0-9]{40}$/)
+  assert.equal(job.steps.at(-1).run, 'node script/check-native-ime.cjs')
+  assert.equal(job.steps.at(-1).env.SCRCPY_PLUS_INPUT_TARGET, '${{ matrix.target }}')
+  for (const [name, other] of Object.entries(ci.jobs)) {
+    if (name !== 'native-input') assert.doesNotMatch(JSON.stringify(other), /verify_native_input/)
+  }
+})
+
 test('PR installers use the non-publishing MIT preflight and verify the CLI tarball', () => {
   const jobs = workflow('ci').jobs
   const win = jobs['windows-package'].steps

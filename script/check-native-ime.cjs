@@ -182,7 +182,9 @@ async function check() {
   const path = require('node:path')
   const { setTimeout: delay } = require('node:timers/promises')
   assert.equal(path.resolve(app.getPath('userData')), path.resolve(process.env.SCRCPY_PLUS_PROFILE))
-  console.log('Electron', process.versions.electron, 'temporary profile verified')
+  const target = process.platform + '-' + process.arch
+  console.log('Electron', process.versions.electron, target, 'temporary profile verified')
+  if (process.env.SCRCPY_PLUS_INPUT_TARGET) assert.equal(target, process.env.SCRCPY_PLUS_INPUT_TARGET)
   const makeHost = width => new BrowserWindow({ width, height: 580, show: false })
   const tiles = []
   // Build the native menu and route its commands through the original IPC
