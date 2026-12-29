@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MirrorSession, NativeMirrorFrame, NativeMirrorInfo, NativeMirrorInput } from 'common/types'
 import { t } from 'common/util'
 import H264Decoder from '../screencast/lib/H264Decoder'
+import MirrorCrop from '../screencast/components/MirrorCrop'
 import { framePoint } from '../screencast/lib/pointerPosition'
 import { isFileDrop, notify } from 'share/renderer/lib/util'
 import { installDroppedApks } from '../lib/util'
@@ -64,6 +65,7 @@ export default observer(function App() {
   const touching = useRef(false)
   const pointer = useRef<number | null>(null)
   const touchEpoch = useRef<number | undefined>(undefined)
+  const touchCrop = useRef<string | undefined>(undefined)
   const lastPoint = useRef({ x: 0, y: 0 })
   const android = info?.target.platform === 'android'
   const wireless = !!info?.wireless
@@ -95,6 +97,21 @@ export default observer(function App() {
     void invokeInput(message).catch(() => { if (!waitingForUsb.current) setError('plusNativeInputError') })
     return true
   }
+  // React delegates wheel events passively. Only cancel scrolling after a
+  // hit on the displayed phone image, including its current crop.
+  useLayoutEffect(() => {
+    const element = canvas.current
+    if (!element || !canType) return
+    const wheel = (event: WheelEvent) => {
+      const p = framePoint(element, event)
+      if (!p) return
+      event.preventDefault()
+      send({ type: 'scroll', ...p, dx: Math.max(-1, Math.min(1, -event.deltaX / 100)),
+        dy: Math.max(-1, Math.min(1, -event.deltaY / 100)) })
+    }
+    element.addEventListener('wheel', wheel, { passive: false })
+    return () => element.removeEventListener('wheel', wheel)
+  })
   useEffect(() => {
     inputFlow.current = createInputFlow()
     let frames: AutomationFrameSource | undefined
@@ -112,6 +129,15 @@ export default observer(function App() {
     const present = (next: NonNullable<NativeMirrorInput['display']>) => {
       if (!display.current || next.geometryEpoch !== display.current.geometryEpoch)
         keyboard.current?.cancel()
+      const data = canvas.current?.dataset
+      const angle = String(next.rotation)
+      if ((data?.cropRotation !== undefined && data.cropRotation !== angle) ||
+        (display.current && (display.current.width !== next.width || display.current.height !== next.height))) {
+        if (data?.crop !== undefined || (touching.current && touchCrop.current !== undefined)) release()
+        // Reject old coordinates until the crop observer restores the full view.
+        if (data?.crop !== undefined) data.crop = ''
+      }
+      if (data && data.cropRotation !== angle) data.cropRotation = angle
       display.current = next
       return next
     }
@@ -339,15 +365,27 @@ export default observer(function App() {
   function point(event: { clientX: number; clientY: number }, clamp = false) {
     return canvas.current && framePoint(canvas.current, event, clamp)
   }
-  function releasePointer(event: React.PointerEvent<HTMLCanvasElement>) {
+  function updatePointer(event: React.PointerEvent<HTMLCanvasElement>) {
     if (!touching.current || pointer.current !== event.pointerId) return
+    const data = canvas.current?.dataset
+    const current = point(event, true)
+    const stale = data?.crop !== touchCrop.current || data?.cropEditing !== undefined ||
+      (!current && touchCrop.current !== undefined)
+    if (event.type === 'pointermove' && !stale) {
+      if (current) {
+        lastPoint.current = current
+        send({ type: 'touch', action: 'move', ...current })
+      }
+      return
+    }
     touching.current = false; pointer.current = null
-    const end = point(event, true) || lastPoint.current
-    if (!iosUsb && event.type === 'pointerup' && (end.x !== lastPoint.current.x || end.y !== lastPoint.current.y)) {
+    const up = !stale && event.type === 'pointerup'
+    const end = !stale && current || lastPoint.current
+    if (!iosUsb && up && (end.x !== lastPoint.current.x || end.y !== lastPoint.current.y)) {
       send({ type: 'touch', action: 'move', ...end })
     }
     lastPoint.current = end
-    send({ type: 'touch', action: event.type === 'pointerup' ? 'up' : 'cancel', ...lastPoint.current })
+    send({ type: 'touch', action: up ? 'up' : 'cancel', ...end })
   }
   function resetPreference() {
     setResetting(true)
@@ -438,6 +476,7 @@ export default observer(function App() {
         setVideoBusy(true)
         void main.nativeMirrorVideo(enabled).catch(() => setVideoMode('video-error')).finally(() => setVideoBusy(false))
       }} onHome={() => send({ type: 'key', keyCode: 3 })} onSetup={() => setSetupDialog(status === 'running' ? 'settings' : 'recovery')} />}
+    {!interactive && status === 'running' && <MirrorCrop />}
     {canType &&
       <NativeKeyboard ref={keyboard} ios={!!iosUsb} send={send} cancelPaste={cancelPaste} focusTools={() => toolsToggle.current?.focus()} />}
     <canvas ref={canvas} width={480} height={800} className={Style.canvas} data-unavailable={status !== 'running'} tabIndex={interactive ? 0 : -1}
@@ -463,18 +502,11 @@ export default observer(function App() {
         if (!send({ type: 'touch', action: 'down', ...p })) return
         keyboard.current?.focus(); event.currentTarget.setPointerCapture(event.pointerId)
         touchEpoch.current = display.current?.geometryEpoch
+        touchCrop.current = canvas.current?.dataset?.crop
         touching.current = true; pointer.current = event.pointerId; lastPoint.current = p
       }}
-      onPointerMove={event => {
-        if (!touching.current || pointer.current !== event.pointerId) return
-        const p = point(event, true); if (!p) return
-        lastPoint.current = p; send({ type: 'touch', action: 'move', ...p })
-      }} onPointerUp={releasePointer} onPointerCancel={releasePointer} onLostPointerCapture={releasePointer}
-      onWheel={event => {
-        if (!interactive || status !== 'running') return
-        const p = point(event); if (!p) return
-        event.preventDefault(); send({ type: 'scroll', ...p, dx: Math.max(-1, Math.min(1, -event.deltaX / 100)), dy: Math.max(-1, Math.min(1, -event.deltaY / 100)) })
-      }}
+      onPointerMove={updatePointer} onPointerUp={updatePointer}
+      onPointerCancel={updatePointer} onLostPointerCapture={updatePointer}
       onKeyDown={event => {
         if (interactive && event.key === 'Tab' && event.shiftKey) {
           event.preventDefault()

@@ -99,6 +99,7 @@ async function fixture(
         'common/util': { t: key => key },
         './MirrorOpacityControl': () => null,
         './MirrorFrameControl': () => null,
+        './MirrorCrop': () => null,
         './Toolbar.module.scss': {}, '@scrcpy-plus/ui-toolbar/react': widgets,
       }, { document, MutationObserver: window.MutationObserver }, true),
       './Toolbar.module.scss': {},

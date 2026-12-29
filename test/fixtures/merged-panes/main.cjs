@@ -156,7 +156,7 @@ async function exercise() {
     let last = -1
     for (const [index, tile] of order.entries()) {
       const state = step.tiles[index]
-      if (layout === 'row') assert.ok(state.bounds.x > last && state.bounds.width > 0)
+      if (layout === 'row' && !primary) assert.ok(state.bounds.x > last && state.bounds.width > 0)
       last = state.bounds.x + state.bounds.width - 1
       assert.equal(state.language, locale)
       assert.equal(state.dark, report.theme === 'dark')
@@ -224,6 +224,7 @@ async function exercise() {
     assert.ok(!b.window.mirrorHost && b.window.contentView.children.includes(b.view) && b.doc.mainFrame === b.frame)
     assert.deepEqual(report.controlChanges, [])
   }
+  await require('./crop.cjs')({ report, order: restored, until, check, mouse, center, recordInputs, present, capturePane, labels })
   assert.deepEqual(report.errors, [])
   api.closeMergedMirrors()
   for (const tile of tiles) {

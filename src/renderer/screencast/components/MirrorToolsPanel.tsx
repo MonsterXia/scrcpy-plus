@@ -6,6 +6,7 @@ import UiToolbar, { UiToolbarSpace } from '@scrcpy-plus/ui-toolbar/react'
 import Style from './Toolbar.module.scss'
 import MirrorOpacityControl from './MirrorOpacityControl'
 import MirrorFrameControl from './MirrorFrameControl'
+import MirrorCrop from './MirrorCrop'
 
 interface Props {
   id: string
@@ -26,6 +27,7 @@ export default function MirrorToolsPanel({ id, expanded, children, footer, onCol
           <UiToolbarSpace />
           <div className={Style.details}>{footer}</div>
         </>}
+        <MirrorCrop onCollapse={onCollapse} />
         <MirrorOpacityControl />
         <MirrorFrameControl onCollapse={onCollapse} />
       </UiToolbar>
