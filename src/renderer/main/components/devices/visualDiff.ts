@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 import type { BaselineInfo } from 'common/automation/checkpointBaseline'
+import { alignedMasks, anchorFor, type ControlAnchors } from '../../../../common/automation/checkpointAnchors'
 
 import { mapSide, maxVisualPixels, validTolerance, type PixelCounts, type VisualCounts } from '../../../../common/automation/visualHistory'
 export { maxVisualPixels, visualVerdict } from '../../../../common/automation/visualHistory'
 
-type Rules = Pick<BaselineInfo, 'regions' | 'critical'> & Pick<VisualCounts, 'tolerance'>
+type Rules = Pick<BaselineInfo, 'regions' | 'critical'> & Pick<VisualCounts, 'tolerance'> & {
+  currentAnchors?: ControlAnchors
+}
 
 // Write the highlight into a temporary copy of the current pixels. Retain
 // grayscale context so even changes to originally red content stand out.
@@ -78,6 +81,8 @@ export function highlightChanges(before: ImageData, after: ImageData, { regions 
   // Each required region counts the same unmasked pixels independently,
   // including overlapping regions and rectangles crossing strip boundaries.
   if (state && critical.length) counts.local = critical.map(r => {
+    // Never measure the previous location when the current control is absent.
+    if (r.control) return { changed: 0, total: 0 }
     let total = 0
     let changed = 0
     let filtered = 0
@@ -146,6 +151,26 @@ export async function renderDifference(
       output.putImageData(after, 0, y)
       if (read.isContextLost() || output.isContextLost()) throw Error('Canvas unavailable')
       if (y + h < height) await new Promise(resolve => setTimeout(resolve, 0))
+    }
+    for (const [i, rule] of (rules.critical ?? []).entries()) {
+      if (!rule.control) continue
+      const position = anchorFor(rules.currentAnchors, rule.control)
+      if (typeof position === 'string') continue
+      const sum = result.local![i]
+      sum.position = position
+      if (position.width !== rule.width || position.height !== rule.height) continue
+      const regions = alignedMasks(rules.regions ?? [], rule, position)
+      for (let y = 0; y < rule.height; y += rows) {
+        await new Promise(resolve => setTimeout(resolve, 0))
+        signal.throwIfAborted()
+        const h = Math.min(rows, rule.height - y)
+        const [before, after] = [rule, position].map((box, side) => {
+          read.drawImage(images[side], box.x, box.y + y, box.width, h, 0, 0, box.width, h)
+          return read.getImageData(0, 0, box.width, h)
+        })
+        if (read.isContextLost()) throw Error('Canvas unavailable')
+        accumulate(sum, highlightChanges(before, after, { regions, tolerance: rules.tolerance }, y))
+      }
     }
     return result
   } finally {

@@ -3,6 +3,7 @@ import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { observer } from 'mobx-react-lite'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { t } from 'common/util'
+import { anchorIssue } from 'common/automation/visualLabels'
 import {
   regionLimit, regionNameLimit, validRegionName, validThreshold, type BaselineImage, type CriticalRegion, type IgnoreRegion,
 } from 'common/automation/checkpointBaseline'
@@ -31,7 +32,7 @@ interface Props {
 }
 
 export const RegionEditor = observer(function RegionEditor({ saved, children, close, applied }: Props) {
-  const { width, height } = saved.info
+  const { width, height, anchors } = saved.info
   const [ignored, setIgnored] = useState(saved.info.regions ?? [])
   const [critical, setCritical] = useState(saved.info.critical ?? [])
   const [required, setRequired] = useState(false)
@@ -72,6 +73,17 @@ export const RegionEditor = observer(function RegionEditor({ saved, children, cl
     else setIgnored(ignored.map((r, i) => i === index ? { ...r, ...patch } : r))
   }
 
+  function bind(control: string) {
+    if (!rule) return
+    const box = anchors?.[control]
+    if (box && typeof box !== 'string') update({ ...box, control })
+    else if (!control) {
+      const fixed = { ...rule }
+      delete fixed.control
+      setCritical(critical.map((r, i) => i === index ? fixed : r))
+    }
+  }
+
   function cancelDrag() {
     start.current = undefined
     setDraft(undefined)
@@ -82,6 +94,7 @@ export const RegionEditor = observer(function RegionEditor({ saved, children, cl
     const max = { x: width - 1, y: height - 1, width: width - current.x, height: height - current.y }[key]
     return <label>{labels[key]()}
       <input type="number" data-region={key} min={min} max={max} step={1}
+        disabled={!!(rule && rule.control)}
         value={input?.key === key ? input.value : current[key]}
         onChange={event => setInput({ key, value: event.target.value })}
         onBlur={event => {
@@ -178,6 +191,18 @@ export const RegionEditor = observer(function RegionEditor({ saved, children, cl
                 onChange={event => update({ threshold: event.target.value })} />
             </label>
           </div>}
+          {rule && (anchors && Object.keys(anchors).length ? <>
+            <label>{t('anchorFollow')}
+              <select data-flow="anchor-select" value={rule.control ?? ''} onChange={event => bind(event.target.value)}>
+                <option value="">{t('anchorFixed')}</option>
+                {Object.entries(anchors).map(([key, value]) =>
+                  <option key={key} value={key} disabled={typeof value === 'string'}>
+                    {key}{typeof value === 'string' && ' · ' + anchorIssue(value)}
+                  </option>)}
+              </select>
+            </label>
+            <p>{t('anchorHelp')}</p>
+          </> : <p>{t('anchorNone')}</p>)}
           <div className={Style.fields}>{field('x')}{field('y')}{field('width')}{field('height')}</div>
         </>}
         <div className={Style.actions}>

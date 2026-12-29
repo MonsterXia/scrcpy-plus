@@ -206,9 +206,11 @@ const iosTools: TargetTools = {
     const { png, width, height } = await nativeMirrors.iosWorkspaceSnapshot(call.target, 'screenshot', call.context.signal)
     return workspaceArtifact('image/png', Buffer.from(png, 'base64'), { width, height })
   }),
-  'layout.dump': operation(async (_p, call) => {
-    const { screenWidth, screenHeight, elements } = await nativeMirrors.iosWorkspaceSnapshot(call.target, 'layout', call.context.signal)
-    return workspaceArtifact('application/json', Buffer.from(JSON.stringify({ screenWidth, screenHeight, elements })))
+  'layout.dump': operation(async (p, call) => {
+    const { screenWidth, screenHeight, elements, rotation } = await nativeMirrors.iosWorkspaceSnapshot(call.target, 'layout', call.context.signal)
+    return workspaceArtifact('application/json', Buffer.from(JSON.stringify({
+      screenWidth, screenHeight, elements, ...(p.withDisplay === true && { rotation }),
+    })))
   }),
   'webviews.list': operation(async (_p, call) => {
     const pages = await rows(call, { op: 'webPages' })

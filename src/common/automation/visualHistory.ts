@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { alignedMasks, sameRect } from './checkpointAnchors'
 import { noteLimit, validRegions, validThreshold, type CriticalRegion, type IgnoreRegion } from './checkpointBaseline'
 import type { PhonePlatform } from './phone'
 import { isRecord } from './protocol'
@@ -24,9 +25,10 @@ export interface PixelCounts {
   changed: number
   total: number
   rawChanged?: number
+  position?: IgnoreRegion
 }
 
-export interface VisualCounts extends PixelCounts {
+export interface VisualCounts extends Omit<PixelCounts, 'position'> {
   local?: PixelCounts[]
   tolerance?: ColorTolerance
 }
@@ -136,8 +138,17 @@ function validLocalCounts(record: VisualRecord) {
     local.length !== critical.length || Object.keys(local).length !== local.length) return false
   return critical.every((rule, i) => {
     const counts = local[i]
-    if (!isRecord(counts) || Object.keys(counts).length !== (tolerance ? 3 : 2) ||
+    const fields = (tolerance ? 3 : 2) + (rule.control ? 1 : 0)
+    if (!isRecord(counts) || Object.keys(counts).length !== fields ||
         !visualVerdict(counts, rule.threshold) || !validRawCounts(counts, tolerance)) return false
+    if (rule.control) {
+      const { position } = counts
+      if (!position || !validRegions([position], record) ||
+          position.width !== rule.width || position.height !== rule.height) return false
+      // Aligned pixels no longer form a subset of the full-frame diff.
+      if (!sameRect(rule, position))
+        return counts.total === rule.width * rule.height - area(alignedMasks(regions, rule, position))
+    }
     const raw = counts.rawChanged ?? counts.changed
     return counts.total === included(regions, rule) && counts.changed <= changed &&
       raw - counts.changed <= rawChanged - changed && counts.total - raw <= total - rawChanged

@@ -181,6 +181,44 @@ test('sync taps claim only an existing GUI and stop on manual input or a new dis
   assert.equal(win.destroyed, undefined)
 })
 
+test('checkpoint anchors require continuous ownership and the same painted geometry across both layout reads', async () => {
+  const device = { ...target, connectionGeneration: 6 }
+  let epoch = 1
+  const f = fixture(device, undefined, () => epoch)
+  const client = 'phone.workflow.' + require('node:crypto').randomUUID()
+  const { sessionId, leaseId } = await f.controller.start(target.key, ctx(client))
+  const win = f.windows[0]
+  const pin = () => f.controller.checkpointPin(sessionId, ctx(client))
+  assert.equal(pin(), undefined)
+  f.present(win)
+  assert.throws(() => f.controller.checkpointPin(sessionId, ctx('another')), { code: 'UNAUTHORIZED' })
+  const first = pin()
+  assert.equal(first(win.meta), false)
+  f.present(win, 2)
+  assert.equal(first(win.meta), true)
+  for (const patch of [{ generation: 2 }, { rotation: 180 }, { geometryEpoch: 2 }, { width: 3 }])
+    assert.equal(first({ ...win.meta, ...patch }), false)
+  const shot = win.meta
+  f.present(win, 3, 180)
+  f.present(win, 4, 0)
+  assert.equal(first(shot), false)
+  const second = pin()
+  f.present(win, 5)
+  epoch++
+  assert.equal(second(win.meta), false)
+  f.present(win, 6)
+  const third = pin()
+  f.present(win, 7)
+  f.report(win, 'starting')
+  f.present(win, 8)
+  assert.equal(third(win.meta), false)
+  const last = pin()
+  f.present(win, 9)
+  f.controller.sessions.manualInput(target.key)
+  assert.equal(last(win.meta), false)
+  await f.controller.sessions.release(sessionId, leaseId, ctx(client))
+})
+
 test('checkpoint requires the same workflow lease and a post-step frame, including on a hidden mirror', async () => {
   const f = fixture()
   const client = 'phone.workflow.' + require('node:crypto').randomUUID()

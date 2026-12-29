@@ -10,7 +10,7 @@ import { clientRole, type ClientIdentity } from '../../automation/clientIdentity
 import { mirrorRecording } from './mirrorRecording'
 import { orientationOf } from '../../common/automation/recording'
 import { FrameLedger } from './frames'
-import type { CaptureOptions } from './frames'
+import type { CaptureOptions, FrameMetadata } from './frames'
 import { AutomationFrameBridge } from './frameBridge'
 import { DeviceInputQueue, executeInput } from './input'
 import type { InputAction, InputBackend } from './input'
@@ -267,6 +267,27 @@ export class AutomationController {
     const id = this.sessions.forDevice(key)
     if (!id) throw new AutomationFault('NOT_FOUND', 'Mirror closed')
     return this.readFresh(id, context, mirrorId)
+  }
+  // Pin the presentation before the first hierarchy read. A reset can restore
+  // identical dimensions and even restart the renderer's generation counter.
+  checkpointPin(id: string, context: AutomationContext) {
+    const owner = this.sessions.requireLease(id, context.clientId)
+    this.sessions.assertInputOwner(owner.deviceKey, context)
+    const source = this.source(id)
+    const presentation = this.presentations.get(id)
+    const connection = source.target.connectionGeneration
+    const input = source.inputRevision?.()
+    const first = this.frames.snapshot(id)
+    if (!first || owner.state !== 'running' || !currentDisplay(source, first) ||
+        (source.target.platform === 'ios' && !input)) return
+    return (frame: FrameMetadata) => !context.signal.aborted && !owner.inputSignal.aborted &&
+      this.sources.get(id) === source && !source.window.isDestroyed() &&
+      this.sessions.forDevice(owner.deviceKey) === id && this.sessions.get(id).state === 'running' &&
+      source.target.connectionGeneration === connection && this.presentations.get(id) === presentation &&
+      this.frames.displayRevision(id) === first.revision && source.inputRevision?.() === input &&
+      frame.generation === first.generation && frame.sequence > first.sequence &&
+      frame.geometryEpoch === first.geometryEpoch && frame.rotation === first.rotation &&
+      frame.width === first.width && frame.height === first.height && currentDisplay(source, frame)
   }
   checkpoint(id: string, context: AutomationContext) {
     const owner = this.sessions.requireLease(id, context.clientId)

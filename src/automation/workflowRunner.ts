@@ -9,6 +9,7 @@ import { MissingTapTarget, StepFailure } from './phoneSteps'
 import { WaitFailure } from './phoneWait'
 import { createPhoneIdentity } from './clientIdentity'
 import { preflightProject } from './projectPreflight'
+import { checkpointBudget } from './checkpointControls'
 
 interface RunContext {
   deadline: number
@@ -140,13 +141,15 @@ async function executeBatch(
       return
     }
     try {
-      const until = Math.min(deadline, Date.now() + 5000)
-      const { metadata, png, platform } = await phone.checkpoint(row.device, until, signal, read)
+      const controls = run.script.project?.controls
+      const until = Math.min(deadline, Date.now() + checkpointBudget(controls))
+      const { metadata, png, platform, anchors } = await phone.checkpoint(row.device, until, signal, read, controls)
       if (!reserveImage(png)) {
         row.shot = png.byteLength ? { status: 'unavailable', reason: 'limit' } : { status: 'unavailable' }
         return
       }
       row.platform = platform
+      if (anchors) row.anchors = anchors
       row.shot = { status: 'captured', metadata, png: Uint8Array.from(png) }
     } catch (error) {
       row.shot = { status: captureFailure(error) }

@@ -384,6 +384,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 `baseline-regions` 接受基准编号、修订标识、忽略矩形 `regions` 和可选的必检矩形 `critical`，每类最多 16 个，原图坐标。每个必检矩形另有名称和百分比上限。主进程核对修订、规则和边界后连同原图原子写回，更换基准时清空旧规则。`visualDiff.ts` 只对匹配画面按条带排除忽略矩形并集，分别统计全图和各必检区，不改变运行断言。`visual-keep` 按本轮检查点和基准修订取回规则，校验同序 `local` 计数和有效面积。每次比较的 RGB 容差 `tolerance` 与全图、局部 `rawChanged` 一起留存，透明度始终精确比较。`changed` 和可选区域图只统计应用容差后的变化，旧记录缺少容差字段时保持精确比较。历史和预览共用 `visualLabels.ts`，离线报告仅随说明导出区域名称、随差异图导出位置。`visual-list` 和 `visual-delete` 管理 `data/checkpoint-baselines/visual-history/`。`preview-visual-report` 按所选记录及各自的区域图、说明开关生成离线 HTML，`save-visual-report` 只接受这份预览的临时标识。历史不保留原始截图。
 
+配置项目控件后，`checkpointControls.ts` 在 `controller.checkpointPin` 固定的会话与显示代次内，对新帧前后的前台应用、层级与方向作双重核对。iOS 的 `layout.dump` 在 `withDisplay` 时附带旋转角度。各步骤、设备只在对应 `WorkflowCheckpoint.frames[i].anchors` 与显式保存的基准里携带映射别名和投影矩形或不可用原因。绑定 `critical[].control` 必须与基准内的完整控件框相符。渲染端仅对同尺寸控件分条对齐，`checkpointAnchors.ts` 统一排除两处命中的遮罩。留存前对照本轮控件核验 `local[].position`，仅位移后的局部计数允许超出全图差异子集。
+
 `ChangeBrowser.tsx` 只在浏览时将本轮有效差异掩码的副本交给 `changeGroups.ts` 做八邻域归并。按变化面积分桶，用外接矩形同步裁剪基准、本轮和高亮画面。按 Esc 或切换比较对象会取消归并并关闭临时位图，不重新取图或写入历史。
 
 同一 IPC 的 `history`、`set-history-limit` 和 `clear-history` 由主进程 [workflowHistory.ts](../../../../src/main/automation/workflowHistory.ts) 处理。用户开启后，桌面执行结束时由主进程从本次报告生成摘要，写入独立的 `data/phone-workflow-history.json`。历史编号与运行会话编号分开，只在内存中关联本次可重跑的来源。历史记录不能授权重跑或取图。

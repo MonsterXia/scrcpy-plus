@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { AutomationFault, invalid, isRecord, MAX_IMAGE_BYTES } from '../../common/automation/protocol'
 import { maxSteps, type Workflow } from '../../common/automation/workflow'
 import type { WorkflowCheckpoint } from '../../common/automation/desktopWorkflow'
+import { anchorFor, sameRect, validAnchors } from '../../common/automation/checkpointAnchors'
 import {
   baselineLimit, noteLimit, validRegions, type BaselineEntry, type BaselineImage, type BaselineInfo,
 } from '../../common/automation/checkpointBaseline'
@@ -13,7 +14,8 @@ import { scriptVersion } from './workflowHistory'
 
 const idPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 const digestPattern = /^[0-9a-f]{64}$/
-const headerLimit = 10 * 1024
+// Up to 100 mapped controls plus the original two sets of 16 regions.
+const headerLimit = 24 * 1024
 
 export function checkpointIdentity(script: Workflow, index: number) {
   // Use the same complete, canonical workflow as the history summary.
@@ -37,8 +39,17 @@ function parseInfo(value: unknown): BaselineInfo {
     if (!validRegions(value.regions, info)) invalid()
     info.regions = value.regions
   }
+  if (value.anchors !== undefined) {
+    if (!validAnchors(value.anchors, info)) invalid()
+    info.anchors = value.anchors
+  }
   if (value.critical !== undefined) {
     if (!validRegions(value.critical, info, true)) invalid()
+    for (const rule of value.critical) {
+      if (!rule.control) continue
+      const anchor = anchorFor(info.anchors, rule.control)
+      if (typeof anchor === 'string' || !sameRect(anchor, rule)) invalid()
+    }
     info.critical = value.critical
   }
   return info
@@ -157,7 +168,7 @@ export class CheckpointBaselines {
     const row = checkpoint.frames[frame]
     if (row?.shot.status !== 'captured') invalid()
     const info = parseInfo({ ...row.shot.metadata, identity: checkpoint.identity, index: checkpoint.index,
-      note: label, platform: row.platform, regions: undefined, critical: undefined })
+      note: label, platform: row.platform, anchors: row.anchors, regions: undefined, critical: undefined })
     const png = Buffer.from(row.shot.png)
     return this.edit(async ids => {
       if (replace !== undefined && (typeof replace !== 'string' || !ids.includes(replace))) invalid()

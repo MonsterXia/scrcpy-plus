@@ -162,7 +162,7 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
       </div>
       {match === 'compatible' ? saved && current && checkpoint && <div inert={writing} data-baseline-match={match} title={t('baselineCompatible')}>
         <VisualCheck key={[checkpoint.runId, checkpoint.index, frame, saved.id].join(':')}
-          saved={saved} current={current.png} runId={checkpoint.runId} frame={Number(frame)} />
+          saved={saved} current={current.png} anchors={row?.anchors} runId={checkpoint.runId} frame={Number(frame)} />
       </div> : match && row?.shot.status !== 'platform' && <p role="status" data-visual-verdict="unavailable"
         data-baseline-match={match}>{reasons[match]()}</p>}
       {full && <p>{t('baselineLimit', { count: baselineLimit })}</p>}
