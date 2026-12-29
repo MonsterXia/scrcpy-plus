@@ -4,6 +4,14 @@ import { defaultWaitMs, type PlatformSkip, type StepReport, type WorkflowStep } 
 import type { PhonePlatform } from './phone'
 import { isAssertion, type workflowVerdict } from './workflowVerdict'
 import type { AppVersion, SmokeEvidence } from './smoke'
+import type { HistoryEntry } from './workflowHistory'
+
+export function entryTitle(entry: HistoryEntry) {
+  if (entry.retryOf === undefined) return t('historyInitialEntry', { id: entry.id })
+  return entry.retryOf === null
+    ? t('historyUnlinked', { id: entry.id })
+    : t('historyRetried', { id: entry.id, source: entry.retryOf })
+}
 
 export function smokeNotes({ platform, target, installed, reason, slot }: SmokeEvidence, tested = true) {
   const format = (value?: AppVersion) => t('smokeBuild', {
