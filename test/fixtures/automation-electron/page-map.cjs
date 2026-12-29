@@ -57,7 +57,10 @@ module.exports = async function pageMap({ page, app, act, capture, targets, audi
   await act(panel.locator('[data-action="automation"]'))
   await act(open)
   assert.equal(await map.locator('[data-page-source]').inputValue(), 'recording')
-  assert.ok(await map.locator('[data-page-source] option[value="workflow"]').isDisabled())
+  const source = map.locator('[data-page-source]')
+  assert.ok(await source.locator('option[value="workflow"]').evaluate(option =>
+    option.disabled && option.matches(':disabled')))
+  assert.match(await source.ariaSnapshot(), /option "Next run or retry" \[disabled\]/)
   await action('close').focus()
   await page.keyboard.press('Tab')
   assert.ok(await dialog.evaluate(el => el.contains(document.activeElement)))
