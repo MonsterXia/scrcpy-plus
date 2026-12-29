@@ -2,7 +2,8 @@
 import { Server } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { randomUUID } from 'node:crypto'
-import { callAutomation, resolveClientId } from '../automation/client'
+import { callAutomation, resolveClientId, withActivityClaim } from '../automation/client'
+import { activityPurpose } from '../common/automation/activityClaim'
 import { startService } from '../automation/start'
 import { enabledTools, mcpAccess, mcpPlatforms } from '../common/automation/mcp'
 import type { McpPolicy } from '../common/automation/mcp'
@@ -82,7 +83,9 @@ export function createMcpServer(
           ensureDesktop('mcp-bootstrap', deadline, signal),
         )
       : undefined
+  const lifetime = new AbortController()
   server.onclose = () => {
+    lifetime.abort()
     phone?.close()
     automation?.close()
   }
@@ -111,13 +114,24 @@ export function createMcpServer(
     }),
   }))
   server.setRequestHandler('tools/call', async (request, ctx) => {
+    const tool = names.get(request.params.name)
+    const args = request.params.arguments ?? {}
+    const purpose = activityPurpose(request.params._meta?.['scrcpy-plus/purpose'])
+    // Use a fresh correlation token, independent of transport IDs. Do not
+    // copy arbitrary client text, tap coordinates or control numbers.
+    const claim = {
+      tool, callId: randomUUID(), mode: policy.mode, allow: policy.allow, platforms: policy.platforms,
+      ...(purpose && { purpose }),
+      ...(tool === 'phone_tap' && { locator: Object.hasOwn(args, 'id') ? 'id' : 'coordinates' }),
+    }
+    return withActivityClaim(claim, lifetime.signal, () => invoke(tool, args, ctx.mcpReq.signal))
+  })
+  async function invoke(operation: string | undefined, args: Record<string, unknown>, signal: AbortSignal) {
     const requestId = randomUUID()
     let result: AutomationResult
     try {
-      const operation = names.get(request.params.name)
       if (!operation) throw new AutomationFault('INVALID_ARGUMENT', 'Unknown or disabled automation tool')
-      const { timeoutMs, ...params } = request.params.arguments ?? {}
-      const signal = ctx.mcpReq.signal
+      const { timeoutMs, ...params } = args
       if (automation) {
         result = success(requestId, await automation.run(operation, params, timeoutMs, signal))
       } else if (phone) {
@@ -149,7 +163,7 @@ export function createMcpServer(
       result = failure(requestId, error)
     }
     return toMcpResult(result, !!automation)
-  })
+  }
   return server
 }
 function toMcpResult(result: AutomationResult, automation: boolean) {

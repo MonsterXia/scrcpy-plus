@@ -581,7 +581,9 @@ test('server reaps only the crashed simple client lease, activities contain no d
   await delay(80)
   assert.deepEqual(released, [[owner, owner]])
   assert.equal(service.activity.length, 30)
-  assert.deepEqual(Object.keys(service.activity[0]).sort(), ['ok', 'operation', 'time'])
+  assert.deepEqual(Object.keys(service.activity[0]).sort(), ['id', 'ok', 'operation', 'receipt', 'required', 'time'])
+  assert.ok(service.activity.every(item => item.required === 'input' && item.receipt === 'delivered'))
+  assert.equal(new Set(service.activity.map(item => item.id)).size, 30)
   assert.ok(!JSON.stringify(service.activity).includes('PRIVATE'))
 })
 

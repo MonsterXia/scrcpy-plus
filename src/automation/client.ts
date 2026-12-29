@@ -1,5 +1,6 @@
 import { decodeResult, BLOB_CONTENT_TYPE, FRAME_CONTENT_TYPE, MAX_WIRE_BYTES } from '../common/automation/wire'
 import { request as httpRequest } from 'node:http'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { HostFilePublishError, publishDownloadedFile } from '../common/hostFilePublish'
 import * as fs from 'node:fs/promises'
@@ -7,6 +8,20 @@ import * as path from 'node:path'
 import { AutomationFault, isRecord, MAX_REQUEST_BYTES, parseRequest, snapshotOutcomeUnknown, transportOperations } from '../common/automation/protocol'
 import type { AutomationRequest, AutomationResult, ErrorCode } from '../common/automation/protocol'
 import { readDiscovery, readPrivateJson, secureDirectory } from './discovery'
+import { parseActivityClaim } from '../common/automation/activityClaim'
+
+const activity = new AsyncLocalStorage<{ header?: string; closed: AbortSignal }>()
+
+// Several tools can share one adapter and run concurrently. Timers and
+// deferred cleanup may outlive their originating call, so expire it explicitly.
+export async function withActivityClaim<T>(value: unknown, closed: AbortSignal, run: () => Promise<T>) {
+  const scope: { header?: string; closed: AbortSignal } = { header: JSON.stringify(parseActivityClaim(value)), closed }
+  try {
+    return await activity.run(scope, run)
+  } finally {
+    scope.header = undefined
+  }
+}
 
 export interface ClientOptions { profilePath: string; deadline: number; signal: AbortSignal }
 export async function resolveClientId(profilePath: string, name: string) {
@@ -67,9 +82,11 @@ export async function callAutomation(value: AutomationRequest, options: ClientOp
       // Only a valid server result can confirm which phase a sent snapshot reached.
       finish(sent && parsed.operation === 'screen.snapshot' ? snapshotOutcomeUnknown() : error)
     }
+    const scope = activity.getStore()
     const req = httpRequest(discovery.endpoint + '/v1/call', { method: 'POST', headers: {
       'content-type': 'application/json', 'content-length': body.length,
       authorization: `Bearer ${discovery.token}`, 'x-scrcpy-instance': discovery.instanceId,
+      ...(scope?.header && !scope.closed.aborted && { 'x-scrcpy-activity': scope.header }),
     } }, response => {
       if (response.statusCode === 403) { response.resume(); finish(new AutomationFault('UNAUTHORIZED', 'Local service authorization failed')); return }
       const contentType = response.headers['content-type'] || ''

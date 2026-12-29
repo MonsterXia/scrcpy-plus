@@ -40,6 +40,7 @@ export function initMcpDesktop(
   recordingSource: (key: string) => RecordingSource | undefined,
   taps: TapGroup,
   register: (name: string, handler: OperationHandler) => void,
+  clearActivity: () => void,
   createSampler?: () => WorkflowSampler,
 ) {
   const url = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
@@ -93,8 +94,12 @@ export function initMcpDesktop(
       return false
     }
   }
-  ipcMain.handle('mcpSetup', async (e, value?: unknown): Promise<McpSetup> => {
+  ipcMain.handle('mcpSetup', async (e, value?: unknown, command?: unknown): Promise<McpSetup> => {
     owner(e)
+    if (command !== undefined) {
+      if (value !== undefined || command !== 'clear-activity') throw Error('Invalid MCP settings action')
+      clearActivity()
+    }
     if (value !== undefined) {
       if (!validPreferences(value)) throw Error('Invalid MCP preferences')
       flows.reviews.reset()
