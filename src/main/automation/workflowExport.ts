@@ -15,7 +15,9 @@ import type {
   WorkflowRunInfo,
 } from '../../common/automation/desktopWorkflow'
 import type { WorkflowReport, WorkflowStep } from '../../common/automation/workflow'
-import { mappedApp, mappedControl, type WorkflowProject } from '../../common/automation/workflowProject'
+import type { WorkflowProject } from '../../common/automation/workflowProject'
+import { RunLogIndex, type RunLogBindings } from './runLogs'
+import { failureApp, matchesProcess } from './workflowLogApp'
 import { isAssertion, reportSteps, skippedAssertions, workflowVerdict } from '../../common/automation/workflowVerdict'
 import { actionNames, reason, smokeNotes, verdictLabel } from '../../common/automation/workflowLabels'
 import { type analysisScope, selectLines, selectSteps, snapshotLines } from './analysisEvidence'
@@ -117,8 +119,8 @@ ${devices}</main></body></html>`
 }
 
 export interface WorkflowLogSource {
-  read(target: WorkflowLogTarget): Promise<ReportLogs | 'unavailable' | 'tooLarge'>
-  current(token: string): boolean
+  read(target: WorkflowLogTarget, purpose?: 'timeline'): Promise<ReportLogs | 'unavailable' | 'tooLarge'>
+  current(token: string, purpose?: 'timeline'): boolean
 }
 export interface LogScope {
   target: WorkflowLogTarget
@@ -127,37 +129,10 @@ export interface LogScope {
   application?: FailureApp
 }
 interface RunLogs {
+  bindings?: RunLogBindings
   source: WorkflowLogSource
   scopes: Map<number, LogScope>
   project?: WorkflowProject
-}
-
-// Follow the actual trace, including original step numbers after platform
-// skips. A scripted target is evidence for a candidate, not a crash diagnosis.
-function failureApp(row: WorkflowReport['results'][number], steps: WorkflowStep[],
-  platform: WorkflowLogTarget['platform'], project?: WorkflowProject): FailureApp | undefined {
-  for (let i = row.steps.length - 1; i >= 0; i--) {
-    const { index } = row.steps[i]
-    const step = steps[index - 1]
-    if (step.action === 'home' || step.action === 'back' || step.action === 'key') return
-    let name: string | undefined
-    if (step.action === 'open_app' || step.action === 'assert_app') {
-      name = 'app' in step ? mappedApp(project, step.app, platform) : step.name
-    } else if (platform === 'android' && step.action === 'tap') {
-      const selector = 'control' in step ? mappedControl(project, step.control, platform) : step
-      if (!selector || !('resourceId' in selector)) continue
-      name = selector.resourceId.split(':')[0]
-    } else continue
-    if (name && /^[a-zA-Z]\w*(?:\.\w+)+$/.test(name)) return { name, index }
-    return
-  }
-}
-
-function matchesProcess(processName: string, application?: FailureApp) {
-  if (!application) return false
-  const { name } = application
-  return processName === name || (processName.startsWith(name + ':') &&
-    /^[\w-]+(?:\.[\w-]+)*$/.test(processName.slice(name.length + 1)))
 }
 
 export type SaveReport = (html: string, checkLogs?: () => void) => Promise<boolean>
@@ -167,7 +142,8 @@ export class WorkflowExport {
   private preview?: ReportPreview
   private originals?: Map<number, string>
   private reviewed?: string
-  private logs?: Omit<RunLogs, 'project'>
+  private logs?: Pick<RunLogs, 'source' | 'scopes'>
+  private timeline?: RunLogIndex
   private selection?: { row: number; token: string; belongs: (line: string) => boolean }
   private scope?: ReturnType<typeof analysisScope>
   private saving = false
@@ -175,6 +151,8 @@ export class WorkflowExport {
     this.data = this.preview = undefined
     this.originals = this.reviewed = undefined
     this.logs = this.selection = undefined
+    this.timeline?.clear()
+    this.timeline = undefined
     this.scope = undefined
   }
   capture(report: WorkflowReport, steps: WorkflowStep[], info: WorkflowRunInfo, images?: FailureImage[],
@@ -185,6 +163,7 @@ export class WorkflowExport {
       for (const [index, scope] of logs.scopes)
         scope.application = failureApp(report.results[index], steps, scope.target.platform, logs.project)
       this.logs = { scopes: logs.scopes, source: logs.source }
+      if (logs.bindings) this.timeline = new RunLogIndex(logs.source, report, steps, logs.bindings, logs.project)
     }
     this.data = redact(report, steps, info)
     if (!images) return
@@ -196,6 +175,16 @@ export class WorkflowExport {
       const image = images.find(item => item.device === row.device && item.index === failed.index)
       if (image) originals.set(index, createHash('sha256').update(image.png).digest('hex'))
     })
+  }
+
+  async eventLogs({ command, row, runId, index, token }: Record<string, unknown>): Promise<WorkflowResponse> {
+    if (!this.data || this.data.id !== runId || typeof row !== 'number' || !Number.isInteger(row) ||
+        typeof index !== 'number' || !Number.isInteger(index)) invalid()
+    const device = this.data.devices[row]
+    if (!device || !reportSteps(device).some(step => step.index === index)) invalid()
+    if (command === 'check-run-logs') return { logsCurrent: this.timeline?.current(row, index, token) ?? false }
+    if (!this.timeline) return { runLogs: 'unavailable' }
+    return this.timeline.read(row, index)
   }
 
   async readLogs({ row, runId }: Record<string, unknown>): Promise<WorkflowResponse> {

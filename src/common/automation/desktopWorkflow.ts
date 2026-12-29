@@ -99,6 +99,8 @@ export type WorkflowCommand =
   | { command: 'set-history-limit'; limit: HistoryLimit }
   | { command: 'clear-history' }
   | { command: 'issue-logs'; runId: number; row: number }
+  | { command: 'run-logs'; runId: number; row: number; index: number }
+  | { command: 'check-run-logs'; runId: number; row: number; index: number; token: string }
   | {
       command: 'preview-issue' | 'save-issue'
       runId: number
@@ -208,6 +210,8 @@ export interface WorkflowResponse {
   issueText?: string
   issueId?: string
   issueLogs?: (ReportLogs & { start: number; end: number; application?: FailureApp }) | 'unavailable' | 'tooLarge'
+  runLogs?: WorkflowResponse['issueLogs']
+  logsCurrent?: boolean
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo
