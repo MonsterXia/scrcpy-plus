@@ -400,6 +400,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 [步骤性能](../../../../docs/scrcpy-plus/automation/workflows.md#对齐步骤和性能曲线)仅在桌面启用。`WorkflowPerformancePicker` 通过 `androidLab` 预览前台应用并释放预览引用。`phoneWorkflow` 的 `run.performance` 接受用户勾选的设备、连接和进程身份。`desktopWorkflow.ts` 为每次运行创建独立的 `AndroidLab`，由 `workflowPerformance.ts` 按 `workflowRunner.ts` 的步骤起止事件异步采样。`WorkflowPerformance.tsx` 使用响应中的 `performance` 对齐本轮曲线，不通过可复制报告、历史、CLI 或 MCP 传递进程读数。
 
+联合时间线通过 `runPerformance.ts` 匹配本次运行、设备与原步骤，按本机时钟将每个读取区间的中点映射到唯一步骤。只在瞬时响应 `WorkflowTimeline` 保留目标进程名、PID 与前台切换标记。`RunMetrics.tsx` 复用 `PerformanceHistory` 和 `PerformanceTrends`，选择曲线峰值只更新当前窗口的事件和游标。
+
 `checkpointBaselines.ts` 在主进程按脚本内容和步骤编号计算检查点身份，平台来自取图租约。`baseline-save`、`visual-keep` 和 `review-preview` 按运行编号、原步骤号 `checkpointIndex` 和帧序号选取本轮图像。只有单步旧请求可省略步骤号。`baseline-list`、`baseline-read` 和 `baseline-delete` 管理本机 `data/checkpoint-baselines/` 下的基准图。`checkpoint-discard` 带 `checkpointIndex` 时只丢弃指定步骤及其复核授权，省略时按 `runId` 释放整轮。离开页面、重置窗口或开始下一次运行也会清除引用。
 
 `baseline-regions` 接受基准编号、修订标识、忽略矩形 `regions` 和可选的必检矩形 `critical`，每类最多 16 个，原图坐标。每个必检矩形另有名称和百分比上限。主进程核对修订、规则和边界后连同原图原子写回，更换基准时清空旧规则。`visualDiff.ts` 只对匹配画面按条带排除忽略矩形并集，分别统计全图和各必检区，不改变运行断言。`visual-keep` 按本轮检查点和基准修订取回规则，校验同序 `local` 计数和有效面积。每次比较的 RGB 容差 `tolerance` 与全图、局部 `rawChanged` 一起留存，透明度始终精确比较。`changed` 和可选区域图只统计应用容差后的变化，旧记录缺少容差字段时保持精确比较。历史和预览共用 `visualLabels.ts`，离线报告仅随说明导出区域名称、随差异图导出位置。`visual-list` 和 `visual-delete` 管理 `data/checkpoint-baselines/visual-history/`。`preview-visual-report` 按所选记录及各自的区域图、说明开关生成离线 HTML，`save-visual-report` 只接受这份预览的临时标识。历史不保留原始截图。

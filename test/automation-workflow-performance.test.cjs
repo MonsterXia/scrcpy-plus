@@ -44,6 +44,7 @@ test('parallel devices keep separate steps and samples, retry replaces only its 
   await f.handle({ command: 'set-history-limit', limit: 20 })
   const first = await f.run([step, step, step], { performance: [select(a), select(b)] })
   const { runInfo, performance: [one, two] } = first
+  for (const series of [one, two]) assert.deepEqual(series.process, { pid: target.pid, name: target.name })
   assert.deepEqual(first.report.results.map(r => r.passed), [true, false])
   assert.deepEqual([one, two].map(r => [r.device, r.runId, r.samples[0].sample.ticks]),
     [[a, runInfo.id, 20], [b, runInfo.id, 1]])
@@ -119,6 +120,7 @@ test('a different app, process, PID start time or in-run lease ends the series e
     const result = await pending
     assert.equal(result.report.passed, true)
     assert.deepEqual(result.performance[0].samples.map(s => s.sample), [ok().sample, { state: 'changed' }])
+    assert.equal(!!result.performance[0].foregroundChanged, replacement.bundle === 'org.other')
     assert.equal(n, 2)
   }
 })
@@ -137,8 +139,10 @@ test('cancellation stops only active reads immediately and ignores late replies 
   assert.deepEqual(result.report.results.map(r => r.steps[0].code), ['CANCELLED', 'CANCELLED'])
   assert.equal(run.reads.length, 1)
   assert.equal(run.closed, 1)
-  reading.resolve(ok())
+  const saved = structuredClone(result.performance)
+  reading.resolve({ bundle: 'another.app', sample: { state: 'unavailable' } })
   await flush()
+  assert.deepEqual(result.performance, saved)
   assert.deepEqual(result.performance.map(r => r.samples), [[], []])
   assert.equal(run.stops.length, 1)
 })

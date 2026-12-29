@@ -66,7 +66,29 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
   // Only one simulated mirror opts in. Test the workflow's result handling
   // without acquiring any real mirror, clock or device video stream.
   let rewind: 'off' | 'shown' | 'expired' | 'outside' = 'off'
+  const timingScene = process.env.PLUS_VERIFY_SCENE === 'run-timeline'
+  const processReading = (n: number) => ({
+    bundle: 'com.example.app',
+    target: { name: 'com.example.app:ui', pid: 71, user: '0', uid: '10032', generation: 1 },
+    sample: { state: 'ok' as const, start: '12345', hz: 100, uptime: 20 + 2 * n, ticks: 100 + 80 * n,
+      rss: (n ? 67 : 24) * 1024, draws: { stream: 'fixture', count: n * 48, at: 1000 + n * 2000 } },
+  })
   const runner = new DesktopWorkflow({
+    createSampler: () => {
+      let n = 0
+      return {
+        async request(request) {
+          audit.commands.push(['sample-' + request.command, request.id])
+          if (request.command === 'stop') return { sample: { state: 'unavailable' } }
+          if (!timingScene || request.key !== devices[0].key || request.attachment !== 1)
+            throw Error('Unexpected performance request')
+          if (n >= 2) return { bundle: 'org.another.app', sample: { state: 'unavailable' } }
+          if (n === 1) await new Promise(resolve => setTimeout(resolve, 160))
+          return processReading(n++)
+        },
+        async close() { audit.commands.push(['sample-close']) },
+      }
+    },
     pinRewind: device => {
       if (!pages || device !== devices[0].key || rewind === 'off') return
       const match = workflowConnection(devices, device)
@@ -258,6 +280,12 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
     return { language, theme }
   }
   return {
+    'android:lab'(_, request: { command: string; key?: string }) {
+      audit.commands.push(['foreground-' + request.command])
+      if (request.command === 'stop') return { sample: { state: 'unavailable' } }
+      if (!timingScene || request.key !== devices[0].key) throw Error('Unexpected foreground request')
+      return processReading(0)
+    },
     getMirrorSessions: () =>
       devices
         .filter((d) => session.has(d.key))

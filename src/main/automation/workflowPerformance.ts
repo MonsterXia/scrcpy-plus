@@ -51,8 +51,11 @@ function checked(column: Column, { target, sample, bundle }: LabReading): Androi
   // The preview may already have returned its ADB lease. Pin the first
   // generation inside this run, but require the original attachment throughout.
   column.generation ??= target?.generation
-  if ((bundle && bundle !== selected.bundle) ||
-      (target && (target.generation !== column.generation || target.user !== expected.user || target.uid !== expected.uid ||
+  if (bundle && bundle !== selected.bundle) {
+    column.result.foregroundChanged = true
+    return { state: 'changed' }
+  }
+  if ((target && (target.generation !== column.generation || target.user !== expected.user || target.uid !== expected.uid ||
         target.pid !== expected.pid || target.name !== expected.name)) ||
       (sample.state === 'ok' && sample.start !== selected.start)) return { state: 'changed' }
   if (sample.state === 'ok' && (!bundle || !target)) return { state: 'unavailable' }
@@ -66,8 +69,11 @@ export class WorkflowPerformance {
 
   constructor(runId: number, selections: WorkflowSelection[], private signal: AbortSignal, create?: () => WorkflowSampler) {
     for (const [i, selected] of selections.entries()) {
-      const { device, bundle } = selected
-      this.columns.set(device, { selected, id: runId + ':' + i, result: { runId, device, bundle, steps: [], samples: [] } })
+      const { device, bundle, target: { name, pid } } = selected
+      this.columns.set(device, {
+        selected, id: runId + ':' + i,
+        result: { runId, device, bundle, process: { name, pid }, steps: [], samples: [] },
+      })
     }
     try { this.sampler = create?.() }
     catch { /* Keep the step timings even if the optional sampler is unavailable. */ }
@@ -86,8 +92,11 @@ export class WorkflowPerformance {
     const time = Date.now()
     let sample: AndroidProcessSample = { state: 'unavailable' }
     try {
-      if (this.sampler)
-        sample = checked(column, await this.sampler.request({ command: 'read', id, key: device, attachment }))
+      if (this.sampler) {
+        const reading = await this.sampler.request({ command: 'read', id, key: device, attachment })
+        if (!column.active) return
+        sample = checked(column, reading)
+      }
     } catch { /* A failed read leaves a gap in this device's series. */ }
     if (!column.active) return
     column.result.samples.push({ time, end: Date.now(), sample })
