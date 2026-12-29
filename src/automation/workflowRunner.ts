@@ -24,7 +24,7 @@ interface BatchOptions extends RunContext {
     step(device: string, index: number, start: number, end: number, state: 'ok' | 'failed' | 'cancelled'): void
     stop(device: string): void
   }
-  checkpoint?: { frames: WorkflowCheckpoint['frames']; index: number; read: ReadCheckpoint }
+  checkpoints?: { groups: ReadonlyMap<number, WorkflowCheckpoint>; read: ReadCheckpoint }
   progress?: (deviceIndex: number, completed: number) => void
 }
 interface ScriptOptions extends BatchOptions, PhonePresentation {
@@ -102,8 +102,11 @@ async function executeBatch(
     script: { steps },
     parallelism,
   } = run
-  const { deadline, signal, checkpoint, timeline } = options
+  const { deadline, signal, checkpoints, timeline } = options
   const scoped = steps.some(step => step.platform)
+  // A text-only absence check has no project preflight. Pin its original
+  // attachment too, including when phone_parallel borrows an existing lease.
+  const pinTarget = scoped || steps.some(step => step.action === 'wait_gone')
   const results: Result[] = new Array(devices.length)
   let next = 0
   let bytesLeft = MAX_IMAGE_BYTES
@@ -132,11 +135,15 @@ async function executeBatch(
   // Wait only on the device that just completed this step. Never retry a
   // user action or let image collection change the step's verdict.
   async function capture(phone: PhoneController, row: WorkflowCheckpoint['frames'][number], read: ReadCheckpoint) {
+    if (!bytesLeft) {
+      row.shot = { status: 'unavailable', reason: 'limit' }
+      return
+    }
     try {
       const until = Math.min(deadline, Date.now() + 5000)
       const { metadata, png, platform } = await phone.checkpoint(row.device, until, signal, read)
       if (!reserveImage(png)) {
-        row.shot = { status: 'unavailable' }
+        row.shot = png.byteLength ? { status: 'unavailable', reason: 'limit' } : { status: 'unavailable' }
         return
       }
       row.platform = platform
@@ -170,12 +177,13 @@ async function executeBatch(
           elapsedMs: 0,
           ok: false,
         }
+        const frame = checkpoints?.groups.get(entry.index)?.frames[index]
         try {
           if (!phone) {
             checkContext({ clientId: '', deadline, signal })
             phone = controller(device)
             // Keep the initial attachment through acquisition. An excluded device takes no lease.
-            if (scoped) {
+            if (pinTarget) {
               target ??= await phone.workflowTarget(device, deadline, signal)
               result.platform = target.platform
               while (last >= 0 && !appliesTo(steps[last], result.platform)) last--
@@ -184,7 +192,7 @@ async function executeBatch(
           if (step.platform && !appliesTo(step, result.platform)) {
             result.platformSkips ??= []
             result.platformSkips.push({ index: entry.index, action: step.action, platform: step.platform, reason: 'platform-mismatch' })
-            if (checkpoint?.index === entry.index) checkpoint.frames[index].shot = { status: 'platform' }
+            if (frame) frame.shot = { status: 'platform' }
             options.progress?.(index, entry.index)
             continue
           }
@@ -238,13 +246,14 @@ async function executeBatch(
           }
         }
         if (i === last && entry.ok) timeline?.stop(device)
-        if (checkpoint && entry.index <= checkpoint.index) {
-          const row = checkpoint.frames[index]
-          if (entry.code === 'CANCELLED' || (entry.ok && signal.aborted)) row.shot = { status: 'cancelled' }
-          else if (entry.index === checkpoint.index) {
-            if (entry.ok && phone) await capture(phone, row, checkpoint.read)
-            else row.shot = { status: 'failed' }
+        if (checkpoints && (entry.code === 'CANCELLED' || (entry.ok && signal.aborted))) {
+          // Preserve earlier shots, including the outcome of any completed failure diagnostics.
+          for (const [step, group] of checkpoints.groups) {
+            if (step >= entry.index) group.frames[index].shot = { status: 'cancelled' }
           }
+        } else if (frame && checkpoints) {
+          if (entry.ok && phone) await capture(phone, frame, checkpoints.read)
+          else frame.shot = { status: 'failed' }
         }
         entry.elapsedMs = Date.now() - since
         result.steps.push(entry)

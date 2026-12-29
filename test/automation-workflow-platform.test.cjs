@@ -126,6 +126,18 @@ function mixed(report) {
   assert.equal(report.results[1].steps[1].code, 'ASSERTION_FAILED')
 }
 
+test('multiple checkpoints retain original indices across platform skips and a failure on another platform', async t => {
+  const f = setup(t)
+  const { checkpoints, report } = await f.desktop({ checkpoints: [4, 1, 3], parallelism: 3 })
+  mixed(report)
+  assert.deepEqual(checkpoints.map(c => c.index), [1, 3, 4])
+  assert.deepEqual(checkpoints.map(c => c.frames.map(f => f.shot.status)), [
+    ['captured', 'platform', 'platform'], ['platform', 'failed', 'platform'], ['platform', 'missed', 'captured'],
+  ])
+  for (const c of checkpoints) assert.deepEqual(c.frames.map(f => f.device), devices)
+  assert.deepEqual(f.calls.filter(([op]) => op === 'checkpoint').map(([, key]) => key).sort(), [android, ios])
+})
+
 test('desktop checkpoints and failure-only retries stay anchored to the original step', async t => {
   const f = setup(t)
   const first = await f.desktop({ checkpoint: 1 })
@@ -414,6 +426,23 @@ test('a one-off USB selection with an emulator-like serial cannot be retargeted 
   assert.equal((await send()).results[0].steps[0].code, 'NOT_FOUND')
   assert.equal(borrowed.calls.filter(([op]) => op === 'input.key').length, 1)
   assert.equal(borrowed.calls.filter(([op]) => op === 'sessions.release').length, 1)
+})
+
+test('phone_parallel pins a borrowed connection for unscoped loading text and rejects a replacement', async t => {
+  let replace = false
+  const f = setup(t, ['view'], (op, inventory) => {
+    if (op === 'layout.dump' && replace) inventory[0].androidAttachment++
+  })
+  await f.observe(android)
+  const wait = () => f.mcp('phone_parallel', {
+    devices: [android], image: false, step: { action: 'wait_gone', text: 'Loading', timeoutMs: 1000 },
+  })
+  assert.equal((await wait()).passed, true)
+  replace = true
+  const result = await wait()
+  assert.equal(result.passed, false)
+  assert.equal(result.results[0].steps[0].waitReason, 'disconnected')
+  assert.equal(f.calls.filter(([op]) => op === 'sessions.start').length, 1)
 })
 
 test('a platform-scoped action needs an identifiable connection even when the key matches', async t => {

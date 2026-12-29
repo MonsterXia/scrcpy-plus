@@ -49,6 +49,34 @@ function setup(directory, app = name) {
   return { ...desk, display, capture, save, read, list, remove, update }
 }
 
+test('multi-step baselines use explicit indices and closing one group never changes another group', async t => {
+  const desk = setup(await storage(t))
+  const { checkpoints, runInfo } = await desk.run(steps, { checkpoints: [2, 1] })
+  const runId = runInfo.id
+  const count = desk.calls.length
+  const discard = checkpointIndex => desk.handle({ command: 'checkpoint-discard', runId, checkpointIndex })
+  for (const checkpointIndex of [undefined, null, 0, -1, 1.1, '1', 3]) {
+    assert.equal((await desk.save(runId, { checkpointIndex })).error, 'INVALID_ARGUMENT')
+  }
+  for (const index of [null, -1, 0, 1.1, '1']) assert.equal((await discard(index)).error, 'INVALID_ARGUMENT')
+  assert.deepEqual(await discard(1), {})
+  assert.deepEqual(await discard(1), {})
+  assert.equal((await desk.save(runId, { checkpointIndex: 1 })).error, 'INVALID_ARGUMENT')
+  assert.equal((await desk.save(runId)).error, 'INVALID_ARGUMENT')
+  const { baseline } = await desk.save(runId, { checkpointIndex: 2 })
+  assert.equal(baseline.info.index, 2)
+  assert.equal(baseline.info.identity, checkpoints[1].identity)
+  assert.equal(desk.calls.length, count)
+  assert.deepEqual(await desk.handle({ command: 'checkpoint-discard', runId }), {})
+  assert.equal((await desk.save(runId, { checkpointIndex: 2 })).error, 'INVALID_ARGUMENT')
+  const another = await desk.run(steps, { checkpoints: [1, 2] })
+  await discard(2)
+  assert.equal((await desk.save(another.runInfo.id, { checkpointIndex: 2 })).baseline.info.index, 2)
+  await desk.run(steps)
+  assert.equal((await desk.save(another.runInfo.id, { checkpointIndex: 1 })).error, 'INVALID_ARGUMENT')
+  assert.equal((await desk.save(another.runInfo.id, { checkpointIndex: 2 })).error, 'INVALID_ARGUMENT')
+})
+
 test('only the selected checkpoint and note survive restart, replacement and deletion need explicit IDs', async t => {
   const directory = await storage(t)
   const initial = setup(directory)

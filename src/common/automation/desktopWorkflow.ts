@@ -129,6 +129,7 @@ export type WorkflowCommand =
       captureFailures?: boolean
       performance?: WorkflowSelection[]
       checkpoint?: number
+      checkpoints?: number[]
       retryOf?: number
       variables: Record<string, string>
       variableRows?: WorkflowVariableRow[]
@@ -192,6 +193,7 @@ export interface WorkflowResponse {
   // requested but there were no usable failure images.
   failureImages?: FailureImage[]
   checkpoint?: WorkflowCheckpoint
+  checkpoints?: WorkflowCheckpoint[]
 }
 export type ReadCheckpoint = (id: string, context: AutomationContext) =>
   Promise<{ metadata: FrameMetadata; png: Uint8Array }>
@@ -199,7 +201,11 @@ export interface WorkflowCheckpoint {
   identity: string
   runId: number
   index: number
-  frames: { device: string; platform?: PhonePlatform; shot: ComparisonFrame | { status: 'missed' | 'failed' | 'platform' } }[]
+  frames: {
+    device: string
+    platform?: PhonePlatform
+    shot: ComparisonFrame | { status: 'missed' | 'failed' | 'platform' } | { status: 'unavailable'; reason: 'limit' }
+  }[]
 }
 export interface ReportPreview {
   language: string

@@ -27,6 +27,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
   let frame = 0
   const resourceRuns = new Set<string>()
   const translatedDevices = new Set<string>()
+  const loading = new Set<string>()
   const size = { width: 1080, height: 2400 }
   function screen(first: number) {
     const image = new PNG({ ...size })
@@ -41,6 +42,8 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
   }
   const screenshot = screen(1550)
   const shifted = screen(1350)
+  const pages = process.env.PLUS_VERIFY_SCENE === 'multi-checkpoint' ? [screen(350), screen(950), screenshot] : undefined
+  const reads = new Map<string, number>()
   ipcMain.handle('simulated-mirror', async (e, input: NativeMirrorInput) => {
     const device = owner.get(e.sender.id)
     if (!device) throw Error('Invalid simulated sender')
@@ -69,8 +72,16 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
     readCheckpoint: async (id, c) => {
       c.signal.throwIfAborted()
       audit.commands.push(['checkpoint', id])
+      let png = translatedDevices.has(id) ? shifted : screenshot
+      if (pages) {
+        const index = reads.get(id) ?? 0
+        reads.set(id, index + 1)
+        png = pages[index % pages.length]
+        if (index === 3 && id.startsWith('ios:')) c.deadline = Date.now() - 1
+        if (index === 3 && id === 'harmony-demo') throw Error('Fixture image unavailable')
+      }
       return { metadata: { ...size, generation: 1, rotation: 0, capturedAt: Date.now(), sequence: ++frame },
-        png: translatedDevices.has(id) ? shifted : screenshot }
+        png }
     },
     ready: async () => true,
     orientation: () => 'portrait',
@@ -108,12 +119,14 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
       audit.commands.push([op, key])
       switch (op) {
         case 'sessions.start':
+          if (platform === 'ios') loading.add(key)
           return { deviceKey: key, platform, sessionId: key, leaseId: key }
         case 'sessions.wait':
         case 'sessions.get':
           return { state: 'running' }
         case 'sessions.release':
           resourceRuns.delete(key)
+          loading.delete(key)
           return {}
         case 'apps.top':
           resourceRuns.add(key)
@@ -126,16 +139,24 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
         case 'layout.dump': {
           logTime = Date.now()
           const ios = platform === 'ios'
+          // Every iOS session starts with transient text. It is gone on the next read.
+          const progress = loading.delete(key) ? [{
+            type: 'StaticText', label: 'Loading profile', visible: true, enabled: true,
+            rect: { x: 10, y: 100, width: 300, height: 50 },
+          }] : []
           // Both buttons moved up by 200 px. The recorded point now hits Cancel.
           const source = ios
             ? JSON.stringify({
                 screenWidth: 1080,
                 screenHeight: 2400,
                 elements: [
-                  { type: 'StaticText', label: 'Ready iOS', rect: { x: 10, y: 20, width: 200, height: 50 } },
+                  ...progress,
+                  { type: 'StaticText', label: 'Ready iOS', visible: true, enabled: true,
+                    rect: { x: 10, y: 20, width: 200, height: 50 } },
                   { type: 'Button', label: 'Continue', visible: true, enabled: true,
                     rect: { x: 140, y: 1550, width: 800, height: 100 } },
-                  { type: 'Button', label: 'Cancel', rect: { x: 140, y: 1750, width: 800, height: 100 } },
+                  { type: 'Button', label: 'Cancel', visible: true, enabled: true,
+                    rect: { x: 140, y: 1750, width: 800, height: 100 } },
                 ],
               })
             : `<hierarchy rotation="0">
@@ -232,6 +253,8 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
     async deviceRequest(original, event, value) {
       // Keep the real main-document owner check for every simulated request.
       await original(event, { command: 'status' })
+      if (pages && value.command === 'checkpoint-discard')
+        audit.commands.push(['discard', String(value.runId), String(value.checkpointIndex ?? 'all')])
       if (['preview-report', 'preview-issue', 'save-issue'].includes(value.command)) {
         // The simulated runner is bundled separately from the main process
         // and has its own locale. Read the same temporary profile preference.

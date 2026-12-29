@@ -3,7 +3,6 @@ import type {
   FailureImage,
   MissingImage,
   ReadCheckpoint,
-  WorkflowCheckpoint,
   RunStatus,
   WorkflowResponse,
 } from '../../common/automation/desktopWorkflow'
@@ -26,7 +25,8 @@ import { IssueAnalysis } from './issueAnalysis'
 import { analysisScope } from './analysisEvidence'
 import type { PhonePlatform } from '../../common/automation/phone'
 import { WorkflowExport, type LogScope, type WorkflowLogSource, type SaveReport } from './workflowExport'
-import { checkpointIdentity, CheckpointBaselines } from './checkpointBaselines'
+import { CheckpointBaselines } from './checkpointBaselines'
+import { checkpointSteps, discardStep, RunCheckpoints } from './workflowCheckpoints'
 import { VisualReports } from './visualReports'
 import { WorkflowDrafts } from './workflowDraft'
 import type { workflowFiles } from './workflowFiles'
@@ -61,7 +61,7 @@ export class DesktopWorkflow {
   private comparison = new LayoutComparison()
   private transfer = new ProjectTransfer()
   private baselines?: CheckpointBaselines
-  private checkpoint?: WorkflowCheckpoint & { script: string }
+  private checkpoints?: RunCheckpoints
   private visuals?: VisualReports
   private drafts: WorkflowDrafts
   private exports = new WorkflowExport()
@@ -92,7 +92,7 @@ export class DesktopWorkflow {
     this.analyses.reset()
     this.transfer.clear()
     this.drafts.clear()
-    this.checkpoint = undefined
+    this.checkpoints = undefined
     this.exports = new WorkflowExport()
     this.retries.clear()
     this.repairs.clear()
@@ -131,8 +131,8 @@ export class DesktopWorkflow {
           this.comparison.cancel(value.requestId)
           return {}
         case 'review-preview':
-          fields(value, 'runId', 'code', 'checks', 'frames')
-          return await this.reviews.preview(value, this.checkpoint)
+          fields(value, 'runId', 'checkpointIndex', 'code', 'checks', 'frames')
+          return await this.reviews.preview(value, this.checkpoints?.get(value))
         case 'review-share':
         case 'review-result':
         case 'review-cancel':
@@ -155,21 +155,23 @@ export class DesktopWorkflow {
         case 'reject-repair':
           fields(value, 'runId', 'row')
           return this.repairs.reject(value)
-        case 'checkpoint-discard':
-          fields(value, 'runId')
-          if (!Number.isSafeInteger(value.runId)) invalid()
-          if (value.runId === this.checkpoint?.runId) {
-            this.reviews.discard()
-            this.checkpoint = undefined
+        case 'checkpoint-discard': {
+          fields(value, 'runId', 'checkpointIndex')
+          const step = discardStep(value)
+          if (this.checkpoints && value.runId === this.checkpoints.runId) {
+            this.reviews.discard(step)
+            if (step !== undefined) this.checkpoints.groups.delete(step)
+            if (step === undefined || !this.checkpoints.groups.size) this.checkpoints = undefined
           }
           return {}
+        }
         case 'visual-keep':
         case 'visual-list':
         case 'visual-delete':
         case 'preview-visual-report':
         case 'save-visual-report':
           if (!this.visuals) invalid()
-          return await this.visuals.handle(value, () => this.checkpoint, saveReport)
+          return await this.visuals.handle(value, () => this.checkpoints?.get(value), saveReport)
         case 'baseline-list':
           fields(value)
           if (!this.baselines) invalid()
@@ -187,10 +189,12 @@ export class DesktopWorkflow {
           if (!this.baselines) invalid()
           await this.baselines.delete(value.id)
           return {}
-        case 'baseline-save':
-          fields(value, 'runId', 'frame', 'note', 'replace')
-          if (!this.baselines || !this.checkpoint || value.runId !== this.checkpoint.runId) invalid()
-          return { baseline: await this.baselines.save(this.checkpoint, value.frame, value.note, value.replace) }
+        case 'baseline-save': {
+          fields(value, 'runId', 'checkpointIndex', 'frame', 'note', 'replace')
+          const checkpoint = this.checkpoints?.get(value)
+          if (!this.baselines || !checkpoint) invalid()
+          return { baseline: await this.baselines.save(checkpoint, value.frame, value.note, value.replace) }
+        }
         case 'drafts':
           fields(value)
           return { drafts: this.drafts.list() }
@@ -272,7 +276,7 @@ export class DesktopWorkflow {
           this.repairs.clear()
           this.reviews.discard()
           this.analyses.discard()
-          this.checkpoint = undefined
+          this.checkpoints = undefined
           this.exports.clear()
           const source = this.deps.recordingSource
           const layouts = source && new RecordingLayouts(device, source)
@@ -301,30 +305,28 @@ export class DesktopWorkflow {
           return { running: this.running?.status }
         case 'run': {
           fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets', 'requireAssertions',
-            'parallelism', 'captureFailures', 'checkpoint', 'retryOf', 'groupConnections', 'performance', 'deploymentId')
+            'parallelism', 'captureFailures', 'checkpoint', 'checkpoints', 'retryOf', 'groupConnections', 'performance', 'deploymentId')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status || this.comparison.busy) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
           const selections = parseSelections(value.performance, run.devices)
-          const index = value.checkpoint
-          if (index !== undefined && (typeof index !== 'number' || !Number.isInteger(index) ||
-              index < 1 || index > run.script.steps.length || !this.deps.readCheckpoint)) invalid()
+          const indices = checkpointSteps(value, run.script.steps.length)
+          if (indices.length && !this.deps.readCheckpoint) invalid()
           if (value.deploymentId !== undefined && (value.retryOf !== undefined || !this.deps.deployment)) invalid()
+          // Reject incompatible options before consuming a one-shot plan or its retry.
+          if ((value.deploymentId !== undefined || this.retries.isSmokeRetry(value.retryOf)) &&
+              (value.groupConnections !== undefined || selections.length || indices.length || value.captureFailures)) invalid()
           const deployment = value.deploymentId === undefined ? undefined : this.deps.deployment!.takeSmoke(value.deploymentId, run)
           const attempt = this.retries.begin(run, value.retryOf, this.deps.call, value.groupConnections,
             value.variableTargets, deployment)
-          if (attempt.smoke && (value.groupConnections !== undefined || selections.length || index !== undefined ||
-              value.captureFailures)) invalid()
           this.repairs.clear()
           const output = this.exports
           this.reviews.discard()
           this.analyses.discard()
-          this.checkpoint = undefined
+          this.checkpoints = undefined
           output.clear()
-          const checkpoint: WorkflowCheckpoint | undefined = index === undefined ? undefined : {
-            runId: attempt.id, index, identity: checkpointIdentity(run.script, index),
-            frames: run.devices.map(device => ({ device, shot: { status: 'missed' } })),
-          }
+          const checkpoints = indices.length
+            ? new RunCheckpoints(attempt.id, run, indices, value.checkpoint !== undefined) : undefined
           const status = {
             progress: run.devices.map((device) => ({ device, completed: 0 })),
             steps: run.script.steps.length,
@@ -357,8 +359,8 @@ export class DesktopWorkflow {
                 const target = attempt.logTargets.get(run.devices[index])
                 if (target && start <= end) scopes.set(index, { target, start, end })
               },
-              checkpoint: checkpoint && this.deps.readCheckpoint &&
-                { index: checkpoint.index, frames: checkpoint.frames, read: this.deps.readCheckpoint },
+              checkpoints: checkpoints && this.deps.readCheckpoint &&
+                { groups: checkpoints.groups, read: this.deps.readCheckpoint },
               deadline: Date.now() + 600000,
               signal: abort.signal,
               requestFor: device => {
@@ -385,7 +387,7 @@ export class DesktopWorkflow {
               if (rows) runInfo.repairRows = rows
             }
             if ((this.baselines || this.deps.reviewPlatforms) && output === this.exports)
-              this.checkpoint = checkpoint && { ...checkpoint, script: scriptVersion(run.script) }
+              this.checkpoints = checkpoints
             let historyFailed = false
             try {
               this.history?.record(run.script, report, runInfo, startedAt, started, attempt.smoke?.app)
@@ -399,7 +401,7 @@ export class DesktopWorkflow {
               runInfo,
               ...(timeline && { performance: timeline.results() }),
               ...(failureImages && { failureImages }),
-              ...(checkpoint && { checkpoint }),
+              ...checkpoints?.response(),
             }
           } finally {
             await timeline?.close()

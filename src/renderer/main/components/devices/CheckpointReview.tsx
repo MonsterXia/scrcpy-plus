@@ -42,12 +42,14 @@ function Picture({ frame, confirm }: { frame: ReviewFrame; confirm?: (value: boo
   </label>
 }
 
-export const CheckpointReview = observer(function CheckpointReview({ checkpoint, names }: {
+export const CheckpointReview = observer(function CheckpointReview({ checkpoint, names, active }: {
   checkpoint: WorkflowCheckpoint
   names: string[]
+  active: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [report, setReport] = useState<Report>()
+  if (!active) return null
   const close = () => setOpen(false)
   return <>
     <button type="button" data-action="flow-review" aria-haspopup="dialog" onClick={() => setOpen(true)}>
@@ -113,7 +115,7 @@ const Share = observer(function Share({ checkpoint, names, finish, close }: {
     setError(false)
     try {
       const { review } = await main.phoneWorkflow({
-        command: 'review-preview', code, runId, checks: items,
+        command: 'review-preview', code, runId, checkpointIndex: checkpoint.index, checks: items,
         frames: rows.map(row => ({ row, masks: masks[row] ?? [] })),
       })
       if (review && !active.current) cancel(review.id, runId)

@@ -78,7 +78,7 @@ export interface VisualChoice {
 export type VisualCommand =
   | { command: 'visual-list' }
   | { command: 'visual-delete'; id: string }
-  | ({ command: 'visual-keep'; runId: number; frame: number; id: string; revision: string; version: string;
+  | ({ command: 'visual-keep'; runId: number; checkpointIndex?: number; frame: number; id: string; revision: string; version: string;
       threshold: string; cells?: number[] } & VisualCounts)
   | { command: 'preview-visual-report'; choices: VisualChoice[] }
   | { command: 'save-visual-report'; token: string }

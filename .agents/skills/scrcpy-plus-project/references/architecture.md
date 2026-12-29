@@ -324,6 +324,8 @@ Android 和鸿蒙只在前台投屏时请求保持亮屏。`devices/android.ts` 
 
 部署结束后，`DeploymentDialog` 只预选 `smokeEvidence` 核实的设备。主窗口确认 `phoneWorkflow` 的 `run.deploymentId` 后，`ProjectDeployment.takeSmoke` 一次性移交原计划。`deploymentSmoke.ts` 复用工作流执行器，按原连接、系统用户、标识、版本和构建号逐台复查，`WorkflowRetry` 只为当前失败重跑保留同一计划。选择开启历史时，`workflowHistory.ts` 另投影部署序号、平台、版本、应用摘要和逐步状态，排除应用标识、设备标识和输入值。
 
+`WorkflowHistory.tsx` 的「比较应用版本」将已读取的历史交给 `VersionComparison.tsx`。`common/automation/versionComparison.ts` 按完整脚本摘要和应用摘要筛选，要求显式确认同平台的设备或场景配对，按步骤保留两次原结论。部署序号只在单次部署内有效，缺测不推断为通过或失败。比较与复制不发设备命令、不写历史。
+
 `src/main/automation/profile.ts` 在主入口最先配置产品名和显式 profile，必须早于 store 和单实例锁。`src/main/index.ts` 在 ready 阶段建立 `runtime.ts`/`service.ts`，向 `lifecycle.ts` 注册 `server.ts` 的启动回调，然后绑定工作区设备事件，`lifecycle.ts` 负责启动中退出和正常关闭。GUI IPC 仍保持既有校验，自动化只通过已注册 schema 调用；已开放状态、发现、会话 lease、截图和输入。`controller.ts`/`sessions.ts` 共享 GUI 与自动化 owner；窗口通过注入的 hooks 保留 sender 检查，GUI 关窗若有 lease 则隐藏；实际销毁才释放。`frameBridge.ts` 仅向已注册当前 mainFrame 请求画布截图，renderer `AutomationFrameSource.ts` 记录真实呈现序号/时间，`frames.ts` 保留已导出引用与动作后屏障。Android/Harmony 输入进入同设备门禁，Harmony trusted API 绑定真实捕获 lease；不伪造 IPC event。`wire.ts` 的有界二进制响应由 CLI 原子落盘。`src/common/automation/` 为机器契约及能力，`src/automation/{discovery,client,phoneClient}.ts` 负责服务发现、鉴权请求和手机操作请求。`src/cli/` 与 `src/mcp/` 通过这些模块访问服务，不加载设备库。`script/build-cli.mjs` 生成独立客户端包，`script/build.mjs` 纳入该步骤。当前范围与定位见 [维护记录](../../../../docs/maintenance/agent-automation.md)。
 
 设备工作区命令按发现记录中的平台和 transport 分派。`automation/adapters/androidTools.ts` 复用 Android GUI 后端，USB iOS 的 `automation/adapters/iosTools.ts` 通过 `devices/ios-workspace-operations.ts` 复用桌面的设备助手、应用写入锁和 IPA 暂存登记。自动化运行时在成功发现设备断连时取消该设备的工作区请求，退出时等待助手结束并清理本机暂存的安装包。概览使用 lockdown。WDA 截屏和布局复用 nativeMirrors 的会话协调。`screen.snapshot` 导出设备原图，`screen.capture` 生成会话 frameId。`mirrors.*` 复用主窗口的布局与聚焦函数。
@@ -364,6 +366,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 `WorkflowWait.tsx` 编辑[等待控件可点击](../../../../docs/scrcpy-plus/automation/workflows.md#等待控件可点击)。`phone.ts` 按原租约所属平台取得映射，`phoneWait.ts` 限时串行读取并在每轮后复核连接。`phoneWaitLayout` 拒绝不完整的层级，`mappedRegions` 和 `projectedTap` 与点击定位共用匹配和落点检查。结果中的 `waitReason` 仅为固定分类，等待不计入断言。
 
+[等待加载遮罩消失](../../../../docs/scrcpy-plus/automation/workflows.md#等待加载遮罩消失)（`wait_gone`）与 `wait_clickable` 共用编辑器、串行轮询和连接复核。`phoneLayout.ts` 从原始可见节点匹配文字、静态指示器或控件别名，拒绝空页和不完整读数。`ios-layout.ts` 和 `layoutXml.ts` 分别在展平 XCTest 树和序列化鸿蒙 XML 时保留子树缺失标记。`androidInspection.ts` 严格解码层级，按资源 ID 确认消失还需层级中有该包的可见内容。纯文字模式无需项目映射，`workflowRunner.ts` 仍将它绑定到开始时的连接。
+
 步骤的可选 `platform` 来自 `common/automation/phone.ts` 的枚举。先校验整份脚本的权限和变量，再按已授权设备清单确定平台，执行前与实际租约复核。跳过记录 `platformSkips` 和执行记录 `steps` 均保留原编号。`workflowVerdict.ts` 合并展示顺序，桌面和 HTML 按适用断言判定结果。检查点的 `platform` 状态没有图像。无适用步骤时 `noApplicableSteps` 对应未执行设备，不能发起失败重跑。
 
 `src/automation/clientIdentity.ts` 统一生成 `phone.<uuid>` 交互身份和 `phone.workflow.<uuid>` 脚本身份，同步点击也用后者。服务鉴权和 v1 请求校验通过后按 `clientId` 识别角色，供请求上下文和租约复用。角色不作为请求字段或授权凭证。`sessions.ts` 拒绝竞争的脚本和其他输入，用户手动接管后停止余下的自动输入。iPhone 自动启动视频、断线恢复和解码失败回退通过 `AutomationWindowObserver.automaticVideo` 进入同一设备队列。只有用户输入或手动切换视频才走 `input` 触发接管。
@@ -372,11 +376,13 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 `WorkflowLibrary.tsx` 从当前文件夹打开 `WorkflowShare.tsx`。同一 IPC 的 `project-preview-export`、`project-preview-import` 由主进程 `projectTransfer.ts` 暂存一次预览，`project-save-export`、`project-save-import` 和 `project-discard` 只按此次编号操作。`workflowFiles.ts` 从主窗口系统对话框取得路径，`projectFiles.ts` 负责[项目清单](../../../../docs/scrcpy-plus/automation/project-files.md)和受限的脚本文件，`workflowLibrary.ts` 复查重名后一次写入本机脚本库。
 
-桌面 `phoneWorkflow` 的 `run.checkpoint` 是仅本轮生效的步骤编号。`workflowRunner` 在每台设备该步骤成功后，借原脚本租约调用 `AutomationController.checkpoint` 等待新帧。结果与可复制报告分开，`CheckpointResults` 将静态画面交给对比视图，关闭时清除本轮全部检查点图像。
+桌面 `CheckpointPicker.tsx` 只为本轮 `phoneWorkflow` 请求设置单步 `run.checkpoint` 或多步 `run.checkpoints`，两者互斥。`workflowCheckpoints.ts` 在启动前按原步骤数验证选择并排序。`workflowRunner.ts` 仅在设备完成所选步骤后借原租约调用 `PhoneController.checkpoint` 等待新帧，所有组和失败截图共用 `MAX_IMAGE_BYTES`，未到达或平台排除的步骤不取图。响应保持原 `checkpoint` 结构，使用多步请求时仅返回 `checkpoints` 数组。`CheckpointResults.tsx` 向对比视图提供该步骤的静态画面，切换重新创建视图，不发起取图请求。图片不进入可复制报告。
 
 [步骤性能](../../../../docs/scrcpy-plus/automation/workflows.md#对齐步骤和性能曲线)仅在桌面启用。`WorkflowPerformancePicker` 通过 `androidLab` 预览前台应用并释放预览引用。`phoneWorkflow` 的 `run.performance` 接受用户勾选的设备、连接和进程身份。`desktopWorkflow.ts` 为每次运行创建独立的 `AndroidLab`，由 `workflowPerformance.ts` 按 `workflowRunner.ts` 的步骤起止事件异步采样。`WorkflowPerformance.tsx` 使用响应中的 `performance` 对齐本轮曲线，不通过可复制报告、历史、CLI 或 MCP 传递进程读数。
 
-`checkpointBaselines.ts` 在主进程按脚本内容和步骤编号计算检查点身份，平台来自取图租约。`baseline-save` 只按运行编号和帧序号选取本轮已采集图像，配合 `baseline-list`、`baseline-read`、`baseline-delete` 管理当前配置下的 `data/checkpoint-baselines/`。`checkpoint-discard` 按运行编号释放临时图，重置窗口或开始下一次运行也会清除引用。`baseline-regions` 接受基准编号、修订标识、忽略矩形 `regions` 和可选的必检矩形 `critical`，每类最多 16 个，原图坐标。每个必检矩形另有名称和百分比上限。主进程核对修订、规则和边界后连同原图原子写回，更换基准时清空旧规则。`visualDiff.ts` 只对匹配画面按条带排除忽略矩形并集，分别统计全图和各必检区，不改变运行断言。`visual-keep` 按本轮检查点和基准修订取回规则，校验同序 `local` 计数和有效面积。每次比较的 RGB 容差 `tolerance` 与全图、局部 `rawChanged` 一起留存，透明度始终精确比较。`changed` 和可选区域图只统计应用容差后的变化，旧记录缺少容差字段时保持精确比较。历史和预览共用 `visualLabels.ts`，离线报告仅随说明导出区域名称、随差异图导出位置。`visual-list` 和 `visual-delete` 管理 `data/checkpoint-baselines/visual-history/`。`preview-visual-report` 按所选记录及各自的区域图、说明开关生成离线 HTML，`save-visual-report` 只接受这份预览的临时标识。历史不保留原始截图。
+`checkpointBaselines.ts` 在主进程按脚本内容和步骤编号计算检查点身份，平台来自取图租约。`baseline-save`、`visual-keep` 和 `review-preview` 按运行编号、原步骤号 `checkpointIndex` 和帧序号选取本轮图像。只有单步旧请求可省略步骤号。`baseline-list`、`baseline-read` 和 `baseline-delete` 管理本机 `data/checkpoint-baselines/` 下的基准图。`checkpoint-discard` 带 `checkpointIndex` 时只丢弃指定步骤及其复核授权，省略时按 `runId` 释放整轮。离开页面、重置窗口或开始下一次运行也会清除引用。
+
+`baseline-regions` 接受基准编号、修订标识、忽略矩形 `regions` 和可选的必检矩形 `critical`，每类最多 16 个，原图坐标。每个必检矩形另有名称和百分比上限。主进程核对修订、规则和边界后连同原图原子写回，更换基准时清空旧规则。`visualDiff.ts` 只对匹配画面按条带排除忽略矩形并集，分别统计全图和各必检区，不改变运行断言。`visual-keep` 按本轮检查点和基准修订取回规则，校验同序 `local` 计数和有效面积。每次比较的 RGB 容差 `tolerance` 与全图、局部 `rawChanged` 一起留存，透明度始终精确比较。`changed` 和可选区域图只统计应用容差后的变化，旧记录缺少容差字段时保持精确比较。历史和预览共用 `visualLabels.ts`，离线报告仅随说明导出区域名称、随差异图导出位置。`visual-list` 和 `visual-delete` 管理 `data/checkpoint-baselines/visual-history/`。`preview-visual-report` 按所选记录及各自的区域图、说明开关生成离线 HTML，`save-visual-report` 只接受这份预览的临时标识。历史不保留原始截图。
 
 同一 IPC 的 `history`、`set-history-limit` 和 `clear-history` 由主进程 [workflowHistory.ts](../../../../src/main/automation/workflowHistory.ts) 处理。用户开启后，桌面执行结束时由主进程从本次报告生成摘要，写入独立的 `data/phone-workflow-history.json`。历史编号与运行会话编号分开，只在内存中关联本次可重跑的来源。历史记录不能授权重跑或取图。
 

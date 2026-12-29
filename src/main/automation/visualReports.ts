@@ -71,7 +71,7 @@ export class VisualReports {
     save?: SaveReport,
   ): Promise<WorkflowResponse> {
     if (value.command === 'visual-keep') {
-      fields(value, 'id', 'revision', 'runId', 'frame', 'version', 'threshold', 'changed', 'total', 'cells', 'local',
+      fields(value, 'id', 'revision', 'runId', 'checkpointIndex', 'frame', 'version', 'threshold', 'changed', 'total', 'cells', 'local',
         'tolerance', 'rawChanged')
       const { frame, version, threshold, changed, total, cells, local, tolerance, rawChanged } = value
       const checkpoint = current()

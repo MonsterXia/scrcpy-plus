@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { WorkflowTap } from './WorkflowTap'
 import { WorkflowWait } from './WorkflowWait'
-import { actionNames, mappedStepSummary, platformName } from 'common/automation/workflowLabels'
+import { actionNames, platformName, targetSummary } from 'common/automation/workflowLabels'
 import { phonePlatforms } from 'common/automation/phone'
 import { t } from 'common/util'
 import { desktopAccess, directions, maxSteps, parseStep, workflowKeys } from 'common/automation/workflow'
@@ -25,7 +25,7 @@ function point(x: number, y: number) {
   return Math.round(x * 1000) / 10 + '%, ' + Math.round(y * 1000) / 10 + '%'
 }
 export function stepSummary(step: WorkflowStep) {
-  if ('control' in step) return mappedStepSummary(step)
+  if ('control' in step || step.action === 'wait_gone') return targetSummary(step)
   if ('resourceId' in step) return step.resourceId
   if ('text' in step) return step.text
   if ('name' in step) return step.name
@@ -50,7 +50,7 @@ export function stepSummary(step: WorkflowStep) {
   return ''
 }
 
-type EditorAction = 'tap' | 'wait_clickable'
+type EditorAction = 'tap' | 'wait_clickable' | 'wait_gone'
 
 const AddStep = observer(function AddStep({
   add,
@@ -71,6 +71,7 @@ const AddStep = observer(function AddStep({
     assert_not_text: 'text',
     wait: 'text',
     wait_clickable: '',
+    wait_gone: '',
     tap: '',
     assert_app: 'name',
     open_app: 'name',
@@ -94,7 +95,7 @@ const AddStep = observer(function AddStep({
       ? t('flowPauseHint')
       : t('flowText')
   const submit = () => {
-    if (action === 'tap' || action === 'wait_clickable') return edit(action)
+    if (action === 'tap' || action === 'wait_clickable' || action === 'wait_gone') return edit(action)
     const input = value.trim() || choices?.[0]
     try {
       const params = field ? { [field]: field === 'ms' ? Number(input) : input } : {}
@@ -243,8 +244,8 @@ export const WorkflowSteps = observer(function WorkflowSteps({
                 ))}
               </select>
               <div className={Style.order}>
-                {step.action === 'wait_clickable' && (
-                  <button type="button" data-action="flow-edit-wait" onClick={() => setEditing({ action: 'wait_clickable', index })}>
+                {(step.action === 'wait_clickable' || step.action === 'wait_gone') && (
+                  <button type="button" data-action="flow-edit-wait" onClick={() => setEditing({ action: step.action, index })}>
                     {t('edit')}
                   </button>
                 )}
@@ -294,8 +295,9 @@ export const WorkflowSteps = observer(function WorkflowSteps({
       ) : (
         <p>{t('flowLimit')}</p>
       )}
-      {editing?.action === 'wait_clickable' && (
-        <WorkflowWait controls={controls} step={selected?.action === 'wait_clickable' ? selected : undefined}
+      {editing && editing.action !== 'tap' && (
+        <WorkflowWait action={editing.action} controls={controls}
+          step={selected?.action === 'wait_clickable' || selected?.action === 'wait_gone' ? selected : undefined}
           close={() => setEditing(undefined)} save={save} />
       )}
       {editing?.action === 'tap' && (

@@ -7,9 +7,9 @@ import { isRecord } from './protocol'
 export type BaselineCommand =
   | { command: 'baseline-list' }
   | { command: 'baseline-read' | 'baseline-delete'; id: string }
-  | { command: 'baseline-save'; runId: number; frame: number; note: string; replace?: string }
+  | { command: 'baseline-save'; runId: number; checkpointIndex?: number; frame: number; note: string; replace?: string }
   | { command: 'baseline-regions'; id: string; revision: string; regions: IgnoreRegion[]; critical?: CriticalRegion[] }
-  | { command: 'checkpoint-discard'; runId: number }
+  | { command: 'checkpoint-discard'; runId: number; checkpointIndex?: number }
 
 export interface IgnoreRegion {
   x: number

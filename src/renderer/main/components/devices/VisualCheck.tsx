@@ -73,7 +73,8 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
     setBusy(true)
     try {
       const response = await main.phoneWorkflow({
-        command: 'visual-keep', runId, frame, id: saved.id, revision: saved.revision, version, threshold,
+        command: 'visual-keep', runId, checkpointIndex: saved.info.index, frame,
+        id: saved.id, revision: saved.revision, version, threshold,
         ...counts, ...(map && { cells: result?.cells }),
       })
       if (!response.retained) {
