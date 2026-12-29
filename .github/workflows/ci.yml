@@ -23,6 +23,10 @@ on:
         description: Check installation over dev.5 and removal of its wireless receiver
         type: boolean
         default: false
+      verify_105_upgrade:
+        description: 'Optional upgrade from 1.0.5 without publishing. Enter expected stable and Beta versions, e.g. 1.0.5 1.0.5'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -68,7 +72,8 @@ jobs:
        startsWith(github.head_ref, 'codex/release-') &&
        !endsWith(github.head_ref, '-evidence') &&
        !endsWith(github.head_ref, '-operations')) ||
-      (github.event_name == 'workflow_dispatch' && (inputs.verify_dev5_upgrade || inputs.verify_ui_assets || inputs.verify_usb_relink))
+      (github.event_name == 'workflow_dispatch' && (inputs.verify_dev5_upgrade || inputs.verify_ui_assets ||
+       inputs.verify_usb_relink || inputs.verify_105_upgrade != ''))
     uses: ./.github/workflows/ios-wda-artifact.yml
 
   checks:
@@ -151,6 +156,13 @@ jobs:
       - name: Prepare source backend toolchain
         uses: ./.github/actions/platform-toolchain
       - uses: ./.github/actions/ios-toolchain
+      - &prepare-upgrade
+        name: Prepare disposable upgrade test version
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_105_upgrade != ''
+        env:
+          EXPECTED_CHANNELS: ${{ inputs.verify_105_upgrade }}
+          DEV5_UPGRADE: ${{ inputs.verify_dev5_upgrade }}
+        run: node script/check-plus-packaged-update.mjs --prepare-preflight
       - name: Build distribution
         run: npm run build
       - name: Package Windows installer
@@ -181,6 +193,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade
         run: node script/prepare-dev5-upgrade.mjs
       - name: Install and smoke test Windows application
+        id: install
         timeout-minutes: ${{ inputs.verify_usb_relink && 17 || 10 }}
         env:
           SCRCPY_PLUS_CHECK_USB_RELINK: ${{ inputs.verify_usb_relink && '1' || '' }}
@@ -191,6 +204,15 @@ jobs:
         run: python script/ios-sign/kit.py verify release/*/ios-sign-relink-x86_64-pc-windows-msvc.tar.gz
       - name: Check unsigned Windows receipt and update metadata
         run: node script/check-release-attachments.mjs win-x64
+      - &check-upgrade
+        name: Upgrade from public 1.0.5 and verify the installed clients
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_105_upgrade != ''
+        timeout-minutes: 11
+        env:
+          EXPECTED_CHANNELS: ${{ inputs.verify_105_upgrade }}
+          INSTALLER_SHA256: ${{ steps.install.outputs.installer_sha256 }}
+          CLIENT_SHA256: ${{ steps.install.outputs.client_sha256 }}
+        run: node script/check-plus-packaged-update.mjs --ci-preflight
       - name: Upload Chinese UI measurements and screenshots
         if: ${{ !cancelled() && inputs.verify_ui_assets }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -232,6 +254,7 @@ jobs:
       - name: Prepare source backend toolchain
         uses: ./.github/actions/platform-toolchain
       - uses: ./.github/actions/ios-toolchain
+      - *prepare-upgrade
       - name: Build distribution
         run: npm run build
       - name: Package macOS disk image
@@ -245,6 +268,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.verify_dev5_upgrade
         run: node script/prepare-dev5-upgrade.mjs
       - name: Install from DMG and smoke test application
+        id: install
         timeout-minutes: ${{ inputs.verify_usb_relink && 12 || 5 }}
         env:
           SCRCPY_PLUS_CHECK_USB_RELINK: ${{ inputs.verify_usb_relink && '1' || '' }}
@@ -252,6 +276,7 @@ jobs:
       - name: Verify the delivered iOS signer sources offline
         shell: bash
         run: python script/ios-sign/kit.py verify release/*/ios-sign-relink-aarch64-apple-darwin.tar.gz
+      - *check-upgrade
 
   electron-runtime-probe:
     if: github.event_name == 'workflow_dispatch' && inputs.verify_electron_runtime

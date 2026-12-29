@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
 import semver from 'semver'
 import { desktopProbeOptions } from './lib/desktop-probe-profile.cjs'
-import { checkInstalledAutomation } from './lib/installed-automation.mjs'
+import { checkInstalledAutomation, checkStandaloneClient } from './lib/installed-automation.mjs'
+import { preflightInstallers, preflightOptions, preparePreflight } from './lib/upgrade-preflight.mjs'
 
 const product = 'Scrcpy Plus'
 const repository = 'MonsterXia/scrcpy-plus'
@@ -252,7 +253,7 @@ export async function probe(executable, version, profile, expectations, report, 
       // Verify the actual release-page IPC action without launching a second app.
       shell.openExternal = async url => { state.handoffs.push(url) }
       return {
-        packaged: app.isPackaged, version: app.getVersion(), arch: process.arch, profile: app.getPath('userData'),
+        packaged: app.isPackaged, version: app.getVersion(), arch: process.arch, pid: process.pid, profile: app.getPath('userData'),
         executable: app.getPath('exe'), appPath: app.getAppPath(),
         beta: state.menu().find(item => item.id === 'beta-update')?.checked,
       }
@@ -275,6 +276,12 @@ export async function probe(executable, version, profile, expectations, report, 
     if (stage === 'restart') return
     if (stage === 'candidate' && semver.gt(version, '1.0.5')) {
       report[stage].automation = await checkInstalledAutomation(desktop, runtime, profile, process.env)
+      // The packaging job still has the standalone client from this exact build.
+      if (report.preflight) {
+        const client = checkStandaloneClient(runtime, profile)
+        assert.equal(client.cliSha256, process.env.CLIENT_SHA256, 'Client changed since the fresh install')
+        Object.assign(report[stage].automation, client)
+      }
     }
 
     async function open(beta, mode) {
@@ -463,19 +470,32 @@ export async function cleanInstallation(root, report, {
 
 async function main() {
   requireHostedRunner(process.env)
-  assert.equal(process.arch, process.env.EXPECTED_ARCH)
-  const [target, baselineSha, candidateSha, stable, beta] = process.argv.slice(2)
-  assert.equal(target, process.platform === 'win32' && process.arch === 'x64' ? 'win-x64'
-    : process.platform === 'darwin' && process.arch === 'arm64' ? 'mac-arm64' : undefined)
+  const target = process.platform === 'win32' && process.arch === 'x64' ? 'win-x64'
+    : process.platform === 'darwin' && process.arch === 'arm64' ? 'mac-arm64' : undefined
+  assert.ok(target, 'Unsupported upgrade platform')
+  const [mode, baselineSha, candidateSha, stableInput, betaInput] = process.argv.slice(2)
+  const preflight = mode === '--prepare-preflight' || mode === '--ci-preflight'
+  const { stable, beta } = preflight ? preflightOptions(process.env, target) : { stable: stableInput, beta: betaInput }
+  if (preflight) {
+    assert.equal(process.argv.length, 3)
+    assert.equal(await realpath(process.cwd()), await realpath(process.env.GITHUB_WORKSPACE))
+    if (mode === '--prepare-preflight') {
+      console.log('Non-publishing CI build version:', await preparePreflight(process.cwd()))
+      return
+    }
+  } else {
+    assert.equal(process.arch, process.env.EXPECTED_ARCH)
+    assert.equal(mode, target)
+  }
   assert.ok(semver.valid(stable) === stable && !semver.prerelease(stable) && semver.valid(beta) === beta &&
     semver.gte(beta, stable), 'Expected canonical stable and Beta-channel versions')
 
-  const output = path.resolve('release/plus-update-acceptance')
+  const output = path.resolve(preflight ? 'release/upgrade-preflight' : 'release/plus-update-acceptance')
   await mkdir(output, { recursive: true })
   const root = await mkdtemp(path.join(await realpath(process.env.RUNNER_TEMP), 'plus-update-'))
   const profile = path.join(root, 'profile')
   const report = {
-    target, stable, beta, passed: false, installation: 'not-started',
+    target, stable, beta, preflight, passed: false, installation: 'not-started',
     cleanup: { uninstall: 'not-attempted', scratchRemoved: false },
   }
   async function installVersion(installer, upgrade) {
@@ -487,8 +507,10 @@ async function main() {
   let failure
   try {
     const input = path.resolve('release/plus-update-input')
-    const baseline = await installerFromRelease(path.join(input, 'baseline'), target, baselineSha)
-    const candidate = await installerFromRelease(path.join(input, 'candidate'), target, candidateSha)
+    const [baseline, candidate] = preflight ? await preflightInstallers(root, target) : [
+      await installerFromRelease(path.join(input, 'baseline'), target, baselineSha),
+      await installerFromRelease(path.join(input, 'candidate'), target, candidateSha),
+    ]
     assert.ok(expectedUpdate(baseline.version, candidate.version), 'Candidate must be newer than the baseline')
     report.installers = [baseline, candidate].map(({ installer, ...entry }) => ({ file: path.basename(installer), ...entry }))
     await seedProfile(profile)
@@ -501,7 +523,7 @@ async function main() {
     assert.equal(candidateExe, baselineExe)
     await checkProfile(profile, true)
     await probe(candidateExe, candidate.version, profile, { stable, beta }, report, output, 'candidate', true,
-      process.env.CANDIDATE_CHECK_ONLY !== 'true')
+      preflight || process.env.CANDIDATE_CHECK_ONLY !== 'true')
     await checkProfile(profile, true)
     await probe(candidateExe, candidate.version, profile, { stable, beta }, report, output, 'restart', true)
     await checkProfile(profile, true)
@@ -520,6 +542,14 @@ async function main() {
     await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   }
   if (report.failure) throw failure
+  if (preflight) {
+    console.log('Non-publishing upgrade preflight:', JSON.stringify({
+      target, stable, beta, installers: report.installers, automation: report.candidate.automation,
+      stages: [report.baseline, report.candidate, report.restart].map(({ runtime, scenarios, closed }) =>
+        ({ runtime, checks: scenarios.map(scenario => scenario.name), closed })),
+      cleanup: report.cleanup, passed: report.passed,
+    }))
+  }
   console.log('All upgrade, restart, update and cleanup checks passed')
 }
 

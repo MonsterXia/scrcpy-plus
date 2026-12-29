@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
+import { appendFile, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
@@ -264,6 +264,10 @@ if (hosted) {
   const hash = createHash('sha256')
   for await (const bytes of createReadStream(path.join('release', pkg.version, artifact.installer))) hash.update(bytes)
   artifact.sha256 = hash.digest('hex')
+  if (process.env.GITHUB_WORKFLOW === 'CI' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+    await appendFile(process.env.GITHUB_OUTPUT,
+      'installer_sha256=' + artifact.sha256 + '\nclient_sha256=' + runtime.automation.cliSha256 + '\n')
+  }
 }
 console.log('Installed application smoke check passed:', JSON.stringify({
   sourceCommit: process.env.GITHUB_SHA, ...artifact,
