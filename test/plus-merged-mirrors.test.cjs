@@ -29,6 +29,7 @@ function fixture() {
   function makeWindow() {
     const win = new EventEmitter()
     let bounds = { x: 0, y: 0, width: 735, height: 750 }
+    let minimum = [320, 200]
     return Object.assign(win, {
       id: ++id,
       contentView: children(),
@@ -44,8 +45,8 @@ function fixture() {
         bounds = b
         win.emit('resize')
       },
-      setMinimumSize() {},
-      getMinimumSize: () => [320, 200],
+      setMinimumSize(w, h) { minimum = [w, h] },
+      getMinimumSize: () => minimum,
       getTitle: () => 'mirror',
       setMenu() {},
       setOpacity(value) { this.opacity = value },
@@ -105,9 +106,9 @@ function fixture() {
         isDestroyed: () => false,
         isFocused() { return !!this.focused },
         focus() { this.focused = true },
-        send(_event, value, inset, _height, position, count, revision) {
+        send(_event, value, inset, _height, position, count, revision, layout) {
           if (_event === 'mirrorFrameChanged') { this.frame = value; return }
-          if (_event === 'mergedMirrorLabel') Object.assign(this, { position, count, revision })
+          if (_event === 'mergedMirrorLabel') Object.assign(this, { position, count, revision, layout })
           this.label = value
           this.toolInset = inset
         },
@@ -399,6 +400,79 @@ test('merge moves each original interactive document, preserves separate same-pl
     assert.equal(s.view.webContents.label, null)
     assert.equal(s.window.visible, true)
     assert.equal(s.window.syncedTitlebar, true)
+  }
+})
+
+test('grid, column and row keep independent documents and pins during resize, rotation and borderless restore', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const f = fixture()
+  const sources = ['android', 'android', 'harmony', 'ios'].map(f.source)
+  const [a, b, h, i] = sources
+  f.showMergedMirrors(() => sources)
+  const host = f.host
+  const pins = sources.map(s => f.pinMergedTile(s.deviceKey, 'video'))
+  const original = f.pinMergedTile(i.deviceKey)
+  const select = layout => f.pane(b, { action: 'layout', layout })
+  select('invalid')
+  f.pane(h, { action: 'layout', layout: 'column' }, {})
+  assert.equal(b.view.webContents.layout, 'row')
+  select('grid')
+  const grid = () => {
+    assert.equal(a.view.rect.x, h.view.rect.x)
+    assert.equal(a.view.rect.y, b.view.rect.y)
+    assert.ok(h.view.rect.y >= a.view.rect.y + a.view.rect.height + 12)
+    assert.equal(b.view.rect.x, i.view.rect.x)
+    assert.equal(h.view.rect.y, i.view.rect.y)
+    assert.equal(b.view.rect.x + b.view.rect.width, host.getContentSize()[0])
+    assert.equal(i.view.rect.y + i.view.rect.height, host.getContentSize()[1])
+  }
+  grid()
+  host.setBounds({ x: 0, y: 0, width: 793, height: 633 })
+  i.window.mirrorRatio = 2
+  t.mock.timers.tick(250)
+  grid()
+  assert.ok(original())
+  f.frame(h, 'enter')
+  select('column')
+  const frame = f.getMergedMirrorWindow()
+  assert.notEqual(frame, host)
+  for (let j = 0; j < 8; j++) f.frame(h, 'shrink')
+  assert.ok(sources.every(s => s.view.rect.x === 0 && s.view.rect.height >= 132))
+  assert.ok(i.view.rect.y > h.view.rect.y)
+  f.frame(h, 'exit')
+  assert.equal(f.getMergedMirrorWindow(), host)
+  assert.ok(sources.every(s => s.view.webContents.layout === 'column'))
+  select('row')
+  assert.ok(sources.every(s => s.view.rect.width >= 184 && s.view.parent === host.contentView))
+  assert.ok(pins.every(current => current()))
+  select('grid')
+  sources.pop()
+  t.mock.timers.tick(250)
+  assert.equal(a.view.rect.x, h.view.rect.x)
+  assert.ok(h.view.rect.y > b.view.rect.y)
+  f.pane(h, { action: 'drop', x: b.view.rect.x + 15, y: 40 - h.view.rect.y })
+  assert.deepEqual(f.mergedTapChoices().map(c => c.key), [a, h, b].map(s => s.deviceKey))
+  f.closeMergedMirrors()
+  f.showMergedMirrors(() => sources)
+  assert.equal(b.view.webContents.layout, 'row')
+  f.closeMergedMirrors()
+})
+
+test('pane edges round once and leave the AppKit strip clear on every row', () => {
+  const { paneGeometry } = load('src/main/window/paneGeometry.ts')
+  for (const layout of ['grid', 'column', 'row']) for (const inset of [0, 28]) {
+    for (const count of [1, 2, 3, 4, 5, 8]) {
+      const shape = paneGeometry(layout, Array.from({ length: count }, (_, n) => n % 2 ? 2 : 0.4), inset)
+      const width = shape.minimumWidth + 173, height = shape.minimumHeight + 41
+      const rects = shape.rectangles(width, height)
+      assert.equal(Math.max(...rects.map(r => r.x + r.width)), width)
+      assert.equal(Math.max(...rects.map(r => r.y + r.height)), height)
+      for (const [j, r] of rects.entries()) {
+        assert.ok(r.width >= 184 && r.height >= 132 + inset)
+        assert.ok(rects.slice(0, j).every(prev =>
+          r.x >= prev.x + prev.width + 12 || r.y >= prev.y + prev.height + 12))
+      }
+    }
   }
 })
 

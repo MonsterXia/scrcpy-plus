@@ -9,6 +9,7 @@ import statusStyles from '../../components/MirrorStatus.module.scss'
 import { fitWindow } from '../lib/fitWindow'
 import type { CaptureState } from '../lib/ScreencastClient'
 import ScreencastInput from '../lib/ScreencastInput'
+import { framePoint } from '../lib/pointerPosition'
 import type { CaptureSession } from '../store'
 import styles from './Screencast.module.scss'
 
@@ -51,6 +52,7 @@ export default observer(function Screencast({ session }: { session: CaptureSessi
       }
       const openMenu = (event: MouseEvent) => {
         event.preventDefault()
+        if (!framePoint(canvas, event)) return
         contextMenu(event, [
           { label: t('screencastCopy'), click: menuAction(() => keyboard.copy()) },
           { label: t('screencastCut'), click: menuAction(() => keyboard.copy(true)) },

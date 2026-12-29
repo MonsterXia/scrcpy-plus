@@ -40,14 +40,23 @@ async function drag(tile, destination) {
   const start = await center(tile, '#merged-mirror-label')
   const end = await center(destination, '#merged-mirror-label')
   const x = end.x + destination.view.getBounds().x - tile.view.getBounds().x
+  const y = end.y + destination.view.getBounds().y - tile.view.getBounds().y
   mouse(tile, 'mouseDown', start.x, start.y)
   await until(() => tile.read('document.activeElement.id === "merged-mirror-label"'), 'pointer capture on heading')
-  mouse(tile, 'mouseMove', x, end.y)
-  mouse(tile, 'mouseUp', x, end.y)
+  mouse(tile, 'mouseMove', x, y)
+  mouse(tile, 'mouseUp', x, y)
 }
 function move(tile, keyCode) {
   for (const type of ['keyDown', 'keyUp'])
     tile.doc.sendInputEvent({ type, keyCode, modifiers: ['alt'] })
+}
+
+async function capturePane(tile, name) {
+  const file = locale + '-' + name + '.png'
+  const image = await tile.doc.capturePage()
+  assert.ok(!image.isEmpty())
+  fs.writeFileSync(path.join(evidence, file), image.toPNG())
+  return file
 }
 
 async function touch(tile) {
@@ -114,23 +123,26 @@ async function exercise() {
     assert.equal(report.inputs.length, expectedInputs)
     report.steps.push({ name: 'tap', device: key(tile), inputs: report.inputs.slice(-2) })
   }
-  async function check(name, order, focused, capture = false) {
+  async function check(name, order, focused, capture = false, layout = 'row') {
     const step = { name, expected: order.map(key) }
     report.steps.push(step)
     await until(async () => {
       const states = await Promise.all(order.map(tile => tile.read(`(() => {
         const label = document.getElementById('merged-mirror-label')
         const canvas = document.querySelector('canvas')
+        const panel = document.getElementById(document.querySelector('button[aria-controls$="-tools"]').getAttribute('aria-controls'))
         const color = [...canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data]
         return { position: +label.dataset.position, count: +label.dataset.count, revision: +label.dataset.revision,
-          text: label.innerText, description: label.getAttribute('aria-label'), color,
+          layout: label.dataset.layout, text: label.innerText, description: label.getAttribute('aria-label'), color,
           language: document.documentElement.lang, dark: document.body.classList.contains('-theme-with-dark-background'),
+          toolsHidden: getComputedStyle(panel).visibility === 'hidden',
           focused: document.hasFocus() && document.activeElement === label,
           header: label.getBoundingClientRect().bottom, canvas: canvas.getBoundingClientRect().top }
       })()`)))
       step.tiles = states.map((state, index) => ({ ...state, id: order[index].doc.id, bounds: order[index].view.getBounds() }))
       return states.every((state, index) => state.position === index + 1 && state.count === order.length &&
-        state.revision > 0 && state.revision === states[0].revision && state.header <= state.canvas + 1 &&
+        state.layout === layout && state.toolsHidden && state.revision > 0 &&
+        state.revision === states[0].revision && state.header <= state.canvas + 1 &&
         (!focused || state.focused === (focused === order[index])))
     }, name)
     assert.deepEqual(api.mergedTapChoices().map(item => item.key), step.expected)
@@ -138,7 +150,7 @@ async function exercise() {
     let last = -1
     for (const [index, tile] of order.entries()) {
       const state = step.tiles[index]
-      assert.ok(state.bounds.x > last && state.bounds.width > 0)
+      if (layout === 'row') assert.ok(state.bounds.x > last && state.bounds.width > 0)
       last = state.bounds.x + state.bounds.width - 1
       assert.equal(state.language, locale)
       assert.equal(state.dark, report.theme === 'dark')
@@ -153,15 +165,8 @@ async function exercise() {
     }
     assert.equal(report.inputs.length, expectedInputs, 'Pane movement must not send input')
     assert.deepEqual(report.errors, [])
-    if (capture) {
-      step.captures = await Promise.all(order.map(async (tile, index) => {
-        const file = locale + '-' + name + '-' + (index + 1) + '.png'
-        const image = await tile.doc.capturePage()
-        assert.ok(!image.isEmpty())
-        fs.writeFileSync(path.join(evidence, file), image.toPNG())
-        return file
-      }))
-    }
+    if (capture) step.captures = await Promise.all(order.map((tile, index) => capturePane(tile, name + '-' + (index + 1))))
+    return step
   }
 
   await check('initial', [a, b, h, i], undefined, true)
@@ -192,6 +197,8 @@ async function exercise() {
     [key(i), 'drop', undefined], [key(i), 'move', 1],
   ])
   for (const tile of [h, i, a]) await tap(tile)
+  await require('./layouts.cjs')({ report, host, api, active, pins, a, b, h, i,
+    until, check, mouse, center, drag, tap, capturePane, labels })
   assert.deepEqual(report.errors, [])
   api.closeMergedMirrors()
   for (const tile of tiles) {

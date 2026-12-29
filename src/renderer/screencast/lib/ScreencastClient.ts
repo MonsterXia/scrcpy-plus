@@ -436,7 +436,7 @@ export default class ScreencastClient {
         const run = this.run
         if (!run?.accepting || !run.painted || run.gesture || event.isPrimary === false) return
         if (event.button !== 0 && event.button !== undefined) return
-        const point = position(event)
+        const point = pointerPosition(canvas, this.displaySize, event, false)
         if (!point) return
         run.gesture = { pointerId: event.pointerId, last: point }
         void Promise.resolve(main.touchDown(connectKey, point.pointerX, point.pointerY, this.displaySize ?? undefined)).catch(console.error)

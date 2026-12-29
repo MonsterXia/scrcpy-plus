@@ -861,6 +861,42 @@ test('native Android canvas maps content coordinates and ignores another pointer
   await act(async () => window.dispatchEvent(new window.Event('blur')))
   assert.equal(f.inputs.at(-1).action, 'cancel')
 })
+for (const platform of ['android', 'ios']) test(`${platform} bars never focus the phone keyboard, open a paste menu, tap or scroll`, async t => {
+  const f = await fixture(t, platform, 'usb')
+  const canvas = f.host.querySelector('canvas')
+  canvas.getContext = () => ({ drawImage() {} })
+  canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 200, height: 200 })
+  const tool = document.querySelector(`[aria-controls="${platform}-mirror-tools"]`)
+  let captures = 0
+  canvas.setPointerCapture = () => { captures++ }
+  for (const portrait of [true, false]) {
+    const geometryEpoch = portrait ? 1 : 2
+    await act(async () => f.listeners.get('nativeMirrorFrame')({
+      sessionId: 'owned-session', timestamp: geometryEpoch, data: Uint8Array.of(1), geometryEpoch,
+    }))
+    await act(async () => f.outputs.at(-1)({
+      displayWidth: portrait ? 480 : 960, displayHeight: portrait ? 960 : 480, close() {},
+    }))
+    await act(async () => tool.focus())
+    for (const [clientX, clientY] of portrait ? [[59, 120], [160, 120]] : [[110, 69], [110, 170]]) {
+      const event = { clientX, clientY, bubbles: true, cancelable: true }
+      for (const button of [0, 2]) {
+        const down = new window.MouseEvent('pointerdown', { ...event, button })
+        Object.assign(down, { pointerId: 1, isPrimary: true })
+        await act(async () => canvas.dispatchEvent(down))
+        assert.equal(down.defaultPrevented, true, 'prevent the browser from focusing the canvas')
+        await act(async () => pointer(canvas, 'pointerup', 110, 120))
+      }
+      await act(async () => canvas.dispatchEvent(new window.MouseEvent('contextmenu', { ...event, button: 2 })))
+      await act(async () => canvas.dispatchEvent(new window.WheelEvent('wheel', { ...event, deltaY: 30 })))
+      assert.equal(document.activeElement, tool)
+      assert.equal(f.menus.length + f.inputs.length + captures, 0)
+    }
+  }
+  await act(async () => canvas.dispatchEvent(new window.MouseEvent('contextmenu',
+    { button: 2, clientX: 110, clientY: 120, cancelable: true, bubbles: true })))
+  assert.equal(f.menus.length, 1)
+})
 test('only owned frames are decoded and acknowledged', async t => {
   const f = await fixture(t)
   const packet = { sessionId: 'other-session', sequence: 1, timestamp: 1, data: new Uint8Array([1]), keyFrame: true }

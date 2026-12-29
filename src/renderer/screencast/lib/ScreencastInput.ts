@@ -1,4 +1,5 @@
 import type { ScreencastInputAction } from 'common/types'
+import { framePoint } from './pointerPosition'
 
 const keys: Record<string, number> = {
   ArrowUp: 2012, ArrowDown: 2013, ArrowLeft: 2014, ArrowRight: 2015,
@@ -53,6 +54,10 @@ export default class ScreencastInput {
       this.invalidate() // cancel input still queued for a departed focus
     })
     this.listen(canvas, 'pointerdown', (event: PointerEvent) => {
+      if (!framePoint(canvas, event)) {
+        event.preventDefault()
+        return
+      }
       if (event.button === 2) {
         // Cancelling the native menu must leave the existing keyboard focus
         // intact. A right click does not move the phone's caret or drop edits.

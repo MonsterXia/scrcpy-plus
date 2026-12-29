@@ -106,12 +106,33 @@ test('right-click keeps keyboard focus and does not cancel queued text for the s
   const f = fixture(() => new Promise(yes => { resolve = yes }))
   f.text('first'); f.text('second'); await tick()
   const event = new f.dom.window.MouseEvent('pointerdown', { button: 2, cancelable: true })
-  f.dom.window.document.querySelector('canvas').dispatchEvent(event)
+  const canvas = f.dom.window.document.querySelector('canvas')
+  canvas.getBoundingClientRect = () => ({ x: 0, y: 0, width: 300, height: 150 })
+  canvas.dispatchEvent(event)
   assert.equal(event.defaultPrevented, true, 'prevent the right-click default blur before opening the native menu')
   assert.equal(f.dom.window.document.activeElement, f.area)
   resolve(); await tick()
   assert.equal(f.sends.length, 2)
   resolve(); await tick(); f.input.destroy()
+})
+
+test('neither mouse button gives the Harmony keyboard focus from a letterbox bar', () => {
+  const f = fixture()
+  const { document, MouseEvent } = f.dom.window
+  const canvas = document.querySelector('canvas')
+  canvas.getBoundingClientRect = () => ({ x: 10, y: 20, width: 200, height: 200 })
+  const tool = document.querySelector('button')
+  for (const button of [0, 2]) {
+    tool.focus()
+    const click = clientY => canvas.dispatchEvent(new MouseEvent('pointerdown',
+      { button, clientX: 110, clientY, cancelable: true }))
+    click(30)
+    click(200)
+    assert.equal(document.activeElement, tool)
+    click(120)
+    assert.equal(document.activeElement, f.area)
+  }
+  f.input.destroy()
 })
 
 test('leaving a pending clipboard read releases the queue for a new input focus', async () => {
@@ -234,7 +255,9 @@ test('clicking the device again discards edits queued for the previous input fie
   const f = fixture(() => new Promise(yes => { resolve = yes }))
   f.text('in flight'); f.text('old field')
   await tick()
-  f.dom.window.document.querySelector('canvas').dispatchEvent(new f.dom.window.MouseEvent('pointerdown', { button: 0, cancelable: true }))
+  const canvas = f.dom.window.document.querySelector('canvas')
+  canvas.getBoundingClientRect = () => ({ x: 0, y: 0, width: 300, height: 150 })
+  canvas.dispatchEvent(new f.dom.window.MouseEvent('pointerdown', { button: 0, cancelable: true }))
   resolve(); await tick()
   assert.equal(f.sends.length, 1)
 })
