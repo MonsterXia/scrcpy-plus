@@ -41,7 +41,7 @@ export default observer(function PackageAnalysis({ close }: { close: () => void 
   async function read(files: FileList | null) {
     setDragging(false)
     if (active.current || !files?.length) return
-    if (files.length !== 1 || !/\.apk$/i.test(files[0].name)) {
+    if (files.length !== 1 || !/\.(apk|hap)$/i.test(files[0].name)) {
       setResult({ error: 'unsupported' })
       return
     }
@@ -72,7 +72,7 @@ export default observer(function PackageAnalysis({ close }: { close: () => void 
       onDragOver={() => setDragging(true)} onDragLeave={() => setDragging(false)}
       onDrop={event => void read(event.dataTransfer.files)}>
       <div><strong>{t('pkgDrop')}</strong><p>{t('pkgOffline')}</p></div>
-      <input ref={input} type="file" data-package="file" hidden accept=".apk" onChange={event => {
+      <input ref={input} type="file" data-package="file" hidden accept=".apk,.hap" onChange={event => {
         void read(event.currentTarget.files)
         event.currentTarget.value = ''
       }} />
