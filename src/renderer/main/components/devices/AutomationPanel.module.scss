@@ -343,6 +343,21 @@
   border-radius: 8px;
   background: var(--workspace-bg);
 }
+.recommend {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  input { accent-color: var(--workspace-accent); }
+}
+.assertions, .assertionText {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.assertions {
+  max-height: 300px;
+  overflow: auto;
+}
 .tapRisks {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

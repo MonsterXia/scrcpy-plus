@@ -8,6 +8,7 @@ import { compatibleFrame, frameBounds, projectedTap, type TapFrame } from './pho
 
 export type Bounds = [number, number, number, number]
 interface NodeInfo {
+  recordingText?: boolean
   label: string
   role: string
   bounds?: Bounds
@@ -37,6 +38,8 @@ export interface ComparisonLookup {
   observe(role: string, label: string, sensitive: boolean): void
 }
 export interface PhoneLayout {
+  // Only populated for opt-in desktop recording, never a raw hierarchy.
+  recordingTitles?: string[]
   platform: PhonePlatform
   android?: AndroidResource & {
     fingerprint: string
@@ -80,6 +83,14 @@ const actions =
 const loadingRegion =
   /^(?:ProgressBar|ProgressIndicator|LoadingProgress|ActivityIndicator|LoadingIndicator|BusyIndicator|LoadingMask|LoadingOverlay|Mask|Overlay)$/i
 const inputRole = /Input|EditText|TextField|TextArea|Search|Password|Secure|Keyboard|AutoComplete/i
+// Match field names in both accessibility descriptions and resource IDs.
+// Split acronyms before lowercasing (PINValue, apiKey, pin_value, api-key).
+function sensitiveRecordingField(value: string) {
+  const words = value.normalize('NFKC').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+    .replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[^\p{L}]+/gu, ' ')
+  return /\b(?:pin|otp|pwd|ssn|cvv|cvc)\b/.test(words) ||
+    /password|passcode|secret|token|account|email|phone|credential|username|fullname|address|verification|apikey|accesskey|privatekey|验证码|密码|帐号|账号|密钥|姓名|手机|电话|地址|邮箱/.test(words.replaceAll(' ', ''))
+}
 // Do not copy arbitrary accessibility classes into a portable script.
 const portableRole =
   /^(?:Button|ImageButton|ToggleButton|CheckBox|Switch|SwitchCompat|RadioButton|MenuItem|Tab|TabItem|Link|Cell|Segment|Toggle|Text|TextView|StaticText|LinearLayout|FrameLayout|RelativeLayout|ConstraintLayout|Row|Column|ListItem)$/
@@ -118,6 +129,7 @@ function inspectVisible(wait: WaitLookup, node: NodeInfo, labels: unknown[], res
 }
 
 interface Lookup {
+  recording?: boolean
   resourceId?: string
   controlTap?: boolean
   comparison?: ComparisonLookup
@@ -128,18 +140,19 @@ function xmlLayout(
   source: string,
   artifact: Record<string, unknown>,
   platform: PhonePlatform,
-  { resourceId, controlTap, comparison, wait }: Lookup,
+  { resourceId, controlTap, comparison, wait, recording }: Lookup,
 ) {
   if (/<!DOCTYPE|<!ENTITY/i.test(source)) unavailable()
   const doc = new DOMParser({ onError: () => unavailable() }).parseFromString(source, 'application/xml')
   const root = doc.documentElement
   if (!root) unavailable()
-  if ((comparison || wait) && (!Number.isInteger(artifact.width) || !Number.isInteger(artifact.height))) unavailable()
+  const strict = comparison || wait || recording
+  if (strict && (!Number.isInteger(artifact.width) || !Number.isInteger(artifact.height))) unavailable()
   let width = Number(artifact.width),
     height = Number(artifact.height)
   let rotation: number | undefined
   if (platform === 'android') {
-    if ((comparison || wait) && root.tagName !== 'hierarchy') unavailable()
+    if (strict && root.tagName !== 'hierarchy') unavailable()
     const value = root.getAttribute('rotation')
     if (value !== null && !/^[0-3]$/.test(value)) unavailable()
     if (value !== null) {
@@ -159,9 +172,12 @@ function xmlLayout(
       : undefined
   for (const el of elements) {
     const get = (key: string) => el.getAttribute(key) ?? ''
-    if ((comparison || wait) && el.hasAttribute('truncated') && !/^(?:false|0)$/i.test(get('truncated'))) unavailable()
-    if (wait && el.hasAttribute('incomplete') && !/^(?:false|0)$/i.test(get('incomplete'))) unavailable()
-    if ((comparison || wait?.gone) && ['password', 'isPassword', 'editable', 'isEditable'].some(
+    if (strict && el.hasAttribute('truncated') && !/^(?:false|0)$/i.test(get('truncated'))) unavailable()
+    if ((wait || recording) && el.hasAttribute('incomplete') && !/^(?:false|0)$/i.test(get('incomplete'))) unavailable()
+    if (recording && ['sensitive', 'isSensitive', 'secure', 'isSecure', 'isPasswordField'].some(
+      key => el.hasAttribute(key) && !/^(?:false|0)$/i.test(get(key)),
+    )) unavailable()
+    if ((comparison || wait?.gone || recording) && ['password', 'isPassword', 'editable', 'isEditable'].some(
       key => el.hasAttribute(key) && !/^(?:true|false|0|1)$/i.test(get(key)),
     )) unavailable()
     if (
@@ -188,11 +204,14 @@ function xmlLayout(
     const rawLabel = password && !comparison
       ? ''
       : get('text') || get('description') || get('content-desc') || get('accessibilityText')
+    const privateField = recording && ['resource-id', 'id', 'key', 'description', 'content-desc', 'accessibilityText', 'text']
+      .some(key => el.hasAttribute(key) && sensitiveRecordingField(get(key)))
     const node: NodeInfo = {
+      ...(recording && { recordingText: !!get('text') && !/[\p{C}]/u.test(get('text')) }),
       parent,
       hidden,
       role,
-      sensitive: parent?.sensitive || inputRole.test(role) || password || editable || !!otherApp,
+      sensitive: parent?.sensitive || inputRole.test(role) || password || editable || !!otherApp || !!privateField,
       key: owner + '/' + type,
       label: password ? '' : clean(rawLabel, 121),
       bounds: coords ? (coords.slice(1).map(Number) as Bounds) : undefined,
@@ -301,8 +320,8 @@ function iosLayout(source: string, { controlTap, comparison, wait }: Lookup) {
   }
 }
 
-export function phoneLayout(platform: PhonePlatform, result: unknown, resourceId?: string): PhoneLayout {
-  return parseLayout(platform, result, { resourceId })
+export function phoneLayout(platform: PhonePlatform, result: unknown, resourceId?: string, recording = false): PhoneLayout {
+  return parseLayout(platform, result, { resourceId, recording })
 }
 
 export function phoneControlLayout(platform: PhonePlatform, result: unknown, lookup?: string | ComparisonLookup): PhoneLayout {
@@ -341,10 +360,11 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
     result.artifact.mimeType !== (platform === 'ios' ? 'application/json' : 'application/xml')
   )
     unavailable()
-  if (lookup.wait && (result.artifact.incomplete || result.truncated || result.incomplete)) unavailable()
-  if ((lookup.comparison || lookup.wait) && result.artifact.byteLength !== undefined &&
+  const strict = lookup.comparison || lookup.wait || lookup.recording
+  if ((lookup.wait || lookup.recording) && (result.artifact.incomplete || result.truncated || result.incomplete)) unavailable()
+  if (strict && result.artifact.byteLength !== undefined &&
       result.artifact.byteLength !== result.bytes.byteLength) unavailable()
-  const source = lookup.comparison || lookup.wait
+  const source = strict
     ? new TextDecoder('utf-8', { fatal: true }).decode(result.bytes)
     : Buffer.from(result.bytes).toString('utf8')
   const { width, height, rotation, nodes, android, reliable } =
@@ -357,6 +377,7 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
   const labels = new Set<string>()
   const unique = new Map<string, NodeInfo>()
   const merged: NodeInfo[] = []
+  const titles: string[] = []
   // Input can also appear on a clickable wrapper or one of its children.
   // Mark the path back up the tree without marking unrelated siblings.
   for (let i = nodes.length - 1; i >= 0; i--) {
@@ -416,6 +437,8 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
         node.label = node.label.slice(0, 120)
       }
       labels.add(node.label)
+      if (node.recordingText && !node.actionable && node.enabled && !node.focused &&
+          /^(?:TextView|StaticText|Text|Heading)$/.test(node.role)) titles.push(node.label)
       // Many list rows are clickable containers with the text on a child.
       for (
         let ancestor = node.parent, depth = 0;
@@ -481,6 +504,10 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
     truncated: shortened || controls.length > 80 || labels.size > 150,
   }
   if (lookup.controlTap) layout.regions = nodes.filter(node => node.actionable || actions.test(node.role))
+  // A field's value can be echoed on an unrelated sibling. Avoid deriving
+  // assertions from the whole sample, including ancestors and hidden fields.
+  if (lookup.recording && labels.size && !layout.truncated && hitboxes && !nodes.some(node => node.sensitive))
+    layout.recordingTitles = titles
   return layout
 }
 
