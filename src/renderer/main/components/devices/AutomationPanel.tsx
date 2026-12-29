@@ -17,6 +17,7 @@ import type {
 import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automation/workflow'
 import { workflowRequirements } from 'common/automation/workflowProject'
 import { isAssertion } from 'common/automation/workflowVerdict'
+import { variableTarget } from 'common/automation/workflowRetry'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
 import { CheckpointResults } from './CheckpointResults'
 import { CheckpointBaselines } from './CheckpointBaselines'
@@ -24,6 +25,7 @@ import { CheckpointPicker } from './CheckpointPicker'
 import { platformName } from 'common/automation/workflowLabels'
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowRunButton } from './WorkflowRunButton'
+import { RecordedAssertionRow, type RecordedAssertion } from './RecordedAssertions'
 import { WorkflowExample } from './WorkflowExample'
 import { ProjectEditor, ProjectIssues } from './WorkflowProject'
 import { ControlPreview } from './WorkflowControls'
@@ -99,7 +101,11 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   // Keep suggestions outside the script. Object identity follows reordering
   // and undo but cannot transfer to an imported or replaced step.
   const suggestions = useRef(new WeakMap<WorkflowStep, { label: string; role: string }>())
-  const [undo, setUndo] = useState<{ script: Workflow; restoreGroup?: { id?: string } }>()
+  const [recommendFor, setRecommendFor] = useState<string>()
+  const recommendationTarget = devices.length === 1 && ready.some(d => d.key === devices[0] && d.platform !== 'ios')
+    ? variableTarget(targets, devices[0]) : undefined
+  const [assertions, setAssertions] = useState<RecordedAssertion[]>([])
+  const [undo, setUndo] = useState<{ script: Workflow; assertions: RecordedAssertion[]; restoreGroup?: { id?: string } }>()
   const [panel, setPanel] = useState<'json' | 'library' | 'example' | 'project' | 'drafts'>()
   const [initialControl, setInitialControl] = useState<string>()
   const [parallelism, setParallelism] = useState(maxParallel)
@@ -179,10 +185,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     setHistoryFailed(false)
     setError(undefined)
   }
-  const replace = (next: Workflow, restoreGroup?: { id?: string }) => {
+  const replace = (next: Workflow, restoreGroup?: { id?: string }, proposals: RecordedAssertion[] = []) => {
+    setUndo({ script, assertions, restoreGroup })
+    setAssertions(proposals)
+    if (next === script) return
     reset()
     clearResults()
-    setUndo({ script, restoreGroup })
     setScript(next)
     bindings.clear()
     if (next.reproduction) setSelected([])
@@ -191,7 +199,17 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     replace(next, { id: group.groupId })
     void group.load(groupId, undefined, !next.reproduction)
   }
-  const change = (steps: WorkflowStep[]) => replace({ ...script, steps })
+  const change = (steps: WorkflowStep[]) =>
+    replace({ ...script, steps }, undefined, assertions.filter(item => steps.includes(item.step)))
+  const decide = (item: RecordedAssertion, assertion?: WorkflowStep) => {
+    const after = steps.indexOf(item.step)
+    if (after < 0 || (assertion && steps.length >= maxSteps)) return
+    const rest = assertions.filter(other => other !== item)
+    if (!assertion) return replace(script, undefined, rest)
+    const next = steps.slice()
+    next.splice(after + 1, 0, assertion)
+    replace({ ...script, steps: next }, undefined, rest)
+  }
   function valid(result: WorkflowResponse) {
     if (!result.error) return true
     setError(result.error === 'BUSY' ? 'busy' : result.error === 'INVALID_ARGUMENT' ? 'invalid' : 'unavailable')
@@ -216,6 +234,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       const result = await main.phoneWorkflow({
         command: 'record',
         device,
+        ...(recommendFor && recommendFor === recommendationTarget && { suggestAssertions: true }),
         capacity: maxSteps - steps.length,
       })
       if (!result.recording) throw Error()
@@ -237,14 +256,20 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       })
       if (!valid(response)) return
       setRecording(undefined)
+      setRecommendFor(undefined)
       const captured = response.captured
       if (!captured) return
       for (const { index, label, role } of captured.suggestions ?? []) {
         const step = captured.script.steps[index]
         if (step?.action === 'tap' && 'x' in step) suggestions.current.set(step, { label, role })
       }
-      if (captured.script.steps.length) change(appendRecording(steps, captured.script.steps))
-      else setNotice(t('flowNoSteps'))
+      if (captured.script.steps.length) {
+        const next = appendRecording(steps, captured.script.steps)
+        const proposals = (captured.assertions ?? []).map(({ index, text, delayMs }) =>
+          ({ id: revision.current + '-' + index, text, delayMs, step: next[steps.length + index] }))
+        replace({ ...script, steps: next }, undefined, proposals)
+        if (recommendFor && !proposals.length) setNotice(t('flowNoAssertionSuggestions'))
+      } else setNotice(t('flowNoSteps'))
       if (captured.skipped) setError({ skipped: captured.skipped })
     } catch {
       setError('unavailable')
@@ -328,6 +353,10 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     }
   }
 
+  useEffect(() => {
+    if (!recording && !pending && (!active || recommendationTarget !== recommendFor))
+      setRecommendFor(undefined)
+  }, [active, recommendationTarget, recording, pending, recommendFor])
   useEffect(() => {
     if (!active) {
       setShowBaselines(false)
@@ -482,6 +511,14 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             })}
           </div>
         )}
+        {!recording && recommendationTarget && (
+          <label className={Style.recommend}>
+            <input type="checkbox" data-flow="suggest-assertions" disabled={!canRecord}
+              checked={recommendFor === recommendationTarget}
+              onChange={e => setRecommendFor(e.currentTarget.checked ? recommendationTarget : undefined)} />
+            {t('flowSuggestAssertions')}
+          </label>
+        )}
         {recording ? (
           <div className={Style.recording} role="status">
             <strong>
@@ -512,7 +549,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         <WorkflowGroupView {...groupView} disabled={busy || editing}
           choose={item => {
             bindings.clear()
-            if (undo?.restoreGroup) setUndo({ script: undo.script })
+            if (undo?.restoreGroup) setUndo({ script: undo.script, assertions: undo.assertions })
             groupView.choose(item)
           }} />
       </section>
@@ -540,9 +577,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             {t('flowSteps')} <span className={Style.count}>{steps.length}</span>
           </h2>
           {undo && !editing && (
-            <button type="button" data-action="flow-undo" onClick={() =>
-              undo.restoreGroup && undo.restoreGroup.id !== group.groupId
-                ? load(undo.script, undo.restoreGroup.id) : replace(undo.script)}>
+            <button type="button" data-action="flow-undo" onClick={() => {
+              if (undo.restoreGroup && undo.restoreGroup.id !== group.groupId) {
+                load(undo.script, undo.restoreGroup.id)
+                setAssertions(undo.assertions)
+              } else replace(undo.script, undefined, undo.assertions)
+            }}>
               {t('flowUndo')}
             </button>
           )}
@@ -614,6 +654,15 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               requestAnimationFrame(() => (saved ? libraryButton : draftButton).current?.focus())
             }}
           />
+        )}
+        {!editing && !recording && assertions.length > 0 && (
+          <div className={Style.assertions}>
+            <h3>{t('flowAssertionPreview')}</h3>
+            <p>{t('flowAssertionHint')}</p>
+            {assertions.map(item => <RecordedAssertionRow key={item.id} item={item}
+              after={steps.indexOf(item.step) + 1} full={steps.length >= maxSteps}
+              decide={value => decide(item, value)} />)}
+          </div>
         )}
         {!editing && !!steps.length && !steps.some(isAssertion) && (
           <p data-flow="unverified">{t('flowNoAssertions')}</p>

@@ -42,6 +42,12 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
   }
   const screenshot = screen(1550)
   const shifted = screen(1350)
+  const assertionScene = process.env.PLUS_VERIFY_SCENE === 'assertion-suggestions'
+  const nextPage = (text: string) => `<hierarchy rotation="0">
+    <node class="TextView" text="${text}" bounds="[20,100][620,200]" enabled="true"
+      visible-to-user="true" clickable="false" password="false"/>
+  </hierarchy>`
+  let recordedTap = false
   const pages = process.env.PLUS_VERIFY_SCENE === 'multi-checkpoint' ? [screen(350), screen(950), screenshot] : undefined
   const reads = new Map<string, number>()
   ipcMain.handle('simulated-mirror', async (e, input: NativeMirrorInput) => {
@@ -49,7 +55,9 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
     if (!device) throw Error('Invalid simulated sender')
     await mirrorRecording.observe(
       device,
-      async () => {},
+      async () => {
+        if (assertionScene && input.type === 'touch' && input.action === 'up') recordedTap = true
+      },
       (capture, time, layout) => capture.native(input, time, layout),
     )
   })
@@ -97,7 +105,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
         current: () => win === session.get(key),
         read: async () => ({
           artifact: { mimeType: 'application/xml', width: 1080, height: 2400 },
-          bytes: Buffer.from(`<hierarchy rotation="0">
+          bytes: Buffer.from(recordedTap ? nextPage('Ready Android') : `<hierarchy rotation="0">
             <node class="Button" text="Continue" bounds="[140,1750][940,1850]"/>
             <node class="Button" text="Cancel" bounds="[140,1950][940,2050]"/>
           </hierarchy>`),
@@ -169,7 +177,8 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
               </hierarchy>`
           return {
             artifact: { mimeType: ios ? 'application/json' : 'application/xml', width: 1080, height: 2400 },
-            bytes: Buffer.from(source),
+            // Only the assertion scene navigates to the wrong page on replay.
+            bytes: Buffer.from(assertionScene && audit.taps?.length ? nextPage('Cancelled') : source),
           }
         }
         case 'input.text':

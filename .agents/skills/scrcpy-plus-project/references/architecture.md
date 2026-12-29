@@ -388,6 +388,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runtime.ts` 和 `window/nativeMirror.ts` 进入 `lib/devices/ios.ts`。WDA 队列等待和 USB 建连后，发送前同步核对原租约、画面代际及显示版本。已派发的输入在转屏后继续等待回执，只有后续观察可以重试。
 
+桌面 `phoneWorkflow` 的 `record` 仅在显式传入 `suggestAssertions: true` 时比较 Android 和 HarmonyOS 的页面文字。`phoneLayout.ts` 为完整且没有敏感字段的样本筛出可见静态文字。`recordingLayout.ts` 复用单次在途的录制读取，比较动作前后的文字，结束时有界补读。新输入、过期或连接变化会取消未确认的比较。收到文本输入后关闭后续推荐，`mirrorRecording.ts` 在交付前再次过滤回显。`finish` 将零基动作索引、文字和确认新文字所用的毫秒数以 `captured.assertions` 独立交给编辑器，`RecordedAssertions.tsx` 仅在用户采纳时生成带 `delayMs` 的 `assert_text`。未采纳的建议和撤销状态不进入脚本或报告。
+
 桌面回放与失败重跑共用 `WorkflowRunButton.tsx`，按所选平台检查坐标点击。`phoneWorkflow` 的 `tap-orientations` 只接收设备键，由 `AutomationController.mirrorOrientation` 从当前 GUI 投屏帧记录按序返回方向或空值，不发起发现、采集或输入。风险列表用原步骤对象查录制建议，经 `WorkflowTap` 保存后回到可撤销的编辑器。预检结果不授予执行权限，回放仍由 `phoneSteps.ts` 重新校验方向和唯一控件。
 
 自动化坐标校验延伸到派发点：AndroidMirror.input 的内部 expectedGeometry 由 nativeMirrors.inputBackend 绑定原截图尺寸，设备队列执行时再核对，释放不受新几何阻断；Harmony adapter 接受缩放但检查图像方向/比例，并在非释放触摸前有界读取实际尺寸。Android GUI 用已呈现帧的尺寸和几何代际防止旋转时的错位，已开始手势的释放仍能送达。自动化不伪造 GUI sender。

@@ -9,6 +9,7 @@
 - `mirror-en-US-light` 检查独立的[模拟投屏窗口](../../../../test/fixtures/automation-electron/mirror.tsx)。标题栏只有一行，设备名与示例文字分开显示，底部主按钮居中且不裁切。用 Tab 在关闭、输入框和继续之间循环，再点关闭。模拟点击仍落在 1080 × 2400 屏幕的 (540, 1800)。
 - `coordinate-risk-en`、`coordinate-risk-zh` 核对回放前的坐标和方向风险、原录制建议、逐步编辑与撤销。
 - `checkpoints-select-zh`、`checkpoints-select-en` 验证原步骤号多选和撤销。`checkpoints-compare-zh`、`checkpoints-compare-en` 分别检查三台模拟设备的对应画面及超时、缺图原因。
+- `assertion-suggestion-zh`、`assertion-edited-en`、`assertion-cancelled-en` 核对本次录制的下一页断言建议、逐条取舍和误入取消页时的失败。
 - `library-saved`、`library-confirm`、`library-deleted` 保存、加载和确认删除，核对脚本库文件。
 - `invalid-script`、`script` 导入导出 JSON，拒绝错误版本，检查多台设备、并行数和运行变量。
 - `strict-no-assertions` 和 `strict-missing-ios` 核对「每台设备都须执行断言」默认关闭。开启后，仅暂停时列出两台设备，只有 Android 断言时只列出 iPhone，均禁用运行。关闭后保留原有运行行为。补齐两端断言后重新开启，`platform-mixed` 应显示两端都通过。
@@ -54,6 +55,8 @@ Preconditions:
 - **坐标风险**　在控件修复后重新启动，选择模拟 Pixel，导入带项目、控件别名、iOS 限定点击和横屏坐标的脚本，追加录制一次 Continue。点「运行 / 回放」，英文浅色和中文深色下列表都应仅显示第 3、4 步，分别提示方向冲突和 Continue 按钮建议。用 Tab、Esc 与取消按钮检查焦点和原稿。编辑第 4 步采用建议，核对项目与别名不变，撤销后重新采纳。移除横屏和别名步骤后，确认没有设备命令。再次运行，`coordinate-repaired` 只应点击上移后的 (540, 1600)，原坐标 (540, 1800) 已是 Cancel。另导入指向新中心的坐标，确认无原录制建议，明确保留后才多一次点击，`coordinate-kept` 核对坐标不变。
 
 - **多个检查点**　在独立的 `multi-checkpoint` 场景中，用可用的模拟鸿蒙设备替换待授权设备。在「成功后截图」选第 2 步后切换多选，新增勾选并按 Esc，确认仍为第 2 步。再勾选三步，以并行数 3 运行，按 1、3、2 切换「查看检查点」，核对列序和每台设备蓝色标记的像素位置。关闭第 2 组对比和第 1 组基准图，第 3 组仍可用。检查离开时释放其余图片。英文界面再运行，检查平台跳过、超时和缺图，重跑时不要重新勾选。三次运行共 13 次取图，不能因切换或关闭而补拍。
+
+- **录制后建议断言**　在多个检查点场景后重新启动，切换为中文深色，选择模拟 Pixel，导入带应用、控件别名和一步暂停的脚本。确认推荐默认关闭，勾选后录制点击 Continue，等下一轮轮询再结束。开关应复位，仅在第 2 步后推荐 Ready Android，显示确认文字所用的等待时间。拒绝后 JSON 保留原坐标和项目，撤销后恢复建议。切英文浅色，改写为 Ready 后采纳，核对第 3 步的文字和等待时间后撤销。再采纳 Ready Android，把第 2 步换成录制的 Continue 按钮，核对未发出设备命令。运行时只点击一次 (540, 1600)，模拟设备误入 Cancelled 页，复制报告核对第 3 步先等待再返回 `ASSERTION_FAILED`。
 
 ## Gotchas
 
