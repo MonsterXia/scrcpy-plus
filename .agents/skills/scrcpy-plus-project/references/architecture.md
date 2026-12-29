@@ -221,6 +221,7 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 - [检查布局](../../../../docs/scrcpy-plus/integration.md#检查布局) 由 `layout/Inspection.tsx` 管理本次采集的逐项复核与原树定位。`lib/layoutInspection.ts` 校验坐标空间，按祖先、滚动视口和交集分类。Android 与鸿蒙复用 `Layout.tsx` 采集前后的截图比对。iOS 布局页通过 `ios:wdaSnapshot` 要求 `IosMirror` 在同一会话复核原图，`lib/iosInspection.ts` 将 XCTest 层级保留为屏幕点和原行号。自动化的层级读取不额外核对 PNG。
 - [触点与名称](../../../../docs/scrcpy-plus/integration.md#触点与名称) 使用 `lib/layoutAccessibility.ts` 检查同一批可见节点。尺寸只用 XML 根节点密度、手填比例或 XCTest 屏幕点。名称只看同一交互区域的语义与文字，标识符不充当名称。`Inspection.tsx` 为两类检查分别保留当前采集的复核标记。
 - [中英文对照](../../../../docs/scrcpy-plus/integration.md#中英文对照) 由设备与连接代次限定的 `useInspection` 在内存保留首张画面。`lib/layoutLocalization.ts` 只按唯一标识建议对应，`Localization.tsx` 在用户确认页面后展示两侧原始提示、手动对应和复核状态。每次刷新重建第二张结果。
+- [文字对比度](../../../../docs/scrcpy-plus/integration.md#文字对比度) 的 `Contrast.tsx` 仅读取当前内存截图的原始像素，`lib/layoutContrast.ts` 在 5 × 5 邻域核对纯色与透明度，分开显示取样、人工校正和复核标记。无额外设备读取或持久化。
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。
 
 ## 投屏与输入链路

@@ -8,6 +8,7 @@ import { inspectLayout, type Finding } from '../../lib/layoutInspection'
 import { inspectAccessibility, type AccessFinding } from '../../lib/layoutAccessibility'
 import type { LayoutImage } from './LayoutPreview'
 import { Localization, type PairReview, type Pinned } from './Localization'
+import { Contrast, type ContrastReview } from './Contrast'
 import Style from './Inspection.module.scss'
 
 export interface InspectionPage {
@@ -18,7 +19,7 @@ export interface InspectionPage {
 type Decision = 'pending' | 'confirmed' | 'ignored' | 'reviewed' | 'exception'
 type Result = ReturnType<typeof inspectLayout>
 type Selection = { selected: number; decisions: Record<number, Decision> }
-type Section = 'geometry' | 'access' | 'localization'
+type Section = 'geometry' | 'access' | 'localization' | 'contrast'
 type Review = {
   doc: Document
   report: Result
@@ -26,6 +27,7 @@ type Review = {
   geometry: Selection
   access: Selection
   pair?: PairReview
+  contrast?: ContrastReview
   density: string
 }
 
@@ -111,7 +113,7 @@ const InspectionDialog = observer(function InspectionDialog({ page, review, chan
   const active = findings[selected]
   const target = section === 'localization'
     ? pair && pair.matches.get(pair.index) === pair.candidate && pair.second[pair.candidate]?.element
-    : active?.element
+    : section !== 'contrast' && active?.element
   const { width, height, url } = image
   const count = Object.values(decisions).filter(d => d !== 'pending').length
   return (
@@ -132,8 +134,12 @@ const InspectionDialog = observer(function InspectionDialog({ page, review, chan
             onClick={() => change({ ...review, section: 'access' })}>{t('inspectAccess')}</button>
           <button type="button" data-inspect-localization="" aria-pressed={section === 'localization'}
             onClick={() => change({ ...review, section: 'localization' })}>{t('localCompare')}</button>
+          <button type="button" data-inspect-contrast="" aria-pressed={section === 'contrast'}
+            onClick={() => change({ ...review, section: 'contrast' })}>{t('contrastTitle')}</button>
         </div>
-        {section === 'localization' ? (
+        {section === 'contrast' ? (
+          <Contrast image={image} review={review.contrast} change={contrast => change({ ...review, contrast })} />
+        ) : section === 'localization' ? (
           <Localization page={page} pinned={pinned} pin={pin} pair={pair} issue={issue}
             change={pair => change({ ...review, pair })} findingLabel={findingLabel} issueLabel={inspectionIssue} />
         ) : <>
