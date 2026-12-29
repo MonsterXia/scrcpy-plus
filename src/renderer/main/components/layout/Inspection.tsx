@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import type { Document, Element } from '@xmldom/xmldom'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { t } from 'common/util'
 import { inspectLayout, type Finding } from '../../lib/layoutInspection'
+import { inspectAccessibility, type AccessFinding } from '../../lib/layoutAccessibility'
 import type { LayoutImage } from './LayoutPreview'
 import Style from './Inspection.module.scss'
 
@@ -13,13 +14,17 @@ export interface InspectionPage {
   image: LayoutImage
   platform: 'android' | 'harmony' | 'ios'
 }
-type Decision = 'pending' | 'confirmed' | 'ignored'
+type Decision = 'pending' | 'confirmed' | 'ignored' | 'reviewed' | 'exception'
 type Result = ReturnType<typeof inspectLayout>
+type Selection = { selected: number; decisions: Record<number, Decision> }
+type Section = 'geometry' | 'access'
 type Review = {
   doc: Document
   report: Result
-  selected: number
-  decisions: Record<number, Decision>
+  section: Section
+  geometry: Selection
+  access: Selection
+  density: string
 }
 
 export function useInspection(page: InspectionPage | undefined, locate: (element: Element) => void) {
@@ -34,7 +39,8 @@ export function useInspection(page: InspectionPage | undefined, locate: (element
   const show = () => {
     if (!page) return
     if (!review) setReview({
-      doc: page.doc, report: inspectLayout(page.doc, page.image), selected: 0, decisions: {},
+      doc: page.doc, report: inspectLayout(page.doc, page.image), section: 'geometry', density: '',
+      geometry: { selected: 0, decisions: {} }, access: { selected: 0, decisions: {} },
     })
     setOpen(true)
   }
@@ -55,16 +61,22 @@ export function inspectionIssue(issue: NonNullable<Result['issue']>) {
   }[issue]
 }
 
-function findingLabel(kind: Finding['kind']) {
+type Hint = Finding | AccessFinding
+
+function findingLabel(kind: Hint['kind']) {
   return {
+    small: t('inspectSmall'), unknownSize: t('inspectSizeUnknown'),
+    missingName: t('inspectMissingName'), unknownName: t('inspectNameUnknown'),
     overflow: t('inspectOverflow'), truncated: t('inspectTruncated'),
     overlap: t('inspectOverlap'), ellipsis: t('inspectEllipsis'),
     scroll: t('inspectScroll'), layer: t('inspectLayer'),
   }[kind]
 }
 
-function evidence(kind: Finding['kind']) {
+function evidence(kind: Hint['kind']) {
   return {
+    small: t('inspectSmallBasis'), unknownSize: t('inspectSizeUnknownBasis'),
+    missingName: t('inspectMissingNameBasis'), unknownName: t('inspectNameUnknownBasis'),
     overflow: t('inspectOverflowBasis'), truncated: t('inspectTruncatedBasis'),
     overlap: t('inspectOverlapBasis'), ellipsis: t('inspectEllipsisBasis'),
     scroll: t('inspectScrollBasis'), layer: t('inspectLayerBasis'),
@@ -78,9 +90,18 @@ const InspectionDialog = observer(function InspectionDialog({ page, review, chan
   close: () => void
   locate: (element: Element) => void
 }) {
-  const { report: { findings, issue }, selected, decisions } = review
+  const { section, density } = review
+  const { selected, decisions } = review[section]
+  const select = (selected: number, values = decisions) =>
+    change({ ...review, [section]: { selected, decisions: values } })
+  const { doc, image, platform } = page
+  const manual = !density ? undefined : /^\d+(?:\.\d+)?$/.test(density) ? Number(density) : NaN
+  const access = useMemo(() => section === 'access'
+    ? inspectAccessibility(doc, image, platform, manual)
+    : undefined, [doc, image, platform, manual, section])
+  const { findings, issue } = access ?? review.report
   const active = findings[selected]
-  const { width, height, url } = page.image
+  const { width, height, url } = image
   const count = Object.values(decisions).filter(d => d !== 'pending').length
   return (
     <Dialog size="wide" title={t('inspectTitle')} onDismiss={close} closeLabel={t('close')}
@@ -93,9 +114,18 @@ const InspectionDialog = observer(function InspectionDialog({ page, review, chan
         </DialogFooter>
       )}>
       <div data-inspection="" className={Style.content}>
-        <p>{t('inspectGuidance')}</p>
+        <div className={Style.sections}>
+          <button type="button" data-inspect-geometry="" aria-pressed={!access}
+            onClick={() => change({ ...review, section: 'geometry' })}>{t('inspectGeometry')}</button>
+          <button type="button" data-inspect-access="" aria-pressed={!!access}
+            onClick={() => change({ ...review, section: 'access' })}>{t('inspectAccess')}</button>
+        </div>
+        {access ? (
+          <AccessBasis platform={platform} report={access} density={density}
+            update={value => change({ ...review, density: value, access: { selected: 0, decisions: {} } })} />
+        ) : <p>{t('inspectGuidance')}</p>}
         {issue ? <p role="alert">{inspectionIssue(issue)}</p> : !active ? (
-          <p role="status">{t('inspectEmpty')}</p>
+          <p role="status">{t(access ? 'inspectAccessEmpty' : 'inspectEmpty')}</p>
         ) : (
           <div className={Style.split}>
             <figure>
@@ -109,6 +139,11 @@ const InspectionDialog = observer(function InspectionDialog({ page, review, chan
                 <span>{t(page.platform === 'ios' ? 'inspectPoints' : 'inspectPixels', {
                   x: active.box[0], y: active.box[1], width: active.box[2], height: active.box[3],
                 })}</span>
+                {access && 'size' in active && active.size && (
+                  <strong>{t('inspectMeasured', {
+                    w: active.size[0].toFixed(2), h: active.size[1].toFixed(2), unit: access.unit,
+                  })}</strong>
+                )}
                 {evidence(active.kind)}
               </figcaption>
             </figure>
@@ -118,17 +153,20 @@ const InspectionDialog = observer(function InspectionDialog({ page, review, chan
                 {findings.map(({ kind }, index) => (
                   <li key={index} data-inspect-kind={kind} data-active={selected === index}>
                     <button type="button" data-inspect-show="" aria-pressed={selected === index}
-                      onClick={() => change({ ...review, selected: index })}>
+                      onClick={() => select(index)}>
                       {index + 1} · {findingLabel(kind)}
                     </button>
                     <select data-inspect-decision="" aria-label={t('inspectDecision', { index: index + 1 })}
-                      value={decisions[index] ?? 'pending'} onChange={event => change({
-                        ...review, selected: index,
-                        decisions: { ...decisions, [index]: event.currentTarget.value as Decision },
-                      })}>
+                      value={decisions[index] ?? 'pending'} onChange={event =>
+                        select(index, { ...decisions, [index]: event.currentTarget.value as Decision })}>
                       <option value="pending">{t('inspectPending')}</option>
-                      <option value="confirmed">{t('inspectConfirmed')}</option>
-                      <option value="ignored">{t('inspectIgnored')}</option>
+                      {access ? <>
+                        <option value="reviewed">{t('layoutCompareReviewed')}</option>
+                        <option value="exception">{t('inspectException')}</option>
+                      </> : <>
+                        <option value="confirmed">{t('inspectConfirmed')}</option>
+                        <option value="ignored">{t('inspectIgnored')}</option>
+                      </>}
                     </select>
                   </li>
                 ))}
@@ -138,5 +176,36 @@ const InspectionDialog = observer(function InspectionDialog({ page, review, chan
         )}
       </div>
     </Dialog>
+  )
+})
+
+const AccessBasis = observer(function AccessBasis({ platform, report, density, update }: {
+  platform: InspectionPage['platform']
+  report: ReturnType<typeof inspectAccessibility>
+  density: string
+  update: (value: string) => void
+}) {
+  const android = platform === 'android'
+  const { unit, threshold, scale, basis } = report
+  const name = android ? t('mcpAndroid') : platform === 'harmony' ? t('mcpHarmony') : 'iOS'
+  const invalid = !!density && basis === 'unknown'
+  return (
+    <div className={Style.basis} data-inspect-basis={basis}>
+      <div>
+        <strong>{t('inspectReference', { platform: name, threshold, unit })}</strong>
+        <span>{basis === 'points' ? t('inspectWdaPoints') : scale
+          ? t(basis === 'manual' ? 'inspectManual' : 'inspectReported', { scale, unit })
+          : t('inspectNoDensity')}</span>
+      </div>
+      {platform !== 'ios' && (
+        <label>{t(android ? 'inspectDpi' : 'inspectVp')}
+          <input data-inspect-density="" value={density} inputMode={android ? 'numeric' : 'decimal'}
+            maxLength={12} autoComplete="off" aria-invalid={invalid}
+            onChange={e => update(e.currentTarget.value)} />
+        </label>
+      )}
+      {invalid && <p role="alert">{t(android ? 'inspectInvalidDpi' : 'inspectInvalidVp')}</p>}
+      <p>{t('inspectAccessHint')}</p>
+    </div>
   )
 })

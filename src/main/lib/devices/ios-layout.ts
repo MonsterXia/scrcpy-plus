@@ -19,7 +19,8 @@ export function parseIosLayout(root: unknown): IosLayoutElement[] {
         [name, label].some(text => text != null && (typeof text !== 'string' || text.length > 512)))
       element.incomplete = true
     if (typeof name === 'string' && name) element.name = name.slice(0, 512)
-    if (typeof label === 'string' && label) element.label = label.slice(0, 512)
+    // An explicitly empty accessibility label differs from an omitted field.
+    if (typeof label === 'string') element.label = label.slice(0, 512)
     for (const key of ['enabled', 'visible', 'focused'] as const) {
       const flag = (value as Record<string, unknown>)[key]
       if (typeof flag === 'boolean') element[key] = flag
