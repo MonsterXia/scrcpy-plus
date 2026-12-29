@@ -316,6 +316,7 @@ async def process_rows(lockdown, udid, sampling=False):
         processes = [{'pid': int(pid), 'name': value.get('ProcessName')}
                      for pid, value in payload.items() if isinstance(value, dict) and re.fullmatch('[0-9]{1,10}', str(pid))]
         users = set()
+    reported = False
     for item in processes:
         if not isinstance(item, dict):
             continue
@@ -325,12 +326,15 @@ async def process_rows(lockdown, udid, sampling=False):
         row = {'pid': pid, 'name': name[:512]}
         if sampling and reason:
             row['reason'] = reason
+            reported = True
         if pid > 1 and isinstance(bundle, str) and BUNDLE.fullmatch(bundle) and bundle in users:
             row['bundleId'] = bundle
             if (sampling and apps[bundle].get('CFBundleIdentifier') == bundle and
                     (started := process_lifetime(item, lockdown.device_id))):
                 row['started'] = started
         yield row
+    if sampling and reason and not reported:
+        raise ValueError(reason)
 
 
 async def control_app(lockdown, request):

@@ -387,6 +387,18 @@ class PerformanceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.trace.assert_not_awaited()
         self.assertEqual(self.rows, [])
 
+    async def test_sampling_keeps_the_service_error_even_when_no_fallback_rows_survive(self):
+        self.dvt.return_value.__aenter__.side_effect = InvalidServiceError()
+        for version, reason in [('16.7', 'developer-services'), ('17.3', 'developer-usb-version')]:
+            self.session.lockdown.request.return_value['Value'] = version
+            for fallback in ({}, {'42': {'ProcessName': None}}):
+                with self.subTest(version=version, fallback=fallback):
+                    self.trace.return_value = fallback
+                    await self.read('processes')
+                    with self.assertRaisesRegex(ValueError, reason):
+                        await self.read('processes', sampling=True)
+                    self.assertEqual(self.rows, [])
+
     async def test_only_sampling_annotates_pid_fallback_without_granting_ownership(self):
         self.dvt.return_value.__aenter__.side_effect = InvalidServiceError()
         for version, reason in [('16.7', 'developer-services'), ('17.3', 'developer-usb-version')]:
