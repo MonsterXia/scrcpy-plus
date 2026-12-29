@@ -107,7 +107,7 @@ export async function foregroundSampleTarget(adb: Adb, generation: number, signa
   return { bundle, target: { generation, pid, uid, user, name } }
 }
 
-export function androidGetTopBundle(key: string, signal?: AbortSignal) {
+export function androidGetTopBundle(key: AndroidTarget, signal?: AbortSignal) {
   return withAndroidAdb(key, async adb => {
     const { name, pids } = await foregroundProcesses(adb, signal)
     return { name, pid: pids[0] ?? 0 }

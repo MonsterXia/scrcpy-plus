@@ -1095,7 +1095,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 }
 
 async function verify(feature) {
-  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline']
+  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline', 'page-map']
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
   const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, groups: groups.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }

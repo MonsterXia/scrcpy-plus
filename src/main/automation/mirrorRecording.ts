@@ -99,8 +99,8 @@ class Capture {
       value === 'home' || value === 'back' ? { action: value } : { action: 'key', key: value },
       { start: now },
     )
-    if (value === 'home' || value === 'back')
-      this.layouts?.afterAction(this.recording.status.count - 1, layout?.page)
+    if (layout?.page)
+      this.layouts?.afterAction(this.recording.status.count - 1, layout.page, value === 'home' || value === 'back')
   }
   private touch(
     action: 'down' | 'move' | 'up' | 'cancel',
@@ -117,6 +117,7 @@ class Capture {
     if (action === 'move') {
       const gesture = this.gesture
       if (gesture) gesture.last = { x, y }
+      if (size && gesture?.page && !gesture.page.matches(size)) gesture.page = undefined
       if (gesture?.layout && gesture.layout.target(x, y, size) !== gesture.target) gesture.layout = undefined
       return
     }
@@ -159,7 +160,8 @@ class Capture {
         return this.touch(input.action, point.x, point.y, now, input.display, layout)
       }
       case 'key':
-        return this.key(nativeKeys[input.keyCode], now, layout)
+        return this.key(nativeKeys[input.keyCode], now,
+          input.display && !layout?.page?.matches(input.display) ? undefined : layout)
       case 'text':
         this.excludeInput(input.text)
         if (input.text) this.recording.add('type', { mergeTyping: true, start: now })
@@ -178,6 +180,8 @@ class Capture {
           },
           { start: now },
         )
+        if (layout?.page?.matches(input.display))
+          this.layouts?.afterAction(this.recording.status.count - 1, layout.page, false)
       }
     }
   }
@@ -279,6 +283,7 @@ export class MirrorRecording {
       script: active.recording.snapshot(),
       suggestions: active.recording.suggestions,
       assertions: active.layouts?.assertions.filter(item => !active.recording.echoesInput(item.text)),
+      pageMap: active.layouts?.releasePageMap(),
     }
   }
   observe<T>(

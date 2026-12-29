@@ -3,6 +3,8 @@ import type { TapConnection, TapGuard } from './tapGroup'
 import type { TapMirror, TapStatus } from '../../common/automation/tapGroup'
 import type { DeviceDiscovery, ITarget, MirrorDisplay } from '../../common/types'
 import type { AutomationContext } from '../../common/automation/protocol'
+import { pageConnection } from '../../common/automation/pageMap'
+import type { PageReader } from './workflowPages'
 import { AutomationFault, checkContext, FrameGenerationChanged } from '../../common/automation/protocol'
 import { DisplayChangedBeforeInput } from '../lib/devices/media'
 import { AutomationSessions } from './sessions'
@@ -270,7 +272,7 @@ export class AutomationController {
   }
   // Pin the presentation before the first hierarchy read. A reset can restore
   // identical dimensions and even restart the renderer's generation counter.
-  checkpointPin(id: string, context: AutomationContext) {
+  private workflowDisplay(id: string, context: AutomationContext) {
     const owner = this.sessions.requireLease(id, context.clientId)
     this.sessions.assertInputOwner(owner.deviceKey, context)
     const source = this.source(id)
@@ -288,14 +290,67 @@ export class AutomationController {
         connection < 1 || source.target.ambiguousIdentity ||
         !first || owner.state !== 'running' || !currentDisplay(source, first) ||
         (source.target.platform === 'ios' && !input)) return
-    return (frame: FrameMetadata) => !context.signal.aborted && !owner.inputSignal.aborted &&
+    const current = () => !context.signal.aborted && !owner.inputSignal.aborted &&
       this.sources.get(id) === source && !source.window.isDestroyed() &&
       this.sessions.forDevice(owner.deviceKey) === id && this.sessions.get(id).state === 'running' &&
       currentTarget() && this.presentations.get(id) === presentation &&
-      this.frames.displayRevision(id) === first.revision && source.inputRevision?.() === input &&
+      this.frames.displayRevision(id) === first.revision && source.inputRevision?.() === input
+    return { owner, source, first, current }
+  }
+  checkpointPin(id: string, context: AutomationContext) {
+    const display = this.workflowDisplay(id, context)
+    if (!display) return
+    const { first, source, current } = display
+    return (frame: FrameMetadata) => current() &&
       frame.generation === first.generation && frame.sequence > first.sequence &&
       frame.geometryEpoch === first.geometryEpoch && frame.rotation === first.rotation &&
       frame.width === first.width && frame.height === first.height && currentDisplay(source, frame)
+  }
+  // Mapping borrows the workflow's existing input lease, including when its
+  // mirror is hidden. Never follow a key to a replacement session or lease.
+  pageReader(id: string, context: AutomationContext, bind: (target: ITarget) => {
+    current(): boolean
+    read(operation: 'apps.top' | 'layout.dump', context: AutomationContext): Promise<unknown>
+  }): PageReader | undefined {
+    if (clientRole(context) !== 'workflow') return
+    checkContext(context)
+    const display = this.workflowDisplay(id, context)
+    if (!display) return
+    const { owner, source, first } = display
+    const target = { ...source.target }
+    const connection = pageConnection([target], owner.deviceKey)
+    if (!connection || this.sessions.assertInputOwner(owner.deviceKey, context) !== owner.inputSignal) return
+    const route = bind(target)
+    let retired = false
+    const current = () => {
+      if (retired) return false
+      try {
+        retired = !(Date.now() < context.deadline && display.current() && currentDisplay(source, first) &&
+          this.sessions.requireLease(id, context.clientId).inputSignal === owner.inputSignal && route.current())
+      } catch { retired = true }
+      return !retired
+    }
+    if (!current()) return
+    const request = async (operation: 'apps.top' | 'layout.dump', signal: AbortSignal) => {
+      const checkWorkflowTarget = () => {
+        if (!current()) throw new AutomationFault('NOT_FOUND', 'Page source changed')
+      }
+      const scoped = { ...context, signal: AbortSignal.any([context.signal, owner.inputSignal, signal]), checkWorkflowTarget }
+      try {
+        checkContext(scoped)
+        checkWorkflowTarget()
+        const result = await route.read(operation, scoped)
+        checkContext(scoped)
+        checkWorkflowTarget()
+        return result
+      } catch (error) {
+        // An adapter can detect removal before the next inventory update.
+        retired = true
+        throw error
+      }
+    }
+    return { platform: target.platform, connection, current,
+      top: signal => request('apps.top', signal), read: signal => request('layout.dump', signal) }
   }
   checkpoint(id: string, context: AutomationContext) {
     const owner = this.sessions.requireLease(id, context.clientId)

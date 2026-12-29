@@ -402,6 +402,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 桌面 `CheckpointPicker.tsx` 只为本轮 `phoneWorkflow` 请求设置单步 `run.checkpoint` 或多步 `run.checkpoints`，两者互斥。`workflowCheckpoints.ts` 在启动前按原步骤数验证选择并排序。`workflowRunner.ts` 仅在设备完成所选步骤后借原租约调用 `PhoneController.checkpoint` 等待新帧，所有组和失败截图共用 `MAX_IMAGE_BYTES`，未到达或平台排除的步骤不取图。响应保持原 `checkpoint` 结构，使用多步请求时仅返回 `checkpoints` 数组。`CheckpointResults.tsx` 向对比视图提供该步骤的静态画面，切换重新创建视图，不发起取图请求。图片不进入可复制报告。
 
+[页面地图](../../../../docs/scrcpy-plus/automation/workflows.md#记录页面地图)由 `usePageMap.ts` 绑定单次选择。`phoneWorkflow` 的 `run` 和 `record` 可携带 `pageMap`，`finish.prefix` 用于核对追加后的版本与序号。`workflowPages.ts` 在前台应用核对之间提取结构摘要。脚本通过 `controller.pageReader` 固定原租约和呈现状态，`runtime.ts` 以同一物理连接调用只读适配器。手动录制由 `recordingLayout.ts` 和 `mirrorRecording.ts` 关联已确认的动作。`pageTrace` 和报告分开返回，`pageGraph.ts` 按每步两端的独立采样保存更正。关闭对话框仍保留，离开面板清空。
+
 [运行时间线](../../../../docs/scrcpy-plus/automation/workflows.md#对照多端运行时间线)由桌面 `desktopWorkflow.ts` 每轮分配独立的临时计时表。`workflowRunner.ts` 记录排队、调度、步骤、平台跳过和释放时刻，`phone.ts` 标记延时及动作起点。桌面响应中的 `timing` 按原报告行对齐，与可复制的报告分开。`runAxis.ts` 核对运行编号和时间范围，`RunTimeline.tsx` 复用步骤的原有结论。
 
 [时间线日志](../../../../docs/scrcpy-plus/automation/workflows.md#查看某一步的日志与异常)由 `runLogs.ts` 按运行编号、报告行和原步骤保留已核对连接的时间窗与脚本目标。桌面 `phoneWorkflow` 的 `run-logs` 借用 `reportLogs.ts` 读取现有筛选缓冲，与问题报告使用独立授权。`check-run-logs` 复核连接和快照有效性。`RunLogs.tsx` 显示两端时钟、候选完整堆栈与供用户删减的文本，复制前再次核验，关闭后不保留内容。

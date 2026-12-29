@@ -63,6 +63,8 @@ Preconditions:
 
 - **录制后建议断言**　在多个检查点场景后重新启动，切换为中文深色，选择模拟 Pixel，导入带应用、控件别名和一步暂停的脚本。确认推荐默认关闭，勾选后录制点击 Continue，等下一轮轮询再结束。开关应复位，仅在第 2 步后推荐 Ready Android，显示确认文字所用的等待时间。拒绝后 JSON 保留原坐标和项目，撤销后恢复建议。切英文浅色，改写为 Ready 后采纳，核对第 3 步的文字和等待时间后撤销。再采纳 Ready Android，把第 2 步换成录制的 Continue 按钮，核对未发出设备命令。运行时只点击一次 (540, 1600)，模拟设备误入 Cancelled 页，复制报告核对第 3 步先等待再返回 `ASSERTION_FAILED`。
 
+- **页面地图**　在 [page-map 场景](../../../../test/fixtures/automation-electron/page-map.cjs)使用 760 × 640 窗口。`page-grant-en` 和 `page-grant-zh` 检查精确授权、无效输入和开启前无额外读取。英文浅色 `page-path-en` 从首页到搜索和详情，返回搜索再停留。`page-corrected-en` 将最后一次采样拆出再合并，从来源回到第 3 步。复核下一次运行无页面请求、清除的取消与确认、Esc 焦点恢复以及脚本库未改变。中文深色 `page-recorded-zh` 从模拟投屏追加一次点击，核对第 2 步与编辑器中的脚本版本一致，切页后路径和授权消失。
+
 ## Gotchas
 
 - `history-enabled` 在全新配置确认历史默认关闭，选择保留 20 条并检查 Esc 后的焦点。中文深色下的 `history-version` 按当前脚本版本核对首次与重跑、断言通过率及失败步骤。仅看重跑后取消清空，核对磁盘上全部摘要仍在，再确认清空并核对保留上限未变。设备服务使用上述模拟边界，摘要写入临时配置的 `data/phone-workflow-history.json`。

@@ -30,6 +30,7 @@ import { getMergedMirrorWindow, mergedDeviceKey, mergedTapChoices, pinMergedTile
 import { MergedVideo } from './mergedVideo'
 import { t } from 'common/util'
 import type { RecordingSource } from './recordingLayout'
+import type { PageReaderFactory } from './workflowPages'
 import type { WorkflowSampler } from './workflowPerformance'
 
 export function initMcpDesktop(
@@ -37,11 +38,12 @@ export function initMcpDesktop(
   instanceId: string,
   activity: McpSetup['activity'],
   controller: AutomationController,
-  recordingSource: (key: string) => RecordingSource | undefined,
+  recordingSource: (key: string, forPages?: boolean) => RecordingSource | undefined,
   taps: TapGroup,
   register: (name: string, handler: OperationHandler) => void,
   clearActivity: () => void,
   createSampler?: () => WorkflowSampler,
+  pageReader?: PageReaderFactory,
 ) {
   const url = isDev() ? 'http://localhost:8080/' : pathToFileURL(resolve('renderer/index.html')).href
   function owner(e: IpcMainInvokeEvent) {
@@ -147,7 +149,7 @@ export function initMcpDesktop(
       (id: string, context: AutomationContext) => controller.checkpoint(id, context),
       { pin: (id: string, context: AutomationContext) => controller.checkpointPin(id, context) },
     ),
-    recordingSource,
+    recordingSource, pageReader,
     orientation: device => controller.mirrorOrientation(device),
     canRecord: (device) => controller.sessions.canRecord(device),
     store: new JsonFileStore(getUserDataPath('data/phone-workflows.json')),

@@ -10,6 +10,8 @@ import { harmonyWebTools } from './adapters/webTools'
 import { createUsbPorts } from './adapters/usbPorts'
 import { createDeviceToolHandlers, harmonyTools } from './adapters/harmonyTools'
 import type { RecordingSource } from './recordingLayout'
+import type { PageReaderFactory } from './workflowPages'
+import { pageConnection } from '../../common/automation/pageMap'
 import { automationShell, captureDeviceJpeg, getHarmonyOverview } from '../lib/hdc'
 import { bindHdcRoute, getProcesses } from '../lib/hdc/base'
 import { getBundles, getBundleInfos, getTopBundle, startBundle, stopBundle, installBundle, uninstallBundle, cleanBundleData, cleanBundleCache } from '../lib/hdc/bundle'
@@ -138,21 +140,57 @@ export function createAutomationRuntime(instanceId: string, version: string) {
   // Use the existing mirror's target, never discover or open a new device while
   // recording. These read-only requests do not enter the manual input queue.
   const harmony = harmonyTools(dependencies)
-  function recordingSource(key: string): RecordingSource | undefined {
+  function recordingSource(key: string, forPages = false): RecordingSource | undefined {
     const display = controller.recordingDisplay(key)
     if (!display) return
-    const { target, current, ...geometry } = display
+    const { target: original, current, ...geometry } = display
+    const target = { ...original }
     const { platform } = target
     if (platform !== 'android' && platform !== 'harmony') return
     const route = platform === 'harmony' ? dependencies.bindRoute(target) : undefined
     const handlers = platform === 'android' ? androidTools : harmony
+    const connection = forPages ? pageConnection([target], key) : undefined
     return {
-      ...geometry, platform,
-      current: () => !route?.signal.aborted && current(),
+      ...geometry, platform, connection,
+      // Only an opt-in page capture consults the attachment token. Ordinary
+      // recording continues to use the mirror's own validity checks.
+      current: () => !route?.signal.aborted && current() && (!forPages ||
+        (!!connection && connection === pageConnection([original], key) &&
+          connection === pageConnection([getCurrentDevice(key)], key))),
+      top: signal => handlers['apps.top']({ device: key },
+        { signal, clientId: 'desktop-recording', deadline: Date.now() + 3500 }, target),
       read: signal => handlers['layout.dump']({ device: key, withDisplay: true },
         { signal, clientId: 'desktop-recording', deadline: Date.now() + 3500 }, target),
     }
   }
+  const pageReader: PageReaderFactory = (session, context) => controller.pageReader(session, context, target => {
+    const { key, platform } = target
+    const route = platform === 'harmony' ? dependencies.bindRoute(target) : undefined
+    // Local handlers take the original physical target. The public tool
+    // dispatcher would discover the device again by key between reads.
+    const handlers = platform === 'android' ? androidTools : platform === 'ios' ? iosWorkspace.tools : harmony
+    return {
+      current() {
+        route?.assertCurrent()
+        return !route?.signal.aborted
+      },
+      async read(operation, scoped) {
+        if (platform === 'ios' && !await isCurrentIos(key, target.connectionGeneration!))
+          throw new AutomationFault('NOT_FOUND', 'USB device changed')
+        checkContext(scoped)
+        scoped.checkWorkflowTarget?.()
+        const params = operation === 'apps.top' ? { device: key } : { device: key, withDisplay: true }
+        const result = await handlers[operation](params, scoped, target)
+        if (platform === 'ios') {
+          checkContext(scoped)
+          scoped.checkWorkflowTarget?.()
+          if (!await isCurrentIos(key, target.connectionGeneration!))
+            throw new AutomationFault('NOT_FOUND', 'USB device changed')
+        }
+        return result
+      },
+    }
+  })
   const taps: TapGroup = new TapGroup((mirror, client) => {
     const currentTile = pinMergedTile(mirror.key)
     if (!currentTile) return 'disconnected'
@@ -174,5 +212,5 @@ export function createAutomationRuntime(instanceId: string, version: string) {
       }
     })
   })
-  return { ...service, ...trackAutomation(service.dispatch, controller.sessions), controller, usbPorts, iosWorkspace, recordingSource, taps }
+  return { ...service, ...trackAutomation(service.dispatch, controller.sessions), controller, usbPorts, iosWorkspace, recordingSource, pageReader, taps }
 }
