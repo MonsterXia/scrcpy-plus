@@ -23,6 +23,8 @@ export function simulate(inventory: ITarget[], audit: {
   const timeline = process.env.PLUS_VERIFY_SCENE === 'run-timeline'
   const mapping = process.env.PLUS_VERIFY_SCENE === 'page-map'
   let route = 0
+  let inspectedHome = false
+  let readyOnRetry = false
   const enabled = new Set(['sessions.start', 'layout.dump', 'screen.capture', 'apps.top', 'input.tap', 'input.text'])
   if (mapping) enabled.add('input.key')
   for (const device of devices) {
@@ -47,6 +49,8 @@ export function simulate(inventory: ITarget[], audit: {
       bytes: Buffer.from(`<hierarchy rotation="0">
         <node class="Button" package="com.example.app" resource-id="com.example.app:id/${id}"
           text="Continue" enabled="true" clickable="true" bounds="[140,1750][940,1850]"/>
+        <node class="TextView" package="com.example.app" text="${readyOnRetry ? 'Ready' : 'Loading'}"
+          bounds="[40,300][540,410]"/>
         <node class="EditText" editable="true" text="test@example.invalid" bounds="[0,100][480,150]"/>
       </hierarchy>`),
     }
@@ -231,13 +235,19 @@ export function simulate(inventory: ITarget[], audit: {
       audit.commands.push([op, key])
       switch (op) {
         case 'sessions.start':
-          if (mapping) route = 0
+          if (mapping) {
+            route = 0
+            inspectedHome = false
+          }
           if (platform === 'ios') loading.add(key)
           return { deviceKey: key, platform, sessionId: key, leaseId: key }
         case 'sessions.wait':
         case 'sessions.get':
           return { state: 'running' }
         case 'sessions.release':
+          // An assertion-only run stays on Home. Let the next attempt see
+          // the same structure with the requested text finally available.
+          if (mapping && inspectedHome && route === 0) readyOnRetry = true
           resourceRuns.delete(key)
           loading.delete(key)
           return {}
@@ -251,7 +261,10 @@ export function simulate(inventory: ITarget[], audit: {
             bytes: translated ? shifted : screenshot,
           }
         case 'layout.dump': {
-          if (mapping) return layoutFor(route)
+          if (mapping) {
+            if (route === 0) inspectedHome = true
+            return layoutFor(route)
+          }
           logTime = Date.now()
           const ios = platform === 'ios'
           // Every iOS session starts with transient text. It is gone on the next read.

@@ -406,6 +406,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 [页面地图](../../../../docs/scrcpy-plus/automation/workflows.md#记录页面地图)由 `usePageMap.ts` 绑定单次选择。`phoneWorkflow` 的 `run` 和 `record` 可携带 `pageMap`，`finish.prefix` 用于核对追加后的版本与序号。`workflowPages.ts` 在前台应用核对之间提取结构摘要。脚本通过 `controller.pageReader` 固定原租约和呈现状态，`runtime.ts` 以同一物理连接调用只读适配器。手动录制由 `recordingLayout.ts` 和 `mirrorRecording.ts` 关联已确认的动作。`pageTrace` 和报告分开返回，`pageGraph.ts` 按每步两端的独立采样保存更正。关闭对话框仍保留，离开面板清空。
 
+[预期页面](../../../../docs/scrcpy-plus/automation/workflows.md#核对预期页面的覆盖与异常)由 `ExpectedPages.tsx` 在当前应用的页面节点上标记。未观察到的页面只保留名称，手动合并后才关联来源。`pageCoverage.ts` 每次按修正后的路径重新统计，成功断言还要核对原始结构摘要和当前节点。预期范围随地图清除，不增加 IPC、额外采样或持久化字段。
+
 [运行时间线](../../../../docs/scrcpy-plus/automation/workflows.md#对照多端运行时间线)由桌面 `desktopWorkflow.ts` 每轮分配独立的临时计时表。`workflowRunner.ts` 记录排队、调度、步骤、平台跳过和释放时刻，`phone.ts` 标记延时及动作起点。桌面响应中的 `timing` 按原报告行对齐，与可复制的报告分开。`runAxis.ts` 核对运行编号和时间范围，`RunTimeline.tsx` 复用步骤的原有结论。
 
 [时间线日志](../../../../docs/scrcpy-plus/automation/workflows.md#查看某一步的日志与异常)由 `runLogs.ts` 按运行编号、报告行和原步骤保留已核对连接的时间窗与脚本目标。桌面 `phoneWorkflow` 的 `run-logs` 借用 `reportLogs.ts` 读取现有筛选缓冲，与问题报告使用独立授权。`check-run-logs` 复核连接和快照有效性。`RunLogs.tsx` 显示两端时钟、候选完整堆栈与供用户删减的文本，复制前再次核验，关闭后不保留内容。
