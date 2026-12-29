@@ -27,7 +27,9 @@ function documentFor(records: VisualRecord[], choices: unknown) {
     const row = records.find(item => item.id === choice.id)
     if (!row || (choice.map && !row.cells)) invalid()
     seen.add(row.id)
-    const { identity, conditions, result } = visualLabels(row)
+    const { identity, conditions, result, global, local } = visualLabels(row, choice.note, choice.map)
+    const details = local.length ? '<p>' + escape(t('visualGlobal')) + ' · ' + escape(global.text) + '</p>' +
+      local.map(item => '<p>' + escape(item.text) + '</p>').join('') : ''
     const map = visualMap(row)
     const note = choice.note ? '<p>' + escape(t('baselineNote')) + ' · ' + escape(row.note) + '</p>' : ''
     const image = choice.map ? '<figure><svg role="img" viewBox="' + map.viewBox +
@@ -36,7 +38,7 @@ function documentFor(records: VisualRecord[], choices: unknown) {
       '</figcaption></figure>' : ''
     return '<section><h2>' + escape(t('visualVersion')) + ' · ' + escape(row.version) + '</h2>' +
       '<p>' + escape(identity) + '</p><p>' + escape(conditions) + '</p><strong>' + escape(result) +
-      '</strong>' + note + image + '</section>'
+      '</strong>' + details + note + image + '</section>'
   }).join('')
   const title = escape(t('visualReport'))
   return `<!doctype html><html lang="${escape(getLocale())}"><head><meta charset="utf-8">
@@ -67,21 +69,22 @@ export class VisualReports {
     save?: SaveReport,
   ): Promise<WorkflowResponse> {
     if (value.command === 'visual-keep') {
-      fields(value, 'id', 'revision', 'runId', 'frame', 'version', 'threshold', 'changed', 'total', 'cells')
-      const { frame, version, threshold, changed, total, cells } = value
+      fields(value, 'id', 'revision', 'runId', 'frame', 'version', 'threshold', 'changed', 'total', 'cells', 'local')
+      const { frame, version, threshold, changed, total, cells, local } = value
       const checkpoint = current()
       if (!checkpoint || value.runId !== checkpoint.runId || typeof frame !== 'number' || !Number.isInteger(frame) ||
         typeof version !== 'string' || typeof threshold !== 'string' || typeof changed !== 'number' ||
-        typeof total !== 'number' || (cells !== undefined && !Array.isArray(cells))) invalid()
+        typeof total !== 'number' || (cells !== undefined && !Array.isArray(cells)) ||
+        (local !== undefined && !Array.isArray(local))) invalid()
       const saved = await this.baselines.read(value.id)
       if (current() !== checkpoint || value.revision !== saved.revision ||
           baselineMatch(saved.info, checkpoint, frame) !== 'compatible') invalid()
       const { shot } = checkpoint.frames[frame]
       if (shot.status !== 'captured') invalid()
-      const { index, note, platform, width, height, rotation, regions } = saved.info
+      const { index, note, platform, width, height, rotation, regions, critical } = saved.info
       await this.store.keep({ baselineId: saved.id, revision: saved.revision, note, version, script: checkpoint.script,
         index, platform, width, height, rotation, regions: regions ?? [], capturedAt: shot.metadata.capturedAt,
-        changed, total, threshold, ...(cells && { cells }) })
+        changed, total, threshold, ...(critical && { critical }), ...(local && { local }), ...(cells && { cells }) })
       return { retained: true }
     }
     if (value.command === 'save-visual-report') {

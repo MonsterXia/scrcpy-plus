@@ -3,7 +3,9 @@ import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { observer } from 'mobx-react-lite'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { t } from 'common/util'
-import { regionLimit, type BaselineImage, type IgnoreRegion } from 'common/automation/checkpointBaseline'
+import {
+  regionLimit, regionNameLimit, validRegionName, validThreshold, type BaselineImage, type CriticalRegion, type IgnoreRegion,
+} from 'common/automation/checkpointBaseline'
 import Style from './RegionEditor.module.scss'
 
 type Field = keyof IgnoreRegion
@@ -30,7 +32,10 @@ interface Props {
 
 export const RegionEditor = observer(function RegionEditor({ saved, children, close, applied }: Props) {
   const { width, height } = saved.info
-  const [regions, setRegions] = useState(saved.info.regions ?? [])
+  const [ignored, setIgnored] = useState(saved.info.regions ?? [])
+  const [critical, setCritical] = useState(saved.info.critical ?? [])
+  const [required, setRequired] = useState(false)
+  const regions = required ? critical : ignored
   const [index, setIndex] = useState(0)
   const [draft, setDraft] = useState<IgnoreRegion>()
   const [input, setInput] = useState<{ key: Field; value: string }>()
@@ -40,6 +45,8 @@ export const RegionEditor = observer(function RegionEditor({ saved, children, cl
   const addButton = useRef<HTMLButtonElement>(null)
   const picker = useRef<HTMLSelectElement>(null)
   const current = regions[index]
+  const rule = required && critical[index]
+  const invalidIndex = critical.findIndex(r => !validRegionName(r.name) || !validThreshold(r.threshold))
   const full = regions.length >= regionLimit
 
   function point(event: PointerEvent<HTMLDivElement>) {
@@ -53,8 +60,16 @@ export const RegionEditor = observer(function RegionEditor({ saved, children, cl
   function add(region: IgnoreRegion) {
     if (full || !region.width || !region.height) return
     setIndex(regions.length)
-    setRegions([...regions, region])
+    if (required) setCritical([...critical, {
+      ...region, name: t('regionName', { number: critical.length + 1 }), threshold: '0',
+    }])
+    else setIgnored([...ignored, region])
     if (regions.length + 1 === regionLimit) picker.current?.focus()
+  }
+
+  function update(patch: Partial<CriticalRegion>) {
+    if (required) setCritical(critical.map((r, i) => i === index ? { ...r, ...patch } : r))
+    else setIgnored(ignored.map((r, i) => i === index ? { ...r, ...patch } : r))
   }
 
   function cancelDrag() {
@@ -76,7 +91,7 @@ export const RegionEditor = observer(function RegionEditor({ saved, children, cl
           const next = { ...current, [key]: Math.min(max, Math.max(min, Math.round(value))) }
           next.width = Math.min(next.width, width - next.x)
           next.height = Math.min(next.height, height - next.y)
-          setRegions(regions.map((item, i) => i === index ? next : item))
+          update(next)
         }} />
     </label>
   }
@@ -86,7 +101,7 @@ export const RegionEditor = observer(function RegionEditor({ saved, children, cl
     setFailed(false)
     try {
       const { baseline } = await main.phoneWorkflow({
-        command: 'baseline-regions', id: saved.id, revision: saved.revision, regions,
+        command: 'baseline-regions', id: saved.id, revision: saved.revision, regions: ignored, critical,
       })
       if (!baseline) throw Error()
       applied(baseline)
@@ -96,10 +111,16 @@ export const RegionEditor = observer(function RegionEditor({ saved, children, cl
     }
   }
 
-  return <Dialog size="wide" title={t('regionTitle', { count: regions.length })}
+  function overlay(area: IgnoreRegion, key: string, isCritical: boolean, selected: boolean) {
+    return <span key={key} aria-hidden="true" data-critical={isCritical} data-selected={selected}
+      style={{ left: area.x / width * 100 + '%', top: area.y / height * 100 + '%',
+        width: area.width / width * 100 + '%', height: area.height / height * 100 + '%' }} />
+  }
+
+  return <Dialog size="wide" title={t('regionTitle', { ignored: ignored.length, critical: critical.length })}
     onDismiss={writing ? undefined : close} closeLabel={t('close')}
     footer={<DialogFooter>
-      <button type="button" data-action="region-apply" data-tone="primary" disabled={writing}
+      <button type="button" data-action="region-apply" data-tone="primary" disabled={writing || invalidIndex >= 0}
         onClick={() => void apply()}>{t('regionApply')}</button>
       <button type="button" data-action="region-cancel" disabled={writing} onClick={close}>{t('cancel')}</button>
     </DialogFooter>}>
@@ -122,20 +143,41 @@ export const RegionEditor = observer(function RegionEditor({ saved, children, cl
           }}
           onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
           {children}
-          {(draft ? [...regions, draft] : regions).map((area, i) =>
-            <span key={i} aria-hidden="true" data-selected={draft ? i === regions.length : i === index}
-              style={{ left: area.x / width * 100 + '%', top: area.y / height * 100 + '%',
-                width: area.width / width * 100 + '%', height: area.height / height * 100 + '%' }} />)}
+          {ignored.map((area, i) => overlay(area, 'i' + i, false, !draft && !required && i === index))}
+          {critical.map((area, i) => overlay(area, 'c' + i, true, !draft && required && i === index))}
+          {draft && overlay(draft, 'draft', required, true)}
         </div>
       </div>
       <div className={Style.controls}>
+        <label>{t('regionKind')}
+          <select data-flow="region-kind" value={required ? 'critical' : 'ignore'} onChange={event => {
+            cancelDrag()
+            setRequired(event.target.value === 'critical')
+            setIndex(0)
+          }}>
+            <option value="ignore">{t('regionIgnore')}</option>
+            <option value="critical">{t('regionCritical')}</option>
+          </select>
+        </label>
         <p>{t('regionHelp')}</p>
-        <p>{t('regionPrivacy')}</p>
         {!!current && <>
           <select ref={picker} data-flow="region-picker" aria-label={t('regionPicker')} value={index}
             onChange={event => setIndex(Number(event.target.value))}>
-            {regions.map((_, i) => <option key={i} value={i}>{t('regionName', { number: i + 1 })}</option>)}
+            {regions.map((_, i) => <option key={i} value={i}>
+              {required ? (i + 1) + ' · ' + critical[i].name : t('regionName', { number: i + 1 })}
+            </option>)}
           </select>
+          {rule && <div className={Style.fields}>
+            <label>{t('regionLabel')}
+              <input data-region="name" value={rule.name} maxLength={regionNameLimit}
+                aria-invalid={!validRegionName(rule.name)} onChange={event => update({ name: event.target.value })} />
+            </label>
+            <label>{t('visualLimit')}
+              <input data-region="threshold" type="number" min="0" max="100" step="0.01"
+                value={rule.threshold} aria-invalid={!validThreshold(rule.threshold)}
+                onChange={event => update({ threshold: event.target.value })} />
+            </label>
+          </div>}
           <div className={Style.fields}>{field('x')}{field('y')}{field('width')}{field('height')}</div>
         </>}
         <div className={Style.actions}>
@@ -144,11 +186,14 @@ export const RegionEditor = observer(function RegionEditor({ saved, children, cl
             {t('regionAdd')}
           </button>
           {current && <button type="button" data-action="region-delete" onClick={() => {
-            setRegions(regions.filter((_, i) => i !== index))
+            if (required) setCritical(critical.filter((_, i) => i !== index))
+            else setIgnored(ignored.filter((_, i) => i !== index))
             setIndex(Math.max(0, index - 1))
             if (regions.length === 1) addButton.current?.focus()
           }}>{t('regionDelete')}</button>}
         </div>
+        {invalidIndex >= 0 && <p role="alert">{t('regionInvalid', { number: invalidIndex + 1 })}</p>}
+        <p>{t('regionPrivacy')}</p>
         {full && <p role="status">{t('regionLimit', { count: regionLimit })}</p>}
         {failed && <p role="alert">{t('regionError')}</p>}
       </div>
