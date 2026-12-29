@@ -65,12 +65,18 @@ export async function preflightProject(
     const platform = item?.platform as PhonePlatform
     const binding = bindWorkflowTarget(inventory.devices, device)
     if (!binding || matches.length !== 1 || !platforms.includes(platform) || item.state !== 'ready' ||
-        item.transport === 'receiver' || (platform === 'ios' && item.transport !== 'usb') ||
-        !supported(run, platform, item.capabilities)) {
+        item.transport === 'receiver' || (platform === 'ios' && item.transport !== 'usb')) {
       issues.push({ device, reason: 'unsupported' })
       continue
     }
-    issues.push(...workflowRequirements(run.script, device, platform, run.requireAssertions))
+    const required = workflowRequirements(run.script, device, platform, run.requireAssertions)
+    if (!supported(run, platform, item.capabilities)) {
+      // Coverage is known even if another step is unsupported. Keep the
+      // existing project diagnostic and identify unchecked devices in JUnit.
+      issues.push({ device, reason: 'unsupported' }, ...required.filter(issue => issue.reason === 'missing-assertion'))
+      continue
+    }
+    issues.push(...required)
     targets.set(device, { platform, binding })
   }
   return { targets, issues }

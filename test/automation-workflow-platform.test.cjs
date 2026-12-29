@@ -275,6 +275,18 @@ test('strict mode is an explicit boolean for runs only and never alters the scri
   assert.deepEqual(f.calls, [])
 })
 
+test('an unsupported action cannot hide a missing assertion on a known platform', async t => {
+  const f = setup(t)
+  const script = { version: 1, steps: [steps[1], { action: 'back' }, steps[0]] }
+  const { report, xml } = await f.cli([android, ios], script, 1, ['--require-assertions'])
+  assert.deepEqual(report.preflight, [
+    { device: ios, reason: 'unsupported' },
+    { device: ios, reason: 'missing-assertion' },
+  ])
+  assert.match(xml, /name="Device 2"[^>]*><error type="NO_APPLICABLE_ASSERTIONS"/)
+  assert.deepEqual(f.calls.map(([op]) => op), ['devices.list'])
+})
+
 test('strict checks still enforce supported operations, project mappings and the preflight attachment', async t => {
   const f = setup(t)
   f.inventory[2].capabilities['apps.top'].available = false
