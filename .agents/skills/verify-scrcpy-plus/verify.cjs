@@ -291,11 +291,12 @@ async function withWindow(run, panel, drive, readyName = 'ready-' + panel) {
     page.on('pageerror', error => errors.push(error.message))
     page.on('crash', () => errors.push('Renderer crash'))
     const audit = () => app.evaluate(() => globalThis.verification)
-    const capture = async (name, details = {}) => {
+    const capture = async (name, details = {}, target = page) => {
       assert.ok(!report.steps.some(step => step.capture === name), 'Duplicate evidence name: ' + name)
       const prefix = path.join(run.evidence, name)
-      await page.screenshot({ path: prefix + '.png' })
-      await fs.writeFile(prefix + '.aria.txt', await page.locator('[data-workspace]').ariaSnapshot())
+      await target.screenshot({ path: prefix + '.png' })
+      const surface = target.locator(target === page ? '[data-workspace]' : '[data-tool-window]')
+      await fs.writeFile(prefix + '.aria.txt', await surface.ariaSnapshot())
       report.steps.push({ capture: name, ...details, audit: await audit() })
     }
     const act = async (locator, action = 'click', value) => {
@@ -775,6 +776,19 @@ async function workflows({ page, app, act, capture, disk, audit }) {
     await report.scrollIntoViewIfNeeded()
     await capture(name, { passedDevices, failedSteps })
   }
+  // Drive both palettes explicitly so a Chinese or dark host also starts the recording in English/light.
+  async function setAppearance(language, theme) {
+    await act(page.locator('aside [data-action="settings"]'))
+    const settings = page.locator('#panel-settings[aria-hidden="false"] [data-settings]')
+    for (const [key, name, value] of [['language', /^(Language|语言)$/, language], ['theme', /^(Theme|主题)$/, theme]]) {
+      const selector = settings.getByRole('combobox', { name })
+      if (await selector.inputValue() !== value) await act(selector, 'selectOption', value)
+      await waitFor(async () => (await disk('settings'))[key] === value && await selector.isEnabled(), key)
+    }
+    await page.locator('[data-workspace][data-theme="' + theme + '"]').waitFor()
+    await act(page.locator('[data-navigation="devices"]'))
+  }
+  await setAppearance('en-US', 'light')
   await act(panel.locator('[data-device-row="' + pixel + '"] input'), 'check')
   await act(panel.locator('[data-action="automation"]'))
   await flow.waitFor()
@@ -802,11 +816,12 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await act(mirror.getByRole('button', { name: 'Continue' }))
   await act(mirror.getByRole('textbox'), 'fill', 'typed-demo')
   await flow.getByRole('status').filter({ hasText: /· 2 (steps|步)/ }).waitFor()
+  await require('../../../test/fixtures/automation-electron/mirror-window.cjs')({ mirror, page, capture, app }, 'en-US')
   await page.bringToFront()
   await capture('recording')
   await act(button('finish'))
   await flow.locator('[data-step="type"]').waitFor()
-  await mirror.close()
+  await Promise.all([mirror.waitForEvent('close', { timeout: 8000 }), act(mirror.getByRole('button', { name: 'Close' }))])
   const taps = require('../../../test/fixtures/automation-electron/taps.cjs')({
     page, app, flow, field, button, act, capture, audit, device, phone,
   })
@@ -946,15 +961,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await field('saved').waitFor({ state: 'detached' })
   await field('name').scrollIntoViewIfNeeded()
   await capture('library-deleted', { savedNames: (await disk('phone-workflows')).scripts.map(item => item.name) })
-  await act(page.locator('aside [data-action="settings"]'))
-  const settings = page.locator('#panel-settings[aria-hidden="false"] [data-settings]')
-  for (const [key, name, value] of [['language', /^(Language|语言)$/, 'zh-CN'], ['theme', /^(Theme|主题)$/, 'dark']]) {
-    const selector = settings.getByRole('combobox', { name })
-    if (await selector.inputValue() !== value) await act(selector, 'selectOption', value)
-    await waitFor(async () => (await disk('settings'))[key] === value && await selector.isEnabled(), key)
-  }
-  await page.locator('[data-workspace][data-theme="dark"]').waitFor()
-  await act(page.locator('[data-navigation="devices"]'))
+  await setAppearance('zh-CN', 'dark')
   for (const target of [pixel, phone]) assert.equal(await device(target).isChecked(), true)
   await taps.replay(script)
   await act(button('json'))
@@ -1122,9 +1129,16 @@ async function verify(feature) {
           entryPoints: [path.join(source, 'workflow.ts')], outfile: path.join(scratch, 'workflow.cjs'),
           bundle: true, platform: 'node', format: 'cjs', external: ['electron'],
         })
-        await fs.copyFile(path.join(source, 'mirror.cjs'), path.join(scratch, 'mirror.cjs'))
-        await fs.writeFile(path.join(scratch, 'mirror.html'),
-          '<meta charset="utf-8"><button style="width:200px;height:50px">Continue</button><input aria-label="Demo">')
+        await require('esbuild').build({
+          entryPoints: [path.join(source, 'mirror.tsx')], outfile: path.join(scratch, 'mirror-view.js'),
+          bundle: true, jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' },
+          plugins: [{ name: 'mirror-styles', setup(builder) {
+            builder.onLoad({ filter: /\.scss$/ }, ({ path }) =>
+              ({ contents: require('sass').compile(path).css, loader: 'local-css' }))
+          } }],
+        })
+        for (const name of ['mirror.cjs', 'mirror.html'])
+          await fs.copyFile(path.join(source, name), path.join(scratch, name))
       }
       hdc.server.listen(0, '127.0.0.1')
       await once(hdc.server, 'listening')
