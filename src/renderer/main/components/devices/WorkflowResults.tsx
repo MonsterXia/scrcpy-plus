@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FailureImage, WorkflowRunInfo } from 'common/automation/desktopWorkflow'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
@@ -67,6 +67,7 @@ export const WorkflowResults = observer(function WorkflowResults({
   onRepair,
   images,
   runInfo,
+  timeline,
   name,
 }: {
   report: WorkflowReport
@@ -75,6 +76,7 @@ export const WorkflowResults = observer(function WorkflowResults({
   onRepair?: () => void
   images?: FailureImage[]
   runInfo?: WorkflowRunInfo
+  timeline?: ReactNode
   name: (device: string) => string
 }) {
   const { steps } = script
@@ -131,6 +133,7 @@ export const WorkflowResults = observer(function WorkflowResults({
           {t('flowExport')}
         </button>
         {runInfo && <WorkflowExport runId={runInfo.id} />}
+        {timeline}
       </div>
       {runInfo && (
         <p>

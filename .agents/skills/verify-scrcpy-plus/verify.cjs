@@ -24,7 +24,7 @@ const targets = [
 function inventoryFor(feature, scene) {
   if (feature === 'merged-video') return mergedVideo.targets
   if (feature === 'comparison') return comparison.targets
-  if (feature === 'workflows' && scene === 'multi-checkpoint') return [
+  if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline'].includes(scene)) return [
     ...targets.slice(0, 2),
     { key: 'harmony-demo', name: 'Harmony fixture', platform: 'harmony', state: 'ready', transport: 'usb', connectionGeneration: 1 },
   ]
@@ -1081,7 +1081,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 }
 
 async function verify(feature) {
-  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions']
+  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline']
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
   const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, groups: groups.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }

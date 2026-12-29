@@ -378,6 +378,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 桌面 `CheckpointPicker.tsx` 只为本轮 `phoneWorkflow` 请求设置单步 `run.checkpoint` 或多步 `run.checkpoints`，两者互斥。`workflowCheckpoints.ts` 在启动前按原步骤数验证选择并排序。`workflowRunner.ts` 仅在设备完成所选步骤后借原租约调用 `PhoneController.checkpoint` 等待新帧，所有组和失败截图共用 `MAX_IMAGE_BYTES`，未到达或平台排除的步骤不取图。响应保持原 `checkpoint` 结构，使用多步请求时仅返回 `checkpoints` 数组。`CheckpointResults.tsx` 向对比视图提供该步骤的静态画面，切换重新创建视图，不发起取图请求。图片不进入可复制报告。
 
+[运行时间线](../../../../docs/scrcpy-plus/automation/workflows.md#对照多端运行时间线)由桌面 `desktopWorkflow.ts` 每轮分配独立的临时计时表。`workflowRunner.ts` 记录排队、调度、步骤、平台跳过和释放时刻，`phone.ts` 标记延时及动作起点。桌面响应中的 `timing` 按原报告行对齐，与可复制的报告分开。`runAxis.ts` 核对运行编号和时间范围，`RunTimeline.tsx` 复用步骤的原有结论。
+
 [步骤性能](../../../../docs/scrcpy-plus/automation/workflows.md#对齐步骤和性能曲线)仅在桌面启用。`WorkflowPerformancePicker` 通过 `androidLab` 预览前台应用并释放预览引用。`phoneWorkflow` 的 `run.performance` 接受用户勾选的设备、连接和进程身份。`desktopWorkflow.ts` 为每次运行创建独立的 `AndroidLab`，由 `workflowPerformance.ts` 按 `workflowRunner.ts` 的步骤起止事件异步采样。`WorkflowPerformance.tsx` 使用响应中的 `performance` 对齐本轮曲线，不通过可复制报告、历史、CLI 或 MCP 传递进程读数。
 
 `checkpointBaselines.ts` 在主进程按脚本内容和步骤编号计算检查点身份，平台来自取图租约。`baseline-save`、`visual-keep` 和 `review-preview` 按运行编号、原步骤号 `checkpointIndex` 和帧序号选取本轮图像。只有单步旧请求可省略步骤号。`baseline-list`、`baseline-read` 和 `baseline-delete` 管理本机 `data/checkpoint-baselines/` 下的基准图。`checkpoint-discard` 带 `checkpointIndex` 时只丢弃指定步骤及其复核授权，省略时按 `runId` 释放整轮。离开页面、重置窗口或开始下一次运行也会清除引用。
