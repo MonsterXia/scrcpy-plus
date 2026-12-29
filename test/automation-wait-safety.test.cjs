@@ -63,6 +63,8 @@ test('clickability reports stable reasons without exposing page text or executin
     ['ambiguous', { layout: () => page(ready + ready.replace('enabled="true"', 'visible="false"')) }],
     ['disabled', { layout: () => page('<node enabled="false">' + ready + '</node>') }],
     ['hidden', { layout: () => page('<node visible="false">' + ready + '</node>') }],
+    ['obscured', { layout: () => page(ready + '<node class="LoadingMask" clickable="false" bounds="[20,10][80,50]"/>') }],
+    ['obscured', { layout: () => page(ready + '<node class="Button" enabled="false" bounds="[30,20][60,40]"/>') }],
     ['unreachable', { frame: { width: 200, height: 100 } }],
     ['unreachable', { frame: { width: 10, height: 20 }, layout: () => page(ready.replace('[20,10][80,50]', '[21,11][22,12]')) }],
     ['incomplete', { layout: () => page(ready.replace('enabled="true"', '')) }],

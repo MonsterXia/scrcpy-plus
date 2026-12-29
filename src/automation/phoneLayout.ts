@@ -73,6 +73,10 @@ function controlRole(name: string, strict?: boolean) {
 }
 const actions =
   /(?:Button|Switch|CheckBox|Radio|TextInput|EditText|TextField|TextArea|SearchField|SearchBar|Link|Cell|MenuItem|PickerWheel|Segment|Tab|Toggle|Slider|ComboBox)$/i
+// Explicit loading indicators may intercept a tap without exposing a click
+// action. Treat their visible bounds as blockers, never as numbered targets.
+const loadingRegion =
+  /^(?:ProgressBar|ProgressIndicator|LoadingProgress|ActivityIndicator|LoadingIndicator|BusyIndicator|LoadingMask|LoadingOverlay|Mask|Overlay)$/i
 const inputRole = /Input|EditText|TextField|TextArea|Search|Password|Secure|Keyboard|AutoComplete/i
 // Do not copy arbitrary accessibility classes into a portable script.
 const portableRole =
@@ -325,7 +329,8 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
       }
       continue
     }
-    const region = node.actionable || actions.test(node.role)
+    const region = node.actionable || actions.test(node.role) ||
+      ((lookup.controlTap || android) && loadingRegion.test(node.role))
     // A visible control with missing or clipped bounds might cover the
     // proposed center even if excluded from the numbered list.
     if (!node.bounds) {

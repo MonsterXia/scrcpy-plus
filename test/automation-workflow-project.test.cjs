@@ -375,11 +375,16 @@ function checkTaps(f, expected) {
   assert.equal(f.requests('sessions.release').length, f.requests('sessions.start').length)
 }
 
-test('MCP waits on all three platforms with only view permission and no input capabilities', async t => {
+test('a visible loading indicator blocks a view-only wait until it clears on each platform', async t => {
   const page = orderPage({
-    android: xml => xml.replace('clickable=', 'visible-to-user="true" clickable='),
-    harmony: () => '<Button enabled="true" visible="true" clickable="true" text="确认" bounds="[10,10][90,50]"/>',
-    ios: ([node]) => [{ ...node, enabled: true, visible: true }],
+    android: (xml, read) => '<node class="FrameLayout" bounds="[0,0][390,844]">' + xml + '</node>' +
+      (read === 1 ? '<node class="android.widget.ProgressBar" clickable="false" bounds="[80,110][100,130]"/>' : ''),
+    harmony: (_, read) => '<Button enabled="true" visible="true" clickable="true" text="确认" bounds="[10,10][90,50]"/>' +
+      `<LoadingProgress visible="${read === 1}" clickable="false" bounds="[30,15][70,45]"/>`,
+    ios: ([node], read) => [
+      { ...node, enabled: true, visible: true },
+      { type: 'XCUIElementTypeActivityIndicator', visible: read === 1, rect: node.rect },
+    ],
   })
   const f = fixture(t, { page, allow: ['view'] })
   for (const device of f.inventory)
@@ -387,6 +392,21 @@ test('MCP waits on all three platforms with only view permission and no input ca
   const script = { ...orderScript, steps: [{ action: 'wait_clickable', control: 'confirm' }] }
   const report = await f.run('phone_test', script)
   assert.equal(report.succeeded, 3, JSON.stringify(report))
+  for (const device of devices)
+    assert.equal(f.requests('layout.dump').filter(p => p.device === device).length, 2)
+  checkTaps(f, [])
+})
+
+test('the tap stops if a loading indicator returns after a successful wait', async t => {
+  const f = fixture(t, { page: orderPage({
+    android: (xml, read) => xml + (read === 1 ? '' :
+      '<node class="android.widget.ProgressBar" clickable="false" bounds="[80,110][100,130]"/>'),
+  }) })
+  const script = { ...orderScript, steps: [
+    { action: 'wait_clickable', control: 'confirm' }, { action: 'tap', control: 'confirm' },
+  ] }
+  const report = await f.run('CLI', script, [devices[0]])
+  assert.deepEqual(report.results[0].steps.map(s => [s.ok, s.code]), [[true, undefined], [false, 'AMBIGUOUS_TARGET']])
   checkTaps(f, [])
 })
 
@@ -408,7 +428,7 @@ for (const entry of ['desktop', 'CLI', 'phone_replay', 'phone_test']) {
       ).join(''),
       ios: ([node]) => [
         { ...node, enabled: true, visible: true },
-        { ...node, enabled: true, visible: true, label: 'Cancel', rect: { x: 220, y: 600, width: 40, height: 40 } },
+        { type: 'XCUIElementTypeActivityIndicator', visible: true, rect: { x: 220, y: 600, width: 40, height: 40 } },
       ],
     }) })
     const report = await f.run(entry, script)
