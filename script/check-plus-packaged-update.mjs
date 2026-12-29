@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
 import semver from 'semver'
 import { desktopProbeOptions } from './lib/desktop-probe-profile.cjs'
-import { checkInstalledAutomation } from './lib/installed-automation.mjs'
+import { checkInstalledAutomation, checkStandaloneClient } from './lib/installed-automation.mjs'
+import { preflightInstallers, preflightOptions, preflightSummary, preparePreflight } from './lib/upgrade-preflight.mjs'
 
 const product = 'Scrcpy Plus'
 const repository = 'MonsterXia/scrcpy-plus'
@@ -192,6 +193,32 @@ export async function closeInstalledDesktop(application, executable, {
   }
 }
 
+// The update action destroys its window. On macOS Playwright can lose the
+// target between dispatching a real click and receiving its acknowledgement.
+export async function clickClosingButton(page, name) {
+  const button = page.getByRole('button', { name, exact: true })
+  let trustedClicks = 0
+  let crashed = false
+  page.once('crash', () => { crashed = true })
+  // Report at capture time. An exposed Playwright binding can lose its
+  // asynchronous reply when Electron destroys the renderer in the same turn.
+  const token = randomUUID()
+  page.on('console', message => { if (message.text() === token) trustedClicks++ })
+  await button.evaluate((element, token) => {
+    window.addEventListener('click', event => {
+      if (event.isTrusted && event.composedPath().includes(element)) console.debug(token)
+    }, { capture: true })
+  }, token)
+  await Promise.all([
+    page.waitForEvent('close', { timeout: 10_000 }),
+    button.click().catch(error => {
+      if (!/^locator\.click: Target page, context or browser has been closed(?:\r?\n|$)/.test(error.message)) throw error
+    }),
+  ])
+  assert.ok(!crashed, 'Update window crashed')
+  assert.equal(trustedClicks, 1, 'Expected one trusted click on ' + name)
+}
+
 export async function probe(executable, version, profile, expectations, report, output, stage, expectedBeta,
   checkCandidateDownload = true) {
   console.log(stage, 'start desktop', version)
@@ -252,7 +279,7 @@ export async function probe(executable, version, profile, expectations, report, 
       // Verify the actual release-page IPC action without launching a second app.
       shell.openExternal = async url => { state.handoffs.push(url) }
       return {
-        packaged: app.isPackaged, version: app.getVersion(), arch: process.arch, profile: app.getPath('userData'),
+        packaged: app.isPackaged, version: app.getVersion(), arch: process.arch, pid: process.pid, profile: app.getPath('userData'),
         executable: app.getPath('exe'), appPath: app.getAppPath(),
         beta: state.menu().find(item => item.id === 'beta-update')?.checked,
       }
@@ -275,6 +302,12 @@ export async function probe(executable, version, profile, expectations, report, 
     if (stage === 'restart') return
     if (stage === 'candidate' && semver.gt(version, '1.0.5')) {
       report[stage].automation = await checkInstalledAutomation(desktop, runtime, profile, process.env)
+      // The packaging job still has the standalone client from this exact build.
+      if (report.preflight) {
+        const client = checkStandaloneClient(runtime, profile)
+        assert.equal(client.cliSha256, process.env.CLIENT_SHA256, 'Client changed since the fresh install')
+        Object.assign(report[stage].automation, client)
+      }
     }
 
     async function open(beta, mode) {
@@ -304,8 +337,7 @@ export async function probe(executable, version, profile, expectations, report, 
         assert.equal(actual.latestVersion, latest, 'Unexpected release metadata version')
       }
       await page.screenshot({ path: path.join(output, stage + '-' + name + '.png') })
-      const closed = page.waitForEvent('close', { timeout: 10_000 })
-      await Promise.all([closed, page.getByRole('button', { name: available ? 'Open release page' : 'OK', exact: true }).click()])
+      await clickClosingButton(page, available ? 'Open release page' : 'OK')
       const network = await application.evaluate(() => {
         const { requested, completed, handoffs, blocked } = globalThis.plusUpdateAcceptance
         return { requested, completed, handoffs, blocked }
@@ -332,10 +364,7 @@ export async function probe(executable, version, profile, expectations, report, 
         await new Promise(resolve => setTimeout(resolve, 50))
       }
       assert.ok(await application.evaluate(() => globalThis.plusUpdateAcceptance.pending.length > 0), 'No update request was held')
-      await Promise.all([
-        cancelled.waitForEvent('close', { timeout: 10_000 }),
-        cancelled.getByRole('button', { name: 'Cancel', exact: true }).click(),
-      ])
+      await clickClosingButton(cancelled, 'Cancel')
     } finally {
       await application.evaluate(() => {
         const state = globalThis.plusUpdateAcceptance
@@ -383,10 +412,7 @@ export async function probe(executable, version, profile, expectations, report, 
           assert.equal(requests, attempt)
           await retry.waitFor({ timeout: 15_000 })
         }
-        await Promise.all([
-          page.waitForEvent('close', { timeout: 10_000 }),
-          page.getByRole('button', { name: 'Open release page', exact: true }).click(),
-        ])
+        await clickClosingButton(page, 'Open release page')
         const handoffs = await application.evaluate(() => globalThis.plusUpdateAcceptance.handoffs)
         assert.deepEqual(handoffs, [fixture.releasePage])
         assert.equal(updateWindows, 6)
@@ -463,19 +489,32 @@ export async function cleanInstallation(root, report, {
 
 async function main() {
   requireHostedRunner(process.env)
-  assert.equal(process.arch, process.env.EXPECTED_ARCH)
-  const [target, baselineSha, candidateSha, stable, beta] = process.argv.slice(2)
-  assert.equal(target, process.platform === 'win32' && process.arch === 'x64' ? 'win-x64'
-    : process.platform === 'darwin' && process.arch === 'arm64' ? 'mac-arm64' : undefined)
+  const target = process.platform === 'win32' && process.arch === 'x64' ? 'win-x64'
+    : process.platform === 'darwin' && process.arch === 'arm64' ? 'mac-arm64' : undefined
+  assert.ok(target, 'Unsupported upgrade platform')
+  const [mode, baselineSha, candidateSha, stableInput, betaInput] = process.argv.slice(2)
+  const preflight = mode === '--prepare-preflight' || mode === '--ci-preflight'
+  const { stable, beta } = preflight ? preflightOptions(process.env, target) : { stable: stableInput, beta: betaInput }
+  if (preflight) {
+    assert.equal(process.argv.length, 3)
+    assert.equal(await realpath(process.cwd()), await realpath(process.env.GITHUB_WORKSPACE))
+    if (mode === '--prepare-preflight') {
+      console.log('Non-publishing CI build version:', await preparePreflight(process.cwd()))
+      return
+    }
+  } else {
+    assert.equal(process.arch, process.env.EXPECTED_ARCH)
+    assert.equal(mode, target)
+  }
   assert.ok(semver.valid(stable) === stable && !semver.prerelease(stable) && semver.valid(beta) === beta &&
     semver.gte(beta, stable), 'Expected canonical stable and Beta-channel versions')
 
-  const output = path.resolve('release/plus-update-acceptance')
+  const output = path.resolve(preflight ? 'release/upgrade-preflight' : 'release/plus-update-acceptance')
   await mkdir(output, { recursive: true })
   const root = await mkdtemp(path.join(await realpath(process.env.RUNNER_TEMP), 'plus-update-'))
   const profile = path.join(root, 'profile')
   const report = {
-    target, stable, beta, passed: false, installation: 'not-started',
+    target, stable, beta, preflight, passed: false, installation: 'not-started',
     cleanup: { uninstall: 'not-attempted', scratchRemoved: false },
   }
   async function installVersion(installer, upgrade) {
@@ -487,8 +526,10 @@ async function main() {
   let failure
   try {
     const input = path.resolve('release/plus-update-input')
-    const baseline = await installerFromRelease(path.join(input, 'baseline'), target, baselineSha)
-    const candidate = await installerFromRelease(path.join(input, 'candidate'), target, candidateSha)
+    const [baseline, candidate] = preflight ? await preflightInstallers(root, target) : [
+      await installerFromRelease(path.join(input, 'baseline'), target, baselineSha),
+      await installerFromRelease(path.join(input, 'candidate'), target, candidateSha),
+    ]
     assert.ok(expectedUpdate(baseline.version, candidate.version), 'Candidate must be newer than the baseline')
     report.installers = [baseline, candidate].map(({ installer, ...entry }) => ({ file: path.basename(installer), ...entry }))
     await seedProfile(profile)
@@ -501,7 +542,7 @@ async function main() {
     assert.equal(candidateExe, baselineExe)
     await checkProfile(profile, true)
     await probe(candidateExe, candidate.version, profile, { stable, beta }, report, output, 'candidate', true,
-      process.env.CANDIDATE_CHECK_ONLY !== 'true')
+      preflight || process.env.CANDIDATE_CHECK_ONLY !== 'true')
     await checkProfile(profile, true)
     await probe(candidateExe, candidate.version, profile, { stable, beta }, report, output, 'restart', true)
     await checkProfile(profile, true)
@@ -517,6 +558,7 @@ async function main() {
     if (failure) throw new AggregateError([failure, error], 'Upgrade verification and cleanup failed')
     throw error
   } finally {
+    if (preflight) console.log('Non-publishing upgrade preflight:', JSON.stringify(preflightSummary(report)))
     await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   }
   if (report.failure) throw failure

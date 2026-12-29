@@ -209,6 +209,8 @@ Electron 45 的 macOS 最低系统要求为 macOS 13；升级后需在目标平�
 
 ## 实际打包应用的更新验收
 
+需要在正式签名前从 1.0.5 验证新版时，手动运行 [CI](../../../../.github/workflows/ci.yml)，在 `verify_105_upgrade` 填写空格分隔的公开稳定版和 Beta 渠道期望版本。它与 `verify_dev5_upgrade` 分开运行。只有一次性托管打包目录会在源码仍为 1.0.5 时临时使用 `1.0.6-preflight.0`。见[非发布升级预检](../../../../docs/maintenance/installed-automation-acceptance.md#从公开的-105-预检升级)。正式验收需要两次受保护的 Release Build。
+
 M0-3 的 `.github/workflows/update-acceptance.yml` 是固定版本的实际更新验收：在三个原生 runner 上从固定提交打包 1.0.1，下载并核对公开 1.0.2 安装包 SHA-256，再使用 `script/install-update-check.mjs` 安装两版。安装器包装只允许 GitHub 托管临时 runner，不能在开发机绕过限制。该 workflow 仅从 Actions 手动启动。
 
 `script/check-packaged-update.mjs <已安装程序路径> <1.0.1或1.0.2> <证据目录>` 使用隔离配置启动真实 app.asar，通过实际菜单回调触发检查；记录 `electron-updater` 网络会话的请求、重定向和最终响应，检查真实 IPC 驱动的提示并截图。网络错误通过取消该会话请求注入，之后恢复网络再检查；不替换更新器结果或应用版本。确认有更新时包装 `shell.openExternal` 记录 URL 并调用原方法，验收操作系统是否接受 Releases 跳转；不声称检查了默认浏览器页面内容。报告包含安装包哈希、运行版本/架构、JSON 和应用日志，CDN 临时签名查询参数不写入网络记录。本验收固定目标为 v1.0.2；发布后续版本后须显式更新对照版本、预期提示和安装包哈希，不能将旧断言继续用于新 Release。
