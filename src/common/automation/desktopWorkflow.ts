@@ -120,6 +120,7 @@ export type WorkflowCommand =
   | { command: 'delete-folder'; id: string; confirm: true }
   | {
       command: 'run'
+      deploymentId?: string
       devices: string[]
       groupConnections?: string[]
       script: Workflow

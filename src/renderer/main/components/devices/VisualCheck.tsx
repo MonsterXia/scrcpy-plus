@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import type { BaselineImage } from 'common/automation/checkpointBaseline'
-import { mapSide, validVersion, versionLimit, visualHistoryLimit, type VisualCounts } from 'common/automation/visualHistory'
+import {
+  mapSide, validVersion, versionLimit, visualHistoryLimit, type ColorTolerance, type VisualCounts,
+} from 'common/automation/visualHistory'
 import { visualSummary } from 'common/automation/visualLabels'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { t } from 'common/util'
@@ -14,13 +16,25 @@ interface Pair {
   current: Uint8Array
 }
 
+const exact = { red: '0', green: '0', blue: '0' }
+const channels = ['red', 'green', 'blue'] as const
+
+function validChannel(text: string) {
+  return /^\d{1,3}$/.test(text) && Number(text) <= 255
+}
+
 export const VisualCheck = observer(function VisualCheck({ saved, current, runId, frame }: Pair & {
   runId: number; frame: number
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [threshold, setThreshold] = useState('0.1')
   const [mode, setMode] = useState('pair')
-  const [result, setResult] = useState<Pair & { counts?: VisualCounts; cells?: number[] }>()
+  const [colors, setColors] = useState(exact)
+  const tolerance = useMemo(() => {
+    if (!channels.every(key => validChannel(colors[key]))) return
+    return { red: Number(colors.red), green: Number(colors.green), blue: Number(colors.blue) }
+  }, [colors])
+  const [result, setResult] = useState<Pair & { tolerance: ColorTolerance; counts?: VisualCounts; cells?: number[] }>()
   const [form, setForm] = useState(false)
   const [version, setVersion] = useState('')
   const [map, setMap] = useState(false)
@@ -34,24 +48,25 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
     // Discard counts along with their canvas, including a quick A → B → A.
     setResult(undefined)
     setRetained(false)
-    if (oversized || !target) return
+    if (oversized || !target || !tolerance) return
     const abort = new AbortController()
     const cells = new Array<number>(Math.min(mapSide, width) * Math.min(mapSide, height)).fill(0)
-    void renderDifference(target, saved.png, current, width, height, abort.signal, saved.info, cells).then(counts => {
-      if (!abort.signal.aborted) setResult({ saved, current, counts, cells })
+    const { regions, critical } = saved.info
+    void renderDifference(target, saved.png, current, width, height, abort.signal, { regions, critical, tolerance }, cells).then(counts => {
+      if (!abort.signal.aborted) setResult({ saved, current, tolerance, counts, cells })
     }).catch(() => {
-      if (!abort.signal.aborted) setResult({ saved, current })
+      if (!abort.signal.aborted) setResult({ saved, current, tolerance })
     })
     return () => {
       abort.abort()
       target.width = target.height = 0
     }
-  }, [saved, current, width, height, oversized])
+  }, [saved, current, width, height, oversized, tolerance])
 
-  const fresh = result?.saved === saved && result.current === current
+  const fresh = result?.saved === saved && result.current === current && result.tolerance === tolerance
   const counts = fresh ? result.counts : undefined
   const summary = counts && visualSummary(counts, threshold, saved.info.critical)
-  const status = summary?.status ?? (oversized || fresh ? 'unavailable' : 'pending')
+  const status = summary?.status ?? (oversized || fresh || !tolerance ? 'unavailable' : 'pending')
   const view = counts ? mode : 'pair'
   async function keep() {
     if (!counts || !summary?.complete || !validVersion(version) || busy) return
@@ -93,14 +108,29 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
         {t('visualKeep')}
       </button>
     </div>
+    <div className={Style.controls} role="group" aria-label={t('visualTolerance')}>
+      <strong>{t('visualTolerance')}</strong>
+      {channels.map(key => <label key={key}>
+        {t(key === 'red' ? 'visualRed' : key === 'green' ? 'visualGreen' : 'visualBlue')}
+        <input type="number" data-channel={key} min="0" max="255" step="1" value={colors[key]}
+          aria-invalid={!validChannel(colors[key])}
+          onChange={event => setColors({ ...colors, [key]: event.target.value })} />
+      </label>)}
+      <button type="button" data-action="visual-exact" onClick={() => setColors(exact)}
+        disabled={!!tolerance && !tolerance.red && !tolerance.green && !tolerance.blue}>
+        {t('visualResetColors')}
+      </button>
+    </div>
+    <p>{t('visualToleranceHint')}</p>
+    {summary?.global.raw && <p data-flow="visual-raw">{summary.global.raw}</p>}
     <p role="status" data-visual-verdict={status}>
-      {summary?.result ?? t(oversized ? 'visualLarge' : !fresh ? 'visualPending' : 'visualDecodeError')}
+      {summary?.result ?? t(!tolerance ? 'visualInvalidColor' : oversized ? 'visualLarge' : !fresh ? 'visualPending' : 'visualDecodeError')}
     </p>
     {!!summary?.local.length && <p data-global-verdict={summary.global.status}>
       {t('visualGlobal')} · {summary.global.text}
     </p>}
     {summary?.local.map((area, i) => <p key={i} data-region-verdict={area.status}>{area.text}</p>)}
-    {retained && <small role="status">{t('visualRetained')}</small>}
+    {fresh && retained && <small role="status">{t('visualRetained')}</small>}
     {form && <Dialog title={t('visualKeep')} onDismiss={busy ? undefined : () => setForm(false)} closeLabel={t('close')}
       footer={<DialogFooter>
         <button type="button" data-tone="primary" data-action="visual-retain" disabled={busy || !validVersion(version)}

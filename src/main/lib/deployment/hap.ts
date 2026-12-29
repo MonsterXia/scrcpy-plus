@@ -4,17 +4,17 @@ import { readPackageEntry } from './packageEntry'
 
 // After validating the JSON syntax, reject duplicate keys. A device parser
 // might otherwise select a different app from the one shown in the preview.
-function uniqueKeys(json: string) {
+export function assertUniqueJsonKeys(json: string) {
   const scopes: Set<string>[] = []
   for (const match of json.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?|[{}]/g)) {
     if (match[0] === '{') {
-      if (scopes.length >= 64) throw Error('Excessive HAP nesting')
+      if (scopes.length >= 64) throw Error('Excessive metadata nesting')
       scopes.push(new Set())
     } else if (match[0] === '}') scopes.pop()
     else if (match[1]) {
       const key = JSON.parse(match[0].slice(0, -match[1].length))
       const keys = scopes[scopes.length - 1]
-      if (keys.has(key)) throw Error('Duplicate HAP key')
+      if (keys.has(key)) throw Error('Duplicate metadata key')
       keys.add(key)
     }
   }
@@ -25,7 +25,7 @@ export async function readHap(file: string) {
   const bytes = await readPackageEntry(file, name => name === 'module.json')
   const json = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   const manifest = JSON.parse(json)
-  uniqueKeys(json)
+  assertUniqueJsonKeys(json)
   const { bundleName, versionName, versionCode } = manifest.app
   if (!isHarmonyBundleName(bundleName) || typeof versionName !== 'string' ||
       !versionName || versionName.length > 255 || versionName.trim() !== versionName ||

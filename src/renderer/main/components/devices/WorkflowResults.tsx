@@ -8,7 +8,7 @@ import type { PhonePlatform } from 'common/automation/phone'
 import { isAssertion, reportSteps, skippedAssertions, workflowVerdict } from 'common/automation/workflowVerdict'
 import { copyText } from 'share/renderer/lib/clipboard'
 import { exampleText } from 'common/automation/workflowExample'
-import { actionNames, reason, verdictLabel } from 'common/automation/workflowLabels'
+import { actionNames, reason, smokeNotes, verdictLabel } from 'common/automation/workflowLabels'
 import { WorkflowExport } from './WorkflowExport'
 import { ProjectIssues } from './WorkflowProject'
 import { WorkflowIssue } from './WorkflowIssue'
@@ -80,7 +80,7 @@ export const WorkflowResults = observer(function WorkflowResults({
   const { steps } = script
   const latestCopy = useRef(0)
   const [copyResult, setCopyResult] = useState<{ runId?: number; ok: boolean }>()
-  const numbered = !!runInfo?.issueId
+  const numbered = !!runInfo?.issueId || report.results.some(row => row.smoke)
   const copied = copyResult?.runId === runInfo?.id ? copyResult?.ok : undefined
   const labels = actionNames()
   const checks = steps.some(isAssertion)
@@ -90,7 +90,7 @@ export const WorkflowResults = observer(function WorkflowResults({
       ({
         row,
         verdict: workflowVerdict(row, steps),
-        advice: example && !row.noApplicableSteps ? exampleAdvice(row) : undefined,
+        advice: example && !row.noApplicableSteps && !row.smoke?.reason ? exampleAdvice(row) : undefined,
       } as const),
   )
   const copy = async () => {
@@ -148,7 +148,8 @@ export const WorkflowResults = observer(function WorkflowResults({
         <details
           key={row.device}
           open={!row.passed}
-          data-result={verdict === 'verified' ? 'pass' : verdict === 'executed' ? 'executed' : verdict === 'notApplicable' ? 'skipped' : 'fail'}
+          data-result={verdict === 'untested' ? 'untested' : verdict === 'verified' ? 'pass' :
+            verdict === 'executed' ? 'executed' : verdict === 'notApplicable' ? 'skipped' : 'fail'}
         >
           <summary>
             <strong title={row.device}>{name(row.device)}</strong>
@@ -158,6 +159,7 @@ export const WorkflowResults = observer(function WorkflowResults({
             <small>{t('flowTime', { ms: row.elapsedMs })}</small>
             {row.passed && advice && <small>{advice}</small>}
           </summary>
+          {row.smoke && smokeNotes(row.smoke, !!row.steps.length).map(note => <p key={note}>{note}</p>)}
           {reportSteps(row).map((step) => 'reason' in step ? (
             <div className={Style.detail} key={step.index} data-flow="platform-skip">
               <span>{step.index} · {labels[step.action]}</span>
@@ -189,7 +191,7 @@ export const WorkflowResults = observer(function WorkflowResults({
             <WorkflowRepair key={'repair-' + runInfo.id} script={script} runId={runInfo.id}
               row={index} deviceName={name(row.device)} saved={onRepair} />
           )}
-          {runInfo && !row.passed && !row.noApplicableSteps && (
+          {runInfo && !row.passed && !row.noApplicableSteps && !row.smoke?.reason && (
             <WorkflowIssue key={runInfo.id} runId={runInfo.id} index={index} row={row}
               script={script} platform={row.platform ?? platforms?.get(row.device) ?? 'unknown'}
               verdict={verdict} images={images} missingImages={runInfo.missingImages} />

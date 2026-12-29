@@ -143,7 +143,8 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
                 screenHeight: 2400,
                 elements: [
                   { type: 'StaticText', label: 'Ready iOS', rect: { x: 10, y: 20, width: 200, height: 50 } },
-                  { type: 'Button', label: 'Continue', rect: { x: 140, y: 1550, width: 800, height: 100 } },
+                  { type: 'Button', label: 'Continue', visible: true, enabled: true,
+                    rect: { x: 140, y: 1550, width: 800, height: 100 } },
                   { type: 'Button', label: 'Cancel', rect: { x: 140, y: 1750, width: 800, height: 100 } },
                 ],
               })

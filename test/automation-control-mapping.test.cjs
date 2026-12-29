@@ -95,7 +95,7 @@ test('MCP advertises only permitted project actions and rejects mapped input wit
   assert.throws(() => parseWorkflow(workflow, ['view']), { code: 'UNAUTHORIZED' })
   for (const allow of [['view'], ['view', 'input']]) {
     const tools = automationTools({ allow, platforms: ['android', 'ios', 'harmony'] })
-    const exposed = schema => schema.oneOf.some(s => s.properties.control)
+    const exposed = schema => schema.oneOf.some(s => s.properties.control && s.properties.action.enum.includes('tap'))
     assert.equal(exposed(tools.phone_parallel.parameters.step), false)
     assert.equal(exposed(tools.phone_test.parameters.steps.items), allow.includes('input'))
     for (const schema of [tools.phone_replay.parameters.recording, tools.phone_draft.parameters.script]) {

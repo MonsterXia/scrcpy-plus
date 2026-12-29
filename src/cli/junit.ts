@@ -72,6 +72,7 @@ export function workflowJUnit(report: WorkflowReport) {
     else errors++
     const problem = doc.createElement(assertion ? 'failure' : 'error')
     let message = step ? `Step ${step.index} (${step.action}) ${reason}` : reason
+    if (step?.waitReason) message += ` (${step.waitReason})`
     if (step?.outcome) message += ` (outcome ${step.outcome})`
     if (step && result.cleanupFailed) message += ' & CLEANUP_FAILED'
     problem.setAttribute('type', reason)

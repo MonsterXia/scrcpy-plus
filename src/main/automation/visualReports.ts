@@ -6,7 +6,7 @@ import { getLocale, t } from '../../common/util'
 import { baselineMatch } from '../../common/automation/checkpointBaseline'
 import type { WorkflowCheckpoint, WorkflowResponse } from '../../common/automation/desktopWorkflow'
 import { invalid, isRecord } from '../../common/automation/protocol'
-import { visualHistoryLimit, type VisualRecord } from '../../common/automation/visualHistory'
+import { validTolerance, visualHistoryLimit, type VisualRecord } from '../../common/automation/visualHistory'
 import { visualLabels, visualMap } from '../../common/automation/visualLabels'
 import type { CheckpointBaselines } from './checkpointBaselines'
 import type { SaveReport } from './workflowExport'
@@ -27,7 +27,8 @@ function documentFor(records: VisualRecord[], choices: unknown) {
     const row = records.find(item => item.id === choice.id)
     if (!row || (choice.map && !row.cells)) invalid()
     seen.add(row.id)
-    const { identity, conditions, result, global, local } = visualLabels(row, choice.note, choice.map)
+    const { identity, conditions, colors, result, global, local } = visualLabels(row, choice.note, choice.map)
+    const raw = global.raw ? '<p>' + escape(global.raw) + '</p>' : ''
     const details = local.length ? '<p>' + escape(t('visualGlobal')) + ' · ' + escape(global.text) + '</p>' +
       local.map(item => '<p>' + escape(item.text) + '</p>').join('') : ''
     const map = visualMap(row)
@@ -37,7 +38,8 @@ function documentFor(records: VisualRecord[], choices: unknown) {
       '<path fill="#db2450" d="' + map.path + '"/></svg><figcaption>' + escape(t('visualLegend')) +
       '</figcaption></figure>' : ''
     return '<section><h2>' + escape(t('visualVersion')) + ' · ' + escape(row.version) + '</h2>' +
-      '<p>' + escape(identity) + '</p><p>' + escape(conditions) + '</p><strong>' + escape(result) +
+      '<p>' + escape(identity) + '</p><p>' + escape(conditions) + '</p><p>' + escape(colors) + '</p>' + raw +
+      '<strong>' + escape(result) +
       '</strong>' + details + note + image + '</section>'
   }).join('')
   const title = escape(t('visualReport'))
@@ -69,12 +71,15 @@ export class VisualReports {
     save?: SaveReport,
   ): Promise<WorkflowResponse> {
     if (value.command === 'visual-keep') {
-      fields(value, 'id', 'revision', 'runId', 'checkpointIndex', 'frame', 'version', 'threshold', 'changed', 'total', 'cells', 'local')
-      const { frame, version, threshold, changed, total, cells, local } = value
+      fields(value, 'id', 'revision', 'runId', 'checkpointIndex', 'frame', 'version', 'threshold', 'changed', 'total', 'cells', 'local',
+        'tolerance', 'rawChanged')
+      const { frame, version, threshold, changed, total, cells, local, tolerance, rawChanged } = value
       const checkpoint = current()
       if (!checkpoint || value.runId !== checkpoint.runId || typeof frame !== 'number' || !Number.isInteger(frame) ||
         typeof version !== 'string' || typeof threshold !== 'string' || typeof changed !== 'number' ||
         typeof total !== 'number' || (cells !== undefined && !Array.isArray(cells)) ||
+        (tolerance !== undefined && !validTolerance(tolerance)) ||
+        (rawChanged !== undefined && typeof rawChanged !== 'number') ||
         (local !== undefined && !Array.isArray(local))) invalid()
       const saved = await this.baselines.read(value.id)
       if (current() !== checkpoint || value.revision !== saved.revision ||
@@ -84,7 +89,8 @@ export class VisualReports {
       const { index, note, platform, width, height, rotation, regions, critical } = saved.info
       await this.store.keep({ baselineId: saved.id, revision: saved.revision, note, version, script: checkpoint.script,
         index, platform, width, height, rotation, regions: regions ?? [], capturedAt: shot.metadata.capturedAt,
-        changed, total, threshold, ...(critical && { critical }), ...(local && { local }), ...(cells && { cells }) })
+        changed, total, threshold, ...(tolerance && { tolerance }), ...(rawChanged !== undefined && { rawChanged }),
+        ...(critical && { critical }), ...(local && { local }), ...(cells && { cells }) })
       return { retained: true }
     }
     if (value.command === 'save-visual-report') {

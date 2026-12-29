@@ -11,6 +11,8 @@ import type { McpAccess } from '../../common/automation/mcp'
 import { maxSteps, parseDevices, parseRun, parseWorkflow, type Point } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
 import { runWorkflow } from '../../automation/workflowRunner'
+import { runSmoke } from './deploymentSmoke'
+import type { ProjectDeployment } from '../lib/deployment/deployment'
 import { createPhoneIdentity } from '../../automation/clientIdentity'
 import { LayoutComparison } from './layoutComparison'
 import type { MirrorRecording } from './mirrorRecording'
@@ -33,6 +35,7 @@ import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workfl
 import { workflowLibrary, type LibraryStore } from './workflowLibrary'
 
 interface Dependencies {
+  deployment?: ProjectDeployment
   createSampler?: () => WorkflowSampler
   reviewPlatforms?: () => readonly PhonePlatform[]
   logs?: WorkflowLogSource
@@ -302,14 +305,20 @@ export class DesktopWorkflow {
           return { running: this.running?.status }
         case 'run': {
           fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets', 'requireAssertions',
-            'parallelism', 'captureFailures', 'checkpoint', 'checkpoints', 'retryOf', 'groupConnections', 'performance')
+            'parallelism', 'captureFailures', 'checkpoint', 'checkpoints', 'retryOf', 'groupConnections', 'performance', 'deploymentId')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status || this.comparison.busy) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
           const selections = parseSelections(value.performance, run.devices)
           const indices = checkpointSteps(value, run.script.steps.length)
           if (indices.length && !this.deps.readCheckpoint) invalid()
-          const attempt = this.retries.begin(run, value.retryOf, this.deps.call, value.groupConnections, value.variableTargets)
+          if (value.deploymentId !== undefined && (value.retryOf !== undefined || !this.deps.deployment)) invalid()
+          // Reject incompatible options before consuming a one-shot plan or its retry.
+          if ((value.deploymentId !== undefined || this.retries.isSmokeRetry(value.retryOf)) &&
+              (value.groupConnections !== undefined || selections.length || indices.length || value.captureFailures)) invalid()
+          const deployment = value.deploymentId === undefined ? undefined : this.deps.deployment!.takeSmoke(value.deploymentId, run)
+          const attempt = this.retries.begin(run, value.retryOf, this.deps.call, value.groupConnections,
+            value.variableTargets, deployment)
           this.repairs.clear()
           const output = this.exports
           this.reviews.discard()
@@ -341,7 +350,7 @@ export class DesktopWorkflow {
             const missingTargets = new Set<number>()
             if (selections.length)
               timeline = new WorkflowPerformance(attempt.id, selections, abort.signal, this.deps.createSampler)
-            const report = await runWorkflow(run, {
+            const options: Parameters<typeof runWorkflow>[1] = {
               timeline,
               missingTargets,
               failureImages,
@@ -361,7 +370,10 @@ export class DesktopWorkflow {
               progress: (deviceIndex, completed) => {
                 status.progress[deviceIndex].completed = completed
               },
-            })
+            }
+            const report = attempt.smoke
+              ? await runSmoke(attempt.smoke, run, value.retryOf !== undefined, options)
+              : await runWorkflow(run, options)
             const runInfo = {
               ...attempt.finish(report, abort.signal.aborted),
               ...(run.script.reproduction && { issueId: run.script.reproduction.issueId }),
@@ -370,7 +382,7 @@ export class DesktopWorkflow {
             output.capture(report, run.script.steps, runInfo, failureImages,
               this.deps.logs && { scopes, source: this.deps.logs, project: run.script.project },
               analysisScope(run, attempt.platforms))
-            if (!abort.signal.aborted) {
+            if (!attempt.smoke && !abort.signal.aborted) {
               const rows = this.repairs.capture(run, report, runInfo, missingTargets)
               if (rows) runInfo.repairRows = rows
             }
@@ -378,7 +390,7 @@ export class DesktopWorkflow {
               this.checkpoints = checkpoints
             let historyFailed = false
             try {
-              this.history?.record(run.script, report, runInfo, startedAt, started)
+              this.history?.record(run.script, report, runInfo, startedAt, started, attempt.smoke?.app)
             } catch {
               // A profile write failure must not turn a completed run into an uncertain one.
               historyFailed = true

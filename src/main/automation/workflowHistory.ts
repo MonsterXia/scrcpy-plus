@@ -6,9 +6,52 @@ import { maxDevices, maxSteps } from '../../common/automation/workflow'
 import type { Workflow, WorkflowReport } from '../../common/automation/workflow'
 import type { WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
 import { hasApplicableChecks, isAssertion, workflowVerdict } from '../../common/automation/workflowVerdict'
-import { historyLimits, outcomes } from '../../common/automation/workflowHistory'
+import { historyLimits, outcomes, smokeStates, type SmokeRecord } from '../../common/automation/workflowHistory'
 import type { HistoryEntry, HistoryLimit, WorkflowHistory } from '../../common/automation/workflowHistory'
 import type JsonFileStore from '../lib/JsonFileStore'
+import { versionEvidence, untestedReasons } from '../../common/automation/smoke'
+import { appliesTo, phonePlatforms } from '../../common/automation/phone'
+
+function readSmoke(value: unknown, steps: number): SmokeRecord {
+  if (!isRecord(value) || !Array.isArray(value.steps) || value.steps.length !== steps) invalid()
+  const platform = phonePlatforms.find(item => item === value.platform)
+  const verdicts: SmokeRecord['verdict'][] = ['verified', 'executed', 'cancelled', 'assertionFailed', 'failed',
+    'unknown', 'completed', 'notApplicable', 'untested']
+  const verdict = verdicts.find(item => item === value.verdict)
+  const reason = untestedReasons.find(item => item === value.reason)
+  if (!platform || !verdict || value.reason !== reason || (verdict === 'untested') !== !!reason) invalid()
+  const states = Array.from(value.steps, state => {
+    if (!smokeStates.includes(state)) invalid()
+    return state
+  })
+  const target = versionEvidence(value.target)
+  const installed = versionEvidence(value.installed)
+  if (!value.reason && (!target?.version || !target.versionCode || target.version !== installed?.version ||
+      target.versionCode !== installed.versionCode)) invalid()
+  if (['verified', 'executed'].includes(verdict) &&
+      (!states.includes('passed') || states.some(state => state !== 'passed' && state !== 'skipped'))) invalid()
+  if (value.verdict === 'notApplicable' && states.some(state => state !== 'skipped')) invalid()
+  return { target, installed, platform, steps: states, reason, verdict, slot: integer(value.slot, maxDevices, 1) }
+}
+
+function smokeRecords(script: Workflow, report: WorkflowReport): SmokeRecord[] {
+  return report.results.map(row => {
+    if (!row.smoke) invalid()
+    const attempted = new Map(row.steps.map(step => [step.index, step]))
+    return {
+      ...row.smoke,
+      verdict: workflowVerdict(row, script.steps),
+      steps: script.steps.map((step, index) => {
+        const result = attempted.get(index + 1)
+        if (!result) return appliesTo(step, row.platform) ? 'unrun' : 'skipped'
+        if (result.ok) return 'passed'
+        if (result.code === 'CANCELLED') return 'cancelled'
+        if (result.code === 'OUTCOME_UNKNOWN' || result.outcome === 'unknown') return 'unknown'
+        return result.outcome === 'completed' ? 'completed' : 'failed'
+      }),
+    }
+  })
+}
 
 export type HistoryStore = Pick<JsonFileStore, 'getForUpdate' | 'set'>
 
@@ -56,6 +99,14 @@ function readEntry(value: unknown): HistoryEntry {
     entry.failuresWithoutChecks = integer(value.failuresWithoutChecks, entry.failed)
   const size = outcomes.reduce((sum, key) => sum + entry[key], 0)
   if (!size || size > maxDevices || entry.failures.length > entry.failed || (!entry.assertions && entry.verified)) invalid()
+  if (value.smoke !== undefined) {
+    if (!Array.isArray(value.smoke) || value.smoke.length !== size ||
+        typeof value.appDigest !== 'string' || !/^[a-f0-9]{64}$/.test(value.appDigest)) invalid()
+    entry.appDigest = value.appDigest
+    entry.smoke = value.smoke.map(row => readSmoke(row, steps))
+    if (new Set(entry.smoke.map(row => row.slot)).size !== size ||
+        entry.smoke.filter(row => row.verdict === 'verified').length !== entry.verified) invalid()
+  }
   return entry
 }
 
@@ -93,7 +144,8 @@ export class LocalWorkflowHistory {
     return history
   }
 
-  record(script: Workflow, report: WorkflowReport, info: WorkflowRunInfo, startedAt: number, started: Set<string>) {
+  record(script: Workflow, report: WorkflowReport, info: WorkflowRunInfo, startedAt: number, started: Set<string>,
+    app?: string) {
     const previous = this.previous
     this.previous = undefined
     const { limit, entries } = this.read()
@@ -105,12 +157,16 @@ export class LocalWorkflowHistory {
       verified: 0, executed: 0, failed: 0, cancelled: 0, unrun: 0, skipped: 0, failures: [],
     }
     if (info.issueId !== undefined) entry.issueId = info.issueId
+    if (app) {
+      entry.appDigest = createHash('sha256').update(app).digest('hex')
+      entry.smoke = smokeRecords(script, report)
+    }
     if (info.retryOf !== undefined) entry.retryOf = previous?.run === info.retryOf ? previous.entry : null
     for (const row of report.results) {
       // The runner reports a synthetic first-step cancellation for queued devices.
-      if (!started.has(row.device) || !row.steps.length) {
+      if (row.smoke?.reason || !started.has(row.device) || !row.steps.length) {
         entry.unrun++
-        entry.skipped += entry.steps
+        entry.skipped += row.smoke ? row.skipped : entry.steps
         continue
       }
       entry.skipped += row.skipped

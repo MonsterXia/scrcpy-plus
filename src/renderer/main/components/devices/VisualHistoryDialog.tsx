@@ -100,6 +100,8 @@ export const VisualHistoryDialog = observer(function VisualHistoryDialog({ close
               <p>{t('baselineNote')} · {row.note}</p>
               {row.replaced && <small data-flow="baseline-changed">{t('visualReplaced')}</small>}
               <p>{labels.conditions}</p>
+              <p>{labels.colors}</p>
+              {labels.global.raw && <p>{labels.global.raw}</p>}
               <p>{labels.result}</p>
               {!!labels.local.length && <p data-global-verdict={labels.global.status}>
                 {t('visualGlobal')} · {labels.global.text}

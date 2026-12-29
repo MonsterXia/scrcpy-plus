@@ -5,11 +5,12 @@ import type { WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
 import type { PhonePlatform } from '../../common/automation/phone'
 import type { WorkflowRun, WorkflowReport } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
+import type { SmokePlan } from './deploymentSmoke'
 
 // Only the latest execution can authorize a retry. Retain neither variable
 // bindings nor screen or hierarchy data. Only service discovery grants identity.
 export class WorkflowRetry {
-  private previous?: { info: WorkflowRunInfo; script: string; group: boolean }
+  private previous?: { info: WorkflowRunInfo; script: string; group: boolean; smoke?: SmokePlan }
   private sequence = 0
 
   clear() {
@@ -17,7 +18,12 @@ export class WorkflowRetry {
     this.sequence++
   }
 
-  begin(run: WorkflowRun, retryOf: unknown, call: PhoneRequest, groupConnections?: unknown, variableTargets?: unknown) {
+  isSmokeRetry(retryOf: unknown) {
+    return !!this.previous?.smoke && this.previous.info.id === retryOf
+  }
+
+  begin(run: WorkflowRun, retryOf: unknown, call: PhoneRequest, groupConnections?: unknown, variableTargets?: unknown,
+    deployment?: SmokePlan) {
     const selected = new Map<string, string>()
     // Legacy single-group requests predate connection previews. Per-device
     // bindings must always be tied to the connections that were previewed.
@@ -39,7 +45,8 @@ export class WorkflowRetry {
     const previous = this.previous
     // A retry can be a subset of the original selection. Follow the previous
     // run's validated identities, never the current editor's checkboxes.
-    const group = !!expectedGroup || (retryOf !== undefined && !!previous?.group)
+    const smoke = retryOf !== undefined ? previous?.smoke : deployment
+    const group = !!smoke || !!expectedGroup || (retryOf !== undefined && !!previous?.group)
     const allowed = new Map(previous?.info.eligible.map(({ device, identity }) => [device, identity]))
     if (
       retryOf !== undefined &&
@@ -72,7 +79,8 @@ export class WorkflowRetry {
     const requestFor = (device: string): PhoneRequest => {
       const devices = (inventory: unknown) => isRecord(inventory) ? inventory.devices : undefined
       const expected = selected.get(device)
-      let initial = bindings.get(device)
+      let initial = smoke ? bindWorkflowTarget(smoke.targets, device) : bindings.get(device)
+      if (smoke && !initial) invalid()
       const revoke = () => {
         identities.delete(device)
         logTargets.delete(device)
@@ -149,12 +157,12 @@ export class WorkflowRetry {
     const finish = (report: WorkflowReport, cancelled: boolean): WorkflowRunInfo => {
       const eligible = report.results.flatMap((row) => {
         const identity = identities.get(row.device)
-        return !cancelled && identity && canRetryFailure(row) ? [{ device: row.device, identity }] : []
+        return !cancelled && !row.smoke?.reason && identity && canRetryFailure(row) ? [{ device: row.device, identity }] : []
       })
       const info = { id, ...(typeof retryOf === 'number' ? { retryOf } : {}), eligible }
-      if (id === this.sequence) this.previous = { info, script, group }
+      if (id === this.sequence) this.previous = { info, script, group, smoke }
       return info
     }
-    return { id, requestFor, finish, logTargets, platforms, checkGroup }
+    return { id, requestFor, finish, logTargets, platforms, checkGroup, smoke }
   }
 }

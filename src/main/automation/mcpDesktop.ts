@@ -119,7 +119,9 @@ export function initMcpDesktop(
       activity: activity.slice(),
     }
   })
+  const deployment = desktopDeployment(contents)
   const flows = new DesktopWorkflow({
+    deployment,
     createSampler,
     baselineDirectory: getUserDataPath('data/checkpoint-baselines'),
     reviewPlatforms: () => {
@@ -158,7 +160,6 @@ export function initMcpDesktop(
     return flows.analyses.client(params, context.clientId)
   })
   const comparison = new MirrorComparison(controller)
-  const deployment = desktopDeployment(contents)
   const workspace = BrowserWindow.fromWebContents(contents)
   const recordingTiles = new Set<WebContents>()
   const video = new MergedVideo({
