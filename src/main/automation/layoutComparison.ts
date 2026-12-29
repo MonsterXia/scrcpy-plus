@@ -12,15 +12,23 @@ import { phonePlatforms, type PhonePlatform } from '../../common/automation/phon
 function parseComparison(value: Record<string, unknown>) {
   const project = parseProject(value.project)
   const devices = parseDevices(value.devices)
-  const { connections, app, anchor, controls } = value
+  const { connections } = value
+  if (!Array.isArray(connections) || connections.length !== devices.length ||
+      Array.from(connections).some(item => typeof item !== 'string' || item.length > 4096)) invalid()
+  const group = { project, devices, connections: [...connections] as string[] }
+  if (value.command === 'check-entries') {
+    const { page } = value
+    if (typeof page !== 'string' || !project.entries || !Object.hasOwn(project.entries, page)) invalid()
+    const { app, anchor, controls: rules } = project.entries[page]
+    return { ...group, app, anchor, controls: Object.keys(rules), rules }
+  }
+  const { app, anchor, controls } = value
   const known = (key: unknown): key is string =>
     typeof key === 'string' && Object.hasOwn(project.controls ?? {}, key)
-  if (devices.length < 2 || !Array.isArray(connections) || connections.length !== devices.length ||
-      Array.from(connections).some(item => typeof item !== 'string' || item.length > 4096) ||
-      typeof app !== 'string' || !Object.hasOwn(project.apps, app) || !known(anchor) ||
+  if (devices.length < 2 || typeof app !== 'string' || !Object.hasOwn(project.apps, app) || !known(anchor) ||
       !Array.isArray(controls) || !controls.length || controls.length >= Object.keys(project.controls!).length ||
       new Set(controls).size !== controls.length || Array.from(controls).some(key => key === anchor || !known(key))) invalid()
-  return { project, app, anchor, devices, controls: [...controls] as string[], connections: [...connections] as string[] }
+  return { ...group, app, anchor, controls: [...controls] as string[], rules: undefined }
 }
 
 function requestId(id: unknown) {
@@ -32,6 +40,7 @@ interface PageTarget {
   device: string
   platform: PhonePlatform
   appId: string
+  controls: string[]
 }
 
 // A comparison observes already open pages. It never enters the workflow
@@ -52,7 +61,7 @@ export class LayoutComparison {
 
   async read(value: Record<string, unknown>, call: PhoneRequest, ready: () => Promise<boolean>) {
     const id = requestId(value.requestId)
-    const { project, app, anchor, devices, controls, connections } = parseComparison(value)
+    const { project, app, anchor, devices, controls: keys, rules, connections } = parseComparison(value)
     if (this.pending) throw new AutomationFault('BUSY', 'Already comparing pages')
     const abort = new AbortController()
     this.pending = { id, abort }
@@ -76,12 +85,17 @@ export class LayoutComparison {
       const targets = await Promise.all(devices.map(async (device, i): Promise<PageTarget | LayoutPage> => {
         const target = inventory?.find(d => isRecord(d) && d.key === device)
         const platform: PhonePlatform | undefined = phonePlatforms.find(p => p === target?.platform)
+        // Exceptions still need evidence of absence. Skip only aliases that
+        // the project explicitly excludes from this platform.
+        const controls = rules && platform ? keys.filter(key => rules[key].platforms.includes(platform)) : keys
+        if (!controls.length) return { device, platform, cells: {} }
         const verify = (reason: LayoutReason) => ({ device, platform, ...verifyLayout(controls, reason) })
         if (!platform) return verify('unavailable')
         if (!connections[i] || groupConnection(inventory, device) !== connections[i]) return verify('changed')
         const appId = mappedApp(project, app, platform)
         if (!appId || !mappedControl(project, anchor, platform)) return verify('unmapped')
-        const page = { device, platform, appId }
+        if (rules && !controls.some(key => mappedControl(project, key, platform))) return verify('unmapped')
+        const page = { device, platform, appId, controls }
         try {
           return await onPage(page) ? page : verify('page')
         } catch {
@@ -93,7 +107,7 @@ export class LayoutComparison {
       const current = targets.some(target => 'appId' in target) ? await discover() : undefined
       const pages = await Promise.all(targets.map(async (target, i): Promise<LayoutPage> => {
         if ('cells' in target) return target
-        const { device, platform, appId } = target
+        const { device, platform, appId, controls } = target
         const verify = (reason: LayoutReason) => ({ device, platform, ...verifyLayout(controls, reason) })
         if (!current || groupConnection(current, device) !== connections[i])
           return verify(current ? 'changed' : 'unavailable')
@@ -113,12 +127,15 @@ export class LayoutComparison {
       let reference: LayoutPage['orientation']
       return pages.map((page, i) => {
         if (!page.orientation) return page
-        const { device, platform } = page
+        const { device, platform, cells } = page
         if (!latest || groupConnection(latest, device) !== connections[i])
-          return { device, platform, ...verifyLayout(controls, latest ? 'changed' : 'unavailable') }
+          return { device, platform, ...verifyLayout(Object.keys(cells), latest ? 'changed' : 'unavailable') }
+        // Entry presence is checked against each device's own page and anchor.
+        // Only a side-by-side geometry comparison needs a shared orientation.
+        if (rules) return page
         reference ??= page.orientation
         if (page.orientation !== reference)
-          return { device, platform, ...verifyLayout(controls, 'orientation') }
+          return { device, platform, ...verifyLayout(keys, 'orientation') }
         return page
       })
     } finally {

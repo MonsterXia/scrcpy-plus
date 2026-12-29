@@ -44,6 +44,7 @@ import { RetryFailures } from './RetryFailures'
 import { WorkflowHistoryDialog } from './WorkflowHistory'
 import DeploymentDialog from './DeploymentDialog'
 import { LayoutComparison } from './LayoutComparison'
+import { WorkflowEntries } from './WorkflowEntries'
 import Style from './AutomationPanel.module.scss'
 import { deviceLabels } from './deviceProfiles'
 import { receiveDuringRun, workflowLogFor, type WorkflowLog } from '../deviceLogs/workflowLogs'
@@ -165,6 +166,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [showHistory, setShowHistory] = useState(false)
   const [deployment, setDeployment] = useState<ITarget[]>()
   const [comparison, setComparison] = useState<ITarget[]>()
+  const [entries, setEntries] = useState<ITarget[]>()
   const [historyFailed, setHistoryFailed] = useState(false)
   const [error, setError] = useState<keyof typeof errorMessages | { skipped: number }>()
   const revision = useRef(0)
@@ -369,6 +371,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       setTimelines([])
       setDeployment(undefined)
       setComparison(undefined)
+      setEntries(undefined)
       clearCheckpoint()
       bindings.clear()
       setCaptureFailures(false)
@@ -449,11 +452,18 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           )}
           {script.project && Object.keys(script.project.apps).length > 0 &&
             Object.keys(script.project.controls ?? {}).length >= 2 && (
+            <>
             <button type="button" data-action="flow-compare-layout" aria-haspopup="dialog"
               disabled={busy || editing || devices.length < 2}
               onClick={() => setComparison(devices.map(key => ({ ...ready.find(d => d.key === key)! })))}>
               {t('layoutCompareTitle')}
             </button>
+            <button type="button" data-action="flow-entries" aria-haspopup="dialog"
+              disabled={busy || editing}
+              onClick={() => setEntries(devices.map(key => ({ ...ready.find(d => d.key === key)! })))}>
+              {t('entriesTitle')}
+            </button>
+            </>
           )}
           <button type="button" data-action="flow-history" aria-haspopup="dialog" disabled={busy}
             onClick={() => setShowHistory(true)}>
@@ -573,6 +583,11 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       )}
       {comparison && script.project && active && (
         <LayoutComparison targets={comparison} project={script.project} close={() => setComparison(undefined)} />
+      )}
+      {entries && script.project && active && (
+        <WorkflowEntries targets={entries} inventory={ready} steps={steps} project={script.project}
+          save={project => replace({ ...script, project }, undefined, assertions)}
+          close={() => setEntries(undefined)} />
       )}
       {!!error && <p role="alert">{typeof error === 'string' ? errorMessages[error]() : t('flowSkipped', { count: error.skipped })}</p>}
       <fieldset disabled={busy} className={Style.editor}>

@@ -18,7 +18,7 @@ interface Props {
   close: () => void
 }
 
-const reasons: Record<LayoutReason, () => string> = {
+export const layoutReasons: Record<LayoutReason, () => string> = {
   unmapped: () => t('layoutCompareUnmapped'),
   page: () => t('layoutComparePage'),
   unavailable: () => t('layoutCompareUnavailable'),
@@ -42,7 +42,7 @@ function describe(project: WorkflowProject, control: string, page: LayoutPage, r
   const cell = page.cells[control]
   if (cell.status === 'verify') return <>
     <strong>{t('layoutCompareVerify')}</strong>
-    <span>{reasons[cell.reason]()}</span>
+    <span>{layoutReasons[cell.reason]()}</span>
   </>
   if (cell.status === 'missing') return <strong>{t('tapControlMissing')}</strong>
 
