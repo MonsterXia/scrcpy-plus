@@ -133,6 +133,7 @@ class NativeMirrors {
     inUse(s) && s.info.wireless?.attachment === attachment &&
     (!s.info.wireless || ['starting', 'authorizing', 'running'].includes(s.info.state)))
     .map(session => ({ window: session.window, platform: session.target.platform, deviceKey: session.info.deviceKey, heading: session.target.mirrorHeading,
+      live: () => session.info.state === 'running',
       claimGui: () => session.automation?.guiOpened(false) })) }
   // Query only an existing GUI on the very same ADB transport. A missed reply
   // is a gap, whereas two replies with an unchanged count mean a static image.

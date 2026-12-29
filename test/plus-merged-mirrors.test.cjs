@@ -106,9 +106,9 @@ function fixture() {
         isDestroyed: () => false,
         isFocused() { return !!this.focused },
         focus() { this.focused = true },
-        send(_event, value, inset, _height, position, count, revision, layout) {
+        send(_event, value, inset, _height, position, count, revision, layout, role, live) {
           if (_event === 'mirrorFrameChanged') { this.frame = value; return }
-          if (_event === 'mergedMirrorLabel') Object.assign(this, { position, count, revision, layout })
+          if (_event === 'mergedMirrorLabel') Object.assign(this, { position, count, revision, layout, role, live })
           this.label = value
           this.toolInset = inset
         },
@@ -455,6 +455,68 @@ test('grid, column and row keep independent documents and pins during resize, ro
   f.closeMergedMirrors()
   f.showMergedMirrors(() => sources)
   assert.equal(b.view.webContents.layout, 'row')
+  f.closeMergedMirrors()
+})
+
+test('spotlight skips offline tiles, preserves input and video ownership, and never promotes a replacement', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const f = fixture()
+  const sources = ['android', 'harmony', 'ios'].map(f.source)
+  const [a, h, i] = sources
+  let connected = false
+  h.live = () => connected
+  for (const s of sources) s.claimGui = () => assert.fail('Unexpected input claim')
+  f.showMergedMirrors(() => sources)
+  const order = f.mergedTapChoices()
+  const pins = sources.flatMap(s => [f.pinMergedTile(s.deviceKey), f.pinMergedTile(s.deviceKey, 'video')])
+  const roles = primary => {
+    for (const s of sources) {
+      assert.equal(s.view.webContents.role, primary ? s === primary ? 'primary' : 'thumbnail' : undefined)
+      assert.ok(s.view.visible)
+      if (primary && s !== primary) assert.ok(s.view.rect.x > primary.view.rect.width)
+    }
+  }
+  const enlarge = { action: 'spotlight' }
+  f.pane(h, enlarge)
+  f.pane(a, enlarge, {})
+  roles()
+  const revision = a.view.webContents.revision
+  f.pane(i, enlarge)
+  f.pane(a, { ...enlarge, revision })
+  f.pane(a, { action: 'restore' })
+  f.pane(a, { action: 'layout', layout: 'column' })
+  f.pane(i, { action: 'cycle', delta: 2 })
+  roles(i)
+  f.pane(i, { action: 'cycle', delta: -1 })
+  roles(a)
+  connected = true
+  t.mock.timers.tick(250)
+  roles(a)
+  await h.window.focusMirrorTile()
+  roles(h)
+  h.window.mirrorRatio = 2
+  t.mock.timers.tick(250)
+  roles(h)
+  assert.ok(h.view.webContents.focused)
+  assert.ok(pins.every(valid => valid()))
+  assert.deepEqual(f.mergedTapChoices(), order)
+  connected = false
+  t.mock.timers.tick(250)
+  roles()
+  f.pane(a, enlarge)
+  roles(a)
+  sources.shift()
+  t.mock.timers.tick(250)
+  roles()
+  assert.equal(a.view.webContents.role, undefined)
+  assert.ok(!pins[0]() && !pins[1]() && pins.slice(2).every(valid => valid()))
+  f.pane(i, enlarge)
+  roles(i)
+  assert.ok(h.view.rect.height < i.view.rect.height)
+  sources.shift()
+  t.mock.timers.tick(250)
+  f.pane(i, enlarge)
+  roles()
   f.closeMergedMirrors()
 })
 

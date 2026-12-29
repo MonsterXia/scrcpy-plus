@@ -11,6 +11,7 @@ module.exports = function devices(report) {
   const fit = load('src/main/window/screencastBounds.ts', { electron })
   const tiles = []
   const owners = new Map()
+  report.controlChanges = []
   function add(platform, name, rgb) {
     const connectionId = 'fixture-' + (tiles.length + 1)
     const key = platform + ':' + connectionId
@@ -26,6 +27,7 @@ module.exports = function devices(report) {
     view.setBounds({ x: 0, y: 0, width: 360, height: 640 })
     const doc = view.webContents
     const tile = { window, view, doc, target, platform, deviceKey: key, heading: target.mirrorHeading,
+      claimGui: () => report.controlChanges.push([key, 'claimGui']),
       rgb, read: js => doc.executeJavaScript(js), sequence: 0 }
     doc.on('preload-error', (_, file, error) => report.errors.push(error.message))
     doc.on('render-process-gone', (_, details) => report.errors.push(details.reason))
@@ -58,6 +60,8 @@ module.exports = function devices(report) {
   handle('getLanguage', () => report.locale)
   handle('getTheme', () => report.theme)
   handle('isCustomTitlebar', () => false)
+  for (const channel of ['chooseTapPrimary', 'stopMergedVideo'])
+    handle(channel, tile => report.controlChanges.push([tile.deviceKey, channel]))
   for (const [channel, state] of [['mirrorPin', { pinned: false }], ['mirrorFrame', { borderless: false }],
     ['mirrorOpacity', { percent: 100 }]]) {
     handle(channel, ({ window, doc }) => doc.send(channel + 'Changed', { windowId: (window.mirrorHost ?? window).id, ...state }))
@@ -76,12 +80,25 @@ module.exports = function devices(report) {
     tile.generation = generation
     present(tile)
   })
+  // A second Harmony frame can automatically probe for H.264. The synthetic
+  // capture stays on JPEG without opening a native video session.
+  handle('retryCaptureVideo', (tile, key, generation) => {
+    assert.equal(key, tile.deviceKey)
+    assert.equal(generation, tile.generation)
+    return false
+  })
+  handle('finishCaptureVideo', (tile, key, generation, promotion, commit) => {
+    assert.equal(key, tile.deviceKey)
+    assert.equal(generation, tile.generation)
+    assert.equal(commit, false)
+  })
   handle('getDisplaySize', () => ({ width: 180, height: 320 }))
   handle('fitScreencast', (tile, ...args) => fit.fitScreencast(tile.window, ...args))
   for (const channel of ['nativeMirrorAck', 'automationFrameState', 'reportScreencastState', 'stopCaptureScreen'])
     handle(channel, () => {})
   handle('nativeMirrorInput', (tile, input) => {
-    report.inputs.push([tile.deviceKey, input.type, input.action, input.x, input.y])
+    report.inputs.push(input.type === 'key' ? [tile.deviceKey, input.type, input.keyCode]
+      : [tile.deviceKey, input.type, input.action, input.x, input.y])
   })
   for (const channel of ['touchDown', 'touchMove', 'touchUp', 'screencastInput', 'screencastKey', 'inputKey']) {
     handle(channel, (tile, key, x, y) => {

@@ -138,6 +138,7 @@ export function getWindows() {
 export function getSources() {
   return liveWindows().filter(inUse).map(entry => ({
     window: entry.window, deviceKey: entry.target.key, heading: entry.target.mirrorHeading,
+    live: () => entry.state === 'running' && !entry.reconnect,
     platform: 'harmony' as const, claimGui: () => entry.observer?.guiOpened(false),
   }))
 }

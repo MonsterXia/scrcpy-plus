@@ -350,6 +350,15 @@
   .panel { margin-left: auto; }
 }
 
+:global(html:has(#merged-mirror-label[data-role='thumbnail'])) {
+  .entry.entry, .frameBar { display: none; }
+  // A user can switch before the previous pane's tools auto-collapse.
+  .panel { visibility: hidden; transition: none; }
+}
+:global(html:has(#merged-mirror-label[data-role='primary'])) .frameBar button {
+  @media (max-width: 450px) { span { display: none; } }
+}
+
 .enterBorderless {
   margin: 4px;
   padding: 4px 8px;

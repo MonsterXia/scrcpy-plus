@@ -34,13 +34,14 @@ export default function MirrorToolsPanel({ id, expanded, children, footer, onCol
 }
 
 const MergedPaneLayout = observer(function MergedPaneLayout({ onCollapse }: { onCollapse(): void }) {
-  const [state, setState] = useState<{ layout: string; revision: number }>()
+  const [state, setState] = useState<{ layout: string; revision: number; canEnlarge: boolean }>()
   useEffect(() => {
     const heading = document.getElementById('merged-mirror-label')
     if (!heading) return
     const read = () => {
-      const { layout, revision } = heading.dataset
-      setState(layout ? { layout, revision: Number(revision) } : undefined)
+      const { layout, revision, count, live, role } = heading.dataset
+      setState(layout ? { layout, revision: Number(revision),
+        canEnlarge: Number(count) > 1 && live !== 'false' && !role } : undefined)
     }
     const changes = new MutationObserver(read)
     changes.observe(heading, { attributes: true, attributeFilter: ['data-revision'] })
@@ -48,16 +49,23 @@ const MergedPaneLayout = observer(function MergedPaneLayout({ onCollapse }: { on
     return () => changes.disconnect()
   }, [])
   if (!state) return null
-  return <MirrorToolsSelect label={t('mergedPaneLayout')} data-merged-layout="" value={state.layout}
-    onChange={event => {
-      const layout = event.currentTarget.value as PaneLayout
-      void main.mergedPane({ action: 'layout', layout, revision: state.revision }).catch(console.error)
-      onCollapse()
-    }}>
-    <option value="row">{t('mergedPaneRow')}</option>
-    <option value="column">{t('mergedPaneColumn')}</option>
-    <option value="grid">{t('mergedPaneGrid')}</option>
-  </MirrorToolsSelect>
+  return <>
+    {state.canEnlarge && <button type="button" data-pane-spotlight="" className={Style.enterBorderless}
+      title={t('mergedPanePrimary')} onClick={() => {
+        void main.mergedPane({ action: 'spotlight', revision: state.revision }).catch(console.error)
+        onCollapse()
+      }}>{t('mergedPaneSpotlight')}</button>}
+    <MirrorToolsSelect label={t('mergedPaneLayout')} data-merged-layout="" value={state.layout}
+      onChange={event => {
+        const layout = event.currentTarget.value as PaneLayout
+        void main.mergedPane({ action: 'layout', layout, revision: state.revision }).catch(console.error)
+        onCollapse()
+      }}>
+      <option value="row">{t('mergedPaneRow')}</option>
+      <option value="column">{t('mergedPaneColumn')}</option>
+      <option value="grid">{t('mergedPaneGrid')}</option>
+    </MirrorToolsSelect>
+  </>
 })
 
 export function MirrorToolsSelect({ label, ...props }: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {

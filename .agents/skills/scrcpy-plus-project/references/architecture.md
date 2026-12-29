@@ -449,6 +449,8 @@ Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`And
 
 合并窗口的三种排列由共享工具栏 `MirrorToolsPanel` 通过 `mergedPane` 切换。`main/window/paneGeometry.ts` 计算分栏边界与最小尺寸，macOS 多行额外预留 AppKit 区域。原生和鸿蒙输入共用 `screencast/lib/pointerPosition.ts` 的 `framePoint`，按画面比例计算可点范围，仅已开始的手势允许越界收尾。
 
+`mergedMirrors` 只在当前合并会话中用 `spotlight` 引用放大的原分栏，和同步点击主设备、录制清单各自独立。`MirrorSource.live()` 使断线留帧退出放大，`mergedMirrorLabel` 同步主画面、缩略图及可用状态。预载将缩略图的应用设为 inert，`renderer/lib/mergedPanes.ts` 提供覆盖式选择按钮、还原和栏头快捷键。选择只走带版本号的 `mergedPane`，不发手机输入。
+
 `share/main/lib/window.ts` 按 `mirrorTarget` 和 `deviceId` 核对身份，写入前再次检查发现记录的冲突。稳定设备沿用 `data/window.json` 中按平台和设备键命名的记录，临时、网络和冲突身份不读写。`mergedMirrors.ts` 在转移视图前调用 `holdMirrorPlacement`，拆分时恢复独立几何。`main/window/screencastBounds.ts` 统一维护 `fitNativeMirror` 和 `fitScreencast` 的方向适配，重开或拆回时同方向首帧保留原尺寸。
 
 独立窗口和合并宿主共用 [投屏窗口操作](../../../../docs/scrcpy-plus/mirror-windows.md)。`main/window/mirrorPin.ts` 通过 `mirrorPin` 核对发送文档和当前窗口，`share/main/lib/window.ts` 与 `mergedMirrors.ts` 在置顶或归属变化时通过 `mirrorPinChanged` 回传系统状态。鸿蒙只在创建独立窗口时恢复置顶偏好。

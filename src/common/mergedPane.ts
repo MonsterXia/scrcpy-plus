@@ -6,5 +6,7 @@ export type MergedPaneRequest = { revision: number } & (
   | { action: 'move'; delta: 1 | -1 }
   | { action: 'drop'; x: number; y: number }
   | { action: 'layout'; layout: PaneLayout }
+  | { action: 'spotlight' | 'restore' }
+  | { action: 'cycle'; delta: 1 | -1 }
 )
 export type IpcMergedPane = (request: MergedPaneRequest) => void

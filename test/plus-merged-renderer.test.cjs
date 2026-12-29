@@ -27,8 +27,14 @@ test('attaching and detaching a live tile updates its accessible header', () => 
     assert.equal(heading.dataset.revision, '5')
     assert.deepEqual(Array.from(heading.children, node => node.textContent), [name, detail].filter(Boolean))
     assert.equal(heading.title, [name, detail].filter(Boolean).join(' · '))
+    events.get('mergedMirrorLabel')({ name, detail }, inset, 44, 2, 3, 6, 'grid', 'thumbnail', false)
+    assert.equal(heading.tabIndex, -1)
+    assert.equal(document.querySelector('#app').inert, true)
+    assert.equal(heading.dataset.live, 'false')
     assert.equal(root.style.getPropertyValue('--mirror-tool-inset'), inset + 'px')
     events.get('mergedMirrorLabel')(null)
+    assert.equal(document.querySelector('#app').inert, false)
+    assert.equal(heading.dataset.role, undefined)
     assert.equal(heading.hidden, true)
     assert.equal(heading.tabIndex, -1)
     assert.equal(heading.hasAttribute('data-position'), false)
@@ -47,7 +53,7 @@ test('header cancels stale or interrupted drags and handles only its own reorder
   label.setPointerCapture = id => { pointer = id }
   label.releasePointerCapture = () => { pointer = undefined }
   load('src/renderer/lib/mergedPanes.ts', {
-    'common/util': { t: (_key, { position, count }) => position + '/' + count },
+    'common/util': { t: (_key, { position, count } = {}) => position + '/' + count },
   }, { main, MutationObserver: window.MutationObserver }).installMergedPanes()
   function fire(type, values) {
     const event = Object.assign(new window.Event(type, { bubbles: true, cancelable: true }),
