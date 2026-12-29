@@ -135,7 +135,10 @@ function withData(png, raw) {
 test('invalid compressed scan lines are a comparison error even with valid chunk checksums', async () => {
   const { saved, row, compare } = fixture(1, 1)
   await compare()
-  for (const data of [deflateSync(Buffer.from([5, 0, 0, 0, 0])), Buffer.from([1, 2, 3])]) {
+  for (const data of [
+    deflateSync(Buffer.from([5, 0, 0, 0, 0])), Buffer.from([1, 2, 3]),
+    deflateSync(Buffer.alloc(4)), deflateSync(Buffer.alloc(6)), deflateSync(Buffer.alloc(5)).subarray(0, -1),
+  ]) {
     row.shot.png = withData(saved.png, data)
     await assert.rejects(compareVisual(saved, row, exact, new AbortController().signal), /decode/)
   }

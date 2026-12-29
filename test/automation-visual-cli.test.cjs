@@ -38,7 +38,7 @@ async function fixture(t, { regions, critical, content = script, index = 2 } = {
   const cancel = new AbortController()
   async function run({
     flags = args, strict = true, extra = [], input = content, targets = [device], change = 0,
-    missing, rotation = 0, app = check.name, onCapture, cleanup, validate = false,
+    missing, rotation = 0, app = check.name, onCapture, cleanup, validate = false, unavailable,
   } = {}) {
     const file = path.join(profile, randomUUID() + '.xml')
     const inventory = targets.map(key => {
@@ -54,7 +54,9 @@ async function fixture(t, { regions, critical, content = script, index = 2 } = {
       const key = params.device ?? params.session
       const session = { sessionId: key, deviceKey: key, platform: 'android', state: 'running', revision: 1 }
       switch (op) {
-        case 'devices.list': return { devices: inventory }
+        case 'devices.list':
+          if (unavailable) throw new AutomationFault('UNAVAILABLE', 'private error ' + key + profile)
+          return { devices: inventory }
         case 'sessions.start': return { ...session, leaseId: key }
         case 'sessions.get': case 'sessions.wait': return session
         case 'sessions.release':
@@ -164,6 +166,16 @@ test('global and local full masks are unavailable and a stricter region can veto
   }
 })
 
+test('a known failure stays visible when a separate required region is fully masked', async t => {
+  const box = { x: 1, y: 0, width: 1, height: 1 }
+  const { run } = await fixture(t, { regions: [box], critical: [{ ...box, name: 'private area', threshold: '100' }] })
+  const { row, code, suite } = await run({ change: 1 })
+  assert.equal(code, 1)
+  assert.equal(row.visual.status, 'failed')
+  assert.equal(row.visual.regions[0].reason, 'NO_VALID_PIXELS')
+  assert.equal(suite.getAttribute('failures'), '1')
+})
+
 test('strict invalid or missing revisions and mismatched scripts block before actions, replacements cannot pass', async t => {
   const { run, calls, args, store, saved } = await fixture(t)
   for (const config of [
@@ -202,6 +214,17 @@ test('invalid, partial, duplicate or out-of-range flags never execute or publish
     assert.equal(xml, '')
   }
   assert.deepEqual(calls, [])
+})
+
+test('transport diagnostics during assertion preflight are withheld in both reports', async t => {
+  const { run, calls } = await fixture(t)
+  const { code, row, xml } = await run({ extra: ['--require-assertions'], unavailable: true })
+  assert.equal(code, 1)
+  assert.deepEqual(calls, ['devices.list'])
+  assert.equal(row.operations.reason, 'WORKFLOW_ERROR')
+  assert.equal(row.assertions.status, 'skipped')
+  assert.equal(row.visual.reason, 'MISSING_IMAGE')
+  assert.match(xml, /error type="WORKFLOW_ERROR"/)
 })
 
 test('assertion failures, cleanup failures and cancellation cannot be hidden by advisory mode', async t => {

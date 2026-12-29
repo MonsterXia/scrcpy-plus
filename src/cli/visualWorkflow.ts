@@ -74,19 +74,25 @@ async function compare(
     return { index: j + 1, ...measure(counts.local![j], region.threshold, issue) }
   })
   const checks = [global, ...(regions ?? [])]
-  const failed = checks.find(check => check.status === 'error') ?? checks.find(check => check.status === 'failed')
+  // Match the desktop summary when a known failure and an unavailable
+  // region coexist. Keep each individual result in the report.
+  const failed = checks.find(check => check.status === 'failed') ?? checks.find(check => check.status === 'error')
   return { status: failed?.status ?? 'passed' as const, reason: failed?.reason, global, regions }
 }
 
 // Only project counts, ordinal positions and closed reason codes. Failure
 // messages, control names, paths and even step arguments may be private.
-function category(run: WorkflowRun, report: WorkflowReport | undefined, row: DeviceReport | undefined, assertions: boolean) {
+function category(
+  run: WorkflowRun, report: WorkflowReport | undefined, row: DeviceReport | undefined,
+  assertions: boolean, blocked: boolean,
+) {
   const steps = row?.steps.filter(step => isAssertion(step) === assertions) ?? []
   const failed = steps.find(step => !step.ok)
   const applicable = run.script.steps.filter(step => isAssertion(step) === assertions && appliesTo(step, row?.platform))
   const missing = report?.preflight?.some(issue => issue.device === row?.device && issue.reason === 'missing-assertion')
   function result(): Outcome {
-    if (!row) return { status: 'skipped', reason: 'BASELINE_UNAVAILABLE' }
+    if (blocked) return { status: 'skipped', reason: 'BASELINE_UNAVAILABLE' }
+    if (!row) return assertions ? { status: 'skipped', reason: 'NOT_COMPLETED' } : unavailable('WORKFLOW_ERROR')
     if (assertions && missing) return unavailable('NO_APPLICABLE_ASSERTIONS')
     if (!assertions && report?.preflight?.length) return unavailable('PREFLIGHT_FAILED')
     if (!assertions && row.cleanupFailed) return unavailable('CLEANUP_FAILED')
@@ -116,10 +122,13 @@ export async function runVisualWorkflow(
   const valid = saved && saved.info.identity === checkpoint.identity && saved.info.index === index
   // A required but unusable rule must not start an action. Advisory mode
   // still runs the original script and preserves its exit status.
-  const report = valid || !required ? await runWorkflow(run, {
+  const blocked = required && !valid
+  // A transport failure during device preflight can contain private service
+  // diagnostics. Keep the report anonymous even when no rows were returned.
+  const report = blocked ? undefined : await runWorkflow(run, {
     signal, deadline, requestFor: () => call,
     checkpoints: valid ? { groups: new Map([[index, checkpoint]]), read: visualCapture(call) } : undefined,
-  }) : undefined
+  }).catch(() => undefined)
   const results: {
     ordinal: number; workflowPassed: boolean
     operations: ReturnType<typeof category>; assertions: ReturnType<typeof category>
@@ -135,7 +144,7 @@ export async function runVisualWorkflow(
       : await compare(saved, checkpoint, i, rule, signal).catch(() => unavailable('INVALID_IMAGE'))
     results.push({
       ordinal: i + 1, workflowPassed: row?.passed ?? false,
-      operations: category(run, report, row, false), assertions: category(run, report, row, true),
+      operations: category(run, report, row, false, blocked), assertions: category(run, report, row, true, blocked),
       visual: { ...visual, elapsedMs: Date.now() - started },
     })
     checkpoint.frames[i].shot = { status: 'missed' }

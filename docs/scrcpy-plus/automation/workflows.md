@@ -604,11 +604,13 @@ scrcpy-plus workflow run --file sp-check.json --device "$DEVICE_KEY" \
 - 视觉模式下，JSON 的 `data.workflowPassed` 表示原脚本结果，`data.visual.passed` 表示全部视觉检查通过，`data.passed` 含本次要求的检查。每台设备按传入顺序编号，`operations`、`assertions`、`visual` 分列。全图 `global` 和按基准顺序编号的 `regions` 给出原始变化数、容差生效后变化数、有效像素数、比例和上限。报告省略图片、设备键、路径、步骤内容、区域名称与诊断原文。命令行及 CI 自身的回显仍可能泄露参数，请关闭敏感命令回显。
 - JUnit 为每台设备生成三个用例。超限和断言不满足计为 `failure`，无法比较及执行异常计为 `error`，未执行或不适用的操作、断言计为 `skipped`。即使省略 `--require-visual`，JUnit 仍记录实际视觉失败，按 XML 判定的 CI 可能因此失败。
 
+见 [#631](https://github.com/MonsterXia/scrcpy-plus/issues/631) 的[退出码与报告用例](../../../test/automation-visual-cli.test.cjs)、[本机修订读取](../../../test/automation-visual-cli-baseline.test.cjs)、[新帧与控件采集](../../../test/automation-visual-cli-capture.test.cjs)和[像素比较](../../../test/automation-visual-cli-pixels.test.cjs)。
+
 ## 如何判断成功
 
 桌面结果中，「已执行，未验证」表示所有适用步骤得到回执，该设备没有适用断言。即使屏幕尺寸不变，按钮移动后也可能误点。请在操作后添加文字或前台应用断言，检查预期页面。等待、观察和暂停不算断言。只有整次执行成功且该设备的适用断言全部满足，设备才显示「断言已通过」。未执行的断言和清理失败会单独提示。
 
-MCP 和 CLI 的 `ok` 表示请求是否产生了有效报告，`data.passed` 表示脚本执行成功（包括其中的断言）。无断言的脚本也可能返回 `passed: true`。每台设备有独立的 `passed`、`steps`、`skipped` 和 `elapsedMs`，步骤从 1 编号。CLI 全部执行成功时退出码为 0，产生未通过报告时为 1，参数错误时为 2，取消时为 130。
+MCP 和 CLI 的 `ok` 表示请求是否产生了有效报告。未选择视觉检查时，`data.passed` 表示脚本执行成功（包括其中的断言）。无断言的脚本也可能返回 `passed: true`。每台设备有独立的 `passed`、`steps`、`skipped` 和 `elapsedMs`，步骤从 1 编号。视觉模式使用上节的匿名报告。CLI 全部执行成功时退出码为 0，产生未通过报告时为 1，参数错误时为 2，取消时为 130。
 
 - 一台设备断线、断言失败或超时只停止该设备的后续步骤。其他设备可以继续。取消整次运行会阻止队列中的后续动作。
 - 脚本占用期间，另一脚本在同一台设备上会收到 `BUSY`。在投屏窗口尝试手动接管会中断该设备的后续自动操作。若当前手势尚未结束，请等它释放后再手动操作。若服务连接中断、收到 `outcome:"unknown"` 或 `outcome:"completed"`，先查看手机，不要直接重跑有副作用的步骤。

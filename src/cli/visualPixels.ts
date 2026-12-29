@@ -18,31 +18,55 @@ function checkedPng(bytes: Uint8Array, width: number, height: number) {
       png.toString('latin1', 12, 16) !== 'IHDR' || png.readUInt32BE(16) !== width ||
       png.readUInt32BE(20) !== height) throw Error('Invalid PNG header')
   let palette = false
-  const interlaced: Buffer[] = []
+  const chunks: Buffer[] = []
   for (let offset = 33; offset + 12 <= png.length;) {
     const size = png.readUInt32BE(offset)
     const type = png.toString('latin1', offset + 4, offset + 8)
     offset += size + 12
     if (type === 'IHDR' || offset > png.length) throw Error('Invalid PNG chunk')
-    if (type === 'IDAT' && png[28] === 1) interlaced.push(png.subarray(offset - size - 4, offset - 4))
+    if (type === 'IDAT' && size) chunks.push(png.subarray(offset - size - 4, offset - 4))
     if (type === 'PLTE') {
       if (palette || size > 256 * 3) throw Error('Invalid PNG palette')
       palette = true
     }
     if (type === 'IEND') {
-      if (size === 0 && offset === png.length) return { png, interlaced }
+      if (size === 0 && offset === png.length) return { png, chunks }
       break
     }
   }
   throw Error('Invalid PNG end')
 }
 
-async function decode({ png, interlaced }: ReturnType<typeof checkedPng>, width: number, height: number, signal: AbortSignal) {
+// pngjs uses a custom synchronous inflater for ordinary images. On some
+// Node versions it may truncate excess rows or miss a zlib error. Check
+// the entire stream against the declared scanlines before decoding pixels.
+const adam7 = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4],
+  [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]
+
+function checkRows(png: Buffer, chunks: Buffer[], width: number, height: number) {
+  const depth = png[24]
+  const type = png[25]
+  const channels = [1, 0, 3, 1, 2, 0, 4][type]
+  if (!channels || ![1, 2, 4, 8, 16].includes(depth) || png[28] > 1 ||
+      (channels > 1 && depth < 8) || (type === 3 && depth > 8)) throw Error()
+  const passes = (png[28] ? adam7 : [[0, 0, 1, 1]]).flatMap(([x, y, dx, dy]) => {
+    if (x >= width || y >= height) return []
+    const pixels = Math.ceil((width - x) / dx)
+    return [{ stride: 1 + Math.ceil(pixels * channels * depth / 8), rows: Math.ceil((height - y) / dy) }]
+  })
+  const expected = passes.reduce((total, pass) => total + pass.rows * pass.stride, 0)
+  const raw = inflateSync(Buffer.concat(chunks), { maxOutputLength: expected })
+  if (raw.length !== expected) throw Error()
+  let offset = 0
+  for (const { stride, rows } of passes) {
+    for (let row = 0; row < rows; row++, offset += stride) if (raw[offset] > 4) throw Error()
+  }
+}
+
+async function decode({ png, chunks }: ReturnType<typeof checkedPng>, width: number, height: number, signal: AbortSignal) {
   await setImmediate(undefined, { signal })
   try {
-    // pngjs bounds ordinary images by row size, but its interlaced path
-    // needs an explicit bound (at most RGBA16 and seven pass filters per row).
-    if (interlaced.length) inflateSync(Buffer.concat(interlaced), { maxOutputLength: (8 * width + 7) * height })
+    checkRows(png, chunks, width, height)
     // The stream parser can throw uncaught filter errors on corrupt rows.
     // Decode one bounded image at a time and yield between images and strips.
     const image = PNG.sync.read(png)
