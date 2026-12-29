@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const load = require('./helpers/load-automation.cjs')
-const { readGroups, matchMember, linkMirrorGroup, validGroupId } = load('src/common/mirrorGroup.ts')
+const { readGroups, matchMember, linkMirrorGroup, validGroupId, presetLimit, replacePanePresets } = load('src/common/mirrorGroup.ts')
 const { restoreGroup } = load('src/main/window/restoreGroup.ts')
 const phone = (id, extra) => ({ platform: 'android', name: 'Phone', key: 'android:' + id, state: 'ready', ...extra })
 const id = suffix => 'android/android:' + suffix
@@ -55,6 +55,78 @@ test('a stale, ambiguous, deleted or recreated group cannot acquire the old refe
   assert.deepEqual(readGroups([linked, { ...pair, name: ' Pair ' }]), [pair])
 })
 
+const views = { name: 'Devices', layout: 'independent', ids: [id('a'), id('b'), 'harmony/device'] }
+const grid = { name: 'Grid', layout: 'grid', ids: views.ids.toReversed() }
+const row = { name: '横排', layout: 'row', ids: [...views.ids] }
+const column = { name: 'Tall', layout: 'column', ids: [views.ids[1], views.ids[2], views.ids[0]] }
+
+test('old groups need no migration and a workflow link survives preset add, rename and deletion', () => {
+  const raw = [null, { invalid: true }, { ...views, extra: 'keep' }, { ...views, name: 'Other', id: otherId }]
+  const before = structuredClone(raw)
+  const [legacy] = readGroups(raw)
+  assert.deepEqual(legacy, views)
+  const added = replacePanePresets(raw, legacy, [grid, row, column])
+  assert.deepEqual(raw, before)
+  assert.deepEqual(added[2], { ...raw[2], presets: [grid, row, column] })
+  const linked = linkMirrorGroup(added, readGroups(added)[0], groupId)
+  const [current] = readGroups(linked)
+  assert.deepEqual(current, { ...views, id: groupId, presets: [grid, row, column] })
+  const renamed = [{ ...grid, name: 'Square' }, column]
+  const updated = replacePanePresets(linked, current, renamed)
+  assert.deepEqual(updated[2], { ...raw[2], id: groupId, presets: renamed })
+  assert.deepEqual(linked[2].presets, [grid, row, column])
+  assert.deepEqual(replacePanePresets(updated, readGroups(updated)[0], []),
+    [raw[0], raw[1], { ...raw[2], id: groupId }, raw[3]])
+})
+
+test('only named layouts with a complete permutation of stable members are retained', () => {
+  const invalid = [
+    null, {}, { ...grid, layout: 'merged' }, { ...row, layout: 'column ' },
+    ...[' ', 'x'.repeat(41), 'line\nbreak', 'x\u0000y', '\u202e'].map(name => ({ ...grid, name })),
+    ...[[], views.ids.slice(1), [...views.ids, id('c')], [id('b'), id('a'), id('c')],
+      [id('a'), id('b'), id('a')], [id('a'), id('b'), 'android/android:usb:1:2'], Array(1)]
+      .map(ids => ({ ...grid, ids })),
+  ]
+  assert.deepEqual(readGroups([{ ...views, ids: Array(1) }]), [])
+  for (const presets of [null, 'layout', {}, [], invalid]) {
+    assert.deepEqual(readGroups([{ ...views, presets }]), [views])
+  }
+  for (const preset of invalid) assert.throws(() => replacePanePresets([views], views, [preset]))
+  const saved = { ...grid, name: ' Grid ', sessionId: 'ignore', permission: 'ignore' }
+  const raw = [{ ...views, presets: [...invalid, saved, { ...row, name: grid.name }, row, column] }]
+  assert.deepEqual(readGroups(raw), [{ ...views, presets: [grid, row, column] }])
+  const clean = replacePanePresets([views], views, [saved])
+  assert.deepEqual(clean, [{ ...views, presets: [grid] }])
+  assert.notEqual(clean[0].presets[0].ids, saved.ids)
+  assert.notEqual(readGroups(raw)[0].presets[0].ids, saved.ids)
+  assert.equal(presetLimit, 64)
+  const many = Array.from({ length: presetLimit + 1 }, (_, i) => ({ ...grid, name: String(i) }))
+  assert.deepEqual(readGroups([{ ...views, presets: many }])[0].presets, many.slice(0, presetLimit))
+  for (const presets of [many, null, {}, [grid, saved]]) {
+    assert.throws(() => replacePanePresets([views], views, presets))
+  }
+})
+
+test('preset edits refuse stale snapshots and ambiguous or partially hidden storage', () => {
+  const saved = { ...views, id: groupId, presets: [row, grid] }
+  const [snapshot] = readGroups([saved])
+  for (const raw of [
+    null, [], [views], [{ ...saved, id: otherId }], [{ ...saved, name: 'Renamed' }],
+    [{ ...saved, layout: 'merged' }], [{ ...saved, ids: views.ids.toReversed() }],
+    [saved, { id: groupId }], [saved, { name: ' Devices ' }],
+    ...[undefined, [], [row], [grid, row], [row, column, grid], [row, { ...grid, name: 'New' }],
+      [row, { ...grid, layout: 'column' }], [row, { ...grid, ids: column.ids }]]
+      .map(presets => [{ ...saved, presets }]),
+  ]) assert.throws(() => replacePanePresets(raw, snapshot, []))
+  for (const item of [
+    { ...views, id: 'invalid' }, { ...views, presets: {} }, { ...views, presets: [row, row] },
+    { ...views, presets: [grid, null] }, { ...views, presets: Array(presetLimit + 1).fill(grid) },
+  ]) {
+    const raw = [item]
+    assert.throws(() => replacePanePresets(raw, readGroups(raw)[0], [column]))
+  }
+})
+
 test('matching never substitutes the same model or treats incomplete or occupied devices as startable', () => {
   const match = (targets, sessions = []) => matchMember(id('a'), targets, sessions)
   assert.equal(match([phone('other')]).status, 'missing')
@@ -89,6 +161,18 @@ function fixture() {
     matchMember(id(key), targets, sessions).member) }
   return { targets, sessions, calls, ops, request }
 }
+
+test('a preset is validated before starting and applies only eligible entries in preview order', async () => {
+  const f = fixture()
+  const reversed = { ...f.request, members: f.request.members.toReversed() }
+  for (const invalid of [{ paneLayout: 'spotlight' }, { paneLayout: 'row', layout: 'independent' }, { paneLayout: null }]) {
+    await assert.rejects(restoreGroup({ ...reversed, ...invalid }, f.ops))
+  }
+  assert.deepEqual(f.calls, [])
+  const result = await restoreGroup({ ...reversed, paneLayout: 'column' }, f.ops)
+  assert.deepEqual(result.failed, [id('c')])
+  assert.deepEqual(f.calls.at(-1), ['layout', ['android:b', 'android:a']])
+})
 
 test('partial failure preserves successful windows, never relaunches existing members and excludes unrelated ones', async () => {
   const f = fixture()

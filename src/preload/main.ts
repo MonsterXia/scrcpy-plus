@@ -21,7 +21,7 @@ import type { RunIosWorkspace } from 'common/iosWorkspace'
 import type * as Desktop from 'common/types'
 import type { IpcMirrorOpacity } from 'common/mirrorOpacity'
 import type { IpcMirrorFrame } from 'common/mirrorFrame'
-import type { IpcMergedPane } from 'common/mergedPane'
+import type { IpcGetMergedArrangement, IpcMergedPane } from 'common/mergedPane'
 import type { CancelScreenshotRecognition, RecognizeScreenshot } from 'common/screenshotOcr'
 import type { IpcRestoreGroup } from 'common/mirrorGroup'
 import type { IpcGetStore, IpcSetStore } from 'share/common/types'
@@ -107,6 +107,7 @@ const named = bindNamed({
   restoreMirrorGroup: invoke<IpcRestoreGroup>,
   compareMirror: invoke<CompareMirror>,
   getMirrorLayout: invoke<Desktop.IpcGetMirrorLayout>,
+  getMergedArrangement: invoke<IpcGetMergedArrangement>,
   focusMirror: invoke<Desktop.IpcFocusMirror>,
   arrangeMirrors: invoke<Desktop.IpcArrangeMirrors>,
   applyMirrorLayout: invoke<Desktop.IpcApplyMirrorLayout>,

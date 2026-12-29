@@ -28,7 +28,7 @@ const args = {
   diagnoseDevices: ['android'], openIosMirror: ['ios:01234567', 9, 'screenshots'],
   openWirelessMirror: ['android:wireless:192.0.2.1:5555', 7],
   getHarmonyWebviewBundle: [key], inspectHarmonyWebview: [key, 123, 'page', 1],
-  getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], focusMirror: [key],
+  getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], getMergedArrangement: [], focusMirror: [key],
   chooseTapPrimary: [], syncTap: [{ command: 'status', group: 'test' }],
   mergedVideo: [{ command: 'read', token: 'test' }], stopMergedVideo: [],
   restoreMirrorGroup: [{ layout: 'merged', members: [{ id: 'android/android:fixture' }] }],

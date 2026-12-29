@@ -207,6 +207,23 @@ async function exercise() {
     until, check, mouse, center, drag, tap, capturePane, labels })
   await require('./spotlight.cjs')({ report, host, api, active, pins, a, h, i,
     until, check, mouse, center, tap, recordInputs, present, capturePane, labels })
+  // Apply two saved orders to exactly the same live documents. The actual
+  // discovery order is different and a same-model peer stays independent.
+  const restored = [a, h, i]
+  for (const [layout, order] of [['grid', [i, h, a]], ['column', [h, a, i]], ['row', restored]]) {
+    const arrangement = { layout, deviceKeys: order.map(key) }
+    const oldInput = api.pinMergedTile(key(i))
+    api.showMergedMirrors(() => restored, arrangement)
+    assert.ok(!oldInput())
+    assert.deepEqual(api.getMergedArrangement(), arrangement)
+    for (const tile of order) pins.set(tile, api.pinMergedTile(key(tile), 'video'))
+    await check('preset-' + layout, order, undefined, true, layout)
+    const [first, second, third] = order.map(tile => tile.view.getBounds())
+    if (layout === 'column') assert.ok(first.y < second.y && second.y < third.y)
+    if (layout === 'grid') assert.ok(first.x < second.x && first.y < third.y && first.x === third.x)
+    assert.ok(!b.window.mirrorHost && b.window.contentView.children.includes(b.view) && b.doc.mainFrame === b.frame)
+    assert.deepEqual(report.controlChanges, [])
+  }
   assert.deepEqual(report.errors, [])
   api.closeMergedMirrors()
   for (const tile of tiles) {

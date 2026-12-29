@@ -1,5 +1,6 @@
 import type { Rectangle } from 'electron'
 import type { MirrorLayout, MirrorLayoutRequest } from 'common/types'
+import type { PaneLayout } from 'common/mergedPane'
 import type { MirrorSource } from './mergedMirrors'
 import { closeMergedMirrors, showMergedMirrors, getMergedMirrorWindow } from './mergedMirrors'
 import { arrangeMirrors, assertMirrorsCanArrange } from './arrangeMirrors'
@@ -37,7 +38,8 @@ export function focusMirror(deviceKey: string, provider: () => MirrorSource[]) {
   window.show(); window.focus()
 }
 
-export function applyMirrorLayout(request: MirrorLayoutRequest, provider: () => MirrorSource[], area: Rectangle) {
+export function applyMirrorLayout(request: MirrorLayoutRequest, provider: () => MirrorSource[], area: Rectangle,
+  paneLayout?: PaneLayout) {
   if (!request || !['independent', 'side-by-side', 'merged'].includes(request.layout) ||
     (request.deviceKeys !== undefined && (!Array.isArray(request.deviceKeys) || request.deviceKeys.length > 64 ||
       !request.deviceKeys.every(key => typeof key === 'string' && key.length > 0 && key.length <= 256))))
@@ -48,7 +50,11 @@ export function applyMirrorLayout(request: MirrorLayoutRequest, provider: () => 
   if (!windows.length) throw new Error('No active mirrors selected')
   if (request.layout === 'side-by-side') assertMirrorsCanArrange(windows)
   arranged = undefined
-  if (request.layout === 'merged') { showMergedMirrors(selected); return }
+  if (request.layout === 'merged') {
+    const preset = paneLayout && request.deviceKeys ? { layout: paneLayout, deviceKeys: request.deviceKeys } : undefined
+    showMergedMirrors(selected, preset)
+    return
+  }
   closeMergedMirrors()
   for (const window of windows) window.restoreFrame?.(false)
   if (request.layout === 'side-by-side') {

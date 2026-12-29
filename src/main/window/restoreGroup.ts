@@ -13,6 +13,8 @@ interface Operations {
 // another selected device and no reopening a waiting, failed or closing window.
 export async function restoreGroup(request: RestoreRequest, ops: Operations): Promise<RestoreResult> {
   if (!request || !['merged', 'independent'].includes(request.layout) ||
+      (request.paneLayout !== undefined && (request.layout !== 'merged' ||
+        !['row', 'column', 'grid'].includes(request.paneLayout))) ||
       !Array.isArray(request.members) || !validIds(request.members.map(item => item?.id))) {
     throw new Error('Invalid mirror group')
   }

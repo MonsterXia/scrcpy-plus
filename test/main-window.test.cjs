@@ -30,9 +30,9 @@ test('workspace routes both mirror backends and keeps its process bindings acros
     },
     './screencast': capture,
     './arrangeMirrors': { arrangeMirrors: (...args) => arrangements.push(args) },
-    './mergedMirrors': { showMergedMirrors: provider => provider() },
+    './mergedMirrors': { showMergedMirrors: provider => provider(), getMergedArrangement: () => 'arrangement' },
     './mirrorLayout': { getMirrorLayout: provider => provider(), focusMirror: (key, provider) => [key, ...provider()],
-      applyMirrorLayout: (request, provider, area) => arrangements.push([request, provider(), area, provider]) },
+      applyMirrorLayout: (request, provider, area, paneLayout) => arrangements.push([request, provider(), area, provider, paneLayout]) },
     'share/main/lib/util': { handleEvent(key, fn) { assert.ok(!ipc.has(key)); ipc.set(key, fn) } },
     'share/main/lib/window': { create() {
       const win = Object.assign(new EventEmitter(), {
@@ -57,6 +57,7 @@ test('workspace routes both mirror backends and keeps its process bindings acros
   assert.deepEqual(Array.from(arrangements[0][0]), ['harmony', 'android'])
   assert.equal(arrangements[0][1], area)
   assert.deepEqual(Array.from(ipc.get('showMergedMirrors')()), ['capture source', 'native source'])
+  assert.equal(ipc.get('getMergedArrangement')(), 'arrangement')
   assert.deepEqual(Array.from(ipc.get('focusMirror')('k')), ['k', 'capture source', 'native source'])
   ipc.get('applyMirrorLayout')({ layout: 'merged' })
   assert.equal(arrangements[1][2], area)
@@ -73,6 +74,11 @@ test('workspace routes both mirror backends and keeps its process bindings acros
   assert.deepEqual(Array.from(arrangements[2][0].deviceKeys), ['android:a'])
   assert.deepEqual(claimed, ['a'], 'only selected windows survive the last automation lease')
   assert.deepEqual(Array.from(arrangements[2][3]()), [source])
+  assert.equal(arrangements[2][4], 'row')
+  await ipc.get('restoreMirrorGroup')({
+    layout: 'merged', paneLayout: 'grid', members: [{ id: 'android/android:a', sessionId: existing.id }],
+  })
+  assert.equal(arrangements[3][4], 'grid')
   native.getSources = () => [{ deviceKey: existing.deviceKey, window: { id: 4 } }]
   assert.deepEqual(Array.from(arrangements[2][3]()), [], 'do not absorb later windows with the same key')
   let prevented = 0

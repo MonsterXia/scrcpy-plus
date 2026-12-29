@@ -10,7 +10,7 @@ import type { RestoreRequest } from 'common/mirrorGroup'
 import { getMainStore, getSettingsStore } from '../lib/store'
 import { closingForUpdate, recoveringFromUpdate } from '../lib/updateQuit'
 import { arrangeMirrors } from './arrangeMirrors'
-import { showMergedMirrors } from './mergedMirrors'
+import { getMergedArrangement, showMergedMirrors } from './mergedMirrors'
 import { applyMirrorLayout, focusMirror, getMirrorLayout } from './mirrorLayout'
 import * as screencast from './screencast'
 
@@ -66,15 +66,18 @@ function registerWorkspace() {
       const area = workspaceArea()
       if (!area) throw new Error('Main window unavailable')
       const selected = sources().filter(source => deviceKeys.includes(source.deviceKey))
-      if (selected.length !== deviceKeys.length) throw new Error('Mirror windows changed')
+      if (selected.length !== deviceKeys.length || new Set(selected.map(s => s.deviceKey)).size !== deviceKeys.length)
+        throw new Error('Mirror windows changed')
       // Keep only these window lifetimes, without retaining closed sessions in the merged host.
       const windows = new WeakSet(selected.map(source => source.window))
       const live = () => sources().filter(source => windows.has(source.window))
       for (const source of selected) source.claimGui?.()
-      applyMirrorLayout({ layout: request.layout, deviceKeys }, live, area)
+      const paneLayout = request.layout === 'merged' ? request.paneLayout ?? 'row' : undefined
+      applyMirrorLayout({ layout: request.layout, deviceKeys }, live, area, paneLayout)
     },
   }))
   handleEvent('getMirrorLayout', currentMirrorLayout)
+  handleEvent('getMergedArrangement', getMergedArrangement)
   handleEvent('arrangeMirrors', () => {
     const area = workspaceArea()
     if (area) arrangeMirrors([...screencast.getWindows(), ...mirrorSessions.getWindows()], area)

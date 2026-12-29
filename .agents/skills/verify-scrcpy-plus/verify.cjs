@@ -71,18 +71,25 @@ function boot() {
     let layout = 'independent'
     if (feature === 'groups') {
       const { restoreGroup } = require(path.join(app.getAppPath(), 'restore-group.cjs'))
-      handlers.restoreMirrorGroup = (_, request) => restoreGroup(request, {
-        current: key => inventory.find(device => device.key === key),
-        sessions: () => [...sessions.values()],
-        async start(key) {
-          if (globalThis.failedGroupKey === key) throw Error('simulated failure')
-          handlers.showScreencast(undefined, key)
-        },
-        layout(keys) {
-          layout = request.layout
-          audit.commands.push(['group-layout', layout, keys])
-        },
-      })
+      audit.groupRequests = []
+      handlers.getMergedArrangement = () => globalThis.mergedArrangement
+      handlers.restoreMirrorGroup = (_, request) => {
+        audit.groupRequests.push(request)
+        return restoreGroup(request, {
+          current: key => inventory.find(device => device.key === key),
+          sessions: () => [...sessions.values()],
+          async start(key) {
+            if (globalThis.failedGroupKey === key) throw Error('simulated failure')
+            handlers.showScreencast(undefined, key)
+          },
+          layout(keys) {
+            layout = request.layout
+            const command = ['group-layout', layout, keys]
+            if (request.paneLayout) command.push(request.paneLayout)
+            audit.commands.push(command)
+          },
+        })
+      }
     }
     Object.assign(handlers, {
       getMirrorSessions: () => [...sessions.values()],
