@@ -6,6 +6,7 @@ import { maxSaved, type SavedWorkflow, type WorkflowCommand, type WorkflowFolder
 import type { Workflow } from 'common/automation/workflow'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
 import { WorkflowShare } from './WorkflowShare'
+import { RegressionDialog } from './RegressionDialog'
 import { deletionMessage, libraryPaths, parentOf, WorkflowLibraryEditor, type Entry, type Library } from './WorkflowLibraryEditor'
 import Style from './AutomationPanel.module.scss'
 import Layout from './WorkflowLibrary.module.scss'
@@ -18,6 +19,7 @@ interface Props {
 }
 
 type Prompt =
+  | { kind: 'regression' }
   | { kind: 'share' }
   | { kind: 'edit'; entry?: Entry }
   | { kind: 'remove'; entry: WorkflowFolder }
@@ -103,6 +105,8 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
           onClick={() => reset({ kind: 'edit' })}>{t('deviceFilesNewFolder')}</button>
         <button type="button" data-action="flow-share-project" aria-haspopup="dialog"
           onClick={() => reset({ kind: 'share' })}>{t('flowShareProject')}</button>
+        <button type="button" data-action="flow-regression" aria-haspopup="dialog"
+          onClick={() => reset({ kind: 'regression' })}>{t('regressionTitle')}</button>
         <input type="search" data-flow="search" placeholder={t('flowLibrarySearch')} aria-label={t('flowLibrarySearch')}
           value={search} onChange={e => { setSearch(e.currentTarget.value); reset() }} />
       </div>
@@ -165,6 +169,7 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
           </div>
         )
       })}
+      {active && prompt?.kind === 'regression' && <RegressionDialog close={() => reset()} />}
       {active && prompt?.kind === 'share' && <WorkflowShare library={library} paths={paths} folder={folder}
         close={() => reset()} onExport={() => { reset(); setNotice('flowShareWritten') }}
         onImport={(next, destination) => {
