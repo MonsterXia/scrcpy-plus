@@ -148,7 +148,8 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
               <option value="">{t('baselineChoose')}</option>
               {checkpoint.frames.map(({ device, shot }, i) => <option key={device} value={i}>
                 {i + 1} · {names.get(device)}{shot.status !== 'captured' &&
-                  ' · ' + t(shot.status === 'platform' ? 'checkpointPlatform' : 'baselineUnavailable')}
+                  ' · ' + t(shot.status === 'platform' ? 'checkpointPlatform' :
+                    'reason' in shot && shot.reason === 'generation' ? 'anchorGeneration' : 'baselineUnavailable')}
               </option>)}
             </select>
           </label>
@@ -162,9 +163,10 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
       </div>
       {match === 'compatible' ? saved && current && checkpoint && <div inert={writing} data-baseline-match={match} title={t('baselineCompatible')}>
         <VisualCheck key={[checkpoint.runId, checkpoint.index, frame, saved.id].join(':')}
-          saved={saved} current={current.png} runId={checkpoint.runId} frame={Number(frame)} />
+          saved={saved} current={current.png} anchors={row?.anchors} runId={checkpoint.runId} frame={Number(frame)} />
       </div> : match && row?.shot.status !== 'platform' && <p role="status" data-visual-verdict="unavailable"
-        data-baseline-match={match}>{reasons[match]()}</p>}
+        data-baseline-match={match}>{row && 'reason' in row.shot && row.shot.reason === 'generation'
+          ? t('anchorGeneration') : reasons[match]()}</p>}
       {full && <p>{t('baselineLimit', { count: baselineLimit })}</p>}
       <div className={Style.actions}>
         {saved && <button type="button" data-action="baseline-regions" disabled={pending}

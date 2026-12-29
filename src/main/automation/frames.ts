@@ -29,6 +29,10 @@ export class FrameLedger {
   displayRevision(sessionId: string) {
     return this.latest.get(sessionId)?.revision
   }
+  snapshot(sessionId: string) {
+    const frame = this.latest.get(sessionId)
+    return frame && { ...frame }
+  }
   display(sessionId: string) {
     const latest = this.latest.get(sessionId)
     if (!latest) return

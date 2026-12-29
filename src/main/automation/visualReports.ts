@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import escape from '@scrcpy-plus/utilities/escape'
 import { getLocale, t } from '../../common/util'
+import { anchorFor, sameRect } from '../../common/automation/checkpointAnchors'
 import { baselineMatch } from '../../common/automation/checkpointBaseline'
 import type { WorkflowCheckpoint, WorkflowResponse } from '../../common/automation/desktopWorkflow'
 import { invalid, isRecord } from '../../common/automation/protocol'
@@ -84,9 +85,15 @@ export class VisualReports {
       const saved = await this.baselines.read(value.id)
       if (current() !== checkpoint || value.revision !== saved.revision ||
           baselineMatch(saved.info, checkpoint, frame) !== 'compatible') invalid()
-      const { shot } = checkpoint.frames[frame]
+      const { shot, anchors } = checkpoint.frames[frame]
       if (shot.status !== 'captured') invalid()
       const { index, note, platform, width, height, rotation, regions, critical } = saved.info
+      critical?.forEach(({ control }, i) => {
+        if (!control) return
+        const target = anchorFor(anchors, control)
+        const position = local?.[i]?.position
+        if (typeof target === 'string' || !position || !sameRect(target, position)) invalid()
+      })
       await this.store.keep({ baselineId: saved.id, revision: saved.revision, note, version, script: checkpoint.script,
         index, platform, width, height, rotation, regions: regions ?? [], capturedAt: shot.metadata.capturedAt,
         changed, total, threshold, ...(tolerance && { tolerance }), ...(rawChanged !== undefined && { rawChanged }),

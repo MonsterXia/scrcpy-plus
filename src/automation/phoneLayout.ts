@@ -68,6 +68,9 @@ export interface PhoneElement {
 function unavailable(): never {
   throw new AutomationFault('UNAVAILABLE', 'UI hierarchy or display size is invalid')
 }
+export class IncompleteLayout extends AutomationFault {
+  constructor() { super('UNAVAILABLE', 'UI hierarchy is incomplete') }
+}
 function clean(value: unknown, limit = 120) {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, limit) : ''
 }
@@ -161,7 +164,7 @@ function xmlLayout(
     }
   }
   const elements = Array.from(doc.getElementsByTagName('*'))
-  if (elements.length > 20000) unavailable()
+  if (elements.length > 20000) throw new IncompleteLayout()
   const nodes: NodeInfo[] = []
   const parents = new Map<object, NodeInfo>()
   let reliable = true
@@ -172,8 +175,8 @@ function xmlLayout(
       : undefined
   for (const el of elements) {
     const get = (key: string) => el.getAttribute(key) ?? ''
-    if (strict && el.hasAttribute('truncated') && !/^(?:false|0)$/i.test(get('truncated'))) unavailable()
-    if ((wait || recording) && el.hasAttribute('incomplete') && !/^(?:false|0)$/i.test(get('incomplete'))) unavailable()
+    if (strict && ['truncated', 'incomplete'].some(key => el.hasAttribute(key) && !/^(?:false|0)$/i.test(get(key))))
+      throw new IncompleteLayout()
     if (recording && ['sensitive', 'isSensitive', 'secure', 'isSecure', 'isPasswordField'].some(
       key => el.hasAttribute(key) && !/^(?:false|0)$/i.test(get(key)),
     )) unavailable()
@@ -254,9 +257,10 @@ function xmlLayout(
 
 function iosLayout(source: string, { controlTap, comparison, wait }: Lookup) {
   const data = JSON.parse(source)
-  if (!isRecord(data) || !Array.isArray(data.elements) || data.elements.length > 10000) unavailable()
-  if ((comparison || wait) && (data.truncated || data.incomplete ||
-      !Number.isInteger(data.screenWidth) || !Number.isInteger(data.screenHeight)))
+  if (!isRecord(data) || !Array.isArray(data.elements)) unavailable()
+  if (data.elements.length > 10000 || ((comparison || wait) && (data.truncated || data.incomplete)))
+    throw new IncompleteLayout()
+  if ((comparison || wait) && (!Number.isInteger(data.screenWidth) || !Number.isInteger(data.screenHeight)))
     unavailable()
   const nodes: NodeInfo[] = []
   const ancestors: NodeInfo[] = []
@@ -270,7 +274,8 @@ function iosLayout(source: string, { controlTap, comparison, wait }: Lookup) {
     const depth = Number(item.depth ?? 0)
     if (!Number.isInteger(depth) || depth < 0 || depth > 128) unavailable()
     if (wait?.gone && 'depth' in item && !Number.isInteger(item.depth)) unavailable()
-    if ((comparison || wait) && (item.truncated || item.incomplete || depth > ancestors.length || !item.type.trim() ||
+    if ((comparison || wait) && (item.truncated || item.incomplete)) throw new IncompleteLayout()
+    if ((comparison || wait) && (depth > ancestors.length || !item.type.trim() ||
         ['label', 'name'].some(key => key in item && typeof item[key] !== 'string'))) unavailable()
     ancestors.length = depth
     const parent = ancestors[depth - 1]
@@ -313,7 +318,8 @@ function iosLayout(source: string, { controlTap, comparison, wait }: Lookup) {
   return {
     width: Number(data.screenWidth),
     height: Number(data.screenHeight),
-    rotation: undefined,
+    rotation: typeof data.rotation === 'number' && [0, 90, 180, 270].includes(data.rotation)
+      ? data.rotation / 90 : undefined,
     nodes,
     android: undefined,
     reliable,
@@ -354,16 +360,15 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
   if (
     !isRecord(result) ||
     !isRecord(result.artifact) ||
-    result.artifact.truncated ||
     !(result.bytes instanceof Uint8Array) ||
-    result.bytes.byteLength > MAX_REQUEST_BYTES ||
     result.artifact.mimeType !== (platform === 'ios' ? 'application/json' : 'application/xml')
   )
     unavailable()
   const strict = lookup.comparison || lookup.wait || lookup.recording
-  if ((lookup.wait || lookup.recording) && (result.artifact.incomplete || result.truncated || result.incomplete)) unavailable()
+  if (result.artifact.truncated || result.bytes.byteLength > MAX_REQUEST_BYTES ||
+      (strict && (result.artifact.incomplete || result.truncated || result.incomplete))) throw new IncompleteLayout()
   if (strict && result.artifact.byteLength !== undefined &&
-      result.artifact.byteLength !== result.bytes.byteLength) unavailable()
+      result.artifact.byteLength !== result.bytes.byteLength) throw new IncompleteLayout()
   const source = strict
     ? new TextDecoder('utf-8', { fatal: true }).decode(result.bytes)
     : Buffer.from(result.bytes).toString('utf8')

@@ -9,7 +9,7 @@ import { getUserDataPath, resolve } from 'share/main/lib/util'
 import { callAutomation } from '../../automation/client'
 import { defaultMcpPreferences, policyFor, validPreferences } from '../../common/automation/mcp'
 import type { McpSetup } from '../../common/automation/mcp'
-import { AutomationFault, isRecord } from '../../common/automation/protocol'
+import { AutomationFault, isRecord, type AutomationContext } from '../../common/automation/protocol'
 import type { OperationHandler } from './service'
 import { getSettingsStore } from '../lib/store'
 import { mcpLaunch } from './mcpConfig'
@@ -136,7 +136,10 @@ export function initMcpDesktop(
     },
     call: phoneClient(profile),
     recorder: mirrorRecording,
-    readCheckpoint: (id, context) => controller.checkpoint(id, context),
+    readCheckpoint: Object.assign(
+      (id: string, context: AutomationContext) => controller.checkpoint(id, context),
+      { pin: (id: string, context: AutomationContext) => controller.checkpointPin(id, context) },
+    ),
     recordingSource,
     orientation: device => controller.mirrorOrientation(device),
     canRecord: (device) => controller.sessions.canRecord(device),

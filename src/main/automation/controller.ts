@@ -3,14 +3,14 @@ import type { TapConnection, TapGuard } from './tapGroup'
 import type { TapMirror, TapStatus } from '../../common/automation/tapGroup'
 import type { DeviceDiscovery, ITarget, MirrorDisplay } from '../../common/types'
 import type { AutomationContext } from '../../common/automation/protocol'
-import { AutomationFault, checkContext } from '../../common/automation/protocol'
+import { AutomationFault, checkContext, FrameGenerationChanged } from '../../common/automation/protocol'
 import { DisplayChangedBeforeInput } from '../lib/devices/media'
 import { AutomationSessions } from './sessions'
 import { clientRole, type ClientIdentity } from '../../automation/clientIdentity'
 import { mirrorRecording } from './mirrorRecording'
 import { orientationOf } from '../../common/automation/recording'
 import { FrameLedger } from './frames'
-import type { CaptureOptions } from './frames'
+import type { CaptureOptions, FrameMetadata } from './frames'
 import { AutomationFrameBridge } from './frameBridge'
 import { DeviceInputQueue, executeInput } from './input'
 import type { InputAction, InputBackend } from './input'
@@ -268,6 +268,35 @@ export class AutomationController {
     if (!id) throw new AutomationFault('NOT_FOUND', 'Mirror closed')
     return this.readFresh(id, context, mirrorId)
   }
+  // Pin the presentation before the first hierarchy read. A reset can restore
+  // identical dimensions and even restart the renderer's generation counter.
+  checkpointPin(id: string, context: AutomationContext) {
+    const owner = this.sessions.requireLease(id, context.clientId)
+    this.sessions.assertInputOwner(owner.deviceKey, context)
+    const source = this.source(id)
+    const presentation = this.presentations.get(id)
+    const checkTarget = this.workflowCheck(owner.deviceKey)
+    const currentTarget = () => {
+      if (!checkTarget) return false
+      try { checkTarget(); return true } catch { return false }
+    }
+    const connection = source.target.platform === 'android'
+      ? source.target.androidAttachment : source.target.connectionGeneration
+    const input = source.inputRevision?.()
+    const first = this.frames.snapshot(id)
+    if (!currentTarget() || typeof connection !== 'number' || !Number.isSafeInteger(connection) ||
+        connection < 1 || source.target.ambiguousIdentity ||
+        !first || owner.state !== 'running' || !currentDisplay(source, first) ||
+        (source.target.platform === 'ios' && !input)) return
+    return (frame: FrameMetadata) => !context.signal.aborted && !owner.inputSignal.aborted &&
+      this.sources.get(id) === source && !source.window.isDestroyed() &&
+      this.sessions.forDevice(owner.deviceKey) === id && this.sessions.get(id).state === 'running' &&
+      currentTarget() && this.presentations.get(id) === presentation &&
+      this.frames.displayRevision(id) === first.revision && source.inputRevision?.() === input &&
+      frame.generation === first.generation && frame.sequence > first.sequence &&
+      frame.geometryEpoch === first.geometryEpoch && frame.rotation === first.rotation &&
+      frame.width === first.width && frame.height === first.height && currentDisplay(source, frame)
+  }
   checkpoint(id: string, context: AutomationContext) {
     const owner = this.sessions.requireLease(id, context.clientId)
     this.sessions.assertInputOwner(owner.deviceKey, context)
@@ -278,6 +307,8 @@ export class AutomationController {
     const current = () => {
       checkContext(context)
       const source = this.sources.get(id)
+      if (mirrorId === undefined && source && this.presentations.get(id) !== epoch &&
+          ['running', 'starting'].includes(this.sessions.get(id).state)) throw new FrameGenerationChanged()
       if (!source || source.window.isDestroyed() ||
           (mirrorId !== undefined && (source.mirrorId !== mirrorId || !this.sessions.hasGui(id))) ||
           this.sessions.get(id).state !== 'running' ||
@@ -298,11 +329,12 @@ export class AutomationController {
       try { await delay(Math.min(75, context.deadline - Date.now()), undefined, { signal: context.signal }) }
       catch { checkContext(context) }
       const { metadata: next } = await read('metadata')
-      if (next.generation !== first.generation) throw new AutomationFault('UNAVAILABLE', 'Mirror reset')
+      if (next.generation !== first.generation) throw new FrameGenerationChanged()
       if (next.sequence <= first.sequence || next.capturedAt < start) continue
       const { metadata, png } = await read('capture')
       const now = Date.now()
-      if (!currentDisplay(this.source(id), metadata) || metadata.generation !== first.generation || metadata.sequence < next.sequence ||
+      if (metadata.generation !== first.generation) throw new FrameGenerationChanged()
+      if (!currentDisplay(this.source(id), metadata) || metadata.sequence < next.sequence ||
           metadata.capturedAt < start || metadata.capturedAt > now || now - metadata.capturedAt > 2000)
         throw new AutomationFault('UNAVAILABLE', 'No fresh frame')
       return { metadata, png: png! }

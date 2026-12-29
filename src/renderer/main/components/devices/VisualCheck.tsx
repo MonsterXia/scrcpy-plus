@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import type { BaselineImage } from 'common/automation/checkpointBaseline'
+import type { ControlAnchors } from 'common/automation/checkpointAnchors'
 import {
   mapSide, validVersion, versionLimit, visualHistoryLimit, type ColorTolerance, type VisualCounts,
 } from 'common/automation/visualHistory'
@@ -15,6 +16,7 @@ import Style from './CheckpointBaselines.module.scss'
 interface Pair {
   saved: BaselineImage
   current: Uint8Array
+  anchors?: ControlAnchors
 }
 
 const exact = { red: '0', green: '0', blue: '0' }
@@ -24,7 +26,7 @@ function validChannel(text: string) {
   return /^\d{1,3}$/.test(text) && Number(text) <= 255
 }
 
-export const VisualCheck = observer(function VisualCheck({ saved, current, runId, frame }: Pair & {
+export const VisualCheck = observer(function VisualCheck({ saved, current, anchors, runId, frame }: Pair & {
   runId: number; frame: number
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -59,20 +61,20 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
     const { regions, critical } = saved.info
     const changes = new Uint8Array(width * height)
     void renderDifference(target, saved.png, current, width, height, abort.signal,
-      { regions, critical, tolerance }, cells, changes).then(counts => {
-      if (!abort.signal.aborted) setResult({ saved, current, tolerance, counts, cells, changes })
+      { regions, critical, tolerance, currentAnchors: anchors }, cells, changes).then(counts => {
+      if (!abort.signal.aborted) setResult({ saved, current, anchors, tolerance, counts, cells, changes })
     }).catch(() => {
-      if (!abort.signal.aborted) setResult({ saved, current, tolerance })
+      if (!abort.signal.aborted) setResult({ saved, current, anchors, tolerance })
     })
     return () => {
       abort.abort()
       target.width = target.height = 0
     }
-  }, [saved, current, width, height, oversized, tolerance])
+  }, [saved, current, anchors, width, height, oversized, tolerance])
 
-  const fresh = result?.saved === saved && result.current === current && result.tolerance === tolerance
+  const fresh = result?.saved === saved && result.current === current && result.anchors === anchors && result.tolerance === tolerance
   const counts = fresh ? result.counts : undefined
-  const summary = counts && visualSummary(counts, threshold, saved.info.critical)
+  const summary = counts && visualSummary(counts, threshold, saved.info.critical, true, true, anchors)
   const status = summary?.status ?? (oversized || fresh || !tolerance ? 'unavailable' : 'pending')
   const view = counts ? mode : 'pair'
   async function keep() {
@@ -138,7 +140,8 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
     {!!summary?.local.length && <p data-global-verdict={summary.global.status}>
       {t('visualGlobal')} · {summary.global.text}
     </p>}
-    {summary?.local.map((area, i) => <p key={i} data-region-verdict={area.status}>{area.text}</p>)}
+    {summary?.local.map((area, i) => <p key={i} data-region-verdict={area.status}
+      data-control={saved.info.critical?.[i].control} data-anchor-issue={area.issue}>{area.text}</p>)}
     {fresh && retained && <small role="status">{t('visualRetained')}</small>}
     {fresh && browsing && browsing === result.changes && canvas.current &&
       <ChangeBrowser changes={browsing} saved={saved.png} current={current} diff={canvas.current}

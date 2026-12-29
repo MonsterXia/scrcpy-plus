@@ -98,7 +98,7 @@ test('built CLI package runs outside repository with no application or native de
   for (const bin of ['index.cjs', 'mcp.cjs']) {
     assert.ok(report.local[reader][bin] > 0)
     assert.ok(report.local[save][bin] > 0)
-    for (const name of ['client', 'phone', 'phoneSession', 'phoneWait', 'workflowRunner', 'clientIdentity', 'projectPreflight']) {
+    for (const name of ['client', 'phone', 'phoneSession', 'phoneWait', 'workflowRunner', 'clientIdentity', 'projectPreflight', 'checkpointControls']) {
       assert.ok(report.local['src/automation/' + name + '.ts'][bin] > 0, name + ' in ' + bin)
     }
     assert.ok(report.local['src/common/automation/workflowProject.ts'][bin] > 0)
@@ -112,6 +112,7 @@ test('built CLI package runs outside repository with no application or native de
   }
   assert.equal(report.local[encoder], undefined)
   assert.deepEqual(report.mit.sort(), [...requiredMcpInputs,
+    'src/automation/checkpointControls.ts',
     'src/automation/clientIdentity.ts', 'src/common/automation/phone.ts',
     'src/automation/client.ts', 'src/cli/files.ts', 'src/cli/index.ts', 'src/cli/output.ts',
     'src/automation/profile.ts', 'src/automation/start.ts', 'src/common/automation/descriptions.json',

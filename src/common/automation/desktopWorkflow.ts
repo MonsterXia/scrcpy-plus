@@ -5,6 +5,7 @@ import type { Point, Workflow, WorkflowReport } from './workflow'
 import type { LayoutCommand, LayoutPage } from './layoutComparison'
 import type { PhonePlatform } from './phone'
 import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpointBaseline'
+import type { ControlAnchors } from './checkpointAnchors'
 import type { VisualCommand, VisualRecord } from './visualHistory'
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
@@ -224,8 +225,10 @@ export interface WorkflowResponse {
   checkpoint?: WorkflowCheckpoint
   checkpoints?: WorkflowCheckpoint[]
 }
-export type ReadCheckpoint = (id: string, context: AutomationContext) =>
-  Promise<{ metadata: FrameMetadata; png: Uint8Array }>
+export interface ReadCheckpoint {
+  (id: string, context: AutomationContext): Promise<{ metadata: FrameMetadata; png: Uint8Array }>
+  pin?: (id: string, context: AutomationContext) => ((frame: FrameMetadata) => boolean) | undefined
+}
 export interface WorkflowCheckpoint {
   identity: string
   runId: number
@@ -233,7 +236,8 @@ export interface WorkflowCheckpoint {
   frames: {
     device: string
     platform?: PhonePlatform
-    shot: ComparisonFrame | { status: 'missed' | 'failed' | 'platform' } | { status: 'unavailable'; reason: 'limit' }
+    anchors?: ControlAnchors
+    shot: ComparisonFrame | { status: 'missed' | 'failed' | 'platform' } | { status: 'unavailable'; reason: 'limit' | 'generation' }
   }[]
 }
 export interface ReportPreview {

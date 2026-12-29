@@ -3,6 +3,7 @@ import type { PhonePlatform } from './phone'
 import type { WorkflowCheckpoint } from './desktopWorkflow'
 import type { FrameMetadata } from './frames'
 import { isRecord } from './protocol'
+import { validControlName, validRect, type ControlAnchors } from './checkpointAnchors'
 
 export type BaselineCommand =
   | { command: 'baseline-list' }
@@ -21,6 +22,7 @@ export interface IgnoreRegion {
 export interface CriticalRegion extends IgnoreRegion {
   name: string
   threshold: string
+  control?: string
 }
 
 export interface BaselineInfo extends Pick<FrameMetadata, 'width' | 'height' | 'rotation' | 'capturedAt'> {
@@ -28,6 +30,7 @@ export interface BaselineInfo extends Pick<FrameMetadata, 'width' | 'height' | '
   index: number
   platform: PhonePlatform
   note: string
+  anchors?: ControlAnchors
   regions?: IgnoreRegion[]
   critical?: CriticalRegion[]
 }
@@ -61,13 +64,11 @@ export function validRegions(value: unknown, bounds: Bounds, critical?: false): 
 export function validRegions(value: unknown, bounds: Bounds, critical = false) {
   if (!Array.isArray(value) || value.length > regionLimit || Object.keys(value).length !== value.length) return false
   for (const r of value) {
-    if (!isRecord(r) || Object.keys(r).length !== (critical ? 6 : 4)) return false
-    const { x, y, width, height } = r
-    if (typeof x !== 'number' || !Number.isInteger(x) || x < 0 ||
-        typeof y !== 'number' || !Number.isInteger(y) || y < 0 ||
-        typeof width !== 'number' || !Number.isInteger(width) || width < 1 || x + width > bounds.width ||
-        typeof height !== 'number' || !Number.isInteger(height) || height < 1 || y + height > bounds.height ||
-        (critical && (!validRegionName(r.name) || !validThreshold(r.threshold)))) return false
+    if (!isRecord(r) || !validRect(r, bounds)) return false
+    const anchored = critical && Object.hasOwn(r, 'control')
+    if (Object.keys(r).length !== (anchored ? 7 : critical ? 6 : 4) ||
+      (anchored && !validControlName(r.control)) ||
+      (critical && (!validRegionName(r.name) || !validThreshold(r.threshold)))) return false
   }
   return true
 }

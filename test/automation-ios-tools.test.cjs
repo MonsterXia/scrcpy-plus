@@ -109,7 +109,7 @@ test('WDA snapshots carry screen point geometry and apps.top reads the selected 
       assert.equal(selected, target)
       panels.push(panel)
       signal.throwIfAborted()
-      return { png: 'aGVsbG8=', width: 800, height: 1600, screenWidth: 400, screenHeight: 800, elements }
+      return { png: 'aGVsbG8=', width: 800, height: 1600, screenWidth: 400, screenHeight: 800, elements, rotation: 180 }
     },
   })
   assert.deepEqual(await f.call('apps.top'), { name: 'example.test', pid: 73 })
@@ -120,7 +120,9 @@ test('WDA snapshots carry screen point geometry and apps.top reads the selected 
   const layout = await f.call('layout.dump')
   assert.equal(layout.artifact.mimeType, 'application/json')
   assert.deepEqual(JSON.parse(layout.bytes), { screenWidth: 400, screenHeight: 800, elements })
-  assert.deepEqual(panels, ['screenshot', 'layout'])
+  const projected = await f.call('layout.dump', { withDisplay: true })
+  assert.deepEqual(JSON.parse(projected.bytes), { screenWidth: 400, screenHeight: 800, elements, rotation: 180 })
+  assert.deepEqual(panels, ['screenshot', 'layout', 'layout'])
 })
 
 test('iOS mutation reserves across GUI and automation, stages only a local IPA and releases after completion', async t => {
