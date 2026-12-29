@@ -44,6 +44,21 @@ test('match reordered controls and distinguish English clipping and overlap from
     { ...unchanged, wrap: true, position: true, overflow: true })
 })
 
+test('explicit clipping survives a shared ellipsis or an existing container overflow', () => {
+  const { inspectLayout } = load('src/renderer/main/lib/layoutInspection.ts')
+  for (const [control, primary] of [
+    [save.replace('保存', '保存…'), 'ellipsis'],
+    ['<Row bounds="[0,0][90,120]">' + save + '</Row>', 'overflow'],
+  ]) {
+    const en = page(control.replace('保存', 'Save').replace('<node ', '<node clipped="true" '))
+    const { first, second } = pairLayouts(page(control), en)
+    assert.deepEqual(first[0].kinds, [primary])
+    assert.deepEqual(second[0].kinds.sort(), [primary, 'truncated'].sort())
+    assert.deepEqual(compareItems(first[0], second[0], phone, phone), { ...unchanged, truncation: true })
+    assert.deepEqual(inspectLayout(en.doc, phone).findings.map(f => f.kind), [primary])
+  }
+})
+
 test('manual pairs compare overlap extent and ellipsis without guessing associations from strings', () => {
   const first = page('<Button text="继续" bounds="[0,0][100,50]"/><Image bounds="[85,0][130,40]"/>')
   const second = page('<Button text="Continue…" bounds="[0,0][100,50]"/><Image bounds="[60,0][130,40]"/>')

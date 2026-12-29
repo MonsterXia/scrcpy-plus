@@ -114,15 +114,25 @@ function textFinding(node: LayoutNode, text: string, screen: Box): Finding | und
       return { kind: parent.scrollable ? 'scroll' : 'overflow', element, other: parent.element, box }
   }
   if (!contains(screen, node.box)) return { kind: 'overflow', element, box }
+  const [kind] = textIndicators(node, text)
+  if (kind) return { kind, element, box }
+}
+
+// A single-page check shows the leading hint. Comparisons also need the
+// independent clipping signal when both pages already show an ellipsis.
+export function textIndicators(node: LayoutNode, text: string) {
+  const { element } = node
+  const indicators: Finding['kind'][] = []
   const get = (name: string) => element.getAttribute(name)
   if (/(?:…|\.{3})$/.test(text) || /^(?:start|middle|end|ellipsis)$/i.test(get('ellipsize') || get('textOverflow') || ''))
-    return { kind: 'ellipsis', element, box }
+    indicators.push('ellipsis')
   // Do not guess glyph widths from the language or from character counts.
   const max = yes(get('singleLine')) ? 1 : Number(get('maxLines'))
   const lines = Math.max(Number(get('lineCount')), text.split('\n').length)
   if (['clipped', 'textClipped', 'textTruncated'].some(key => yes(get(key))) ||
       (max > 0 && lines > max) || (max === 1 && Number(get('textWidthPx')) > node.box[2]))
-    return { kind: 'truncated', element, box }
+    indicators.push('truncated')
+  return indicators
 }
 
 function ancestor(a: LayoutNode, b: LayoutNode) {

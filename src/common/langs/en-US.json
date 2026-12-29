@@ -1572,7 +1572,7 @@
   "localOrientation": "The orientations differ. Restore the original orientation and refresh, or choose another pair.",
   "localApp": "The apps differ. Return to the same page and refresh.",
   "localEmpty": "No comparable text on one of the pages. Choose a different capture.",
-  "localWrap": "Line count changed",
+  "localWrap": "Wrapping changed",
   "localPosition": "Position or size changed",
   "localTruncation": "Clipping changed",
   "localOverflow": "Overflow changed",

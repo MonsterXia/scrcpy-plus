@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { Document, Element } from '@xmldom/xmldom'
 import { androidId } from 'common/automation/workflowProject'
-import { inspectLayout, layoutNodes, type Box, type Finding, type LayoutIssue } from './layoutInspection'
+import { inspectLayout, layoutNodes, textIndicators, type Box, type Finding, type LayoutIssue } from './layoutInspection'
 
 type Size = { width: number; height: number }
 type Page = { doc: Document; image: Size; platform: 'android' | 'harmony' | 'ios' }
@@ -99,7 +99,8 @@ function analyze(page: Page) {
   }
   metadata(doc.documentElement!)
   const privateNodes = new Set<Element>()
-  for (const { element, parent, sensitive, role, visible } of nodes) {
+  for (const node of nodes) {
+    const { element, parent, sensitive, role, visible } = node
     metadata(element)
     if (sensitive || (parent && privateNodes.has(parent.element)) || /TextArea|SearchField|SearchBar/i.test(role)) {
       privateNodes.add(element)
@@ -108,7 +109,9 @@ function analyze(page: Page) {
     const text = element.getAttribute('text')
     if (!text?.trim() || /^(?:Application|Window|Screen|Root)$/i.test(role)) continue
     if (items.length >= 500) return { issue: 'limit' as const }
-    const item: Item = { element, box: visible, text, lines: lineCount(element, text), kinds: [] }
+    const item: Item = {
+      element, box: visible, text, lines: lineCount(element, text), kinds: textIndicators(node, text.trim()),
+    }
     const identifier = identity(element)
     if (identifier) {
       item.id = identifier.id
