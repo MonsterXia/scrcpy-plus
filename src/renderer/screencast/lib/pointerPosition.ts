@@ -58,7 +58,7 @@ export function framePoint(
   clamp = false,
   display: { width: number; height: number } = canvas,
 ) {
-  if (canvas.dataset?.cropEditing !== undefined ||
+  if (canvas.dataset?.cropEditing !== undefined || canvas.dataset?.cropDisplay === '' ||
     !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return null
   const layout = frameLayout(canvas)
   if (!layout) return null

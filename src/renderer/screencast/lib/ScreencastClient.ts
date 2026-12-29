@@ -119,7 +119,7 @@ export default class ScreencastClient {
   }
 
   reportFrame() {
-    return this.state === 'ready' && this.run?.painted && this.run.accepting ? this.canvas : undefined
+    return this.state === 'ready' && this.run?.painted && this.run.accepting && this.displaySize ? this.canvas : undefined
   }
 
   getCaptureStats() {
@@ -386,27 +386,32 @@ export default class ScreencastClient {
     codec: Codec, ownsFrame = () => true) {
     if (!run.accepting || !ownsFrame()) return
     const { canvas, ctx } = this
-    if (!run.painted || !this.displaySize || canvas.width !== width || canvas.height !== height) {
-      // The input surface has its own dimensions, independent of JPEG scale
-      // and of the window. Refresh them when a different frame size arrives.
+    let display = this.displaySize
+    if (!run.painted || !display || canvas.width !== width || canvas.height !== height) {
+      // Retire the old coordinate space *before* asking for the new touch
+      // grid. A slow, rejected or invalid reply must leave input suspended.
+      this.cancelGesture(run)
+      this.displaySize = null
+      if (run.painted) this.frames?.reset()
+      if (canvas.dataset) {
+        canvas.dataset.cropDisplay = ''
+        if (canvas.dataset.crop !== undefined) canvas.dataset.crop = ''
+      }
       const size = await main.getDisplaySize(this.connectKey)
       if (!run.accepting || !ownsFrame()) return
       if (!Number.isInteger(size.width) || !Number.isInteger(size.height) ||
         size.width <= 0 || size.height <= 0) return
-      if (canvas.width !== width || canvas.height !== height ||
-        this.displaySize && (size.width !== this.displaySize.width || size.height !== this.displaySize.height)) {
-        if (run.gesture?.crop !== undefined) this.cancelGesture(run)
-        // Block stale input until the crop observer restores the full view.
-        if (canvas.dataset?.crop !== undefined) canvas.dataset.crop = ''
-      }
-      if (canvas.dataset) canvas.dataset.cropDisplay = `${size.width}x${size.height}`
-      this.displaySize = size
+      display = size
     }
 
     if (canvas.width !== width) canvas.width = width
     if (canvas.height !== height) canvas.height = height
     ctx.clearRect(0, 0, width, height)
     ctx.drawImage(image, 0, 0)
+    if (!this.displaySize) {
+      this.displaySize = display
+      if (canvas.dataset) canvas.dataset.cropDisplay = `${display.width}x${display.height}`
+    }
     // A late first frame can still recover a live stream after the timeout.
     if (this.state === 'failed' || (run.codec && run.codec !== codec)) this.frames?.reset()
     this.frames?.presented()

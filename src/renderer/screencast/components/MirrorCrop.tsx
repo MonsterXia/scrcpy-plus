@@ -15,7 +15,7 @@ function geometry(canvas: HTMLCanvasElement) {
 }
 
 function available(canvas: HTMLCanvasElement) {
-  return canvas.isConnected && canvas.width > 0 && canvas.height > 0 &&
+  return canvas.isConnected && canvas.width > 0 && canvas.height > 0 && canvas.dataset.cropDisplay !== '' &&
     (canvas.dataset.unavailable === undefined ||
       (canvas.dataset.unavailable === 'false' && canvas.dataset.cropRotation !== undefined)) &&
     !canvas.closest('[data-failed="true"], [data-loading="true"]')
