@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useMemo, useState, type ReactNode } from 'react'
 import { observer } from 'mobx-react-lite'
-import type { PackageCategory, PackageFile, PackageReport } from 'common/packageAnalysis'
+import type { PackageCategory, PackageFile, PackageMetadata, PackageReport } from 'common/packageAnalysis'
 import { t } from 'common/util'
 import { summarize } from './summary'
 import Style from './PackageAnalysis.module.scss'
@@ -32,9 +32,42 @@ function describe(file: PackageFile) {
   })}</small></>
 }
 
+const Declarations = observer(function Declarations({ data }: { data: PackageMetadata }) {
+  const { declarations } = data
+  return declarations ? <Pages count={declarations.length} item={i => {
+    const { name, value } = declarations[i]
+    return <><bdi>{name}</bdi>{value && <small><bdi>{value}</bdi></small>}</>
+  }} /> : <p>{t('unknown')}</p>
+})
+
+function ipaFields(data: PackageMetadata) {
+  return [
+    [t('pkgName'), data.name], [t('pkgBundleId'), data.identifier],
+    [t('pkgVersion'), data.version], [t('pkgBuild'), data.versionCode],
+    [t('pkgIpaMin'), data.minimum],
+  ]
+}
+
+const Extensions = observer(function Extensions({ report }: { report: PackageReport }) {
+  const { extensions } = report
+  return <section data-package="extensions">
+    <h3>{t('pkgExtension')}</h3>
+    {extensions ? <Pages count={extensions.length} item={i => {
+      const { path, metadata, architectures } = extensions[i]
+      return <>
+        <strong><bdi>{path}</bdi></strong>
+        <dl>{[...ipaFields(metadata), [t('pkgIpaArch'), architectures?.join(', ')]].map(([label, value]) =>
+          <div key={label}><dt>{label}</dt><dd><bdi>{value || t('unknown')}</bdi></dd></div>)}</dl>
+        <h4>{t('pkgUsages')}</h4>
+        <Declarations data={metadata} />
+      </>
+    }} /> : <p>{t('unknown')}</p>}
+  </section>
+})
+
 export default observer(function Report({ report }: { report: PackageReport }) {
   const { metadata: data, size, files, architectures } = report
-  const { declarations } = data
+  const ipa = report.format === 'ipa'
   const { categories, libraries, largest, duplicates } = useMemo(() => summarize(files), [files])
   const [category, setCategory] = useState('')
   const [search, setSearch] = useState('')
@@ -44,7 +77,7 @@ export default observer(function Report({ report }: { report: PackageReport }) {
     resources: t('pkgResources'), assets: t('pkgAssets'), library: t('pkgLibraries'),
     code: t('pkgCode'), metadata: t('pkgMetadata'), other: t('pkgOther'),
   }
-  const fields = [
+  const fields = ipa ? [[t('pkgAppPath'), report.appPath], ...ipaFields(data)] : [
     [t('pkgName'), data.name], [t('pkgIdentifier'), data.identifier],
     [t('pkgVersion'), data.version], [t('pkgBuild'), data.versionCode],
     [t(report.format === 'apk' ? 'pkgAndroidMin' : 'pkgHapMin'), data.minimum],
@@ -54,7 +87,8 @@ export default observer(function Report({ report }: { report: PackageReport }) {
     [t('pkgModuleType'), data.moduleType], [t('pkgDeviceTypes'), data.devices?.join(', ')],
   )
   const notice = report.notice && {
-    missing: t('pkgHapMissing'), legacy: t('pkgHapLegacy'), incomplete: t('pkgHapIncomplete'),
+    missing: t(ipa ? 'pkgIpaMissing' : 'pkgHapMissing'), legacy: t('pkgHapLegacy'),
+    incomplete: t(ipa ? 'pkgIpaIncomplete' : 'pkgHapIncomplete'), ambiguous: t('pkgIpaAmbiguous'),
   }[report.notice]
   return <div data-package="report" className={Style.report}>
     <section data-package="metadata">
@@ -63,10 +97,10 @@ export default observer(function Report({ report }: { report: PackageReport }) {
       <dl>{fields.map(([label, value]) => <div key={label}>
         <dt>{label}</dt><dd><bdi>{value || t('unknown')}</bdi></dd>
       </div>)}
-      <div><dt>{t('pkgAbi')}</dt><dd>{architectures.length > pageSize
+      <div><dt>{t(ipa ? 'pkgIpaArch' : 'pkgAbi')}</dt><dd>{architectures.length > pageSize
         ? <Pages count={architectures.length} item={i => <bdi>{architectures[i]}</bdi>} />
         : <bdi>{architectures.join(', ') || t('unknown')}</bdi>}</dd></div></dl>
-      <p>{t(report.format === 'apk' ? 'pkgApkSource' : 'pkgHapSource')}</p>
+      <p>{ipa ? t('pkgIpaSource') : t(report.format === 'apk' ? 'pkgApkSource' : 'pkgHapSource')}</p>
     </section>
     <section data-package="categories">
       <h3>{t('pkgBreakdown')}</h3>
@@ -80,15 +114,20 @@ export default observer(function Report({ report }: { report: PackageReport }) {
       <p>{t('pkgEntryTotals')}</p>
     </section>
     <section data-package="declarations">
-      <h3>{t('pkgPermissions')}</h3>
-      {declarations ? <Pages count={declarations.length} item={i => {
-        const { name, value } = declarations[i]
-        return <><bdi>{name}</bdi>{value && <small><bdi>{value}</bdi></small>}</>
-      }} /> : <p>{t('unknown')}</p>}
+      <h3>{t(ipa ? 'pkgUsages' : 'pkgPermissions')}</h3>
+      <Declarations data={data} />
     </section>
+    {ipa && <Extensions report={report} />}
+    {report.frameworks && <section data-package="frameworks">
+      <h3>{t('pkgFrameworks')}</h3>
+      <Pages count={report.frameworks.length} item={i => <bdi>{report.frameworks?.[i]}</bdi>} />
+    </section>}
     <section data-package="libraries">
       <h3>{t('pkgLibraries')}</h3>
-      <Pages count={libraries.length} item={i => describe(libraries[i])} />
+      <Pages count={libraries.length} item={i => <>
+        {describe(libraries[i])}
+        {ipa && <small>{t('pkgIpaArch')} · {libraries[i].architectures?.join(', ') || t('unknown')}</small>}
+      </>} />
     </section>
     <section data-package="largest">
       <h3>{t('pkgLargest')}</h3>

@@ -48,6 +48,7 @@
   ul { list-style: none; padding: 0; min-width: 0; }
   li { padding-block: 8px; border-bottom: 1px solid var(--workspace-line); gap: 2px; }
   small { font-size: 12px; }
+  small bdi { white-space: pre-wrap; }
   strong { color: var(--workspace-accent); }
 }
 

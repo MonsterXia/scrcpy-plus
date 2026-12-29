@@ -4,6 +4,7 @@ import type { AnalysisResult, PackageCategory } from 'common/packageAnalysis'
 import { scanArchive, type ScannedEntry } from './archive'
 import { parseApk } from './apk'
 import { hapCategory, parseHap } from './hap'
+import { ipaCapture, ipaReport } from './ipa'
 
 function apkCategory(path: string): PackageCategory {
   if (path.startsWith('res/') || path === 'resources.arsc') return 'resources'
@@ -32,10 +33,12 @@ export async function analyzePackage(file: string, signal: AbortSignal): Promise
   if (typeof file !== 'string' || !isAbsolute(file) || /^[\\/]{2}/.test(file))
     return { error: 'unsupported' }
   const format = extname(file).slice(1).toLowerCase()
-  if (format !== 'apk' && format !== 'hap') return { error: 'unsupported' }
+  if (format !== 'apk' && format !== 'hap' && format !== 'ipa') return { error: 'unsupported' }
   try {
-    const { size, entries } = await scanArchive(file, signal, (path, length) => capture(format, path, length))
+    const { size, entries } = await scanArchive(file, signal,
+      format === 'ipa' ? ipaCapture : (path, length) => capture(format, path, length))
     signal.throwIfAborted()
+    if (format === 'ipa') return { report: await ipaReport(size, entries, signal) }
     const details = format === 'apk' ? apkDetails(entries) : parseHap(entries)
     const native = format === 'apk' ? /^lib\/([^/]+)\/[^/]+\.so$/ : /^libs\/([^/]+)\/[^/]+\.so$/
     const category = format === 'apk' ? apkCategory : hapCategory
