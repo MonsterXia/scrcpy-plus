@@ -35,3 +35,9 @@ shutdown, timeouts and resource cleanup:
 Added by Scrcpy Plus to read application metadata for the desktop panel:
 
   server/src/main/java/com/genymobile/scrcpy/WorkspaceApps.java
+
+Scrcpy Plus modified the controller and added single-finger cleanup
+to cancel unfinished touch input when the control channel ends:
+
+  server/src/main/java/com/genymobile/scrcpy/control/Controller.java
+  server/src/main/java/com/genymobile/scrcpy/control/FingerTouch.java

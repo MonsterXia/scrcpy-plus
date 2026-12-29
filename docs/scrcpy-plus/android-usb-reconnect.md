@@ -13,6 +13,7 @@
 - [设备清单](../../src/main/lib/devices/index.ts) 先标记身份冲突，再逐个核对原投屏。单次枚举失败无法证明手机离线，也不计入连续的就绪记录。只有 [稳定且唯一的标识](../../src/common/deviceIdentity.ts) 能参与恢复。同型号的其他序列号不会接管原窗口。冲突、临时标识、来源或描述变化后，请重新选择。
 - [Android 连接](../../src/main/lib/devices/android.ts) 区分直接 USB 和已有本机 ADB 提供的 USB 传输。按序列号、连接来源、设备名称、型号、品牌和可用描述符核对身份。只要同时可见原生 USB 信息，即使投屏使用 ADB，也要核对厂商及产品 ID。[本机 ADB 客户端](../../src/main/lib/devices/androidServer.ts) 验证型号、产品、设备描述和本次所选传输 ID。新的连接代次必须与旧代次不同且连续两次一致。不会切换到[无线 Android](android-wireless-mirroring.md)。
 - [原生窗口](../../src/main/window/nativeMirror.ts) 清空旧帧和安装批次，停止声音及录制，撤销原自动化会话与租约。等待期间录制收尾的结果会送到主窗口。仅由自动化持有的窗口不参与恢复。旧后端清理完成后，应用在原视图重载[投屏页](../../src/renderer/native-mirror/App.tsx)，重新创建解码器、控制通道和帧确认。延迟的旧手势、画面和回执无权操作新连接。
+- 若按住屏幕时断线，[旧控制器](../../vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/Controller.java)在接收线程退出时尝试取消本次已接受但尚未结束的[单指触摸](../../vendor/scrcpy-server/server/src/main/java/com/genymobile/scrcpy/control/FingerTouch.java)。取消作用于原显示屏，不会补发可能触发点击的抬起，也不会交给新连接重试。若设备强行终止进程或拒绝注入，取消可能无法送达。
 - 设备清单不能鉴别两个刻意复用全部标识和描述的硬件。若手机使用不可靠的序列号，请取消等待并手动确认。断连后无法确认旧传输时，应用不会在替代设备执行临时文件清理。
 
 ## 离线验证
@@ -44,6 +45,10 @@ node --test --test-concurrency=1 test/android-local-server.test.cjs test/plus-de
 ```sh
 node --test --test-name-pattern "a wireless selection observing|USB wait keeps|wireless recheck" test/plus-devices.test.cjs
 ```
+
+### Android 16 模拟器
+
+[隔离模拟器记录](android-avd-checks.md)补充了独立窗口重连、按住断开、首帧前阻止输入、取消等待和无线复查期间出现重复序列号的结果。有 JDK 时，运行 `node --test test/android-finger-touch.test.cjs` 可在 JVM 上复核注入拒绝、正常松手、不同控制器隔离和取消异常。
 
 ## 待授权真机复核
 

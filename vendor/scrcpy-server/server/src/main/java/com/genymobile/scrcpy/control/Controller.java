@@ -1,4 +1,5 @@
 package com.genymobile.scrcpy.control;
+// Modified by Scrcpy Plus to cancel an unfinished finger gesture when the control channel ends.
 
 import com.genymobile.scrcpy.AndroidVersions;
 import com.genymobile.scrcpy.AsyncProcessor;
@@ -91,6 +92,7 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     private final Object displayDataAvailable = new Object(); // condition variable
 
     private long lastTouchDown;
+    private final FingerTouch fingerTouch = new FingerTouch();
     private final PointersState pointersState = new PointersState();
     private final MotionEvent.PointerProperties[] pointerProperties = new MotionEvent.PointerProperties[PointersState.MAX_POINTERS];
     private final MotionEvent.PointerCoords[] pointerCoords = new MotionEvent.PointerCoords[PointersState.MAX_POINTERS];
@@ -229,6 +231,11 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 Ln.e("Controller error", e);
             } finally {
                 Ln.d("Controller stopped");
+                try {
+                    fingerTouch.cancel();
+                } catch (RuntimeException e) {
+                    Ln.w("Could not cancel unfinished finger gesture", e);
+                }
                 if (uhidManager != null) {
                     uhidManager.closeAll();
                 }
@@ -513,7 +520,7 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
 
         MotionEvent event = MotionEvent.obtain(lastTouchDown, now, action, pointerCount, pointerProperties, pointerCoords, 0, buttons, 1f, 1f,
                 DEFAULT_DEVICE_ID, 0, source, 0);
-        return Device.injectEvent(event, targetDisplayId, Device.INJECT_MODE_ASYNC);
+        return fingerTouch.inject(event, pointerId, targetDisplayId);
     }
 
     private boolean injectScroll(Position position, float hScroll, float vScroll, int buttons) {

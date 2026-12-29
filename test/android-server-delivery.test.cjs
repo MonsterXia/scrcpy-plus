@@ -154,10 +154,10 @@ test('every modified or added server file identifies the change at the top and i
   const { checkChangeNotices } = await import('../script/check-android-server-delivery.mjs')
   const base = 'src/main/java/com/genymobile/scrcpy/'
   const modified = ['build_without_gradle.sh', ...[
-    'Server', 'audio/AudioDirectCapture', 'device/DesktopConnection', 'video/CameraCapture', 'video/SurfaceEncoder',
+    'Server', 'audio/AudioDirectCapture', 'control/Controller', 'device/DesktopConnection', 'video/CameraCapture', 'video/SurfaceEncoder',
   ].map(name => base + name + '.java')]
-  const added = base + 'WorkspaceApps.java'
-  const changed = [...modified, added].sort()
+  const added = [base + 'WorkspaceApps.java', base + 'control/FingerTouch.java']
+  const changed = [...modified, ...added].sort()
   const patch = {
     before: Object.fromEntries(modified.map(name => [name, 'old'])),
     after: Object.fromEntries(changed.map(name => [name, 'new'])),
@@ -165,14 +165,14 @@ test('every modified or added server file identifies the change at the top and i
   }
   const notices = checkChangeNotices(vendor, patch)
   assert.deepEqual(Object.keys(notices), changed)
-  assert.match(notices[added], /^Added by Scrcpy Plus/)
+  for (const name of added) assert.match(notices[name], /^Added by Scrcpy Plus/)
   const copy = temporary(t)
   for (const name of changed) {
     const file = 'server/' + name
     write(copy, file, fs.readFileSync(path.join(vendor, file)))
   }
   const inspect = () => checkChangeNotices(copy, patch)
-  write(copy, 'ATTRIBUTION.txt', attribution.replace('  server/' + added, '  server/' + modified[0]))
+  write(copy, 'ATTRIBUTION.txt', attribution.replace('  server/' + added[0], '  server/' + modified[0]))
   assert.throws(inspect, /attribution paths/)
   write(copy, 'ATTRIBUTION.txt', attribution)
   for (const name of changed) {
