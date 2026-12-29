@@ -14,6 +14,13 @@ module.exports = async function assertions({ page, app, act, capture, audit, tar
   const accept = row.locator('[data-action="flow-accept-assertion"]')
   const reject = row.locator('[data-action="flow-reject-assertion"]')
   const copy = await isolatedCopy(page, act)
+  // The preceding multi-checkpoint scene finishes in English with the light theme.
+  await act(page.locator('aside [data-action="settings"]'))
+  const settings = page.locator('#panel-settings[aria-hidden="false"] [data-settings]')
+  await act(settings.getByRole('combobox', { name: 'Language' }), 'selectOption', 'zh-CN')
+  await act(settings.getByRole('combobox', { name: '主题' }), 'selectOption', 'dark')
+  await page.locator('[data-workspace][data-theme="dark"]').waitFor()
+  await act(page.locator('[data-navigation="devices"]'))
   const prefix = {
     version: 1,
     project: {
@@ -64,7 +71,6 @@ module.exports = async function assertions({ page, app, act, capture, audit, tar
   assert.equal(await text.inputValue(), 'Ready Android')
 
   await act(page.locator('aside [data-action="settings"]'))
-  const settings = page.locator('#panel-settings[aria-hidden="false"] [data-settings]')
   await act(settings.getByRole('combobox', { name: '语言' }), 'selectOption', 'en-US')
   await act(settings.getByRole('combobox', { name: 'Theme' }), 'selectOption', 'light')
   await page.locator('[data-workspace][data-theme="light"]').waitFor()

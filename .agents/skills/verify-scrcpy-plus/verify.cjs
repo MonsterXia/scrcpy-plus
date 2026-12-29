@@ -21,6 +21,16 @@ const targets = [
   { key: 'android:locked', name: 'Locked fixture', brand: 'Samsung', platform: 'android', state: 'unauthorized' },
 ].map(device => ({ ...device, transport: 'usb' }))
 
+function inventoryFor(feature, scene) {
+  if (feature === 'merged-video') return mergedVideo.targets
+  if (feature === 'comparison') return comparison.targets
+  if (feature === 'workflows' && scene === 'multi-checkpoint') return [
+    ...targets.slice(0, 2),
+    { key: 'harmony-demo', name: 'Harmony fixture', platform: 'harmony', state: 'ready', transport: 'usb', connectionGeneration: 1 },
+  ]
+  return ['overview', 'mirrors', 'workflows'].includes(feature) ? targets : []
+}
+
 // Run inside the temporary Electron package. Install the external device
 // boundary before the first discovery, as in script/check-ui-grid.mjs.
 function boot() {
@@ -28,7 +38,7 @@ function boot() {
   const feature = process.env.PLUS_VERIFY_FEATURE
   assert.equal(process.env.SCRCPY_PLUS_PROFILE, path.join(app.getAppPath(), 'profile'))
   assert.ok(feature && Number(process.env.OHOS_HDC_SERVER_PORT) > 0)
-  const inventory = feature === 'merged-video' ? mergedVideo.targets : feature === 'comparison' ? comparison.targets : ['overview', 'mirrors', 'workflows'].includes(feature) ? targets : []
+  const inventory = inventoryFor(feature, process.env.PLUS_VERIFY_SCENE)
   const audit = { discoveries: 0, details: [], commands: [] }
   globalThis.verification = audit
   const handlers = {
@@ -218,7 +228,7 @@ async function doctor(run, expectedPanel) {
   await page.locator('[aria-current="page"][aria-controls="panel-' + expectedPanel + '"]').waitFor()
   if (expectedPanel === 'devices') {
     const panel = page.locator('#panel-devices [data-mirror-workspace]')
-    const expected = run.feature === 'merged-video' ? mergedVideo.targets.map(t => t.key) : run.feature === 'comparison' ? comparison.targets.map(t => t.key) : ['overview', 'mirrors', 'workflows'].includes(run.feature) ? targets.map(t => t.key) : []
+    const expected = inventoryFor(run.feature, run.scene).map(t => t.key)
     await waitFor(async () => (await panel.locator('[data-device-row]').count()) === expected.length, 'device rows')
     const keys = await panel.locator('[data-device-row]').evaluateAll(rows => rows.map(row => row.dataset.deviceRow))
     assert.deepEqual(keys, expected)
@@ -263,7 +273,8 @@ async function withWindow(run, panel, drive, readyName = 'ready-' + panel) {
   const { _electron } = require('playwright-core')
   const { closeOwnedApplication } = await import('../../../script/lib/live-probe-lifecycle.mjs')
   const { feature, report, scratch, profile, hdc } = run
-  const env = { ...process.env, SCRCPY_PLUS_PROFILE: profile, PLUS_VERIFY_FEATURE: feature, PLUS_VERIFY_SCENE: run.scene ?? '',
+  const env = { ...process.env, SCRCPY_PLUS_PROFILE: profile, PLUS_VERIFY_FEATURE: feature,
+    PLUS_VERIFY_SCENE: run.scene ?? '',
     OHOS_HDC_SERVER_PORT: String(hdc.server.address().port) }
   delete env.ELECTRON_RUN_AS_NODE
   const initialPolls = report.hdcPolls
@@ -1063,7 +1074,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 }
 
 async function verify(feature) {
-  const workflowScenes = ['repair', 'coordinate-risk', 'assertion-suggestions']
+  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions']
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
   const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, groups: groups.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
@@ -1135,7 +1146,8 @@ async function verify(feature) {
           const relaunch = { action: 'relaunch', panel: 'devices', scene }
           report.steps.push(relaunch)
           const drive = require('../../../test/fixtures/automation-electron/' + scene + '.cjs')
-          await withWindow({ ...run, scene }, 'devices', context => drive({ ...context, isolatedCopy, targets }), 'ready-' + scene)
+          await withWindow({ ...run, scene }, 'devices', context =>
+            drive({ ...context, isolatedCopy, targets: inventoryFor(feature, scene) }), 'ready-' + scene)
           relaunch.completed = true
         }
       }

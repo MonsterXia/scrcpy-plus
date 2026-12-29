@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { observer } from 'mobx-react-lite'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import type { WorkflowCheckpoint } from 'common/automation/desktopWorkflow'
@@ -39,11 +39,23 @@ function Reader({ session, update }: { session: Column['session']; update: (shot
   return null
 }
 
-export const Results = observer(function Results({ selected, close, checkpoint }: {
+interface ComparisonProps {
   selected: Column['session'][]
+  checkpoint?: { index: number; shots: Stored[]; picker?: ReactNode }
+}
+
+export const Results = observer(function Results({ selected, close, checkpoint }: ComparisonProps & {
   close: () => void
-  checkpoint?: { index: number; shots: Stored[] }
 }) {
+  return <Dialog title={t('comparePages')} size="wide" closeLabel={t('close')} onDismiss={close}
+    footer={<DialogFooter><button type="button" onClick={close}>{t('close')}</button></DialogFooter>}>
+    {checkpoint?.picker && <div className={Style.tools}>{checkpoint.picker}</div>}
+    <p className={Style.hint}>{checkpoint ? t('checkpointHint', { index: checkpoint.index }) : t('comparePrivacy')}</p>
+    <Comparison key={checkpoint?.index} selected={selected} checkpoint={checkpoint} />
+  </Dialog>
+})
+
+const Comparison = observer(function Comparison({ selected, checkpoint }: ComparisonProps) {
   const [columns, setColumns] = useState<Column[]>(() => selected.map((session, i) =>
     ({ session, attempt: 0, shot: checkpoint ? checkpoint.shots[i] : { status: 'pending' } })))
   const [exporting, setExporting] = useState(false)
@@ -53,10 +65,8 @@ export const Results = observer(function Results({ selected, close, checkpoint }
   const change = (index: number, shot: Shot) => setColumns(current => current.map((column, i) =>
     i !== index ? column : { ...column, shot, attempt: column.attempt + Number(shot.status === 'pending') }))
 
-  return <Dialog title={t('comparePages')} size="wide" closeLabel={t('close')} onDismiss={close}
-    footer={<DialogFooter><button type="button" onClick={close}>{t('close')}</button></DialogFooter>}>
+  return <>
     {exporting && <ComparisonExport columns={columns} close={() => setExporting(false)} />}
-    <p className={Style.hint}>{checkpoint ? t('checkpointHint', { index: checkpoint.index }) : t('comparePrivacy')}</p>
     <ComparisonGallery failed={failed} action={
       <button type="button" disabled={!canExport} onClick={() => setExporting(true)}>{t('sheetTitle')}</button>
     } panes={columns.map(({ session, shot, attempt }, i) => ({
@@ -76,11 +86,12 @@ export const Results = observer(function Results({ selected, close, checkpoint }
           shot.status === 'cancelled' ? 'flowCancelled' :
           shot.status === 'missed' ? 'checkpointMissed' :
           shot.status === 'platform' ? 'checkpointPlatform' :
+          'reason' in shot && shot.reason === 'limit' ? 'checkpointLimit' :
           checkpoint ? 'checkpointUnavailable' : 'compareFailed')}</p>
         {!checkpoint && <button type="button" onClick={() => change(i, { status: 'pending' })}>{t('plusRetry')}</button>}
       </div>,
     }))} />
-  </Dialog>
+  </>
 })
 
 const Picker = observer(function Picker({ sessions, close }: { sessions: MirrorSession[]; close: () => void }) {

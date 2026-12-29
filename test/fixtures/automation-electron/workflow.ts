@@ -48,6 +48,8 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
       visible-to-user="true" clickable="false" password="false"/>
   </hierarchy>`
   let recordedTap = false
+  const pages = process.env.PLUS_VERIFY_SCENE === 'multi-checkpoint' ? [screen(350), screen(950), screenshot] : undefined
+  const reads = new Map<string, number>()
   ipcMain.handle('simulated-mirror', async (e, input: NativeMirrorInput) => {
     const device = owner.get(e.sender.id)
     if (!device) throw Error('Invalid simulated sender')
@@ -78,8 +80,16 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
     readCheckpoint: async (id, c) => {
       c.signal.throwIfAborted()
       audit.commands.push(['checkpoint', id])
+      let png = translatedDevices.has(id) ? shifted : screenshot
+      if (pages) {
+        const index = reads.get(id) ?? 0
+        reads.set(id, index + 1)
+        png = pages[index % pages.length]
+        if (index === 3 && id.startsWith('ios:')) c.deadline = Date.now() - 1
+        if (index === 3 && id === 'harmony-demo') throw Error('Fixture image unavailable')
+      }
       return { metadata: { ...size, generation: 1, rotation: 0, capturedAt: Date.now(), sequence: ++frame },
-        png: translatedDevices.has(id) ? shifted : screenshot }
+        png }
     },
     ready: async () => true,
     orientation: () => 'portrait',
@@ -232,6 +242,8 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
     async deviceRequest(original, event, value) {
       // Keep the real main-document owner check for every simulated request.
       await original(event, { command: 'status' })
+      if (pages && value.command === 'checkpoint-discard')
+        audit.commands.push(['discard', String(value.runId), String(value.checkpointIndex ?? 'all')])
       if (['preview-report', 'preview-issue', 'save-issue'].includes(value.command)) {
         // The simulated runner is bundled separately from the main process
         // and has its own locale. Read the same temporary profile preference.
