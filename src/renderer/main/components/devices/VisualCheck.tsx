@@ -11,6 +11,7 @@ import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { t } from 'common/util'
 import { maxVisualPixels, renderDifference } from './visualDiff'
 import { ChangeBrowser } from './ChangeBrowser'
+import { ApprovalReview } from './BaselineApproval'
 import Style from './CheckpointBaselines.module.scss'
 
 interface Pair {
@@ -26,8 +27,8 @@ function validChannel(text: string) {
   return /^\d{1,3}$/.test(text) && Number(text) <= 255
 }
 
-export const VisualCheck = observer(function VisualCheck({ saved, current, anchors, runId, frame }: Pair & {
-  runId: number; frame: number
+export const VisualCheck = observer(function VisualCheck({ saved, current, anchors, runId, frame, device, capturedAt, applied }: Pair & {
+  runId: number; frame: number; device: string; capturedAt: number; applied: (image: BaselineImage) => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [threshold, setThreshold] = useState('0.1')
@@ -41,6 +42,7 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, ancho
     tolerance: ColorTolerance; counts?: VisualCounts; cells?: number[]; changes?: Uint8Array
   }>()
   const [browsing, setBrowsing] = useState<Uint8Array>()
+  const [review, setReview] = useState(false)
   const [form, setForm] = useState(false)
   const [version, setVersion] = useState('')
   const [map, setMap] = useState(false)
@@ -77,6 +79,7 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, ancho
   const summary = counts && visualSummary(counts, threshold, saved.info.critical, true, true, anchors)
   const status = summary?.status ?? (oversized || fresh || !tolerance ? 'unavailable' : 'pending')
   const view = counts ? mode : 'pair'
+  const canApprove = summary?.complete && (counts?.changed || counts?.local?.some(area => area.changed))
   async function keep() {
     if (!counts || !summary?.complete || !validVersion(version) || busy) return
     setBusy(true)
@@ -114,6 +117,8 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, ancho
       </label>
       <button type="button" data-action="visual-areas" disabled={!counts?.changed}
         onClick={() => setBrowsing(result?.changes)}>{t('changeBrowse')}</button>
+      <button type="button" data-action="visual-approve" disabled={!canApprove}
+        onClick={() => setReview(true)}>{t('approvalOpen')}</button>
       <button type="button" data-action="visual-keep" disabled={!summary?.complete}
         onClick={() => { setForm(true); setError(undefined); setVersion(''); setMap(false); setRetained(false) }}>
         {t('visualKeep')}
@@ -143,6 +148,10 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, ancho
     {summary?.local.map((area, i) => <p key={i} data-region-verdict={area.status}
       data-control={saved.info.critical?.[i].control} data-anchor-issue={area.issue}>{area.text}</p>)}
     {fresh && retained && <small role="status">{t('visualRetained')}</small>}
+    {review && canApprove && summary && counts && result?.changes &&
+      <ApprovalReview saved={saved} current={current} changes={result.changes} device={device}
+        capturedAt={capturedAt} counts={counts} summary={summary} threshold={threshold}
+        runId={runId} frame={frame} close={() => setReview(false)} applied={applied} />}
     {fresh && browsing && browsing === result.changes && canvas.current &&
       <ChangeBrowser changes={browsing} saved={saved.png} current={current} diff={canvas.current}
         close={() => setBrowsing(undefined)} />}

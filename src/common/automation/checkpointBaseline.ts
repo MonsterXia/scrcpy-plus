@@ -2,13 +2,14 @@
 import type { PhonePlatform } from './phone'
 import type { WorkflowCheckpoint } from './desktopWorkflow'
 import type { FrameMetadata } from './frames'
+import type { VisualRecord } from './visualHistory'
 import { isRecord } from './protocol'
 import { validControlName, validRect, type ControlAnchors } from './checkpointAnchors'
 
 export type BaselineCommand =
   | { command: 'baseline-list' }
   | { command: 'baseline-read' | 'baseline-delete'; id: string }
-  | { command: 'baseline-save'; runId: number; checkpointIndex?: number; frame: number; note: string; replace?: string }
+  | { command: 'baseline-save'; runId: number; checkpointIndex?: number; frame: number; note: string; replace?: string; revision?: string }
   | { command: 'baseline-regions'; id: string; revision: string; regions: IgnoreRegion[]; critical?: CriticalRegion[] }
   | { command: 'checkpoint-discard'; runId: number; checkpointIndex?: number }
 
@@ -42,6 +43,20 @@ export interface BaselineImage extends BaselineEntry {
   info: BaselineInfo
   revision: string
   png: Uint8Array
+  approvals?: BaselineApproval[]
+}
+export interface BaselineApproval {
+  before: VisualRecord
+  reason: string
+  approvedAt: number
+  revision: string
+}
+
+export const approvalLimit = 20
+export const approvalReasonLimit = 240
+export function validApprovalReason(value: unknown): value is string {
+  return typeof value === 'string' && !!value && value.length <= approvalReasonLimit &&
+    value === value.trim() && !/\p{Cc}|\p{Zl}|\p{Zp}/u.test(value)
 }
 
 export const baselineLimit = 30

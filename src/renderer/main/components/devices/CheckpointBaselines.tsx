@@ -12,6 +12,8 @@ import Style from './CheckpointBaselines.module.scss'
 import { VisualCheck } from './VisualCheck'
 import { RegionEditor } from './RegionEditor'
 import { VisualHistoryDialog } from './VisualHistoryDialog'
+import { BaselinePreview as Preview } from './BaselinePreview'
+import { ApprovalHistory } from './BaselineApproval'
 
 const reasons = {
   missing: () => t('baselineUnavailable'),
@@ -24,18 +26,6 @@ const reasons = {
 function details({ platform, width, height, rotation, capturedAt }: Omit<BaselineInfo, 'identity' | 'index' | 'note'>) {
   return [platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'HarmonyOS',
     width + ' × ' + height, rotation + '°', new Date(capturedAt).toLocaleString()].join(' · ')
-}
-
-function Preview({ png, name, side, failed }: {
-  png: Uint8Array; name: string; side: 'saved' | 'current' | 'editor'; failed: () => void
-}) {
-  const [url, setUrl] = useState('')
-  useEffect(() => {
-    const next = URL.createObjectURL(new Blob([new Uint8Array(png)], { type: 'image/png' }))
-    setUrl(next)
-    return () => URL.revokeObjectURL(next)
-  }, [png])
-  return url ? <img data-baseline={side} src={url} alt={name} onError={failed} /> : null
 }
 
 export const CheckpointBaselines = observer(function CheckpointBaselines({ checkpoint, names, close }: {
@@ -54,6 +44,14 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
   const [broken, setBroken] = useState(false)
   const [editing, setEditing] = useState(false)
   const [history, setHistory] = useState(false)
+  const [approvals, setApprovals] = useState(false)
+  const [approved, setApproved] = useState('')
+  const approvalButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    // The comparison is remounted after approval. Focus its new history
+    // entry only after React has committed the replacement controls.
+    if (approved) approvalButton.current?.focus()
+  }, [approved])
   const [confirm, setConfirm] = useState<'replace' | 'delete'>()
   const savedPicker = useRef<HTMLSelectElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -73,6 +71,7 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
   const label = entries.find(entry => entry.id === selected)?.info?.note ?? t('baselineMissing')
 
   async function select(id: string) {
+    setApproved('')
     setSelected(id)
     setSaved(undefined)
     if (!id) return
@@ -105,7 +104,8 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
         await select(others[0]?.id ?? '')
       } else if (checkpoint && ready) {
         const { baseline } = await main.phoneWorkflow({ command: 'baseline-save', frame: Number(frame), note,
-          runId: checkpoint.runId, checkpointIndex: checkpoint.index, ...(action === 'replace' && { replace: selected }) })
+          runId: checkpoint.runId, checkpointIndex: checkpoint.index,
+          ...(action === 'replace' && { replace: selected, revision: saved?.revision }) })
         if (!baseline) throw Error()
         setEntries([{ id: baseline.id, info: baseline.info }, ...(action === 'replace' ? others : entries)])
         setSelected(baseline.id)
@@ -161,14 +161,24 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
             : row && !match && <p>{t('baselineUnavailable')}</p>}
         </section>}
       </div>
-      {match === 'compatible' ? saved && current && checkpoint && <div inert={writing} data-baseline-match={match} title={t('baselineCompatible')}>
-        <VisualCheck key={[checkpoint.runId, checkpoint.index, frame, saved.id].join(':')}
-          saved={saved} current={current.png} anchors={row?.anchors} runId={checkpoint.runId} frame={Number(frame)} />
+      {match === 'compatible' ? saved && current && checkpoint && row && <div inert={writing} data-baseline-match={match} title={t('baselineCompatible')}>
+        <VisualCheck key={[checkpoint.runId, checkpoint.index, frame, saved.id, saved.approvals?.length].join(':')}
+          saved={saved} current={current.png} anchors={row.anchors} runId={checkpoint.runId} frame={Number(frame)}
+          device={names.get(row.device) ?? t('baselineChoose')} capturedAt={current.metadata.capturedAt}
+          applied={next => {
+            setSaved(next)
+            setEntries(entries.map(item => item.id === next.id ? { id: next.id, info: next.info } : item))
+            setNote('')
+            setApproved(next.revision)
+          }} />
       </div> : match && row?.shot.status !== 'platform' && <p role="status" data-visual-verdict="unavailable"
         data-baseline-match={match}>{row && 'reason' in row.shot && row.shot.reason === 'generation'
           ? t('anchorGeneration') : reasons[match]()}</p>}
       {full && <p>{t('baselineLimit', { count: baselineLimit })}</p>}
+      {saved && approved === saved.revision && <p role="status">{t('approvalSaved')}</p>}
       <div className={Style.actions}>
+        {!!saved?.approvals?.length && <button type="button" data-action="baseline-approvals" ref={approvalButton}
+          disabled={pending} onClick={() => setApprovals(true)}>{t('approvalHistory')}</button>}
         {saved && <button type="button" data-action="baseline-regions" disabled={pending}
           onClick={() => setEditing(true)}>{t('regionTitle', {
             ignored: saved.info.regions?.length ?? 0, critical: saved.info.critical?.length ?? 0,
@@ -180,7 +190,7 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
           </label>
           <button type="button" data-action="baseline-save" disabled={!ready || full}
             onClick={() => void update('save')}>{t('baselineSave')}</button>
-          {selected && <button type="button" data-action="baseline-replace" disabled={!ready}
+          {selected && <button type="button" data-action="baseline-replace" disabled={!ready || match !== 'compatible'}
             onClick={() => setConfirm('replace')}>{t('baselineReplace')}</button>}
         </>}
         {selected && <button type="button" data-action="baseline-delete" disabled={pending}
@@ -188,6 +198,7 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
       </div>
     </div>
     {history && <VisualHistoryDialog close={() => setHistory(false)} />}
+    {approvals && saved?.approvals && <ApprovalHistory entries={saved.approvals} close={() => setApprovals(false)} />}
     {editing && saved && <RegionEditor saved={saved} close={() => setEditing(false)} applied={next => {
       setSaved(next)
       setEntries(entries.map(item => item.id === next.id ? { id: next.id, info: next.info } : item))

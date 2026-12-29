@@ -198,6 +198,7 @@ export interface WorkflowResponse {
   repair?: RepairPreview
   baselines?: BaselineEntry[]
   baseline?: BaselineImage
+  approvalToken?: string
   visuals?: (VisualRecord & { replaced: boolean })[]
   visualPreview?: { html: string; token: string }
   retained?: boolean

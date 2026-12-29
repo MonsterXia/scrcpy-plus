@@ -161,12 +161,16 @@ export class DesktopWorkflow {
           const step = discardStep(value)
           if (this.checkpoints && value.runId === this.checkpoints.runId) {
             this.reviews.discard(step)
+            this.visuals?.discardApproval(step)
             if (step !== undefined) this.checkpoints.groups.delete(step)
             if (step === undefined || !this.checkpoints.groups.size) this.checkpoints = undefined
           }
           return {}
         }
         case 'visual-keep':
+        case 'visual-approval-preview':
+        case 'visual-approve':
+        case 'visual-approval-cancel':
         case 'visual-list':
         case 'visual-delete':
         case 'preview-visual-report':
@@ -191,10 +195,11 @@ export class DesktopWorkflow {
           await this.baselines.delete(value.id)
           return {}
         case 'baseline-save': {
-          fields(value, 'runId', 'checkpointIndex', 'frame', 'note', 'replace')
+          fields(value, 'runId', 'checkpointIndex', 'frame', 'note', 'replace', 'revision')
           const checkpoint = this.checkpoints?.get(value)
           if (!this.baselines || !checkpoint) invalid()
-          return { baseline: await this.baselines.save(checkpoint, value.frame, value.note, value.replace) }
+          return { baseline: await this.baselines.save(checkpoint, value.frame, value.note, value.replace, value.revision,
+            () => this.checkpoints?.get(value) === checkpoint) }
         }
         case 'drafts':
           fields(value)
@@ -278,6 +283,7 @@ export class DesktopWorkflow {
           this.repairs.clear()
           this.reviews.discard()
           this.analyses.discard()
+          this.visuals?.discardApproval()
           this.checkpoints = undefined
           this.exports.clear()
           const source = this.deps.recordingSource
@@ -326,6 +332,7 @@ export class DesktopWorkflow {
           const output = this.exports
           this.reviews.discard()
           this.analyses.discard()
+          this.visuals?.discardApproval()
           this.checkpoints = undefined
           output.clear()
           const checkpoints = indices.length

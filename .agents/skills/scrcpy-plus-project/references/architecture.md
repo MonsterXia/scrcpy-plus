@@ -394,6 +394,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 配置项目控件后，`checkpointControls.ts` 在 `controller.checkpointPin` 固定的会话与显示代次内，对新帧前后的前台应用、层级与方向作双重核对。iOS 的 `layout.dump` 在 `withDisplay` 时附带旋转角度。各步骤、设备只在对应 `WorkflowCheckpoint.frames[i].anchors` 与显式保存的基准里携带映射别名和投影矩形或不可用原因。绑定 `critical[].control` 必须与基准内的完整控件框相符。渲染端仅对同尺寸控件分条对齐，`checkpointAnchors.ts` 统一排除两处命中的遮罩。留存前对照本轮控件核验 `local[].position`，仅位移后的局部计数允许超出全图差异子集。
 
+`BaselineApproval.tsx` 在差异页核对旧新图、版本、变化范围和原因。主进程 `visual-approval-preview` 检查本轮帧、修订和可留存判定，返回绑定该步骤与帧的一次性标识。确认时 `visual-approve` 只接受标识，`visual-approval-cancel` 或释放该步取消授权。`checkpointBaselines.ts` 对同一目录串行写入，最终改名前再次检查原修订及运行有效性。批准时单个 `.spb` 同时提交新原图、保留的规则与最多 20 条 `approvals`，随控件移动的关键区按本轮重定位。已留存的 `.spv` 不改写。普通更换与批准不同，界面也要求修订和条件匹配，但会清空区域。
+
 `ChangeBrowser.tsx` 只在浏览时将本轮有效差异掩码的副本交给 `changeGroups.ts` 做八邻域归并。按变化面积分桶，用外接矩形同步裁剪基准、本轮和高亮画面。按 Esc 或切换比较对象会取消归并并关闭临时位图，不重新取图或写入历史。
 
 同一 IPC 的 `history`、`set-history-limit` 和 `clear-history` 由主进程 [workflowHistory.ts](../../../../src/main/automation/workflowHistory.ts) 处理。用户开启后，桌面执行结束时由主进程从本次报告生成摘要，写入独立的 `data/phone-workflow-history.json`。历史编号与运行会话编号分开，只在内存中关联本次可重跑的来源。历史记录不能授权重跑或取图。
