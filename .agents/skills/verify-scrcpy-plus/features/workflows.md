@@ -6,6 +6,7 @@
 
 - `automation-ready` 继承已选择的设备，排除未授权设备，空脚本无法运行。
 - `recording` 在模拟投屏窗口点击和键入，确认录制计数、停止、追加文字断言和文本变量。
+- `mirror-en-US-light` 检查独立的[模拟投屏窗口](../../../../test/fixtures/automation-electron/mirror.tsx)。标题栏只有一行，设备名与示例文字分开显示，底部主按钮居中且不裁切。用 Tab 在关闭、输入框和继续之间循环，再点关闭。模拟点击仍落在 1080 × 2400 屏幕的 (540, 1800)。
 - `coordinate-risk-en`、`coordinate-risk-zh` 核对回放前的坐标和方向风险、原录制建议、逐步编辑与撤销。
 - `library-saved`、`library-confirm`、`library-deleted` 保存、加载和确认删除，核对脚本库文件。
 - `invalid-script`、`script` 导入导出 JSON，拒绝错误版本，检查多台设备、并行数和运行变量。

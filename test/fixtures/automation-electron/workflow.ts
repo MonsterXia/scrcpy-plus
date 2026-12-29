@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Temporary desktop verification package only. Use the production workflow
 // engine with synthetic device I/O, never the host's USB or HDC devices.
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import * as path from 'node:path'
@@ -182,6 +182,14 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
       return { ...fields, topLeft: image.data.readUInt32BE(0) }
     },
   })
+  async function appearance() {
+    const file = path.join(scratch, 'profile', 'data', 'settings.json')
+    const settings = JSON.parse(await readFile(file, 'utf8').catch(() => '{}'))
+    const language = resolveLocale(settings.language) ?? resolveLocale(app.getLocale()) ?? 'en-US'
+    const theme = settings.theme === 'light' || settings.theme === 'dark' ? settings.theme
+      : nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+    return { language, theme }
+  }
   return {
     getMirrorSessions: () =>
       devices
@@ -189,16 +197,24 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
         .map((d) => ({ ...d, deviceKey: d.key, id: d.key, state: 'running' })),
     focusMirror: (_, key: string) => session.get(key)?.focus(),
     async showScreencast(_, key: string) {
-      if (!devices.some((d) => d.key === key) || session.has(key)) throw Error('Unexpected mirror')
+      const target = devices.find(d => d.key === key)
+      if (!target || session.has(key)) throw Error('Unexpected mirror')
       const win = new BrowserWindow({
-        width: 300,
-        height: 465,
+        width: 320,
+        height: 256,
+        frame: false,
+        transparent: true,
+        backgroundColor: '#00000000',
+        resizable: false,
+        maximizable: false,
+        show: false,
         webPreferences: {
           preload: path.join(scratch, 'mirror.cjs'),
           contextIsolation: true,
           sandbox: true,
         },
       })
+      win.setMenu(null)
       const id = win.webContents.id
       session.set(key, win)
       owner.set(id, key)
@@ -207,7 +223,11 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
         session.delete(key)
         mirrorRecording.interrupt(key)
       })
-      await win.loadFile(path.join(scratch, 'mirror.html'))
+      const platform = target.platform === 'ios' ? 'iOS' : target.platform === 'android' ? 'Android' : 'HarmonyOS'
+      await win.loadFile(path.join(scratch, 'mirror.html'), {
+        query: { ...await appearance(), device: target.name, platform },
+      })
+      if (!win.isDestroyed()) win.show()
     },
     async deviceRequest(original, event, value) {
       // Keep the real main-document owner check for every simulated request.
@@ -215,9 +235,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
       if (['preview-report', 'preview-issue', 'save-issue'].includes(value.command)) {
         // The simulated runner is bundled separately from the main process
         // and has its own locale. Read the same temporary profile preference.
-        const file = path.join(scratch, 'profile', 'data', 'settings.json')
-        const settings = JSON.parse(await readFile(file, 'utf8').catch(() => '{}'))
-        i18n.locale(resolveLocale(settings.language) ?? resolveLocale(app.getLocale()) ?? 'en-US')
+        i18n.locale((await appearance()).language)
       }
       return runner.handle(value, (html, checkLogs) => saveWorkflowReport(event.sender, html, () => {
         if (event.senderFrame !== event.sender.mainFrame) throw Error('Not the main document')
