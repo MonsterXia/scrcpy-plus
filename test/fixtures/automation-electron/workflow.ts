@@ -208,6 +208,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
       const response = runner.reviews.client({ ...params, nonce, platforms: '["android","ios"]' }, client)
       if (!('bytes' in response)) return response
       const { bytes, ...fields } = response
+      if (!bytes) throw Error('Missing simulated review frame')
       const image = PNG.sync.read(Buffer.from(bytes))
       return { ...fields, topLeft: image.data.readUInt32BE(0) }
     },

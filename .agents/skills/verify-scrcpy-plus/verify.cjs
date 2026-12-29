@@ -821,7 +821,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await capture('recording')
   await act(button('finish'))
   await flow.locator('[data-step="type"]').waitFor()
-  await Promise.all([mirror.waitForEvent('close'), act(mirror.getByRole('button', { name: 'Close' }))])
+  await Promise.all([mirror.waitForEvent('close', { timeout: 8000 }), act(mirror.getByRole('button', { name: 'Close' }))])
   const taps = require('../../../test/fixtures/automation-electron/taps.cjs')({
     page, app, flow, field, button, act, capture, audit, device, phone,
   })

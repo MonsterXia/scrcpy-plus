@@ -49,14 +49,15 @@ module.exports = async function assertions({ page, app, act, capture, audit, tar
   const [mirror] = await Promise.all([app.waitForEvent('window', { timeout: 8000 }), act(button('record'))])
   await button('finish').waitFor()
   await require('./mirror-window.cjs')({ mirror, page, capture, app }, 'zh-CN')
-  await act(mirror.getByRole('button', { name: '继续' }))
+  await mirror.getByRole('button', { name: '继续' }).press('Enter')
   await flow.getByRole('status').filter({ hasText: /· 1 步/ }).waitFor()
   await page.bringToFront()
   // Leave the recorder running across the next status poll after navigation.
   await delay(1000)
   await act(button('finish'))
   await row.waitFor()
-  await Promise.all([mirror.waitForEvent('close'), mirror.keyboard.press('Escape')])
+  // Dialog closes its window on keydown, so the page cannot receive keyup.
+  await Promise.all([mirror.waitForEvent('close', { timeout: 8000 }), mirror.keyboard.down('Escape')])
   assert.equal(await optIn.isChecked(), false)
   assert.equal(await flow.locator('[data-assertion-after]').count(), 1)
   assert.equal(await text.inputValue(), 'Ready Android')
