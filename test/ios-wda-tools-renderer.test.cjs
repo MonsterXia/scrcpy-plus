@@ -35,6 +35,8 @@ for (const locale of locales) {
       assert.equal(host.querySelector('svg').getAttribute('viewBox'), '0 0 400 600')
       assert.equal(host.querySelector('rect').getAttribute('width'), '100')
       assert.ok(host.textContent.includes(t('iosLayoutBounds', rect)))
+      await act(() => host.querySelector('[data-layout-inspect]').click())
+      assert.ok(host.textContent.includes(t('inspectEmpty')))
       await render('ios:B', 'screenshot')
       await act(() => calls[2].resolve(snapshot))
       const button = Array.from(host.querySelectorAll('button')).find(el => el.textContent === t('save'))
@@ -49,3 +51,24 @@ for (const locale of locales) {
     }
   })
 }
+
+test('iOS uses screen points and preserves each row for the local inspection overlay', () => {
+  const { iosInspection } = load('src/renderer/main/lib/iosInspection.ts')
+  const { inspectLayout } = load('src/renderer/main/lib/layoutInspection.ts')
+  const snapshot = {
+    width: 1200, height: 1800, screenWidth: 400, screenHeight: 600, png: 'test',
+    elements: [
+      { type: 'Application', depth: 0, rect: { x: 0, y: 0, width: 400, height: 600 } },
+      { type: 'StaticText', depth: 1, label: 'Heading…', rect: { x: 10.5, y: 40, width: 58, height: 30 } },
+      { type: 'SecureTextField', depth: 1, label: 'Private…', rect: { x: 10, y: 120, width: 100, height: 30 } },
+    ],
+  }
+  const { doc, image, rows } = iosInspection(snapshot)
+  const report = inspectLayout(doc, image)
+  assert.equal(report.findings.length, 1)
+  assert.equal(report.findings[0].box[0], 10.5)
+  assert.equal(rows.get(report.findings[0].element), 1)
+  assert.ok(!doc.toString().includes('Private'))
+  assert.equal(iosInspection({ ...snapshot, width: 1800 }), undefined)
+  assert.equal(iosInspection({ ...snapshot, elements: [{ ...snapshot.elements[0], depth: 2 }] }), undefined)
+})

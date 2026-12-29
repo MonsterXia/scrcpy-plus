@@ -825,6 +825,18 @@ test('a headless layout and a mirror capture use the owned WDA session and scree
   assert.equal(mirror.calls.filter(call => call.path === '/session').length, 1)
   assert.equal(mirror.calls.some(call => call.path.includes('/source')), false)
 })
+test('the iOS desktop inspector rejects a moving screen even if the rotation stays unchanged', async t => {
+  let reads = 0
+  const f = fixture(t, { source: { type: 'Application' }, screenshot: () =>
+    ++reads === 2 ? Buffer.concat([png, Buffer.from([1])]) : png })
+  const signal = new AbortController().signal
+  await assert.rejects(f.mirror.workspaceSnapshot('layout', signal, true), /screen changed/)
+  assert.equal(reads, 2)
+  const stable = await f.mirror.workspaceSnapshot('layout', signal, true)
+  assert.equal(stable.elements[0].type, 'Application')
+  assert.equal(reads, 4)
+})
+
 test('a headless capture refuses foreign WDA sessions and never deletes them', async t => {
   const f = fixture(t, { busy: true })
   await assert.rejects(f.mirror.workspaceSnapshot('layout', new AbortController().signal), /already in use/)

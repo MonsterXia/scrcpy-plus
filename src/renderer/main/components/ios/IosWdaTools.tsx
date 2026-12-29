@@ -1,19 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
 import { t } from 'common/util'
 import { PanelLoading } from '../common/loading'
 import ScreenshotEditor from '../../../components/ScreenshotEditor'
 import ScreenshotOcr from '../screenshot/ScreenshotOcr'
+import { useInspection } from '../layout/Inspection'
+import { iosInspection } from '../../lib/iosInspection'
 import Style from './IosWdaTools.module.scss'
 
-type Props = { deviceKey: string; panel: IosWdaPanel }
+type Props = { deviceKey: string; panel: IosWdaPanel; generation?: number }
 
 export default function IosWdaTools(props: Props) {
   return <SnapshotPanel key={props.deviceKey + props.panel} {...props} />
 }
 
-const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel }: Props) {
+const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel, generation }: Props) {
   const [snapshot, setSnapshot] = useState<IosWdaSnapshot>()
   const [editing, setEditing] = useState<{ frame: IosWdaSnapshot; mode: 'annotate' | 'ocr' }>()
   const [loading, setLoading] = useState(false)
@@ -27,6 +29,13 @@ const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel }: Prop
   const layout = panel === 'layout'
   const element = selected !== undefined ? snapshot?.elements?.[selected] : undefined
   const bounds = element?.rect
+  const page = useMemo(() => layout && snapshot ? iosInspection(snapshot) : undefined, [snapshot, layout])
+  const inspection = useInspection(page && !loading && !error ? { ...page, platform: 'ios' } : undefined, node => {
+    const index = page?.rows.get(node)
+    if (index === undefined) return
+    setSelected(index)
+    list.current?.children[index]?.scrollIntoView({ block: 'nearest' })
+  })
 
   const cancel = useCallback(() => {
     for (const pending of [request, saveRequest]) {
@@ -45,7 +54,7 @@ const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel }: Prop
     setLoading(true)
     setError(undefined)
     try {
-      const result = await main.iosWdaSnapshot(deviceKey, panel, id)
+      const result = await main.iosWdaSnapshot(deviceKey, panel, id, layout ? generation : undefined)
       if (request.current !== id) return
       setSnapshot(result)
       setSelected(undefined)
@@ -57,7 +66,7 @@ const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel }: Prop
         setLoading(false)
       }
     }
-  }, [deviceKey, panel])
+  }, [deviceKey, panel, generation, layout])
 
   useEffect(() => {
     mounted.current = true
@@ -103,6 +112,7 @@ const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel }: Prop
       <header className={Style.header}>
         <h1>{t(layout ? 'layout' : 'screenshot')}</h1>
         <div style={{ flexWrap: 'wrap' }}>
+          {layout && inspection.button}
           {!layout && <button type="button" title={t('markOriginal')} disabled={!snapshot || saving} onClick={() => void save()}>{t('save')}</button>}
           {!layout && <button type="button" data-action="annotate" disabled={!snapshot || loading || saving}
             onClick={() => snapshot && setEditing({ frame: snapshot, mode: 'annotate' })}>{t('markTitle')}</button>}
@@ -113,6 +123,8 @@ const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel }: Prop
             : <button type="button" className={Style.primary} onClick={() => void capture()}>{t(layout ? 'refresh' : 'recapture')}</button>}
         </div>
       </header>
+      {inspection.dialog}
+      {layout && snapshot && !page && !loading && !error && <p role="alert">{t('inspectIncomplete')}</p>}
       {editing && editing.frame === snapshot && !loading && !layout && (
         editing.mode === 'ocr'
           ? <ScreenshotOcr source={'data:image/png;base64,' + snapshot.png} dismiss={() => setEditing(undefined)} />

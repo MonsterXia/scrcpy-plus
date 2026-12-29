@@ -209,6 +209,49 @@ test('layout does not publish a hierarchy while the underlying screen changes or
   assert.ok(f.tree().hierarchy)
 })
 
+test('inspection is scoped to the displayed pair, resets on refresh and never reads extra device data', async t => {
+  const f = await fixture(t)
+  const page = '<Layout bounds="[0,0][100,200]"><Node text="More…" bounds="[20,10][90,30]"/></Layout>'
+  const button = () => f.host.querySelector('[data-layout-inspect]')
+  const decision = () => f.host.querySelector('[data-inspect-decision]')
+  assert.ok(button().disabled)
+  await complete(f, page)
+  await f.click('inspectTitle')
+  assert.ok(f.host.querySelector('[data-inspect-kind="ellipsis"]'))
+  await act(async () => {
+    decision().value = 'ignored'
+    decision().dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  await f.click('inspectLocate')
+  assert.equal(f.tree().selected, f.tree().hierarchy.documentElement.firstChild)
+  assert.equal(f.preview().selected, f.tree().selected)
+  await f.click('inspectTitle')
+  assert.equal(decision().value, 'ignored')
+  assert.equal(f.captures.length, 2)
+  assert.equal(f.dumps.length, 1)
+  await f.click('close')
+  await f.click('refresh')
+  assert.ok(button().disabled)
+  await complete(f, page)
+  await f.click('inspectTitle')
+  assert.equal(decision().value, 'pending')
+  await act(async () => runInAction(() => { f.store.toolDevice.connectionGeneration = 2 }))
+  assert.equal(f.host.querySelector('[data-inspection]'), null)
+  assert.ok(button().disabled)
+  assert.equal(f.preview().selected, null)
+  assert.deepEqual([f.saves, f.copied, f.downloaded], [[], [], []])
+})
+
+test('mismatched screen geometry is refused even after two identical screenshot reads', async t => {
+  const f = await fixture(t)
+  await complete(f, '<Layout bounds="[0,0][200,100]"><Node text="Private…" bounds="[8,5][20,20]"/></Layout>')
+  await f.click('inspectTitle')
+  const dialog = f.host.querySelector('[data-inspection]')
+  assert.match(dialog.textContent, /inspectMismatch/)
+  assert.doesNotMatch(dialog.textContent, /Private/)
+  assert.equal(dialog.querySelector('svg, select'), null)
+})
+
 test('layout IPC failure clears busy, shows retry and permits one new refresh', async (t) => {
   const f = await fixture(t)
   await f.settle(f.captures[0], new Error('offline'), true)

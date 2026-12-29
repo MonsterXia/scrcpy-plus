@@ -67,7 +67,7 @@ Scrcpy Harmony is a graphical HDC desktop tool for HarmonyOS devices, bringing t
 | Screenshots | Capture, view, and save device screenshots |
 | App management | Install and uninstall apps, inspect app details, and clear app cache or data |
 | Processes and logs | View processes, browse and filter HiLog output, and export logs |
-| Debugging tools | Interactive terminal, layout inspector, port forwarding, and WebView debugging |
+| Debugging tools | Interactive terminal, [layout and overlap checks](docs/scrcpy-plus/integration.md#检查布局), port forwarding, and WebView debugging |
 
 ### Download and installation
 

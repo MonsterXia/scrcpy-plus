@@ -218,6 +218,7 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 - `deviceLogs/DeviceLogs.tsx` 通过 `workspace.ts` 的 `deviceLogsPage` 保留旧偏好与自动化选择器使用的 `hilog` 值。打开和重启绑定代次，迟到会话关闭；暂停/恢复在 effect 中执行，隐藏页不接收记录。`@scrcpy-plus/ui-log-viewer` 对保留记录和新日志按级别、进程名称或 PID、标签及完整正文组合筛选。面板通过 `hasMatches()` 判断空结果，Android 单行预览在搜索时显示首个命中行。`logHistory.ts` 将进程标签和筛选条件映射到查看器的 `processLabel`。Android 使用 PID 的字符串形式，鸿蒙优先使用 `processName`，缺失时显示 `pid-<进程号>`。原始数值 `pid` 独立保留。`@scrcpy-plus/ui-log-viewer` 是唯一保留缓存（达到 11,000 条时移除最早 1,000 条），`snapshot` 按所选范围复制当前命中或所有完整消息。清除清空保留记录，重启重新连接并清空桌面缓冲，不清除设备日志。主文档重载、崩溃或 HDC 路由失效将撤销旧 Shell/HiLog 与正在打开的连接。右键复制取实际触发行的字面消息，避免淘汰后旧行索引错位。
 - `layout/Layout.tsx` 根据页面可用宽度（1000px阈值）在三栏与树/预览双栏之间切换；紧凑属性抽屉只有一个 Detail 实例，紧凑 resize 不覆盖三项已保存 weights。刷新串行完成截图解码与 XML 解析，按设备会话丢弃迟到结果；UiSplitPane 子元素先过滤空节点。xmldom0.9 已提供只读 children，不再写入该属性；节点变换只遍历元素。
 - 布局预览在图片解码并设定 canvas 尺寸后挂载 image viewer，卸载清除 pointer/image 回调；树支持键盘选择，属性切换保留选中。WebView 保持活动页/目标双重检查、PID变更清选择，区分错误/无目标/无匹配，动作使用当前查询结果。
+- [检查布局](../../../../docs/scrcpy-plus/integration.md#检查布局) 由 `layout/Inspection.tsx` 管理本次采集的逐项复核与原树定位。`lib/layoutInspection.ts` 校验坐标空间，按祖先、滚动视口和交集分类。Android 与鸿蒙复用 `Layout.tsx` 采集前后的截图比对。iOS 布局页通过 `ios:wdaSnapshot` 要求 `IosMirror` 在同一会话复核原图，`lib/iosInspection.ts` 将 XCTest 层级保留为屏幕点和原行号。自动化的层级读取不额外核对 PNG。
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。
 
 ## 投屏与输入链路
