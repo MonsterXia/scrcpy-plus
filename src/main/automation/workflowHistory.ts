@@ -4,7 +4,7 @@ import { invalid, isRecord } from '../../common/automation/protocol'
 import { parseIssueId } from '../../common/automation/reproduction'
 import { maxDevices, maxSteps } from '../../common/automation/workflow'
 import type { Workflow, WorkflowReport } from '../../common/automation/workflow'
-import type { WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
+import type { SavedWorkflow, WorkflowRunInfo } from '../../common/automation/desktopWorkflow'
 import { hasApplicableChecks, isAssertion, workflowVerdict } from '../../common/automation/workflowVerdict'
 import { historyLimits, outcomes, smokeStates, type SmokeRecord } from '../../common/automation/workflowHistory'
 import type { HistoryEntry, HistoryLimit, WorkflowHistory } from '../../common/automation/workflowHistory'
@@ -87,6 +87,11 @@ function readEntry(value: unknown): HistoryEntry {
     failures: value.failures.map(index => integer(index, steps, 1)),
   }
   if (value.issueId !== undefined) entry.issueId = parseIssueId(value.issueId)
+  if (value.successor !== undefined) {
+    if (typeof value.successor !== 'string' || !/^[a-f0-9]{64}$/.test(value.successor) ||
+        value.successor === entry.version) invalid()
+    entry.successor = value.successor
+  }
   if (value.retryOf !== undefined) entry.retryOf = value.retryOf === null ? null : integer(value.retryOf, id - 1, 1)
   if (value.failuresWithoutChecks !== undefined)
     entry.failuresWithoutChecks = integer(value.failuresWithoutChecks, entry.failed)
@@ -118,6 +123,36 @@ export class LocalWorkflowHistory {
     const entries = value.entries.map(readEntry)
     if (entries.some((entry, i) => i > 0 && entry.id <= entries[i - 1].id)) invalid()
     return { limit, entries }
+  }
+
+  // Keep only a digest in the opt-in history. Never infer an overwrite from
+  // a name, move, deletion or a matching number of steps. The library keeps
+  // the replaced entry at the same position and appends new scripts.
+  libraryChanged(saved: SavedWorkflow[], previous?: SavedWorkflow[]) {
+    const history = this.read()
+    if (!history.limit || !history.entries.length) return
+    const versions = saved.map(item => scriptVersion(item.script))
+    const unique = new Set(versions.filter(version => versions.indexOf(version) === versions.lastIndexOf(version)))
+    let replacement: { from: string; to: string } | undefined
+    if (previous && previous.length === saved.length) {
+      const before = previous.map(item => scriptVersion(item.script))
+      const index = before.findIndex((version, i) => version !== versions[i])
+      // If the original script is still present in a different slot, its
+      // history could belong to that copy. Do not transfer the association.
+      if (index >= 0 && previous[index].folder === saved[index].folder && previous[index].name === saved[index].name &&
+          !versions.includes(before[index]) && unique.has(versions[index]))
+        replacement = { from: before[index], to: versions[index] }
+    }
+    let changed = false
+    for (const entry of history.entries) {
+      const current = entry.successor ?? entry.version
+      if (replacement && current === replacement.from && entry.version !== replacement.to)
+        entry.successor = replacement.to
+      else if (entry.successor && !unique.has(entry.successor)) delete entry.successor
+      else continue
+      changed = true
+    }
+    if (changed) this.store.set('history', history)
   }
 
   configure(limit: unknown) {

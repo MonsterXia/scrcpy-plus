@@ -232,6 +232,17 @@ export class DesktopWorkflow {
           fields(value, 'script')
           if (!files) invalid()
           return await files.exportFile(parseWorkflow(value.script))
+        case 'regression-library': {
+          fields(value)
+          const library = workflowLibrary(this.deps.store, { command: 'list' })
+          const versions = library.saved.map(item => scriptVersion(item.script))
+          let history: WorkflowResponse['history']
+          try {
+            history = this.history?.read()
+            if (history && !history.limit) history.entries = []
+          } catch { /* An unreadable history must not block manual selection. */ }
+          return { ...library, versions, ...(history && { history }) }
+        }
         case 'history': {
           fields(value, 'script')
           if (!this.history) throw new AutomationFault('UNAVAILABLE', 'History unavailable')
@@ -274,13 +285,21 @@ export class DesktopWorkflow {
           fields(value)
           recorder.refresh()
           return { recording: recorder.status, running: this.running?.status }
-        case 'list':
         case 'save':
         case 'delete':
+        case 'delete-folder': {
+          const previous = this.history && value.command === 'save' && value.replace === true
+            ? workflowLibrary(this.deps.store, { command: 'list' }).saved : undefined
+          const library = workflowLibrary(this.deps.store, value)
+          // The library write has committed. Losing an optional suggestion
+          // must not make a successful save look as if it should be repeated.
+          try { this.history?.libraryChanged(library.saved, previous) } catch { /* Keep the original history. */ }
+          return library
+        }
+        case 'list':
         case 'edit-script':
         case 'new-folder':
         case 'edit-folder':
-        case 'delete-folder':
           return workflowLibrary(this.deps.store, value)
         case 'record': {
           fields(value, 'device', 'capacity', 'suggestAssertions')

@@ -21,6 +21,8 @@ export interface HistoryEntry extends OutcomeCounts {
   // A retry can outlive the original summary or start after retention was enabled.
   retryOf?: number | null
   version: string
+  // A later library replacement is a hint only. The run still belongs to version.
+  successor?: string
   startedAt: number
   elapsedMs: number
   steps: number

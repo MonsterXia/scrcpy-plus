@@ -98,6 +98,7 @@ export type WorkflowCommand =
   | { command: 'import-file' }
   | { command: 'export-file'; script: Workflow }
   | { command: 'history'; script?: Workflow }
+  | { command: 'regression-library' }
   | { command: 'set-history-limit'; limit: HistoryLimit }
   | { command: 'clear-history' }
   | { command: 'issue-logs'; runId: number; row: number }
@@ -211,6 +212,7 @@ export interface WorkflowResponse {
   imported?: Workflow
   history?: WorkflowHistory
   currentVersion?: string
+  versions?: string[]
   historyFailed?: boolean
   issueText?: string
   issueId?: string
