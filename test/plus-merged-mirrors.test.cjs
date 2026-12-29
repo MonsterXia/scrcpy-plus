@@ -520,6 +520,39 @@ test('spotlight skips offline tiles, preserves input and video ownership, and ne
   f.closeMergedMirrors()
 })
 
+test('presets follow keys across reverse connection order and repeated switches on the same host', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const f = fixture()
+  const [a, b, h, other] = ['android', 'android', 'harmony', 'android'].map(f.source)
+  a.heading = b.heading = { name: 'Twins' }
+  const active = [h, b, a]
+  const members = [a, h, b]
+  const grid = { layout: 'grid', deviceKeys: members.map(s => s.deviceKey) }
+  assert.equal(f.getMergedArrangement(), undefined)
+  f.showMergedMirrors(() => [...active, other])
+  const host = f.host
+  f.pane(other, { action: 'spotlight' })
+  f.showMergedMirrors(() => active, grid)
+  assert.ok(other.view.parent === other.window.contentView && !other.window.isDestroyed())
+  assert.deepEqual(f.getMergedArrangement(), grid)
+  assert.ok(a.view.rect.x === 0 && h.view.rect.x > 0 && b.view.rect.y > a.view.rect.y)
+  assert.ok(members.every(s => !s.view.webContents.role && s.view.parent === host.contentView))
+  assert.throws(() => f.showMergedMirrors(() => [a, b, b], grid))
+  assert.throws(() => f.showMergedMirrors(() => [a, b, other], grid))
+  assert.deepEqual(f.getMergedArrangement(), grid)
+  active.reverse()
+  const column = { layout: 'column', deviceKeys: grid.deviceKeys.toReversed() }
+  f.showMergedMirrors(() => active, column)
+  assert.deepEqual(f.getMergedArrangement(), column)
+  assert.ok(b.view.rect.y < h.view.rect.y && h.view.rect.y < a.view.rect.y)
+  assert.equal(f.host, host)
+  active.pop()
+  assert.equal(f.getMergedArrangement(), undefined)
+  t.mock.timers.tick(250)
+  assert.deepEqual(f.getMergedArrangement(), { layout: 'column', deviceKeys: [b.deviceKey, a.deviceKey] })
+  f.closeMergedMirrors()
+})
+
 test('a mixed row resizes continuously across the minimum toolbar width', () => {
   const { paneGeometry } = load('src/main/window/paneGeometry.ts')
   const row = paneGeometry('row', [0.5, 0.75, 1.5, 2], 0)

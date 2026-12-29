@@ -1,6 +1,6 @@
 import { screen } from 'electron'
 import type { IpcMainInvokeEvent, WebContents, WebContentsView } from 'electron'
-import type { MergedPaneRequest, PaneLayout } from 'common/mergedPane'
+import type { MergedPaneRequest, PaneArrangement, PaneLayout } from 'common/mergedPane'
 import type { MirrorHeading, MirrorPlatform } from 'common/types'
 import { mirrorTileGap as gap } from 'common/mirrorFrame'
 import { paneGeometry } from './paneGeometry'
@@ -227,9 +227,11 @@ function position() {
   })
 }
 
-function sync(initial = false, keepBounds = false) {
+interface PreparedPreset { layout: PaneLayout; members: MirrorSource[] }
+
+function sync(initial = false, keepBounds = false, preset?: PreparedPreset) {
   if (!host || host.isDestroyed()) return
-  const active = sources().filter(
+  const active = preset?.members ?? sources().filter(
     (s) => !s.window.isDestroyed() && s.window.mirrorView,
   )
   const ids = new Set(active.map((s) => s.window.id))
@@ -243,6 +245,11 @@ function sync(initial = false, keepBounds = false) {
   if (!tiles.size) {
     closeMergedMirrors()
     return
+  }
+  if (preset) {
+    // Never match a replacement by its provider order or current title.
+    manualOrder = preset.members.map(source => tiles.get(source.window.id)!)
+    layout = preset.layout
   }
   const sorted = sortedTiles()
   if (sorted.length < 2 || spotlight?.source.live?.() === false) spotlight = undefined
@@ -349,12 +356,37 @@ export function closeMergedMirrors() {
   }
 }
 
-export function showMergedMirrors(provider: () => MirrorSource[]) {
+export function getMergedArrangement(): PaneArrangement | undefined {
+  if (!getMergedMirrorWindow()) return
+  const active = sources()
+  const ordered = sortedTiles()
+  if (!ordered.length || ordered.length !== active.length || ordered.some(({ source }) =>
+    source.window.isDestroyed() || source.live?.() === false ||
+    !active.some(s => s.window === source.window && s.deviceKey === source.deviceKey))) return
+  return { layout, deviceKeys: ordered.map(t => t.source.deviceKey) }
+}
+
+function preparePreset(active: MirrorSource[], preset: PaneArrangement): PreparedPreset {
+  const byKey = new Map(active.map(s => [s.deviceKey, s]))
+  const keys = preset.deviceKeys
+  if (!keys.length || byKey.size !== active.length || keys.length !== active.length ||
+      new Set(keys).size !== keys.length || new Set(active.map(s => s.window.id)).size !== keys.length)
+    throw new Error('Mirror windows changed')
+  const members = keys.map(key => {
+    const source = byKey.get(key)
+    if (!source || source.window.isDestroyed() || !source.window.mirrorView) throw new Error('Mirror windows changed')
+    return source
+  })
+  return { layout: preset.layout, members }
+}
+
+export function showMergedMirrors(provider: () => MirrorSource[], requested?: PaneArrangement) {
+  const preset = requested && preparePreset(provider(), requested)
   arrangement = Symbol()
   spotlight = undefined
   sources = provider
   if (host && !host.isDestroyed()) {
-    sync()
+    sync(false, false, preset)
     const current = host?.presentation ?? host
     current?.show()
     current?.focus()
@@ -382,6 +414,6 @@ export function showMergedMirrors(provider: () => MirrorSource[]) {
   parent.on('close', () => detachAll(parent))
   parent.on('closed', () => detachAll(parent))
   interval = setInterval(sync, 250)
-  sync(true)
+  sync(true, false, preset)
   if (host) parent.show()
 }
