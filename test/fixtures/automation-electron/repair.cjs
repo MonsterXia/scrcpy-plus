@@ -109,4 +109,5 @@ module.exports = async function repair({ page, act, disk, capture, audit, isolat
   await act(saved('Original').locator('[data-action="flow-load"]'))
   await act(button('json'))
   assert.deepEqual(JSON.parse(await field('json').inputValue()), original)
+  await require('./waits.cjs')({ page, act, flow, field, button, device, phone, capture, audit, copy })
 }

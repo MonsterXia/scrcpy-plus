@@ -7,7 +7,7 @@ import {
   type WorkflowDraft,
 } from 'common/automation/workflowDraft'
 import { parseWorkflow, type WorkflowStep } from 'common/automation/workflow'
-import { actionNames } from 'common/automation/workflowLabels'
+import { actionNames, mappedStepSummary } from 'common/automation/workflowLabels'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
 import Style from './WorkflowDrafts.module.scss'
@@ -89,7 +89,7 @@ export const WorkflowDrafts = observer(function WorkflowDrafts({
 
 function stepDetails(step: WorkflowStep) {
   if ('control' in step)
-    return <p data-draft-locator="control">{t('flowProjectControl', { control: step.control })}</p>
+    return <p data-draft-locator="control">{mappedStepSummary(step)}</p>
   if ('label' in step)
     return (
       <dl>

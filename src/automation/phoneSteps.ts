@@ -67,14 +67,18 @@ function controlId(screen: Screen, layout: PhoneLayout, index: number) {
 
 // A project selector must be unique in the complete set of control regions.
 // The numbered list omits hidden and disabled controls and coalesces bounds.
-export function mappedControlId(screen: Screen, selector: ControlText) {
-  const { layout } = screen
-  if (!layout?.regions || layout.truncated)
-    throw new AutomationFault('UNAVAILABLE', 'Need a complete control hierarchy')
-  const matches = layout.regions.filter(node =>
+export function mappedRegions(layout: PhoneLayout, selector: ControlText) {
+  return layout.regions?.filter(node =>
     (selector.label === undefined || (!node.synthetic && node.label === selector.label)) &&
     (selector.role === undefined || node.role === selector.role),
   )
+}
+
+export function mappedControlId(screen: Screen, selector: ControlText) {
+  const { layout } = screen
+  const matches = layout && mappedRegions(layout, selector)
+  if (!layout || !matches || layout.truncated)
+    throw new AutomationFault('UNAVAILABLE', 'Need a complete control hierarchy')
   if (!matches.length) throw new AutomationFault('NOT_FOUND', 'No matching control')
   const [node] = matches
   if (matches.length !== 1 || node.duplicate)
