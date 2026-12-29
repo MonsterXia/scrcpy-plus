@@ -6,6 +6,8 @@ import { connectionKey, indexedApps, type AppDestination } from '../application/
 import { deviceLabels } from '../devices/deviceProfiles'
 import { platformNames } from './DeviceSwitcher'
 import { pageLabel } from './pageLabel'
+import { findGuides } from './searchGuides'
+import { guideTopic, type GuideTopic } from './guideTopics'
 
 interface SearchScope extends DeviceDiscovery { includeSystem: boolean }
 
@@ -16,6 +18,7 @@ export interface SearchResult {
   page: WorkspacePage
   device?: ITarget
   app?: AppDestination
+  guide?: GuideTopic
 }
 
 function available(device: ITarget, { targets, errors }: DeviceDiscovery) {
@@ -57,6 +60,23 @@ export function searchResults(discovery: SearchScope, query: string) {
       results.push({ id: JSON.stringify([connection, 'app', app.user, app.id]), page: 'application',
         title: app.name, detail: owner + ' · ' + app.id, app: { ...app, connection }, device })
     }
+  }
+  // Preserve the existing order and identities for tools, devices and apps.
+  for (const key of findGuides(query)) {
+    const guide = guideTopic(key)
+    const { page, title } = guide
+    const category = t('searchGuideCategory')
+    if (key === 'ports' || key === 'remote') {
+      const start = results.length
+      for (const { device, detail } of labels.values()) {
+        if (device.platform !== 'harmony' || device.state !== 'ready' || !available(device, discovery)) continue
+        results.push({ id: JSON.stringify(['guide', key, connectionKey(device)]), device, page, title,
+          detail: category + ' · ' + platformNames.harmony + ' · ' + detail, guide: { ...guide, target: key } })
+      }
+      if (results.length !== start) continue
+    }
+    results.push({ id: JSON.stringify(['guide', key]), guide, page, title,
+      detail: guide.target ? category + ' · ' + pageLabel(page, false, false) : category })
   }
   return results
 }
