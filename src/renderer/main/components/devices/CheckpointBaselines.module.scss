@@ -8,8 +8,9 @@
   select, input { width: 100%; min-width: 0; }
   small { display: block; margin-top: 4px; }
   [role='alert'], [data-visual-verdict='unavailable'], [data-visual-verdict='fail'],
+  [data-global-verdict='fail'], [data-region-verdict='fail'], [data-region-verdict='unavailable'],
   [data-action='baseline-delete'] { color: var(--workspace-danger); }
-  [data-visual-verdict='pass'] { color: var(--workspace-success); }
+  [data-visual-verdict='pass'], [data-global-verdict='pass'], [data-region-verdict='pass'] { color: var(--workspace-success); }
   &:has([data-visual-mode]) {
     --visual-height: clamp(128px, 100vh - 536px, 440px);
     gap: 6px;
@@ -65,6 +66,7 @@
   padding: 8px 10px;
   background: var(--workspace-bg);
   border-radius: 8px;
+  p { margin: 0; }
   canvas {
     width: 100%;
     height: var(--visual-height);

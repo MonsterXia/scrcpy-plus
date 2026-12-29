@@ -59,7 +59,7 @@ function failedStep(error: unknown): Pick<StepReport, 'code' | 'message' | 'outc
 export async function runWorkflow(run: WorkflowRun, options: ScriptOptions): Promise<WorkflowReport> {
   const { requestFor, platforms = phonePlatforms, annotate, ids } = options
   let targets: Map<string, WorkflowTarget> | undefined
-  if (run.script.steps.some(step => 'app' in step || 'control' in step)) {
+  if (run.requireAssertions || run.script.steps.some(step => 'app' in step || 'control' in step)) {
     const start = Date.now()
     const plan = await preflightProject(run, platforms, requestFor(run.devices[0]), {
       ...createPhoneIdentity('workflow'), signal: options.signal, deadline: options.deadline,

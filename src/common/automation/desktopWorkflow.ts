@@ -124,6 +124,7 @@ export type WorkflowCommand =
       groupConnections?: string[]
       script: Workflow
       parallelism: number
+      requireAssertions?: boolean
       captureFailures?: boolean
       performance?: WorkflowSelection[]
       checkpoint?: number

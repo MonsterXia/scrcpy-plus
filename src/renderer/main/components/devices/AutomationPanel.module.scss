@@ -95,6 +95,14 @@
   gap: 8px;
 }
 .bar {
+  label.strict {
+    margin-inline-start: auto;
+    gap: 6px;
+    cursor: pointer;
+    input {
+      accent-color: var(--workspace-accent);
+    }
+  }
   label {
     display: flex;
     align-items: center;

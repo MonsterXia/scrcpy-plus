@@ -176,9 +176,9 @@ export class DesktopWorkflow {
           if (!this.baselines) invalid()
           return { baseline: await this.baselines.read(value.id) }
         case 'baseline-regions':
-          fields(value, 'id', 'revision', 'regions')
+          fields(value, 'id', 'revision', 'regions', 'critical')
           if (!this.baselines) invalid()
-          return { baseline: await this.baselines.updateRegions(value.id, value.revision, value.regions) }
+          return { baseline: await this.baselines.updateRegions(value.id, value.revision, value.regions, value.critical) }
         case 'baseline-delete':
           fields(value, 'id')
           if (!this.baselines) invalid()
@@ -297,7 +297,7 @@ export class DesktopWorkflow {
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets',
+          fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets', 'requireAssertions',
             'parallelism', 'captureFailures', 'checkpoint', 'retryOf', 'groupConnections', 'performance')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status || this.comparison.busy) throw new AutomationFault('BUSY', 'Busy')

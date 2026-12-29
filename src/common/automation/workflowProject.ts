@@ -2,6 +2,7 @@
 import { invalid, isRecord } from './protocol'
 import { appliesTo, phonePlatforms, type PhonePlatform } from './phone'
 import type { Workflow } from './workflow'
+import { hasApplicableChecks } from './workflowVerdict'
 
 export type AppMapping = Partial<Record<PhonePlatform, string>>
 export type ControlText = { label: string; role?: string } | { role: string; label?: string }
@@ -13,7 +14,7 @@ export interface WorkflowProject {
 }
 export interface ProjectIssue {
   device: string
-  reason: 'missing-app' | 'unsupported'
+  reason: 'missing-app' | 'missing-assertion' | 'unsupported'
   key?: string
 }
 
@@ -141,4 +142,14 @@ export function missingMappings(script: Workflow, platform: PhonePlatform) {
   return [...new Set(script.steps.flatMap(step =>
     'app' in step && appliesTo(step, platform) && !mappedApp(script.project, step.app, platform) ? [step.app] : [],
   ))]
+}
+
+// Both the editor's preview and the service snapshot check the same selection.
+export function workflowRequirements(
+  script: Workflow, device: string, platform: PhonePlatform, requireAssertions = false,
+): ProjectIssue[] {
+  const issues: ProjectIssue[] = missingMappings(script, platform).map(key => ({ device, key, reason: 'missing-app' }))
+  if (requireAssertions && !hasApplicableChecks({ platform }, script.steps))
+    issues.push({ device, reason: 'missing-assertion' })
+  return issues
 }

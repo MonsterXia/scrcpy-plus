@@ -7,6 +7,7 @@ const path = require('node:path')
 const load = require('./helpers/load-automation.cjs')
 const { parseDraft } = load('src/common/automation/workflowDraft.ts')
 const { isAssertion } = load('src/common/automation/workflowVerdict.ts')
+const { workflowRequirements } = load('src/common/automation/workflowProject.ts')
 const { automationTools } = load('src/mcp/workflowTools.ts')
 const { selectScripts, writeProject, readProject } = load('src/main/automation/projectFiles.ts')
 const { runCli } = load('src/cli/index.ts', { '../automation/phoneClient': { phoneClient: assert.fail } })
@@ -20,6 +21,9 @@ const script = {
 
 test('view access permits a mapped wait in scripts and drafts, without granting input or verifying an assertion', () => {
   assert.equal(isAssertion(wait), false)
+  assert.deepEqual(workflowRequirements(script, 'fixture', 'ios', true), [
+    { device: 'fixture', reason: 'missing-assertion' },
+  ])
   assert.deepEqual(parseDraft(script, ['view']), script)
   assert.throws(() => parseDraft(script, ['input']), { code: 'UNAUTHORIZED' })
   const tap = { action: 'tap', control: wait.control }

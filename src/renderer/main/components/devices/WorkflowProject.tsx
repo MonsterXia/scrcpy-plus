@@ -142,7 +142,7 @@ export const ProjectIssues = observer(function ProjectIssues({
         <div key={index}>
           {reason === 'missing-app'
             ? t('flowProjectMissing', { device: name(device), app: key })
-            : t('flowProjectUnsupported', { device: name(device) })}
+            : t(reason === 'missing-assertion' ? 'flowMissingAssertion' : 'flowProjectUnsupported', { device: name(device) })}
         </div>
       ))}
     </div>
