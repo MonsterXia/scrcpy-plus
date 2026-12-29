@@ -10,7 +10,7 @@ const vendor = 'vendor/scrcpy-server'
 const digest = file => sha256(fs.readFileSync(file))
 const fingerprint = files => sha256(JSON.stringify(files))
 const upstreamTree = '3b2e355ffcab2fa8ebe8382c1b8287066511e749b514462ba111bad84f7ff739'
-const vendorTree = '1b284ebc72bbdda5f1d5749a07742c06351510f5ca473acb23efba124ad488a2'
+const vendorTree = '57fee58bd8fc2c6bfbfe0aba0accd0f7b3ef348aa20140f036ffe18483a2c274'
 
 // Git archive and the working copy may have different executable bits on Windows.
 // Hash the sorted POSIX paths and exact contents of all regular files.
