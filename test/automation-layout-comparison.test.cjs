@@ -192,3 +192,123 @@ test('cancel and window reset discard late replies, leaving no operation or sess
     assert.equal((await f.compare()).comparison[0].cells.confirm.status, 'found')
   }
 })
+
+function entries(f, changes = {}) {
+  const { devices, connections, requestId } = f.request
+  const order = { app: 'orders', anchor: 'detail', controls: {
+    confirm: { platforms },
+    cancel: { platforms, exceptions: ['harmony'] },
+    refund: { platforms: ['android', 'ios'] },
+  } }
+  const history = { app: 'orders', anchor: 'refund', controls: { confirm: { platforms: ['android'] } } }
+  return f.desktop.handle({
+    command: 'check-entries', requestId, devices, connections, page: 'order',
+    project: {
+      ...project, controls: { ...project.controls, refund: all({ label: 'Refund' }) },
+      entries: { order, history },
+    },
+    ...changes,
+  })
+}
+
+test('entry checks use one read per device and project only applicable aliases, even in different orientations', async () => {
+  const f = fixture({ intercept(op, platform) {
+    if (op === 'layout.dump' && platform === 'harmony') return hierarchy(platform, true)
+  } })
+  const { comparison } = await entries(f)
+  assert.deepEqual(comparison.map(p => p.device), f.request.devices)
+  assert.deepEqual(comparison.map(p => p.orientation), ['portrait', 'landscape', 'portrait'])
+  assert.deepEqual(comparison.map(p => p.cells.confirm.label), ['Confirm', 'Confirm', 'Place order'])
+  // The renderer applies the saved exception only to a proven absence.
+  assert.deepEqual(comparison.map(p => p.cells.cancel.status), ['found', 'missing', 'found'])
+  assert.deepEqual(comparison.map(p => p.cells.refund?.status), ['missing', undefined, 'missing'])
+  assert.doesNotMatch(JSON.stringify(comparison), /unrelated|resource-id|Order details|hierarchy|bytes/)
+  assert.deepEqual(f.commands.sort(), [
+    ...Array(6).fill('apps.top'), ...Array(3).fill('devices.list'), ...Array(3).fill('layout.dump'),
+  ])
+})
+
+test('a missing landmark affects only that page and unrelated platforms are not read', async () => {
+  const calls = []
+  const f = fixture({ intercept(op, platform) {
+    if (platform) calls.push([op, platform])
+  } })
+  const { comparison } = await entries(f, { page: 'history' })
+  assert.deepEqual(comparison.map(p => p.cells), [
+    { confirm: { status: 'verify', reason: 'page' } }, {}, {},
+  ])
+  assert.deepEqual(calls, [['apps.top', 'android'], ['layout.dump', 'android'], ['apps.top', 'android']])
+  const same = await entries(f, {
+    devices: f.request.devices.slice(0, 1), connections: f.request.connections.slice(0, 1),
+  })
+  assert.equal(same.comparison.length, 1)
+  assert.equal(same.comparison[0].cells.confirm.status, 'found')
+})
+
+test('duplicates, truncated exceptions and replaced connections cannot prove absent entries', async () => {
+  const f = fixture({ intercept(op, platform, inventory) {
+    if (op !== 'layout.dump') return
+    const data = hierarchy(platform)
+    if (platform === 'android') data.bytes = Buffer.from(data.bytes.toString().replace('</hierarchy>',
+      '<Button text="Cancel" bounds="[100,340][250,400]"/></hierarchy>'))
+    if (platform === 'harmony') data.artifact.truncated = true
+    if (platform === 'ios') inventory[2].connectionGeneration++
+    return data
+  } })
+  const { comparison } = await entries(f)
+  assert.deepEqual(comparison.map(p => p.cells.cancel.reason), ['ambiguous', 'truncated', 'changed'])
+  assert.equal(comparison[0].cells.confirm.status, 'found')
+  assert.deepEqual(Object.keys(comparison[1].cells), ['confirm', 'cancel'])
+  assert.equal(comparison[2].cells.refund.status, 'verify')
+  const failed = fixture({ intercept(op) {
+    if (op === 'layout.dump') throw Error('private read error')
+  } })
+  const result = await entries(failed)
+  assert.ok(result.comparison.every(p => p.cells.confirm.reason === 'unavailable'))
+  assert.doesNotMatch(JSON.stringify(result), /private/)
+})
+
+test('entry requests reject missing pages, inherited keys, injected targets and invalid groups before discovery', async () => {
+  const f = fixture()
+  for (const changes of [
+    { project }, { page: undefined }, { page: 'unknown' }, { page: 'toString' }, { page: ['order'] },
+    { devices: [], connections: [] }, { connections: [null] }, { app: 'orders' }, { controls: ['cancel'] },
+    { requestId: '' }, { steps: [] },
+  ]) assert.equal((await entries(f, changes)).error, 'INVALID_ARGUMENT', JSON.stringify(changes))
+  assert.deepEqual(f.commands, [])
+})
+
+test('entry checks skip devices with no mapped entry and leave the allowed absence unverified', async () => {
+  const f = fixture()
+  const { comparison } = await entries(f, {
+    project: {
+      ...project, controls: { ...project.controls, cancel: { android: { label: 'Cancel' } } },
+      entries: { order: { app: 'orders', anchor: 'detail', controls: {
+        cancel: { platforms: ['harmony'], exceptions: ['harmony'] },
+      } } },
+    },
+  })
+  assert.deepEqual(comparison.map(p => p.cells), [
+    {}, { cancel: { status: 'verify', reason: 'unmapped' } }, {},
+  ])
+  assert.deepEqual(f.commands, ['devices.list'])
+})
+
+test('entry checks share layout cancellation and discard in-flight replies without starting another operation', async () => {
+  const started = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const f = fixture({ intercept(op, platform, _, context) {
+    if (op === 'layout.dump') {
+      started.resolve(context.signal)
+      return release.promise
+    }
+  } })
+  const pending = entries(f, { page: 'history' })
+  const signal = await started.promise
+  assert.equal((await f.compare()).error, 'BUSY')
+  await f.desktop.handle({ command: 'cancel-layout', requestId: f.request.requestId })
+  assert.equal(signal.aborted, true)
+  release.resolve(hierarchy('android'))
+  assert.equal((await pending).error, 'CANCELLED')
+  assert.deepEqual(f.commands, ['devices.list', 'apps.top', 'devices.list', 'layout.dump'])
+})

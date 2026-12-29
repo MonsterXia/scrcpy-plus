@@ -5,6 +5,14 @@ import type { WorkflowProject } from './workflowProject'
 export type LayoutCommand =
   | { command: 'cancel-layout'; requestId: string }
   | {
+      command: 'check-entries'
+      requestId: string
+      project: WorkflowProject
+      page: string
+      devices: string[]
+      connections: string[]
+    }
+  | {
       command: 'compare-layout'
       requestId: string
       project: WorkflowProject

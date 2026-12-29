@@ -200,6 +200,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 [测试项目](../../../../docs/scrcpy-plus/automation/workflows.md#一份测试项目启动三端应用)随版本 1 脚本保存。`common/automation/workflowProject.ts` 校验三端标识，`automation/projectPreflight.ts` 在取得首个会话前统一检查所选平台、能力和缺失的应用映射。`WorkflowProject.tsx` 编辑项目，`phone.ts` 按本轮会话平台选择应用，启动和前台断言共用精确标识。`WorkflowControls.tsx` 编辑及预览 `project.controls`。`phone.ts` 在租约所属平台解析控件别名，资源 ID 复用 Android 前台及指纹校验，文字和类型通过 `phoneSteps.mappedControlId` 两次核对 `phoneControlLayout` 的完整控件区域。缺少控件映射在该设备的原步骤处停止。`LayoutComparison.tsx` 用主窗口 `phoneWorkflow` 的 `compare-layout` 和 `cancel-layout` 核对[同页布局](../../../../docs/scrcpy-plus/automation/workflows.md#对比同一页面的控件布局)。`main/automation/layoutComparison.ts` 只读设备、前台应用及层级。`automation/projectLayout.ts` 在同一份层级里查找锚点和所选控件，返回本次核对的名称、中心比例或待核实原因，不启动投屏或执行脚本。iOS 适配器沿用 WebDriverAgent 的临时采集流程。
 
+[核对预期入口](../../../../docs/scrcpy-plus/automation/workflows.md#核对预期入口) 使用可选 `project.entries`。`EntryEditor.tsx` 复用应用、锚点和控件别名，`WorkflowEntries.tsx` 使用主窗口 `phoneWorkflow` 下的 `check-entries` 和 `cancel-layout`，通过 `LayoutComparison` 按页筛选适用设备和入口，各端独立确认方向与证据。例外只适用于可信缺席。复核仅留在当前对话框。CLI、分享导入、MCP 和脚本库共用项目解析器，脚本运行不会触发核对。
+
 工作流通过 `common/deviceIdentity.ts` 的 `deviceIdentityStatus` 检查重跑资格，`workflowRetry.ts` 在会话获取后及重跑写入前核对连接和身份。`bindWorkflowTarget` 固定租约获取时的身份与连接，控制器在输入出队和派发前核对投屏与设备清单，应用启动还要核对适配器内部发现结果。Android 发现的 `androidAttachment` 跟踪 WebUSB 对象和本机 ADB 传输编号，独立于应用工具的短期 ADB 租约代次。更换、缺席或无法确认连续性会使旧标记失效。`androidTarget.ts` 定义可借用的目标，Android 自动化适配器将连接失效映射为 `NOT_FOUND` 并撤销重跑资格。发现历史冲突的设备不能沿用旧报告重跑。
 
 Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备发现暂时失败时，只要原通道仍连接且当前画面已绘制，就能继续手动控制。自动化在写入前还通过 `lease.assertCurrent()` 核对发现时的连接标记。标记失效或画面切换后，原通道仍可释放已按下的触点。

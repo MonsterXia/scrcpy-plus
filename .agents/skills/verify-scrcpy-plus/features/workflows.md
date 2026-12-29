@@ -14,6 +14,7 @@
 - `invalid-script`、`script` 导入导出 JSON，拒绝错误版本，检查多台设备、并行数和运行变量。
 - `strict-no-assertions` 和 `strict-missing-ios` 核对「每台设备都须执行断言」默认关闭。开启后，仅暂停时列出两台设备，只有 Android 断言时只列出 iPhone，均禁用运行。关闭后保留原有运行行为。补齐两端断言后重新开启，`platform-mixed` 应显示两端都通过。
 - `timeline-failure-en`、`timeline-wait-zh` 和 `timeline-retry-zh` 在[独立场景](../../../../test/fixtures/automation-electron/run-timeline.cjs)核对三台并行、iPhone 提前失败、平台跳过、延时和只重跑失败设备。按键和点击选中事件后核对设备请求数不变，关闭后焦点返回时间线按钮。
+- `entries-edit-zh`、`entries-zh`、`entries-unreached-zh` 和 `entries-en` 在[预期入口样例](../../../../test/fixtures/automation-electron/project-entries.cjs)核对离线编辑、脚本库保存和加载、两页多端的同义、缺席、例外、重名和页面未到达。复核和忽略保留原判断，返回先前页面不读设备，关闭后清除标记，临时脚本删除后库和历史与原先一致。
 - `timeline-logs-en`、`timeline-logs-zh`、`timeline-stack-en` 和 `timeline-stack-zh` 检查 iPhone 缺少日志、Pixel 设备时钟快 5 秒、缓冲淘汰提示、完整堆栈与其他进程隔离。展开后编辑并勾选，核对隔离剪贴板中只有所选文字。按 Esc 或返回按钮应回到原步骤。
 - `passed`、`report-copied`、`partial-failure`、`cancelled` 核对两台通过、报告内容、仅一台未通过和同时停止。确认变量清理和租约释放。
 - `checkpoint`、`checkpoint-failed` 核对步骤成功后采集、单台失败、顺序、复制报告排除图像、关闭释放与下次运行默认关闭。

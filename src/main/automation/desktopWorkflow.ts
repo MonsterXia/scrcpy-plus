@@ -125,7 +125,10 @@ export class DesktopWorkflow {
           if (value.command === 'analysis-result') return this.analyses.result(value)
           return this.analyses.cancel(value)
         case 'compare-layout':
-          fields(value, 'requestId', 'project', 'app', 'anchor', 'controls', 'devices', 'connections')
+        case 'check-entries':
+          if (value.command === 'check-entries')
+            fields(value, 'requestId', 'project', 'page', 'devices', 'connections')
+          else fields(value, 'requestId', 'project', 'app', 'anchor', 'controls', 'devices', 'connections')
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           return { comparison: await this.comparison.read(value, this.deps.call, () => this.deps.ready()) }
         case 'cancel-layout':

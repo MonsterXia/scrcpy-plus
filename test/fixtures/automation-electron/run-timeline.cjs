@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 const assert = require('node:assert/strict')
 
-module.exports = async function runTimeline({ page, act, capture, targets, audit, isolatedCopy }) {
+module.exports = async function runTimeline({ page, act, capture, targets, audit, isolatedCopy, disk }) {
   const panel = page.locator('#panel-devices[aria-hidden="false"]')
   const flow = panel.locator('[data-automation]')
   const button = name => flow.locator('[data-action="flow-' + name + '"]')
@@ -163,4 +163,6 @@ module.exports = async function runTimeline({ page, act, capture, targets, audit
   await close()
   assert.deepEqual((await audit()).commands.slice(start).filter(([op]) => op === 'sessions.start'),
     [['sessions.start', targets[0].key]])
+
+  await require('./project-entries.cjs')({ page, act, capture, targets, audit, disk, flow, button, field })
 }
