@@ -15,12 +15,17 @@ export interface PackageMetadata {
   version?: string
   versionCode?: string
   minimum?: string
+  target?: string
+  module?: string
+  moduleType?: string
+  devices?: string[]
   // Missing evidence is distinct from a parsed, empty list.
   declarations?: { name: string; value?: string }[]
 }
 
 export interface PackageReport {
-  format: 'apk'
+  format: 'apk' | 'hap'
+  notice?: 'legacy' | 'missing' | 'incomplete'
   metadata: PackageMetadata
   architectures: string[]
   size: number

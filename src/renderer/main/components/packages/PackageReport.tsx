@@ -47,18 +47,26 @@ export default observer(function Report({ report }: { report: PackageReport }) {
   const fields = [
     [t('pkgName'), data.name], [t('pkgIdentifier'), data.identifier],
     [t('pkgVersion'), data.version], [t('pkgBuild'), data.versionCode],
-    [t('pkgAndroidMin'), data.minimum],
+    [t(report.format === 'apk' ? 'pkgAndroidMin' : 'pkgHapMin'), data.minimum],
   ]
+  if (report.format === 'hap') fields.push(
+    [t('pkgHapTarget'), data.target], [t('pkgModule'), data.module],
+    [t('pkgModuleType'), data.moduleType], [t('pkgDeviceTypes'), data.devices?.join(', ')],
+  )
+  const notice = report.notice && {
+    missing: t('pkgHapMissing'), legacy: t('pkgHapLegacy'), incomplete: t('pkgHapIncomplete'),
+  }[report.notice]
   return <div data-package="report" className={Style.report}>
     <section data-package="metadata">
       <h3>{report.format.toUpperCase()} · {t('pkgSize')} · {bytes(size)}</h3>
+      {notice && <strong role="status">{notice}</strong>}
       <dl>{fields.map(([label, value]) => <div key={label}>
         <dt>{label}</dt><dd><bdi>{value || t('unknown')}</bdi></dd>
       </div>)}
       <div><dt>{t('pkgAbi')}</dt><dd>{architectures.length > pageSize
         ? <Pages count={architectures.length} item={i => <bdi>{architectures[i]}</bdi>} />
         : <bdi>{architectures.join(', ') || t('unknown')}</bdi>}</dd></div></dl>
-      <p>{t('pkgApkSource')}</p>
+      <p>{t(report.format === 'apk' ? 'pkgApkSource' : 'pkgHapSource')}</p>
     </section>
     <section data-package="categories">
       <h3>{t('pkgBreakdown')}</h3>
