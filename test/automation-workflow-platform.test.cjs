@@ -126,6 +126,18 @@ function mixed(report) {
   assert.equal(report.results[1].steps[1].code, 'ASSERTION_FAILED')
 }
 
+test('multiple checkpoints retain original indices across platform skips and a failure on another platform', async t => {
+  const f = setup(t)
+  const { checkpoints, report } = await f.desktop({ checkpoints: [4, 1, 3], parallelism: 3 })
+  mixed(report)
+  assert.deepEqual(checkpoints.map(c => c.index), [1, 3, 4])
+  assert.deepEqual(checkpoints.map(c => c.frames.map(f => f.shot.status)), [
+    ['captured', 'platform', 'platform'], ['platform', 'failed', 'platform'], ['platform', 'missed', 'captured'],
+  ])
+  for (const c of checkpoints) assert.deepEqual(c.frames.map(f => f.device), devices)
+  assert.deepEqual(f.calls.filter(([op]) => op === 'checkpoint').map(([, key]) => key).sort(), [android, ios])
+})
+
 test('desktop checkpoints and failure-only retries stay anchored to the original step', async t => {
   const f = setup(t)
   const first = await f.desktop({ checkpoint: 1 })

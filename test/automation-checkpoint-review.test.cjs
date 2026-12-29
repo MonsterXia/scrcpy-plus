@@ -158,6 +158,23 @@ test('the desktop shares exactly the confirmed pixels and checks without acting 
   assert.notEqual(rerun.checkpoint.runId, runId)
   assert.throws(() => pending.read(2))
   assert.ok((await desktop.handle({ ...result, id: next.review.id })).error)
+
+  const multi = await desktop.handle({
+    command: 'run', devices: devices.map(d => d.key), parallelism: 3,
+    script: { ...script, steps: [script.steps[0], script.steps[0]] }, checkpoints: [2, 1],
+  })
+  const pair = connection(desktop.reviews)
+  const current = { ...request, code: pair.code, runId: multi.runInfo.id }
+  assert.equal((await desktop.handle(current)).error, 'INVALID_ARGUMENT')
+  const selectedReview = await desktop.handle({ ...current, checkpointIndex: 2 })
+  const release = checkpointIndex => desktop.handle({
+    command: 'checkpoint-discard', runId: current.runId, checkpointIndex,
+  })
+  await release(1)
+  assert.deepEqual(await desktop.handle({ ...share, runId: current.runId, id: selectedReview.review.id }), {})
+  assert.equal(pair.read(1).reviewId, selectedReview.review.id)
+  await release(2)
+  assert.throws(() => pair.read(2))
 })
 
 function setup(t, allowed = platforms) {
@@ -180,6 +197,16 @@ function setup(t, allowed = platforms) {
   const cancel = id => reviews.cancel({ command: 'review-cancel', runId, id })
   return { ...client, reviews, checkpoint, preview, share, result, cancel, grant: next => { grants = next } }
 }
+
+test('only discarding the previewed group can interrupt an in-flight preview', async t => {
+  const { reviews, preview, checkpoint } = setup(t)
+  const allowed = preview()
+  reviews.discard(checkpoint.index + 1)
+  assert.ok((await allowed).id)
+  const revoked = preview()
+  reviews.discard(checkpoint.index)
+  await assert.rejects(revoked)
+})
 
 test('invalid selections, unavailable pictures and injected images cannot enter the preview', async t => {
   const { checkpoint, preview, read } = setup(t)

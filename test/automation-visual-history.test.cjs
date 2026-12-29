@@ -75,6 +75,24 @@ async function setup(t) {
   return { ...desk, root, directory, first, baseline, keep }
 }
 
+test('visual history only accepts the selected step and retains it after a different group closes', async t => {
+  const { run, handle, list, keep } = await setup(t)
+  const { runInfo } = await run(script.steps, {
+    script, checkpoints: [2, 1], variables: { privateInput: 'private' },
+  })
+  const keepStep = checkpointIndex => keep(runInfo.id, '1.0', 5, {
+    checkpointIndex, changed: 0, cells: Array(16).fill(0),
+  })
+  assert.deepEqual(await keepStep(undefined), invalid)
+  assert.deepEqual(await keepStep(1), invalid)
+  await handle({ command: 'checkpoint-discard', runId: runInfo.id, checkpointIndex: 1 })
+  assert.deepEqual(await keepStep(undefined), invalid)
+  assert.deepEqual(await keepStep(2), { retained: true })
+  await handle({ command: 'checkpoint-discard', runId: runInfo.id, checkpointIndex: 2 })
+  assert.deepEqual(await keepStep(2), invalid)
+  assert.deepEqual((await list()).map(row => row.index), [2])
+})
+
 test('retained versions keep the original script, checkpoint and baseline revision after edits or deletion', async t => {
   const { capture, handle, directory, list, keep, baseline } = await setup(t)
   const captured = []

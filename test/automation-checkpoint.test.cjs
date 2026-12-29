@@ -65,6 +65,105 @@ for (const mode of ['normal', 'earlier', 'failure', 'error', 'timeout', 'cancel'
   })
 }
 
+test('one replay collects the selected steps in original step and device order, even with different device speeds', async () => {
+  for (const mode of ['normal', 'earlier', 'failure', 'error', 'timeout']) {
+    const { run, reads, calls } = setup(mode)
+    const selection = [3, 1, 2]
+    const { checkpoints, checkpoint, runInfo, report } = await run(steps, { checkpoints: selection, parallelism: 3 })
+    assert.equal(checkpoint, undefined)
+    assert.deepEqual(selection, [3, 1, 2])
+    assert.deepEqual(checkpoints.map(c => c.index), [1, 2, 3])
+    assert.equal(new Set(checkpoints.map(c => c.identity)).size, 3)
+    assert.deepEqual(structuredClone(checkpoints), checkpoints)
+    assert.doesNotMatch(JSON.stringify(report), /png|checkpoint|metadata/)
+    assert.equal(report.passed, !['earlier', 'failure'].includes(mode))
+    for (const group of checkpoints) {
+      assert.equal(group.runId, runInfo.id)
+      assert.deepEqual(group.frames.map(f => f.device), keys)
+      for (const [i, { shot }] of group.frames.entries()) {
+        const failure = mode === 'earlier' && i === 1 ? 1 : mode === 'failure' && i === 2 ? 2 : Infinity
+        const expected = failure === group.index ? 'failed' : failure < group.index ? 'missed' :
+          mode === 'error' && i === 1 ? 'unavailable' : mode === 'timeout' && i === 1 ? 'timeout' : 'captured'
+        assert.equal(shot.status, expected)
+        if (expected === 'captured') assert.equal(PNG.sync.read(Buffer.from(shot.png)).data[0], i + 1)
+      }
+    }
+    for (const [i, key] of keys.entries()) {
+      const expected = mode === 'earlier' && i === 1 ? [] : mode === 'failure' && i === 2 ? [1] : [1, 2, 3]
+      assert.deepEqual(reads.filter(([device]) => device === key).map(([, index]) => index), expected)
+      assert.equal(calls.filter(([op, device]) => device === key && op === 'sessions.release').length, 1)
+    }
+  }
+})
+
+test('checkpoint selections reject duplicates, sparse and invalid indices before any device access', async () => {
+  const { run, calls } = setup('normal')
+  for (const checkpoints of [null, 2, [], [1, 1], [1, 4], [1, 0], [1, 2.5], [1, '2'], [1, , 3], [1, NaN], [1, {}]]) {
+    assert.equal((await run(steps, { checkpoints })).error, 'INVALID_ARGUMENT')
+  }
+  assert.equal((await run(steps, { checkpoints: [1, 2], checkpoint: 1 })).error, 'INVALID_ARGUMENT')
+  assert.deepEqual(calls, [])
+  const desk = fixture(keys, assert.fail)
+  assert.equal((await desk.run(steps, { checkpoints: [1] })).error, 'INVALID_ARGUMENT')
+  assert.deepEqual(desk.calls, [])
+})
+
+test('cancellation preserves earlier frames and prevents later captures on active and queued devices', async () => {
+  const started = Promise.withResolvers()
+  let reads = 0
+  const { run, cancel, calls } = fixture(keys, async op => {
+    if (op === 'apps.top') return { name: 'org.demo' }
+  }, async (_id, context) => {
+    if (++reads === 2) {
+      started.resolve()
+      await new Promise(resolve => context.signal.addEventListener('abort', resolve, { once: true }))
+    }
+    return { metadata: { width: 1, height: 1 }, png: Uint8Array.of(reads) }
+  })
+  const task = run(steps, { checkpoints: [1, 2, 3], parallelism: 1 })
+  await started.promise
+  await cancel()
+  const { checkpoints, report } = await task
+  assert.equal(reads, 2)
+  assert.equal(report.passed, false)
+  assert.deepEqual(checkpoints.map(group => group.frames.map(row => row.shot.status)), [
+    ['captured', 'cancelled', 'cancelled'],
+    ['cancelled', 'cancelled', 'cancelled'],
+    ['cancelled', 'cancelled', 'cancelled'],
+  ])
+  assert.deepEqual(calls.filter(([op]) => op === 'sessions.release'), [['sessions.release', keys[0]]])
+})
+
+test('multiple checkpoints and failure diagnostics use one budget, with no extra reads when full', async () => {
+  const bytes = new Uint8Array(8 * 1024 * 1024)
+  const devices = ['android:first', 'android:second', 'android:third']
+  const reads = []
+  const { run } = fixture(devices, async (op, key) => {
+    if (op === 'apps.top') return { name: 'org.demo' }
+    if (op === 'screen.capture') return {
+      frame: { sessionId: key, frameId: 'latest', width: 1, height: 1, stale: false }, bytes,
+    }
+  }, async id => {
+    reads.push(id)
+    return { metadata: { width: 1, height: 1 }, png: bytes }
+  })
+  const script = [steps[0], steps[1], { action: 'assert_app', name: 'missing' }]
+  const options = { checkpoints: [1, 2, 3], parallelism: 1, captureFailures: true }
+  const { checkpoints, failureImages, runInfo, report } = await run(script, options)
+  assert.deepEqual(reads, [devices[0], devices[0], devices[1]])
+  assert.deepEqual(checkpoints.map(c => c.frames.map(({ shot }) => shot.reason ?? shot.status)), [
+    ['captured', 'captured', 'limit'], ['captured', 'limit', 'limit'], ['failed', 'failed', 'failed'],
+  ])
+  assert.deepEqual(failureImages.map(row => row.device), devices.slice(0, 1))
+  assert.deepEqual(runInfo.missingImages, { 1: 'limit', 2: 'limit' })
+  const retained = checkpoints.flatMap(c => c.frames.map(row => row.shot.png?.byteLength ?? 0))
+  assert.equal(retained.reduce((sum, n) => sum + n, failureImages[0].png.byteLength), 32 * 1024 * 1024)
+  assert.ok(report.results.every(row => row.steps[2].code === 'ASSERTION_FAILED'))
+  const next = await run(script, { ...options, devices: devices.slice(-1) })
+  assert.equal(next.checkpoints[1].frames[0].shot.status, 'captured')
+  assert.equal(next.failureImages.length, 1)
+})
+
 for (const index of [1, 2]) {
   test('stopping failure diagnostics preserves the earlier verdict at checkpoint ' + index, async () => {
     const started = Promise.withResolvers()

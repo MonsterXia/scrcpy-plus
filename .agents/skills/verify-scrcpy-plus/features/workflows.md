@@ -7,6 +7,7 @@
 - `automation-ready` 继承已选择的设备，排除未授权设备，空脚本无法运行。
 - `recording` 在模拟投屏窗口点击和键入，确认录制计数、停止、追加文字断言和文本变量。
 - `coordinate-risk-en`、`coordinate-risk-zh` 核对回放前的坐标和方向风险、原录制建议、逐步编辑与撤销。
+- `checkpoints-select-zh`、`checkpoints-select-en` 验证原步骤号多选和撤销。`checkpoints-compare-zh`、`checkpoints-compare-en` 分别检查三台模拟设备的对应画面及超时、缺图原因。
 - `library-saved`、`library-confirm`、`library-deleted` 保存、加载和确认删除，核对脚本库文件。
 - `invalid-script`、`script` 导入导出 JSON，拒绝错误版本，检查多台设备、并行数和运行变量。
 - `strict-no-assertions` 和 `strict-missing-ios` 核对「每台设备都须执行断言」默认关闭。开启后，仅暂停时列出两台设备，只有 Android 断言时只列出 iPhone，均禁用运行。关闭后保留原有运行行为。补齐两端断言后重新开启，`platform-mixed` 应显示两端都通过。
@@ -46,6 +47,8 @@ Preconditions:
 - **控件修复**　在同一临时配置中重新启动，选模拟 iPhone，用旧名称 Next 找不到按钮。中文深色的 `repair-local-zh` 比较本地候选 Continue，拒绝后检查原稿和输入计数不变。英文浅色下只勾选 Continue，`repair-share-en` 中复制的请求不得含其他控件、设备、变量值或脚本。模拟客户端回传候选 ID 和理由，核对 `repair-diff-en`。重名应阻止保存。改名另存副本，单独载入并重新勾选目标和填写变量，点击运行后 `repair-trial` 才能出现输入和通过结果。最后从脚本库载入原稿核对定位不变。
 
 - **坐标风险**　在控件修复后重新启动，选择模拟 Pixel，导入带项目、控件别名、iOS 限定点击和横屏坐标的脚本，追加录制一次 Continue。点「运行 / 回放」，英文浅色和中文深色下列表都应仅显示第 3、4 步，分别提示方向冲突和 Continue 按钮建议。用 Tab、Esc 与取消按钮检查焦点和原稿。编辑第 4 步采用建议，核对项目与别名不变，撤销后重新采纳。移除横屏和别名步骤后，确认没有设备命令。再次运行，`coordinate-repaired` 只应点击上移后的 (540, 1600)，原坐标 (540, 1800) 已是 Cancel。另导入指向新中心的坐标，确认无原录制建议，明确保留后才多一次点击，`coordinate-kept` 核对坐标不变。
+
+- **多个检查点**　在独立的 `multi-checkpoint` 场景中，用可用的模拟鸿蒙设备替换待授权设备。在「成功后截图」选第 2 步后切换多选，新增勾选并按 Esc，确认仍为第 2 步。再勾选三步，以并行数 3 运行，按 1、3、2 切换「查看检查点」，核对列序和每台设备蓝色标记的像素位置。关闭第 2 组对比和第 1 组基准图，第 3 组仍可用。检查离开时释放其余图片。英文界面再运行，检查平台跳过、超时和缺图，重跑时不要重新勾选。三次运行共 13 次取图，不能因切换或关闭而补拍。
 
 ## Gotchas
 
