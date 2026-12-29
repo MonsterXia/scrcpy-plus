@@ -13,6 +13,7 @@ function controls() {
   const label = document.getElementById('merged-mirror-label')
   const thumb = document.getElementById('merged-pane-thumbnail')
   const back = document.getElementById('merged-pane-restore')
+  const tools = document.querySelector('button[aria-controls$="-tools"]')
   const name = button => button?.checkVisibility() ?
     button.getAttribute('aria-label') || button.textContent.trim() : null
   const top = label.getBoundingClientRect().top + 16
@@ -20,7 +21,8 @@ function controls() {
   return { thumbnail: name(thumb), restore: name(back),
     shortcuts: label.getAttribute('aria-keyshortcuts'), tabIndex: label.tabIndex,
     inert: document.getElementById('app').inert,
-    tools: document.querySelector('button[aria-controls$="-tools"]').checkVisibility(),
+    tools: tools.checkVisibility(),
+    panel: getComputedStyle(document.getElementById(tools.getAttribute('aria-controls'))).visibility,
     covered: hits.every(([x, y]) => thumb?.contains(document.elementFromPoint(x, y))) }
 }
 
@@ -72,6 +74,7 @@ module.exports = async function spotlight({ report, host, api, active, pins, a, 
       }
       assert.equal(current.restore, tile === primary ? labels.mergedPaneRestore : null)
       if (small) {
+        assert.equal(current.panel, 'hidden')
         const rect = tile.view.getBounds()
         assert.ok(rect.x > large.width && rect.x + rect.width === width && rect.y >= (bottom || large.y))
         bottom = rect.y + rect.height
@@ -131,7 +134,13 @@ module.exports = async function spotlight({ report, host, api, active, pins, a, 
   await until(() => i.window.mirrorRatio === 180 / 320, 'primary rotated back to portrait')
   await state('portrait', i)
   await sendEnter(i)
-  await transition(a, { action: 'spotlight' }, 'android', a, () => click(a, thumbnail))
+  await click(i, tools)
+  await until(() => i.read("getComputedStyle(document.getElementById('ios-mirror-tools')).opacity === '1'"), 'primary tools visible')
+  await transition(a, { action: 'spotlight' }, 'android', a, async () => {
+    await click(a, thumbnail)
+    await until(() => i.read('document.querySelector("h1").dataset.role === "thumbnail"'), 'previous primary became a thumbnail')
+    assert.equal((await i.read('(' + controls + ')()')).panel, 'hidden')
+  })
   await transition(a, { action: 'cycle', delta: 1 }, 'next', h, () => press(a, 'Down', ['alt']))
   await transition(h, { action: 'cycle', delta: -1 }, 'previous', a, () => press(h, 'Up', ['alt']))
   await sendEnter(a)
