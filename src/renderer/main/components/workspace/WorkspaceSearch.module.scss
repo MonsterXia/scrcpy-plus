@@ -36,6 +36,17 @@
 
 .alert { color: var(--dialog-danger); }
 
+.guide {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  [data-guide-requires] {
+    padding: 10px 12px;
+    background: var(--dialog-hover);
+    border-inline-start: 3px solid var(--dialog-accent);
+    border-radius: 4px;
+  }
+}
+
 .results {
   max-height: min(38vh, 360px);
   overflow-y: auto;

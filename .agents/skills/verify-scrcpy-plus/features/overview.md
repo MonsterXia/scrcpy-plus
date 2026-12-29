@@ -32,6 +32,7 @@ Preconditions:
 - **触点与名称**　`layout-access-unknown-en` 检查未上报密度时的六个交互目标。填 320 dpi 后 `layout-access-reviewed-en` 检查 30 × 30 dp 的菜单、显式空名与名称未知，分别标为已核对和预期例外。`layout-access-located-en` 选中原树节点，`layout-access-zh` 验证中文深色和标记。改为 160 dpi 后只剩两项名称提示，原文字与遮挡判断保持。
 - **中英文对照**　合成同一订单页的两次采集。`layout-local-zh` 确认中文多行越界，`layout-local-en` 检查英文按钮截断、移动及重叠。验证普通长译文、无标识手选、忽略、定位、清除配对和配置无残留。
 - **文字对比度**　`layout-contrast-en` 验证深色页面灰字的 3.72∶1、键盘单像素移动、5 × 5 取样边界和校正后的 8.22∶1。`layout-contrast-zh` 复核渐变取样的不确定提示，移动背景只清除该侧校正并重置复核。
+- **离线帮助与子功能**　`search-stale-zh` 复核同名设备换连接后拒绝跳转。`search-guide-zh`、`search-results-zh` 和 `search-guide-en` 验证无设备时跨语言检索、前提与 Esc 返回。`search-focus-en` 验证从说明定位到语言控件。`test/fixtures/workspace-search.cjs` 最后恢复模拟清单，检查命令、外部请求和本地设置。
 
 ## Gotchas
 

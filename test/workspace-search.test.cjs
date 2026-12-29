@@ -19,8 +19,9 @@ async function fixture(t, devices = twins, locale = 'en-US') {
   const calls = [], jumps = []
   const store = observable({
     targets: devices, discoveryErrors: [], application: { sysBundle: false },
-    selectOverviewTarget(key) { calls.push(key); return true },
-    selectPanel(page) { calls.push(page) },
+    panel: 'devices', overviewTarget: null,
+    selectOverviewTarget(key) { calls.push(key); this.overviewTarget = this.targets.find(d => d.key === key); return true },
+    selectPanel(page) { calls.push(page); this.panel = page },
   })
   const main = {
     getMainStore: async () => devices.map(phone => ({
@@ -40,7 +41,7 @@ async function fixture(t, devices = twins, locale = 'en-US') {
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
   await act(async () => root.render(React.createElement(Search, { onJump: app => jumps.push(app) })))
   const input = () => host.querySelector('[role=combobox]')
-  const key = (key, options = {}) => act(async () => (input() || window).dispatchEvent(
+  const key = (key, options = {}) => act(async () => (input() || document.activeElement).dispatchEvent(
     new window.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key, ...options }),
   ))
   const type = value => act(async () => {
@@ -199,4 +200,124 @@ test('cached apps and validation follow the current system-app setting across de
   await f.key('Enter')
   assert.deepEqual(requests, [[twins[1].key, false]])
   assert.deepEqual(f.calls, [twins[1].key, 'application'])
+})
+
+const harmony = ['first', 'second'].map(key => ({
+  platform: 'harmony', key, name: 'Twins', connectionId: key, transport: 'usb', state: 'ready', connectionGeneration: 1,
+}))
+const click = (f, selector) => act(async () => f.host.querySelector(selector).click())
+
+test('browse all local guides without discovery or device actions and restore the same query and selection', async t => {
+  const f = await fixture(t, [], 'zh-CN')
+  const opener = f.host.querySelector('button')
+  opener.focus()
+  let discoveries = 0
+  f.main.getDevices = () => { discoveries++; throw Error('offline') }
+  await f.key('k', { metaKey: true })
+  await f.type('offline help')
+  const rows = [...f.host.querySelectorAll('[data-guide]')]
+  assert.equal(rows.length, 17)
+  for (const row of rows) {
+    const key = row.dataset.guide
+    await f.key('ArrowDown')
+    assert.equal(f.input().getAttribute('aria-activedescendant'), row.id)
+    await f.key('Enter')
+    const guide = f.host.querySelector('[data-guide-open]')
+    assert.equal(guide.dataset.guideOpen, key)
+    assert.ok(guide.querySelector('p[id]').textContent.length > 10)
+    assert.ok(document.activeElement.hasAttribute('data-guide-back'))
+    if (['ports', 'remote', 'layout', 'ocr', 'contrast', 'localization', 'ios', 'connection'].includes(key)) {
+      assert.ok(guide.querySelector('[data-guide-requires]'))
+      assert.equal(f.host.querySelector('[data-guide-jump]'), null)
+    }
+    await f.key('Escape')
+    assert.equal(f.input(), document.activeElement)
+    assert.equal(f.input().value, 'offline help')
+    assert.equal(f.input().getAttribute('aria-activedescendant'), row.id)
+  }
+  await f.key('Escape')
+  assert.equal(document.activeElement, opener)
+  assert.equal(discoveries, 0)
+  assert.deepEqual(f.calls, [])
+  assert.deepEqual(f.jumps, [])
+})
+
+test('locating a subfeature focuses the exact control without activating it', async t => {
+  const f = await fixture(t, [])
+  let actions = 0
+  for (const [page, keys] of [['settings', ['theme', 'language', 'hdc', 'mcp']], ['devices', ['package', 'automation']]]) {
+    const panel = f.host.appendChild(document.createElement('section'))
+    panel.id = 'panel-' + page
+    for (const key of keys) {
+      const control = panel.appendChild(document.createElement('button'))
+      control.dataset.searchTarget = key
+      control.onclick = () => actions++
+      await f.key('k', { ctrlKey: true })
+      await f.type('离线帮助')
+      await click(f, '[data-guide="' + key + '"]')
+      assert.equal(f.calls.length, 0)
+      await click(f, '[data-guide-jump]')
+      assert.deepEqual(f.calls.splice(0), [page])
+      assert.equal(document.activeElement, control)
+    }
+  }
+  assert.equal(actions, 0)
+})
+
+test('Harmony guides verify the chosen device, reject changed generations and never activate the tool', async t => {
+  const f = await fixture(t, [...twins, ...harmony])
+  const panel = f.host.appendChild(document.createElement('section'))
+  panel.id = 'panel-overview'
+  const button = panel.appendChild(document.createElement('button'))
+  button.dataset.searchTarget = 'ports'
+  let clicks = 0, reads = 0
+  button.onclick = () => clicks++
+  f.main.getDevices = async () => {
+    reads++
+    return { targets: [harmony[0], { ...harmony[1], connectionGeneration: reads === 1 ? 2 : 1 }], errors: [] }
+  }
+  await f.key('k', { ctrlKey: true })
+  await f.type('端口不通')
+  assert.equal(f.rows().length, 2)
+  await f.key('ArrowUp')
+  await f.key('Enter')
+  assert.equal(reads, 0)
+  assert.match(f.host.querySelector('[data-guide-open]').textContent, /HarmonyOS · 实验室 · 2/)
+  await click(f, '[data-guide-jump]')
+  assert.ok(f.host.querySelector('[role=alert]'))
+  assert.equal(f.input(), document.activeElement)
+  await f.key('Enter')
+  assert.deepEqual(f.calls, [])
+  await f.key('ArrowUp')
+  await f.key('Enter')
+  await click(f, '[data-guide-jump]')
+  assert.deepEqual(f.calls, ['second', 'overview'])
+  assert.equal(document.activeElement, button)
+  assert.equal(reads, 2)
+  assert.equal(clicks, 0)
+})
+
+test('cancel verification and expire the open guide if its device is replaced, without selecting a fallback', async t => {
+  const f = await fixture(t, harmony)
+  await f.key('k', { ctrlKey: true })
+  await f.type('remote control')
+  await f.key('ArrowDown')
+  await f.key('Enter')
+  let finish
+  f.main.getDevices = () => new Promise(resolve => { finish = resolve })
+  await click(f, '[data-guide-jump]')
+  await f.key('Escape')
+  await act(async () => finish({ targets: harmony, errors: [] }))
+  assert.equal(f.input(), document.activeElement)
+  await f.key('Enter')
+  assert.ok(f.host.querySelector('[data-guide-open]'))
+  await act(async () => runInAction(() => { f.store.targets[0] = { ...harmony[0], connectionGeneration: 3 } }))
+  assert.ok(f.host.querySelector('[role=alert]'))
+  await f.key('Enter')
+  assert.equal(f.input(), document.activeElement)
+  await act(async () => runInAction(() => { f.store.discoveryErrors = ['harmony'] }))
+  await click(f, '[data-guide="remote"]')
+  assert.ok(f.host.textContent.includes(f.names.guideHarmony))
+  assert.equal(f.host.querySelector('[data-guide-jump]'), null)
+  assert.deepEqual(f.calls, [])
 })

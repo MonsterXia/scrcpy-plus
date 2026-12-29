@@ -145,6 +145,7 @@ export default observer(function SettingsContent() {
             <label className={Style.row} key={name}>
               {hint ? <span>{title}<small>{hint}</small></span> : title}
               <select
+                data-search-target={name}
                 aria-label={label}
                 value={settings[name]}
                 disabled={pending.has(name)}
@@ -157,7 +158,9 @@ export default observer(function SettingsContent() {
         })}
       </SettingsSection>
 
-      <McpSettings active={store.panel === 'settings'} />
+      <div data-search-target="mcp" tabIndex={-1} role="region" aria-label={t('mcpTitle')}>
+        <McpSettings active={store.panel === 'settings'} />
+      </div>
 
       <SettingsSection title={t('workspaceHdc')}>
         <label className={Style.pathLabel} htmlFor="settings-hdc-path">{t('hdcPath')}</label>
@@ -168,6 +171,7 @@ export default observer(function SettingsContent() {
         }}>
           <input
             id="settings-hdc-path"
+            data-search-target="hdc"
             value={path}
             spellCheck={false}
             onChange={(event) => {

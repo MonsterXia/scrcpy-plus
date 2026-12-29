@@ -56,7 +56,10 @@ function boot() {
   }
   if (feature === 'merged-video') Object.assign(handlers, mergedVideo.simulate(audit))
   if (feature === 'comparison') Object.assign(handlers, comparison.simulate(audit))
-  if (feature === 'overview') Object.assign(handlers, inspection.simulate(audit))
+  if (feature === 'overview') {
+    globalThis.overviewInventory = inventory
+    Object.assign(handlers, inspection.simulate(audit))
+  }
   if (['mirrors', 'profiles', 'groups'].includes(feature)) {
     globalThis.mirrorInventory = inventory
     handlers.openIosMirror = (_, key, generation, mode) => {
@@ -547,7 +550,7 @@ async function mcp({ page, disk, act, capture, profile, report }) {
   await test('mcp-json', 9)
 }
 
-async function overview({ page, disk, act, capture, audit }) {
+async function overview({ app, page, disk, act, capture, audit }) {
   const copy = await isolatedCopy(page, act)
   await act(page.locator('[data-navigation="overview"]'))
   const panel = page.locator('#panel-overview[aria-hidden="false"]')
@@ -594,6 +597,7 @@ async function overview({ page, disk, act, capture, audit }) {
   await act(picker, 'selectOption', targets[0].key)
   await confirm(targets[0], 'Android 16', 'android-again')
   await inspection.drive({ page, disk, act, capture, audit, waitFor })
+  await require('../../../test/fixtures/workspace-search.cjs')({ app, page, disk, act, capture, audit, waitFor })
 }
 
 async function mirrors(context) {

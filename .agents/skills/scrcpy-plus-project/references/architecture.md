@@ -72,6 +72,8 @@ Android 应用详情的 [启动测量](../../../../docs/scrcpy-plus/android-laun
 
 帮助菜单 `compatibility` 通过已有 `sendTo` 向主窗口发送 `openCompatibility`。`help/Compatibility.tsx` 提供可复用的 `Compatibility` 弹窗和 `data-help="compatibility"`，`help/compatibilityRecords.ts` 只筛选随包记录，不探测连接。仅点击来源才经 `openExternal` 打开固定版本的公开资料。参见[连接兼容性与补证办法](../../../../docs/scrcpy-plus/compatibility.md)。
 
+[离线帮助与子功能](../../../../docs/scrcpy-plus/workspace-search.md#离线帮助与子功能)沿用 `workspace/WorkspaceSearch.tsx` 公共对话框。`searchGuides.ts` 为本地中英文索引，`guideTopics.ts` 提供本地化说明和定位目标。`searchResults.ts` 将帮助排在已有结果之后。打开说明不访问设备，定位鸿蒙工具先按连接复核，随后只聚焦 `data-search-target`，不触发按钮。
+
 
 `src/share/main/window/terminal.ts` 在接管标准输出和标准错误时处理各自的流错误。启动端关闭管道引起的 `EPIPE` 不再进入全局异常日志循环，其他流错误直接保留在应用日志中。回归用例见 `test/shared-log-window.test.cjs`。
 

@@ -225,12 +225,15 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
   }
   return <div className={Style.page} data-mirror-workspace data-automation-open={automation}>
     <header className={Style.heading}>
-      <div><h1>{t(automation ? 'flowHeading' : 'plusDevices')}</h1><p>{t(automation ? 'flowHint' : 'plusDevicesHint')}</p></div>
+      <div><h1 data-search-target={automation ? 'automation' : undefined} tabIndex={-1}>
+        {t(automation ? 'flowHeading' : 'plusDevices')}
+      </h1><p>{t(automation ? 'flowHint' : 'plusDevicesHint')}</p></div>
       <div className={Style.rowActions}>
-      {!automation && <button type="button" data-action="package-analysis" onClick={() => setAnalysis(true)}>
+      {!automation && <button type="button" data-action="package-analysis" data-search-target="package" onClick={() => setAnalysis(true)}>
         {t('pkgTitle')}
       </button>}
-      <button type="button" data-action="automation" aria-pressed={automation} disabled={!!busy || workflowBusy}
+      <button type="button" data-action="automation" data-search-target={automation ? 'package' : 'automation'}
+        aria-pressed={automation} disabled={!!busy || workflowBusy}
         onClick={() => setEditor(editor?.visible ? { ...editor, visible: false } : { visible: true, initial: selection })}>
         {t(automation ? 'flowDevices' : 'flowTitle')}
       </button>

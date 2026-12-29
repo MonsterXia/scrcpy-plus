@@ -235,6 +235,7 @@ export default observer(function Overview({
   const tools = nonHarmony ? [] : [
     {
       icon: 'icon-bidirection',
+      target: 'ports',
       label: t('portMapping'),
       description: t('workspacePortHint'),
       disabled: !ready,
@@ -242,6 +243,7 @@ export default observer(function Overview({
     },
     {
       icon: 'icon-remote-controller',
+      target: 'remote',
       label: t('remoteController'),
       description: t('workspaceRemoteHint'),
       disabled: !ready,
@@ -341,8 +343,8 @@ export default observer(function Overview({
         <section>
           <h2 className={Style.sectionTitle}>{t('workspaceDeviceTools')}</h2>
           <div className={Style.toolList}>
-            {tools.map(({ icon, label, description, disabled, run }) => (
-              <button key={icon} type="button" disabled={disabled} onClick={run}>
+            {tools.map(({ icon, label, description, disabled, run, target }) => (
+              <button key={icon} type="button" data-search-target={target} disabled={disabled} onClick={run}>
                 <span className={icon} aria-hidden="true" />
                 <span>
                   <strong>{label}</strong>
