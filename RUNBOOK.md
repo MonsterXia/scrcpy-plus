@@ -1,5 +1,29 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 页面地图、投屏布局与离线检查（2026-12-30）
+
+本轮 30 张工单均已合入主干并关闭。[逐项来源](docs/maintenance/SOURCES.md#页面地图投屏布局与离线检查)列出工单、验证入口、PR、独立审查和 CI。以下结果来自 Windows x64 上的模拟设备、合成数据和隔离 Electron 配置。未连接实际手机。
+
+### 本轮核对
+
+- [视觉检查](docs/scrcpy-plus/automation/workflows.md#逐处查看差异)按实际变化像素聚合区域，控件移动、内容变化和无法比较分别处理。批准替换时核对设备、步骤和基准修订。命令行按指定修订生成独立的视觉结果，检查相同、超限、缺图和无有效像素时的 JSON、JUnit 与退出码。
+- [多机投屏](docs/scrcpy-plus/merged-video.md)在中英文界面核对换序、横排、竖排、网格、突出主画面、恢复布局及裁剪。缩略图不接收投屏控制。裁剪只影响显示范围，设备截图和录制仍可能包含完整画面。模拟转屏后，新的触摸尺寸未确认前不沿用旧坐标。
+- [自动投屏](docs/scrcpy-plus/integration.md#功能入口)只为显式确认的稳定设备和组合保存一条本机规则。模拟重启时核对缺席、组合变化和连接更换。每次启动最多尝试一次，失败后不因重连重复投屏。
+- [联合时间线](docs/scrcpy-plus/automation/workflows.md#对照多端运行时间线)按原运行和步骤定位三端结果、过滤后的日志、检查点、回溯画面及性能读数。模拟 Android 内存峰值为 67 MiB，定位到第 4 步。投屏绘制帧率只描述桌面上的显示，采样时刻相近不能证明性能变化由该步骤引起。
+- [页面地图](docs/scrcpy-plus/automation/workflows.md#记录页面地图)只为指定连接和授权应用记录一次。英文浅色从首页到搜索、详情，再返回搜索。中文深色在模拟投屏中追加点击。设置 4 个预期页面后，[覆盖与异常](docs/scrcpy-plus/automation/workflows.md#核对预期页面的覆盖与异常)区分已访问 3 页、已验证 1 页、未覆盖 1 页和曾发生异常 1 页。断言重跑通过后，仍可从首页回到原脚本版本和失败步骤。
+- [安装包分析](docs/scrcpy-plus/package-analysis.md)用合成 APK、HAP 和 IPA 检查声明、架构、压缩体积、重复内容及新旧版变化。比较要求格式相同且应用标识已知并一致。两侧 HAP 模块名都已知时还须一致。取消大文件读取后可继续使用原报告。没有安装或执行包内代码。
+- [布局检查](.agents/skills/verify-scrcpy-plus/features/overview.md)复核文字裁剪、重叠、触点、名称、中英文布局及深色文字对比度。人工复核保留原判断。[预期入口](docs/scrcpy-plus/automation/workflows.md#核对预期入口)按项目控件核对，页面未到达、层级截断或控件重名时不能判定缺失。
+- [回归规划](docs/scrcpy-plus/automation/workflows.md#规划回归测试)从版本说明和所选本机历史提供建议，需人工选择。[自动化请求详情](docs/scrcpy-plus/automation/mcp.md#核对最近的自动化操作)分列客户端声明和服务收到的请求，按匿名代号关联会话、画面及回执。清空需确认，旧调用的迟到回执不会恢复历史。
+- [全局搜索](docs/scrcpy-plus/workspace-search.md)可定位子功能和离线说明。[兼容性清单](docs/scrcpy-plus/compatibility.md)区分既有真机证据、模拟验证、限制和未测。对[连接诊断](docs/scrcpy-plus/connection-troubleshooting.md)核对设备身份变化、重新检测和取消后的迟到结果。
+
+### 整合验证
+
+[整合提交 92195734](https://github.com/MonsterXia/scrcpy-plus/commit/921957349d9ce4744c11bbe093adec144183bc62) 的 Windows 测试使用 Node 22.22.2。`npm test` 应用 4,735 项通过、20 项跳过。[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52598166101/job/162756959296) 应用 4,748 项通过、7 项跳过。两端均无失败或取消，工具库两轮各 606 项通过、4 项待测。另单独运行本轮新增或修改的 75 个测试文件，789 项通过、1 项跳过。
+
+应用与构建脚本类型、lint、中英文词条、三项桌面构建、44 个工具的离线包校验均通过。核对 42 个构建文件的摘要。`npm run verify:desktop` 通过 11 个场景，27 个实例正常退出并清理，280 对截图与无障碍快照齐全，无意外 HDC 请求。单独运行 [合并分栏验证](script/check-merged-panes.cjs)，英文浅色和中文深色均通过，核对 358 张截图及两次临时配置清理。
+
+补齐真实设备后，优先复核快速转屏和热插拔、自动启动与信任状态、前台切换与层级读取时延、控件和原始画面的同步情况。完整发行构建还需要同一提交在 macOS 生成的未签名 `IOS_WDA_IPA`。本轮未验证安装、签名或发布。
+
 ## 部署回归、录制与视觉检查（2026-12-30）
 
 工单 #618 至 #627 均已合入并关闭。另将桌面验证中的模拟投屏窗口改为共享对话框。逐项改动、独立审查与 CI 见[维护来源记录](docs/maintenance/SOURCES.md#部署回归录制与视觉检查)。本轮在 Windows x64 上使用隔离的 Electron 45 配置、合成安装包数据、模拟设备和样例画面，未连接手机。
