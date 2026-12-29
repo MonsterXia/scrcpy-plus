@@ -67,7 +67,7 @@
   background: var(--workspace-bg);
   border-radius: 8px;
   p { margin: 0; }
-  canvas {
+  > canvas {
     width: 100%;
     height: var(--visual-height);
     object-fit: contain;
