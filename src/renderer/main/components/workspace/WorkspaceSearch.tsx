@@ -109,15 +109,15 @@ const SearchDialog = observer(function SearchDialog({ onJump, close }: Props & {
     return <Dialog title={guide.title} size="wide" descriptionId={hint} onDismiss={returnToResults}
       restoreFocus={() => focusDestination(destination.current)}
       footer={<DialogFooter>
-        <button type="button" data-guide-back="" ref={back} onClick={returnToResults}>{t('guideBack')}</button>
+        <button type="button" data-guide-back="" ref={back} onClick={returnToResults}>{t('searchGuideBack')}</button>
         {guide.target && <button type="button" data-tone="primary" data-guide-jump="" disabled={checking}
-          onClick={() => void choose(opened, true)}>{checking ? t('workspaceLoading') : t('guideJump')}</button>}
+          onClick={() => void choose(opened, true)}>{checking ? t('workspaceLoading') : t('searchGuideJump')}</button>}
       </DialogFooter>}>
       <article data-guide-open={guide.key} className={Style.guide}>
         <p className={Style.hint}>{opened.detail}</p>
         <p id={hint}>{guide.body}</p>
         {guide.requires && <p data-guide-requires="">{guide.requires}</p>}
-        <p className={Style.hint}>{t('guideTip')}</p>
+        <p className={Style.hint}>{t('searchGuideTip')}</p>
       </article>
     </Dialog>
   }

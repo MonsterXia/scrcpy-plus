@@ -40,6 +40,7 @@ interface Timeline {
   cursor: number
   select: (index: number) => void
   markers: ReactNode
+  peaks?: boolean
 }
 
 export const Trends = observer(function Trends({ points, clock, network, timeline, series, describe = note }: {
@@ -64,6 +65,7 @@ export const Trends = observer(function Trends({ points, clock, network, timelin
   return <div className={Style.trends} data-trends="">
     {(series ?? (network ? networkMetrics : metrics)).map(metric => {
       const { path, heights, peak } = trend(samples, axis, metric)
+      const peakLabel = t('processSamplePeak', { value: reading(peak) })
       return <div key={metric} className={Style.track}>
         <span>{labels[metric]} <b data-reading={metric}>{reading(current?.[metric])}</b></span>
         <svg data-metric={metric} aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"
@@ -79,7 +81,10 @@ export const Trends = observer(function Trends({ points, clock, network, timelin
           {heights[cursor] !== undefined && <path d={`M${axis[cursor]},${heights[cursor]}l0,0`}
             strokeWidth="6" vectorEffect="non-scaling-stroke" />}
         </svg>
-        <span data-peak={metric}>{t('processSamplePeak', { value: reading(peak) })}</span>
+        {timeline?.peaks && peak !== undefined
+          ? <button type="button" data-peak={metric} aria-label={labels[metric] + ' · ' + peakLabel}
+            onClick={() => select(samples.findIndex(sample => sample[metric] === peak))}>{peakLabel}</button>
+          : <span data-peak={metric}>{peakLabel}</span>}
       </div>
     })}
     {current && <div className={Style.cursor}>

@@ -225,6 +225,8 @@ test('browse all local guides without discovery or device actions and restore th
     const guide = f.host.querySelector('[data-guide-open]')
     assert.equal(guide.dataset.guideOpen, key)
     assert.ok(guide.querySelector('p[id]').textContent.length > 10)
+    if (key === 'contrast') assert.match(guide.querySelector('[data-guide-requires]').textContent, /Android.+WDA/)
+    if (key === 'connection') assert.ok(guide.textContent.includes(f.names.diagTitle))
     assert.ok(document.activeElement.hasAttribute('data-guide-back'))
     if (['ports', 'remote', 'layout', 'ocr', 'contrast', 'localization', 'ios', 'connection'].includes(key)) {
       assert.ok(guide.querySelector('[data-guide-requires]'))
@@ -317,7 +319,7 @@ test('cancel verification and expire the open guide if its device is replaced, w
   assert.equal(f.input(), document.activeElement)
   await act(async () => runInAction(() => { f.store.discoveryErrors = ['harmony'] }))
   await click(f, '[data-guide="remote"]')
-  assert.ok(f.host.textContent.includes(f.names.guideHarmony))
+  assert.ok(f.host.textContent.includes(f.names.searchGuideHarmony))
   assert.equal(f.host.querySelector('[data-guide-jump]'), null)
   assert.deepEqual(f.calls, [])
 })

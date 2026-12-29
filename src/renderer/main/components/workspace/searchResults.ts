@@ -65,7 +65,7 @@ export function searchResults(discovery: SearchScope, query: string) {
   for (const key of findGuides(query)) {
     const guide = guideTopic(key)
     const { page, title } = guide
-    const category = t('guideCategory')
+    const category = t('searchGuideCategory')
     if (key === 'ports' || key === 'remote') {
       const start = results.length
       for (const { device, detail } of labels.values()) {

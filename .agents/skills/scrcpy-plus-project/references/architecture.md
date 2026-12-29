@@ -70,6 +70,8 @@ Android 应用详情的 [启动测量](../../../../docs/scrcpy-plus/android-laun
 
 多端投屏的连接诊断（`devices/Diagnostics.tsx` → `diagnoseDevices` → `src/main/lib/devices/index.ts`）不运行全量发现和会话清理。Android 只枚举 WebUSB 和已有 ADB，接口错误跟随原 USB 对象，枚举成功不代表授权。鸿蒙只探测当前 HDC 服务握手与有限 param get，控制和画面状态取自当前文档采集代次，首绘使用投屏页面已有回执。渲染端因视频失败重启 JPEG 时通过 `startCaptureScreen` 的 `videoFallback` 标记与无解码器的普通 JPEG 区分。iPhone 复核 usbmux DeviceID，用无清理的 inspect 和 WDA GET /status 检查开发者模式及 Runner。版本符合下限不证明服务可用。仅显式点击才经 `openIosMirror` 复核设备并打开准备或截图模式，已有投屏使用 `focusMirror`。模拟范围见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
+`Diagnostics.tsx` 以平台、目标、连接代次、Android 传输和会话为边界，每次重测独立处理。`help/troubleshooting.ts` 将阶段和结果映射到本地说明；`data-help="troubleshooting"` 与 `data-topic` 标记当前主题。返回保留原列表，重测复用 `diagnoseDevices`，关闭丢弃在途结果，不承诺中断底层探测。参见[连接诊断与排查](../../../../docs/scrcpy-plus/connection-troubleshooting.md)。
+
 帮助菜单 `compatibility` 通过已有 `sendTo` 向主窗口发送 `openCompatibility`。`help/Compatibility.tsx` 提供可复用的 `Compatibility` 弹窗和 `data-help="compatibility"`，`help/compatibilityRecords.ts` 只筛选随包记录，不探测连接。仅点击来源才经 `openExternal` 打开固定版本的公开资料。参见[连接兼容性与补证办法](../../../../docs/scrcpy-plus/compatibility.md)。
 
 [离线帮助与子功能](../../../../docs/scrcpy-plus/workspace-search.md#离线帮助与子功能)沿用 `workspace/WorkspaceSearch.tsx` 公共对话框。`searchGuides.ts` 为本地中英文索引，`guideTopics.ts` 提供本地化说明和定位目标。`searchResults.ts` 将帮助排在已有结果之后。打开说明不访问设备，定位鸿蒙工具先按连接复核，随后只聚焦 `data-search-target`，不触发按钮。
@@ -405,6 +407,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 [时间线画面](../../../../docs/scrcpy-plus/automation/workflows.md#从时间线回看画面)由 `RunFrames.tsx` 按设备和步骤复用本轮截图。`automation/runRewinds.ts` 在运行前固定已有回溯来源，确认实际连接后记录步骤结束时间。`phoneWorkflow` 的 `show-run-rewind` 和 `close-run-rewind` 仅接受运行编号、报告行和原步骤。`window/runRewind.ts` 对原投屏主文档发送 `showRunRewind` 和 `dismissRunRewind`，仅接收同一文档同一请求的 `replyRunRewind` 状态和时间差。`RunRewind.tsx` 在投屏内解码已保留的单帧，帧淘汰或会话撤销时关闭预览。
 
 [步骤性能](../../../../docs/scrcpy-plus/automation/workflows.md#对齐步骤和性能曲线)仅在桌面启用。`WorkflowPerformancePicker` 通过 `androidLab` 预览前台应用并释放预览引用。`phoneWorkflow` 的 `run.performance` 接受用户勾选的设备、连接和进程身份。`desktopWorkflow.ts` 为每次运行创建独立的 `AndroidLab`，由 `workflowPerformance.ts` 按 `workflowRunner.ts` 的步骤起止事件异步采样。`WorkflowPerformance.tsx` 使用响应中的 `performance` 对齐本轮曲线，不通过可复制报告、历史、CLI 或 MCP 传递进程读数。
+
+联合时间线通过 `runPerformance.ts` 匹配本次运行、设备与原步骤，按本机时钟将每个读取区间的中点映射到唯一步骤。只在瞬时响应 `WorkflowTimeline` 保留目标进程名、PID 与前台切换标记。`RunMetrics.tsx` 复用 `PerformanceHistory` 和 `PerformanceTrends`，选择曲线峰值只更新当前窗口的事件和游标。
 
 `checkpointBaselines.ts` 在主进程按脚本内容和步骤编号计算检查点身份，平台来自取图租约。`baseline-save`、`visual-keep` 和 `review-preview` 按运行编号、原步骤号 `checkpointIndex` 和帧序号选取本轮图像。只有单步旧请求可省略步骤号。`baseline-list`、`baseline-read` 和 `baseline-delete` 管理本机 `data/checkpoint-baselines/` 下的基准图。`checkpoint-discard` 带 `checkpointIndex` 时只丢弃指定步骤及其复核授权，省略时按 `runId` 释放整轮。离开页面、重置窗口或开始下一次运行也会清除引用。
 
