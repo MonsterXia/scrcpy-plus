@@ -13,11 +13,15 @@ export function iosInspection(snapshot: IosWdaSnapshot) {
   if (!elements?.length || elements.length > 10000 ||
       ![width, height, snapshot.width, snapshot.height].every(n => Number.isFinite(n) && n > 0) ||
       Math.abs(width / height - snapshot.width / snapshot.height) > 0.01) return
-  root.setAttribute('screenWidth', String(width))
-  root.setAttribute('screenHeight', String(height))
+  // The two screenshots can agree while XCTest still describes the previous
+  // rotation. Require the independent application frame, in screen points.
+  const app = elements[0]
+  if (app.depth !== 0 || !/^(?:XCUIElementType)?Application$/.test(app.type) || app.visible === false ||
+      !app.rect || app.rect.x !== 0 || app.rect.y !== 0 || app.rect.width !== width || app.rect.height !== height)
+    return
   for (const [i, item] of elements.entries()) {
     const { depth, rect } = item
-    if (!Number.isInteger(depth) || depth < 0 || depth >= parents.length || depth > 128) return
+    if (!Number.isInteger(depth) || depth < 0 || depth >= parents.length || depth > 128 || (i && depth === 0)) return
     const node = doc.createElement('node')
     const role = item.type.replace(/^XCUIElementType/, '')
     node.setAttribute('class', role)
