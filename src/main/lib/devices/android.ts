@@ -182,6 +182,7 @@ function revokeAttachment(key: string, observed?: AndroidAttachment) {
 
 async function androidSources(mode: 'discovery' | 'verify' | 'wireless') {
   const observed = new Map(attachments)
+  const monitored = [...connections].filter(([key, owner]) => !key.startsWith(wirelessPrefix) && owner.connected)
   const [usb, local] = await Promise.allSettled([
     mode === 'wireless' ? [] : usbDevices(), discoverLocalAdb(undefined, mode === 'discovery'),
   ])
@@ -194,6 +195,13 @@ async function androidSources(mode: 'discovery' | 'verify' | 'wireless') {
   const byTransport = Map.groupBy(listed, device => device.transportId)
   const incomplete = usb.status === 'rejected' ||
     (local.status === 'rejected' && (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED')
+  const sameUsbTransport = (key: string, original: AndroidAttachment) => {
+    const rows = byAdb.get(key.slice(8))
+    const row = rows?.[0]
+    return !!row && rows?.length === 1 && !row.ambiguous && row.state === 'device' &&
+      row.transportId === original.transportId && byTransport.get(row.transportId)?.length === 1 &&
+      sameAdbIdentity(row, original.identity)
+  }
   const evidence = (key: string): Omit<AndroidAttachment, 'id'> | undefined => {
     const wireless = key.startsWith(wirelessPrefix)
     const native = wireless ? undefined : byUsb.get(key.slice(8))
@@ -214,13 +222,28 @@ async function androidSources(mode: 'discovery' | 'verify' | 'wireless') {
   // An observation can revoke old selections, but only full discovery may
   // issue a new attachment. No identity is inferred from a later reappearance.
   for (const [key, previous] of observed) {
-    if (mode === 'wireless' && !key.startsWith(wirelessPrefix)) continue
+    if (mode === 'wireless' && !key.startsWith(wirelessPrefix)) {
+      // A wireless click skips native USB, but the server list can disprove
+      // an ADB-backed USB candidate between two full workspace polls.
+      if (local.status === 'fulfilled' && previous.transportId !== undefined && !sameUsbTransport(key, previous))
+        revokeAttachment(key, previous)
+      continue
+    }
     const current = evidence(key)
     if (!current || current.raw !== previous.raw || current.transportId !== previous.transportId ||
         !sameDescriptors(current, previous))
       revokeAttachment(key, previous)
   }
-  return { usb, local, direct, shared, byUsb, byAdb, byWireless, byTransport, evidence }
+  // Fence queued input as soon as a successful server read proves a loss,
+  // including when an interrupted poll already revoked the public selection.
+  if (local.status === 'fulfilled') {
+    for (const [key, owner] of monitored) {
+      const original = owner.boundUsb
+      if (connections.get(key) === owner && original?.transportId !== undefined && !sameUsbTransport(key, original))
+        owner.retireUsb()
+    }
+  }
+  return { usb, local, direct, shared, byUsb, byAdb, byWireless, monitored, evidence }
 }
 
 type Failure = 'busy' | 'denied' | 'timeout' | 'unknown' | 'noServer'
@@ -280,8 +303,7 @@ export async function isCurrentWirelessAndroid(key: string, id: number) {
 
 export async function discoverAndroid() {
   const scan = ++latestDiscovery
-  const monitored = [...connections].filter(([key, owner]) => !key.startsWith(wirelessPrefix) && owner.connected)
-  const { usb, local, byUsb: usbByIdentity, byAdb, byWireless, byTransport, evidence } = await androidSources('discovery')
+  const { usb, local, byUsb: usbByIdentity, byAdb, byWireless, monitored, evidence } = await androidSources('discovery')
   if (scan !== latestDiscovery) return { targets: [], wireless: [], partial: true, canConfirmAbsence: () => false }
   if (local.status === 'rejected' && (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED') {
     console.warn('Local ADB discovery failed', local.reason)
@@ -293,15 +315,13 @@ export async function discoverAndroid() {
   const localFailed = local.status === 'rejected' &&
     (localKeys.size > 0 || (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED')
   const unconfirmed = new Set([...(usbFailed ? usbKeys : []), ...(localFailed ? localKeys : [])])
-  // A missed observation revokes the public attachment, but cannot prove a
-  // live GUI channel was unplugged. Compare the original physical binding
-  // even after such a gap. Never retire a connection opened during this scan.
+  // A failed enumeration cannot prove a live GUI channel was unplugged.
+  // Compare the native binding only for owners present before this read.
   for (const [key, owner] of monitored) {
     if (!owner.connected || connections.get(key) !== owner) continue
     const serial = key.slice(8)
     const native = usbByIdentity.get(serial)
-    const server = byAdb.get(serial)
-    const row = server?.[0]
+    const row = byAdb.get(serial)?.[0]
     const original = owner.boundUsb
     if (owner.source === 'usb') {
       // A tool can have a direct open handle even before first discovery.
@@ -312,10 +332,7 @@ export async function discoverAndroid() {
     } else if (original?.transportId !== undefined) {
       if (localFailed) continue
       const current = evidence(key)
-      if (!row || server?.length !== 1 || row.ambiguous || row.state !== 'device' ||
-          row.transportId !== original.transportId || byTransport.get(row.transportId)?.length !== 1 ||
-          !sameAdbIdentity(row, original.identity) ||
-          (current && original.raw && current.raw && !sameDescriptors(original, current)) ||
+      if ((current && original.raw && current.raw && !sameDescriptors(original, current)) ||
           (original.raw && native?.length && (native.length !== 1 || native[0].raw !== original.raw))) owner.retireUsb()
     }
   }

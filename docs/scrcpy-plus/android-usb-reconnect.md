@@ -27,7 +27,17 @@ node --test --test-concurrency=1 test/android-local-server.test.cjs test/plus-de
 - [传输回归](../../test/plus-devices.test.cjs) 和 [ADB 协议夹具](../../test/android-local-server.test.cjs) 覆盖同型号替换、重复标识、ADB 与直连同时可见时 USB 描述变化、掉线后重用传输 ID、授权变化、单侧枚举失败和上传中换机。旧连接的操作及清理不可改投新设备。
 - 隔离 Electron 45 使用临时空配置和空 HDC 夹具，阻止外部网络和实际设备操作。英文浅色及中文深色各运行一次。实际主窗口和原生投屏页使用模拟的设备、会话和布局 IPC，向画布发送合成 PNG。检查等待、取消、另一会话、回连、绘制前无输入、绘制后可用和模拟超时重选。另运行桌面验证的 `mirrors` 场景。合并宿主、60 秒计时和传输逻辑由上面的自动化用例单独验证。
 
-本轮定向回归 412 项通过，无跳过。主进程、预加载、渲染器构建及两套 TypeScript 配置检查通过，`npm run lint` 含双语词条检查通过。英文与中文各核对 19 组截图和无障碍快照，常规投屏场景另核对 31 组。三次 Doctor、正常退出、临时目录清理均通过，空 HDC 夹具未收到意外命令。
+首次验证定向回归 412 项通过，无跳过。主进程、预加载、渲染器构建及两套 TypeScript 配置检查通过，`npm run lint` 含双语词条检查通过。英文与中文各核对 19 组截图和无障碍快照，常规投屏场景另核对 31 组。三次 Doctor、正常退出、临时目录清理均通过，空 HDC 夹具未收到意外命令。
+
+### USB 等待期间打开无线投屏
+
+打开[已连接的无线设备](android-wireless-mirroring.md)时，应用会复查本机 ADB 清单。若清单显示原 USB 传输已经消失、被占用或身份冲突，立即阻止该传输上的排队输入，并丢弃该代次的恢复记录。即使下一次完整清单又显示相同的 USB 序列号和传输 ID，也须重新连续确认两次。无线复查不枚举直连 USB，读取失败也不会直接判定 USB 断开。
+
+[组合回归](../../test/plus-devices.test.cjs)使用内存传输、合成视频包和窗口夹具，串联设备发现、原生窗口与自动化控制器。Windows、Node 22.22.2 下以下四项通过。分别核对旧触摸释放、按键及自动化文字被拒绝，旧租约和旧画面在 USB 恢复后失效，无线窗口在 USB 等待、恢复和关闭后仍可操作，以及读取失败或较早发出的查询不会误停其他连接。本次未接入外部 ADB 或真机。
+
+```sh
+node --test --test-name-pattern "a wireless selection observing|USB wait keeps|wireless recheck" test/plus-devices.test.cjs
+```
 
 ## 待授权真机复核
 
