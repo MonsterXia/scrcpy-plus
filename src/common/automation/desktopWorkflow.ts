@@ -156,6 +156,7 @@ export interface TapSuggestion {
 export interface AssertionSuggestion {
   index: number
   text: string
+  delayMs: number
 }
 export interface WorkflowResponse {
   orientations?: (NonNullable<Point['orientation']> | null)[]

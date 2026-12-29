@@ -75,6 +75,14 @@ function controlRole(name: string, strict?: boolean) {
 const actions =
   /(?:Button|Switch|CheckBox|Radio|TextInput|EditText|TextField|TextArea|SearchField|SearchBar|Link|Cell|MenuItem|PickerWheel|Segment|Tab|Toggle|Slider|ComboBox)$/i
 const inputRole = /Input|EditText|TextField|TextArea|Search|Password|Secure|Keyboard|AutoComplete/i
+// Match field names in both accessibility descriptions and resource IDs.
+// Split acronyms before lowercasing (PINValue, apiKey, pin_value, api-key).
+function sensitiveRecordingField(value: string) {
+  const words = value.normalize('NFKC').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+    .replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[^\p{L}]+/gu, ' ')
+  return /\b(?:pin|otp|pwd|ssn|cvv|cvc)\b/.test(words) ||
+    /password|passcode|secret|token|account|email|phone|credential|username|fullname|address|verification|apikey|accesskey|privatekey|验证码|密码|帐号|账号|密钥|姓名|手机|电话|地址|邮箱/.test(words.replaceAll(' ', ''))
+}
 // Do not copy arbitrary accessibility classes into a portable script.
 const portableRole =
   /^(?:Button|ImageButton|ToggleButton|CheckBox|Switch|SwitchCompat|RadioButton|MenuItem|Tab|TabItem|Link|Cell|Segment|Toggle|Text|TextView|StaticText|LinearLayout|FrameLayout|RelativeLayout|ConstraintLayout|Row|Column|ListItem)$/
@@ -152,12 +160,14 @@ function xmlLayout(
     const rawLabel = password && !comparison
       ? ''
       : get('text') || get('description') || get('content-desc') || get('accessibilityText')
+    const privateField = recording && ['resource-id', 'id', 'key', 'description', 'content-desc', 'accessibilityText', 'text']
+      .some(key => el.hasAttribute(key) && sensitiveRecordingField(get(key)))
     const node: NodeInfo = {
       ...(recording && { recordingText: !!get('text') && !/[\p{C}]/u.test(get('text')) }),
       parent,
       hidden,
       role,
-      sensitive: parent?.sensitive || inputRole.test(role) || password || editable || !!otherApp,
+      sensitive: parent?.sensitive || inputRole.test(role) || password || editable || !!otherApp || !!privateField,
       key: owner + '/' + type,
       label: password ? '' : clean(rawLabel, 121),
       bounds: coords ? (coords.slice(1).map(Number) as Bounds) : undefined,
@@ -411,8 +421,7 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
   if (lookup.controlTap) layout.regions = nodes.filter(node => node.actionable || actions.test(node.role))
   // A field's value can be echoed on an unrelated sibling. Avoid deriving
   // assertions from the whole sample, including ancestors and hidden fields.
-  if (lookup.recording && labels.size && !layout.truncated && hitboxes &&
-      !nodes.some(node => node.sensitive || /password|passcode|secret|token|account|email|phone|otp|credential|user.?name|full.?name|address|\bpin\b|验证码|密码|账号|密钥|姓名|手机|电话|地址|邮箱/i.test(node.key)))
+  if (lookup.recording && labels.size && !layout.truncated && hitboxes && !nodes.some(node => node.sensitive))
     layout.recordingTitles = titles
   return layout
 }

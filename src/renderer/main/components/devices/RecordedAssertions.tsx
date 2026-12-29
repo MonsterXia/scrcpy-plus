@@ -8,6 +8,7 @@ import Style from './AutomationPanel.module.scss'
 export interface RecordedAssertion {
   step: WorkflowStep
   text: string
+  delayMs: number
   id: string
 }
 
@@ -21,8 +22,8 @@ export const RecordedAssertionRow = observer(function RecordedAssertionRow({ ite
   const [invalid, setInvalid] = useState(false)
   function accept() {
     try {
-      // The assertion has no inherited coordinates, delay or locator.
-      decide(parseStep({ action: 'assert_text', text: text.trim() }, desktopAccess))
+      // Use only the proposed settling time, never copy fields from the tap.
+      decide(parseStep({ action: 'assert_text', text: text.trim(), delayMs: item.delayMs }, desktopAccess))
     } catch {
       setInvalid(true)
     }
@@ -35,6 +36,7 @@ export const RecordedAssertionRow = observer(function RecordedAssertionRow({ ite
           spellCheck={false} onChange={event => { setInvalid(false); setText(event.currentTarget.value) }} />
       </label>
       <div className={Style.bar}>
+        <span data-flow="assertion-delay">{t('flowDelay', { ms: item.delayMs })}</span>
         <button type="button" data-action="flow-accept-assertion" onClick={accept} disabled={full || !text.trim()}>
           {t('flowAcceptAssertion')}
         </button>

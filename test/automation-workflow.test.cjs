@@ -324,7 +324,11 @@ test('only explicit opt-in yields a stable new page title outside the original r
     await f.tap()
     f.page(hierarchy(title('Ready Android') + title('Other private page text')))
     const { captured } = await f.handle('finish')
-    assert.deepEqual(captured.assertions, enabled ? [{ index: 0, text: 'Ready Android' }] : undefined)
+    if (enabled) {
+      const delayMs = captured.assertions[0].delayMs
+      assert.ok(Number.isInteger(delayMs) && delayMs >= 150 && delayMs <= 3500)
+      assert.deepEqual(captured.assertions, [{ index: 0, text: 'Ready Android', delayMs }])
+    } else assert.equal(captured.assertions, undefined)
     assert.deepEqual(captured.script.steps, [{ action: 'tap', x: 0.5, y: 0.625, orientation: 'portrait' }])
     assert.doesNotMatch(JSON.stringify(captured), /private|hierarchy|bounds|TextView|simulated:/i)
     if (!enabled) assert.equal(f.reads(), 1)
@@ -339,6 +343,9 @@ test('unverifiable or sensitive pages cannot supply text assertions', async () =
     undefined, hierarchy(''), hierarchy(title('Hidden', 'visible="false"')), hierarchy(title('Private', 'sensitive="true"')),
     hierarchy(title('Private', 'password="true"')), hierarchy(title('Private', 'editable="true"')),
     hierarchy(title('Private', 'isEditable="unknown"')), hierarchy(title('Private', 'resource-id="demo:id/secret"')),
+    ...['api_key', 'apiKeyValue', 'access-key', 'privateKey', 'PINValue', 'pin_value', 'otp-code'].map(id =>
+      hierarchy(title('ExampleOnly', `resource-id="demo:id/${id}"`))),
+    hierarchy(title('ExampleOnly', 'content-desc="API key"')),
     hierarchy(title('Private', 'truncated="true"')), hierarchy(title('Private'), { truncated: true }),
     hierarchy(title('Private'), { byteLength: 1 }), hierarchy(title('Private'), { width: 900 }),
     hierarchy('<node class="EditText" text="Private" bounds="[0,0][10,10]"/>' + title('Private')),
@@ -352,7 +359,7 @@ test('unverifiable or sensitive pages cannot supply text assertions', async () =
     await f.handle('status')
     const { captured } = await f.handle('finish')
     assert.equal(captured.assertions, undefined)
-    assert.doesNotMatch(JSON.stringify(captured), /Private|Hidden|TextInput|hierarchy|bounds/i)
+    assert.doesNotMatch(JSON.stringify(captured), /ExampleOnly|Private|Hidden|TextInput|hierarchy|bounds/i)
   }
 })
 
@@ -410,6 +417,38 @@ test('a delayed key acknowledgement cannot claim a later page after a competing 
   assert.equal(captured.assertions, undefined)
 })
 
+test('invalidate during a pending down retires both suggestions, while a queued up preserves them', async () => {
+  for (const invalidate of [true, false]) {
+    const f = await recordingPage()
+    const sent = Promise.withResolvers()
+    const down = touch(f.recorder, 'down', canvas, () => sent.promise)
+    if (invalidate) f.recorder.invalidate(device)
+    const up = invalidate ? undefined : touch(f.recorder, 'up', canvas, () => down)
+    sent.resolve()
+    await down
+    await (up ?? touch(f.recorder, 'up'))
+    f.page(hierarchy(title('Final Page')))
+    const { captured } = await f.handle('finish')
+    assert.equal(captured.script.steps.length, 1)
+    assert.equal(captured.suggestions?.[0].label, invalidate ? undefined : 'Continue')
+    assert.equal(captured.assertions?.[0].text, invalidate ? undefined : 'Final Page')
+  }
+})
+
+test('a key or scroll between down and up prevents the tap from claiming that navigation', async () => {
+  for (const input of [{ type: 'key', keyCode: 4 }, { type: 'scroll', dx: 0, dy: 1, x: 0.5, y: 0.5, display: canvas }]) {
+    const f = await recordingPage()
+    await touch(f.recorder, 'down')
+    await f.recorder.observe(device, async () => {}, (capture, now, layout) => capture.native(input, now, layout))
+    await touch(f.recorder, 'up')
+    f.page(hierarchy(title('Unrelated Page')))
+    const { captured } = await f.handle('finish')
+    assert.equal(captured.script.steps.length, 2)
+    assert.equal(captured.suggestions, undefined)
+    assert.equal(captured.assertions, undefined)
+  }
+})
+
 test('successive navigations keep independent insertion points, including coordinate-only taps', async () => {
   const f = await recordingPage({ before: hierarchy(title('Start')) })
   await f.tap()
@@ -420,7 +459,8 @@ test('successive navigations keep independent insertion points, including coordi
   await f.tap()
   f.page(hierarchy(title('Completed')))
   const { captured } = await f.handle('finish')
-  assert.deepEqual(captured.assertions, [{ index: 0, text: 'Review' }, { index: 1, text: 'Completed' }])
+  assert.deepEqual(captured.assertions.map(({ index, text }) => ({ index, text })),
+    [{ index: 0, text: 'Review' }, { index: 1, text: 'Completed' }])
   assert.equal(captured.suggestions, undefined)
   assert.deepEqual(captured.script.steps.map(s => s.action), ['tap', 'tap'])
 })
@@ -431,7 +471,7 @@ test('Harmony navigation receives a local assertion and iOS never polls the WDA 
     await f.recorder.observe(device, async () => {}, (capture, now, layout) => capture.harmonyInput(2, now, layout))
     f.page(hierarchy(title('操作完成')))
     const { captured } = await f.handle('finish')
-    assert.deepEqual(captured.assertions, platform === 'harmony' ? [{ index: 0, text: '操作完成' }] : undefined)
+    assert.deepEqual(captured.assertions?.map(item => item.text), platform === 'harmony' ? ['操作完成'] : undefined)
     if (platform === 'ios') assert.equal(f.reads(), 0)
   }
 })

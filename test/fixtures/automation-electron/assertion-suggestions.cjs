@@ -24,9 +24,10 @@ module.exports = async function assertions({ page, app, act, capture, audit, tar
   }
   const point = { action: 'tap', orientation: 'portrait', x: 0.5, y: 0.75 }
   const target = { action: 'tap', label: 'Continue', role: 'Button' }
+  let delayMs
   const check = async (tap, expected) => {
     const steps = [...prefix.steps, tap]
-    if (expected) steps.push({ action: 'assert_text', text: expected })
+    if (expected) steps.push({ action: 'assert_text', text: expected, delayMs })
     await act(button('json'))
     assert.deepEqual(JSON.parse(await json.inputValue()), { ...prefix, steps })
     await act(button('close-json'))
@@ -51,6 +52,8 @@ module.exports = async function assertions({ page, app, act, capture, audit, tar
   assert.equal(await optIn.isChecked(), false)
   assert.equal(await flow.locator('[data-assertion-after]').count(), 1)
   assert.equal(await text.inputValue(), 'Ready Android')
+  delayMs = Number((await row.locator('[data-flow="assertion-delay"]').innerText()).match(/\d+/)[0])
+  assert.ok(delayMs >= 150 && delayMs <= 3500)
   await row.scrollIntoViewIfNeeded()
   await capture('assertion-suggestion-zh')
   await check(point)
@@ -87,6 +90,7 @@ module.exports = async function assertions({ page, app, act, capture, audit, tar
   const { results } = JSON.parse(await copy(button('report')))
   assert.equal(results.length, 1)
   assert.equal(results[0].device, pixel)
+  assert.ok(results[0].steps[2].elapsedMs >= delayMs - 15)
   assert.deepEqual(results[0].steps.map(step => [step.index, step.action, step.ok, step.code]), [
     [1, 'pause', true, undefined], [2, 'tap', true, undefined], [3, 'assert_text', false, 'ASSERTION_FAILED'],
   ])

@@ -45,7 +45,7 @@ function changedTitle(device: string, before: Page, after: Page) {
   return after.titles.find(title => {
     const text = title.normalize('NFKC').toLowerCase()
     if (text.length < 2 || text.length > 64 || !/^[\p{L} ]+$/u.test(text) ||
-        /password|passcode|secret|token|email|phone|address|account|verification|otp|\bpin\b|loading|验证码|密码|帐号|账号|密钥|手机|电话|姓名|地址|邮箱|加载中/i.test(text) ||
+        /loading|加载中/i.test(text) ||
         text === serial || (serial.length >= 4 && text.includes(serial))) return false
     return !before.labels.some(label => label.includes(text)) &&
       after.labels.filter(label => label.includes(text)).length === 1
@@ -99,7 +99,7 @@ function project(device: string, source: RecordingSource, result: unknown, recom
 export class RecordingLayouts {
   private pending?: AbortController
   private cached?: { layout: RecordingLayout; until: number }
-  private transition?: { index: number; before: Page; expires: number; candidate?: { text: string; at: number } }
+  private transition?: { index: number; before: Page; start: number; candidate?: { text: string; at: number } }
   readonly assertions: AssertionSuggestion[] = []
 
   constructor(private device: string, private readSource: (device: string) => RecordingSource | undefined,
@@ -107,7 +107,7 @@ export class RecordingLayouts {
 
   afterAction(index: number, before?: Page) {
     if (this.recommend && before)
-      this.transition = { index, before, expires: performance.now() + 3500 }
+      this.transition = { index, before, start: performance.now() }
   }
 
   stopAssertions() {
@@ -123,7 +123,7 @@ export class RecordingLayouts {
     const transition = this.transition
     if (!transition) return
     const now = performance.now()
-    if (!after || now > transition.expires || !transition.before.current()) {
+    if (!after || now - transition.start > 3500 || !transition.before.current()) {
       this.transition = undefined
       return
     }
@@ -131,7 +131,9 @@ export class RecordingLayouts {
     if (!text || text !== transition.candidate?.text) {
       transition.candidate = text ? { text, at: now } : undefined
     } else if (now - transition.candidate.at >= 150) {
-      this.assertions.push({ index: transition.index, text })
+      // assert_text reads only once. Let the replay wait as long as it took
+      // to confirm the new title, even when there is no next recorded action.
+      this.assertions.push({ index: transition.index, text, delayMs: Math.ceil(now - transition.start) })
       this.transition = undefined
     }
   }

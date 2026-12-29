@@ -43,6 +43,7 @@ class Capture {
   }
   private skipped = 0
   inputRevision = 0
+  invalidationRevision = 0
   pending = 0
   drained?: () => void
   stopped = false
@@ -60,6 +61,10 @@ class Capture {
   invalidate() {
     this.inputRevision++
     this.layouts?.take()
+    this.retireGestureLayout()
+  }
+  private retireGestureLayout() {
+    this.invalidationRevision++
     if (this.gesture) {
       this.gesture.layout = undefined
       this.gesture.page = undefined
@@ -84,6 +89,7 @@ class Capture {
     this.drained?.()
   }
   drop() {
+    this.retireGestureLayout()
     this.gesture = undefined
     this.skipped++
   }
@@ -144,6 +150,7 @@ class Capture {
     if (size && first.page?.matches(size)) this.layouts?.afterAction(this.recording.status.count - 1, first.page)
   }
   native(input: NativeMirrorInput, now: number, layout?: RecordingLayout, releaseLast = false) {
+    if (input.type !== 'touch') this.retireGestureLayout()
     switch (input.type) {
       case 'touch': {
         // Android releases the last confirmed point. The pointer-up event
@@ -175,6 +182,7 @@ class Capture {
     }
   }
   harmonyInput(action: ScreencastInputAction | number, now: number, layout?: RecordingLayout) {
+    this.retireGestureLayout()
     if (typeof action === 'number') return this.key(harmonyKeys[action], now, layout)
     if (action.type === 'text') {
       this.excludeInput(action.text)
@@ -287,13 +295,16 @@ export class MirrorRecording {
     }
     const time = Date.now()
     const revision = ++active.inputRevision
+    const invalidation = active.invalidationRevision
     const layout = active.layouts?.take()
     // A transport failure can leave the typed value visible in a suggestion
     // even though there was no acknowledgement to record a type step.
     if (submittedText) active.excludeInput(submittedText)
     active.pending++
     return this.complete(active, operation, (target) => {
-      record(target, time, layout)
+      // A queued pointer-up belongs to this gesture. An external action,
+      // however, invalidates even a down whose acknowledgement is pending.
+      record(target, time, invalidation === active.invalidationRevision ? layout : undefined)
       // A later event may have changed the screen before this acknowledgement.
       if (revision !== active.inputRevision) active.layouts?.cancelComparison()
     })

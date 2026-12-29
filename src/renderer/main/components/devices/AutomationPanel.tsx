@@ -254,8 +254,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       }
       if (captured.script.steps.length) {
         const next = appendRecording(steps, captured.script.steps)
-        const proposals = (captured.assertions ?? []).map(({ index, text }) =>
-          ({ id: revision.current + '-' + index, text, step: next[steps.length + index] }))
+        const proposals = (captured.assertions ?? []).map(({ index, text, delayMs }) =>
+          ({ id: revision.current + '-' + index, text, delayMs, step: next[steps.length + index] }))
         replace({ ...script, steps: next }, undefined, proposals)
         if (recommendFor && !proposals.length) setNotice(t('flowNoAssertionSuggestions'))
       } else setNotice(t('flowNoSteps'))
