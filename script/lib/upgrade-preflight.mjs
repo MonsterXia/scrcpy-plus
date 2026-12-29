@@ -85,3 +85,20 @@ export async function preflightInstallers(root, target) {
   await assertFileDigest(installer, baseline.sha256)
   return [{ ...baseline, installer }, candidate]
 }
+
+// The hosted checkout is discarded, including report.json. Keep the cleanup
+// outcome even on failure, without logging URLs, local paths or raw exceptions.
+export function preflightSummary(report) {
+  const { target, stable, beta, installers, cleanup, failure, passed } = report
+  const stages = []
+  for (const stage of ['baseline', 'candidate', 'restart']) {
+    if (!report[stage]) continue
+    const { runtime, scenarios, closed } = report[stage]
+    const { version, arch, beta, installedPathsVerified, persisted } = runtime ?? {}
+    stages.push({
+      stage, version, arch, beta, installedPathsVerified, persisted, closed,
+      checks: scenarios.map(scenario => scenario.name),
+    })
+  }
+  return { target, stable, beta, installers, automation: report.candidate?.automation, stages, cleanup, failure, passed }
+}

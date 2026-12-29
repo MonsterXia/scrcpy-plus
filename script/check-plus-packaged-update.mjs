@@ -11,7 +11,7 @@ import { _electron as electron } from 'playwright-core'
 import semver from 'semver'
 import { desktopProbeOptions } from './lib/desktop-probe-profile.cjs'
 import { checkInstalledAutomation, checkStandaloneClient } from './lib/installed-automation.mjs'
-import { preflightInstallers, preflightOptions, preparePreflight } from './lib/upgrade-preflight.mjs'
+import { preflightInstallers, preflightOptions, preflightSummary, preparePreflight } from './lib/upgrade-preflight.mjs'
 
 const product = 'Scrcpy Plus'
 const repository = 'MonsterXia/scrcpy-plus'
@@ -539,17 +539,10 @@ async function main() {
     if (failure) throw new AggregateError([failure, error], 'Upgrade verification and cleanup failed')
     throw error
   } finally {
+    if (preflight) console.log('Non-publishing upgrade preflight:', JSON.stringify(preflightSummary(report)))
     await writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   }
   if (report.failure) throw failure
-  if (preflight) {
-    console.log('Non-publishing upgrade preflight:', JSON.stringify({
-      target, stable, beta, installers: report.installers, automation: report.candidate.automation,
-      stages: [report.baseline, report.candidate, report.restart].map(({ runtime, scenarios, closed }) =>
-        ({ runtime, checks: scenarios.map(scenario => scenario.name), closed })),
-      cleanup: report.cleanup, passed: report.passed,
-    }))
-  }
   console.log('All upgrade, restart, update and cleanup checks passed')
 }
 

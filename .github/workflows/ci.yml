@@ -196,6 +196,7 @@ jobs:
         id: install
         timeout-minutes: ${{ inputs.verify_usb_relink && 17 || 10 }}
         env:
+          UPGRADE_PREFLIGHT: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_105_upgrade != '' }}
           SCRCPY_PLUS_CHECK_USB_RELINK: ${{ inputs.verify_usb_relink && '1' || '' }}
           SCRCPY_PLUS_FONT_EVIDENCE: ${{ inputs.verify_ui_assets && format('{0}/ui-font-evidence', runner.temp) || '' }}
         run: ./script/check-windows-install.ps1
@@ -271,6 +272,7 @@ jobs:
         id: install
         timeout-minutes: ${{ inputs.verify_usb_relink && 12 || 5 }}
         env:
+          UPGRADE_PREFLIGHT: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_105_upgrade != '' }}
           SCRCPY_PLUS_CHECK_USB_RELINK: ${{ inputs.verify_usb_relink && '1' || '' }}
         run: node script/check-macos-install.mjs
       - name: Verify the delivered iOS signer sources offline

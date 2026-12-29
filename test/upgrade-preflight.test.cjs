@@ -28,6 +28,7 @@ test('1.0.5 upgrade stays in manual packaging CI, after the same installer passe
     const upgrade = steps.findIndex(step => step.run?.includes('--ci-preflight'))
     assert.ok(prepare >= 0 && prepare < build && build < smoke && smoke < upgrade)
     assert.match(steps[smoke].run, /check-(windows|macos)-install/)
+    assert.equal(steps[smoke].env.UPGRADE_PREFLIGHT, '${{ ' + steps[upgrade].if + ' }}')
     assert.equal(steps[prepare].env.DEV5_UPGRADE, '${{ inputs.verify_dev5_upgrade }}')
     for (const step of [steps[prepare], steps[upgrade]]) {
       assert.equal(step.if, "github.event_name == 'workflow_dispatch' && inputs.verify_105_upgrade != ''")
@@ -112,4 +113,28 @@ test('preflight binds the current installer to the completed fresh install and p
     await assert.rejects(preflightCandidate(root, target, version, receipt), /SHA-256/)
     await assert.rejects(preflightCandidate(root, target, '1.0.5', receipt), /newer/)
   }
+})
+
+test('failed preflight logs preserve partial progress and cleanup without network details or private paths', async () => {
+  const { preflightSummary } = await import('../script/lib/upgrade-preflight.mjs')
+  const report = {
+    target: 'win-x64', stable: '1.0.5', beta: '1.0.5', passed: false, failure: 'verification',
+    baseline: {
+      closed: true, runtime: { version: '1.0.5', installedPathsVerified: true, executable: 'private-path' },
+      scenarios: [{ name: 'stable', requested: ['private-network-location'], completed: [] }],
+    },
+    candidate: { closed: false, scenarios: [] },
+    cleanup: { uninstall: 'not-attempted', scratchRemoved: false },
+    error: 'sensitive exception text', profile: 'private directory',
+  }
+  const summary = preflightSummary(report)
+  assert.equal(summary.passed, false)
+  assert.equal(summary.failure, 'verification')
+  assert.deepEqual(summary.cleanup, report.cleanup)
+  assert.equal(summary.stages[0].version, '1.0.5')
+  assert.equal(summary.stages[0].installedPathsVerified, true)
+  assert.deepEqual(summary.stages.map(({ stage, checks, closed }) => [stage, checks, closed]),
+    [['baseline', ['stable'], true], ['candidate', [], false]])
+  assert.doesNotMatch(JSON.stringify(summary), /private|sensitive/)
+  assert.deepEqual(preflightSummary({ passed: false }).stages, [])
 })
