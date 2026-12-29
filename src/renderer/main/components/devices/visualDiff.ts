@@ -9,7 +9,7 @@ type Rules = Pick<BaselineInfo, 'regions' | 'critical'> & Pick<VisualCounts, 'to
 // Write the highlight into a temporary copy of the current pixels. Retain
 // grayscale context so even changes to originally red content stand out.
 export function highlightChanges(before: ImageData, after: ImageData, { regions = [], critical = [], tolerance }: Rules = {},
-  top = 0, cells?: number[], imageHeight = after.height): VisualCounts {
+  top = 0, cells?: number[], imageHeight = after.height, changes?: Uint8Array): VisualCounts {
   const { width, height, data } = after
   const total = width * height
   if (before.width !== width || before.height !== height || !total ||
@@ -51,6 +51,7 @@ export function highlightChanges(before: ImageData, after: ImageData, { regions 
     if (different && (!tolerance || alphaChanged || red > tolerance.red ||
       green > tolerance.green || blue > tolerance.blue)) {
       ++changed
+      if (changes) changes[top * width + i / 4] = 1
       if (state) state[i / 4] = changedPixel
       if (cells) {
         const cols = Math.min(width, mapSide)
@@ -109,6 +110,7 @@ export async function renderDifference(
   signal: AbortSignal,
   rules: Rules = {},
   cells?: number[],
+  changes?: Uint8Array,
 ): Promise<VisualCounts> {
   if (!width || !height || width * height > maxVisualPixels) throw Error('Invalid comparison size')
   const images: ImageBitmap[] = []
@@ -138,7 +140,7 @@ export async function renderDifference(
         read.drawImage(image, 0, y, width, h, 0, 0, width, h)
         return read.getImageData(0, 0, width, h)
       })
-      const counts = highlightChanges(before, after, rules, y, cells, height)
+      const counts = highlightChanges(before, after, rules, y, cells, height, changes)
       accumulate(result, counts)
       result.local?.forEach((sum, i) => accumulate(sum, counts.local![i]))
       output.putImageData(after, 0, y)

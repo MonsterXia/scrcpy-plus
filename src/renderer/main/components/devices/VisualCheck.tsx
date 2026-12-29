@@ -9,6 +9,7 @@ import { visualSummary } from 'common/automation/visualLabels'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { t } from 'common/util'
 import { maxVisualPixels, renderDifference } from './visualDiff'
+import { ChangeBrowser } from './ChangeBrowser'
 import Style from './CheckpointBaselines.module.scss'
 
 interface Pair {
@@ -34,7 +35,10 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
     if (!channels.every(key => validChannel(colors[key]))) return
     return { red: Number(colors.red), green: Number(colors.green), blue: Number(colors.blue) }
   }, [colors])
-  const [result, setResult] = useState<Pair & { tolerance: ColorTolerance; counts?: VisualCounts; cells?: number[] }>()
+  const [result, setResult] = useState<Pair & {
+    tolerance: ColorTolerance; counts?: VisualCounts; cells?: number[]; changes?: Uint8Array
+  }>()
+  const [browsing, setBrowsing] = useState<Uint8Array>()
   const [form, setForm] = useState(false)
   const [version, setVersion] = useState('')
   const [map, setMap] = useState(false)
@@ -47,13 +51,16 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
     const target = canvas.current
     // Discard counts along with their canvas, including a quick A → B → A.
     setResult(undefined)
+    setBrowsing(undefined)
     setRetained(false)
     if (oversized || !target || !tolerance) return
     const abort = new AbortController()
     const cells = new Array<number>(Math.min(mapSide, width) * Math.min(mapSide, height)).fill(0)
     const { regions, critical } = saved.info
-    void renderDifference(target, saved.png, current, width, height, abort.signal, { regions, critical, tolerance }, cells).then(counts => {
-      if (!abort.signal.aborted) setResult({ saved, current, tolerance, counts, cells })
+    const changes = new Uint8Array(width * height)
+    void renderDifference(target, saved.png, current, width, height, abort.signal,
+      { regions, critical, tolerance }, cells, changes).then(counts => {
+      if (!abort.signal.aborted) setResult({ saved, current, tolerance, counts, cells, changes })
     }).catch(() => {
       if (!abort.signal.aborted) setResult({ saved, current, tolerance })
     })
@@ -103,6 +110,8 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
           value={threshold} onChange={e => { setThreshold(e.target.value); setRetained(false) }}
           aria-invalid={!!counts?.total && summary?.global.status === 'unavailable'} />
       </label>
+      <button type="button" data-action="visual-areas" disabled={!counts?.changed}
+        onClick={() => setBrowsing(result?.changes)}>{t('changeBrowse')}</button>
       <button type="button" data-action="visual-keep" disabled={!summary?.complete}
         onClick={() => { setForm(true); setError(undefined); setVersion(''); setMap(false); setRetained(false) }}>
         {t('visualKeep')}
@@ -131,6 +140,9 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
     </p>}
     {summary?.local.map((area, i) => <p key={i} data-region-verdict={area.status}>{area.text}</p>)}
     {fresh && retained && <small role="status">{t('visualRetained')}</small>}
+    {fresh && browsing && browsing === result.changes && canvas.current &&
+      <ChangeBrowser changes={browsing} saved={saved.png} current={current} diff={canvas.current}
+        close={() => setBrowsing(undefined)} />}
     {form && <Dialog title={t('visualKeep')} onDismiss={busy ? undefined : () => setForm(false)} closeLabel={t('close')}
       footer={<DialogFooter>
         <button type="button" data-tone="primary" data-action="visual-retain" disabled={busy || !validVersion(version)}

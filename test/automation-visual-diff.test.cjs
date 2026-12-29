@@ -97,7 +97,9 @@ test('a red delta of one is filtered but the block outside the mask remains visi
   assert.deepEqual(exact, { changed: 7, total: 18, local: [{ changed: 4, total: 7 }] })
   const tolerance = { red: 1, green: 0, blue: 0 }
   const cells = Array(24).fill(0)
-  const counts = highlightChanges(before, after, { regions, critical, tolerance }, 0, cells)
+  const changes = new Uint8Array(24)
+  const counts = highlightChanges(before, after, { regions, critical, tolerance }, 0, cells, 4, changes)
+  assert.deepEqual([...changes], cells)
   assert.deepEqual(counts, { changed: 4, rawChanged: 7, total: 18, tolerance,
     local: [{ changed: 4, rawChanged: 4, total: 7 }] })
   assert.deepEqual(cells.flatMap((n, i) => n ? [i] : []), [8, 9, 14, 15])
@@ -237,8 +239,11 @@ test('strips include the last partial row and cancellation stops subsequent writ
     isContextLost() { return false },
     putImageData(strip, x, y) { writes.push([y, strip.height, strip.data[0]]) },
   }
-  const render = () => renderDifference(canvas, [1], [2], width, height, controller.signal)
+  const changes = new Uint8Array(width * height)
+  const render = () => renderDifference(canvas, [1], [2], width, height, controller.signal, {}, undefined, changes)
   assert.deepEqual(await render(), { changed: 1, total: width * height })
+  assert.equal(changes.indexOf(1), 512 * width)
+  assert.equal(changes.lastIndexOf(1), 512 * width)
   assert.deepEqual(writes, [[0, 512, 0], [512, 1, 235]])
   assert.deepEqual(closed.sort(), [1, 2])
   const masked = await renderDifference(canvas, [1], [2], width, height, controller.signal,
