@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: MIT
 import type { BaselineInfo } from 'common/automation/checkpointBaseline'
 
-import { mapSide, maxVisualPixels, type VisualCounts } from '../../../../common/automation/visualHistory'
+import { mapSide, maxVisualPixels, validTolerance, type PixelCounts, type VisualCounts } from '../../../../common/automation/visualHistory'
 export { maxVisualPixels, visualVerdict } from '../../../../common/automation/visualHistory'
 
-type Rules = Pick<BaselineInfo, 'regions' | 'critical'>
+type Rules = Pick<BaselineInfo, 'regions' | 'critical'> & Pick<VisualCounts, 'tolerance'>
 
 // Write the highlight into a temporary copy of the current pixels. Retain
 // grayscale context so even changes to originally red content stand out.
-export function highlightChanges(before: ImageData, after: ImageData, { regions = [], critical = [] }: Rules = {},
+export function highlightChanges(before: ImageData, after: ImageData, { regions = [], critical = [], tolerance }: Rules = {},
   top = 0, cells?: number[], imageHeight = after.height): VisualCounts {
   const { width, height, data } = after
   const total = width * height
   if (before.width !== width || before.height !== height || !total ||
     data.length !== total * 4 || data.length !== before.data.length) throw Error('Invalid comparison buffers')
+  if (tolerance !== undefined && !validTolerance(tolerance)) throw Error('Invalid color tolerance')
   // A strip-sized mask counts overlapping rectangles just once. Coordinates
   // are in the original baseline, including for the final partial strip.
   const state = regions.length || critical.length ? new Uint8Array(total) : undefined
   const ignoredPixel = 1
   const changedPixel = 2
+  const filteredPixel = 3
   if (state) {
     for (const region of regions) {
       const bottom = Math.min(top + height, region.y + region.height)
@@ -29,6 +31,7 @@ export function highlightChanges(before: ImageData, after: ImageData, { regions 
     }
   }
   let changed = 0
+  let rawChanged = 0
   let ignored = 0
   for (let i = 0; i < data.length; i += 4) {
     if (state?.[i / 4] === ignoredPixel) {
@@ -37,8 +40,16 @@ export function highlightChanges(before: ImageData, after: ImageData, { regions 
       data[i + 1] = 122
       data[i + 2] = 214
       data[i + 3] = 255
-    } else if (data[i] !== before.data[i] || data[i + 1] !== before.data[i + 1] ||
-        data[i + 2] !== before.data[i + 2] || data[i + 3] !== before.data[i + 3]) {
+      continue
+    }
+    const red = Math.abs(data[i] - before.data[i])
+    const green = Math.abs(data[i + 1] - before.data[i + 1])
+    const blue = Math.abs(data[i + 2] - before.data[i + 2])
+    const alphaChanged = data[i + 3] !== before.data[i + 3]
+    const different = alphaChanged || red !== 0 || green !== 0 || blue !== 0
+    if (different) ++rawChanged
+    if (different && (!tolerance || alphaChanged || red > tolerance.red ||
+      green > tolerance.green || blue > tolerance.blue)) {
       ++changed
       if (state) state[i / 4] = changedPixel
       if (cells) {
@@ -53,27 +64,40 @@ export function highlightChanges(before: ImageData, after: ImageData, { regions 
       data[i + 2] = 90
       data[i + 3] = 255
     } else {
+      if (state && different) state[i / 4] = filteredPixel
       const gray = (data[i] + 2 * data[i + 1] + data[i + 2]) / 4
       data[i] = data[i + 1] = data[i + 2] = gray
     }
   }
   const counts: VisualCounts = { changed, total: total - ignored }
+  if (tolerance) {
+    counts.tolerance = tolerance
+    counts.rawChanged = rawChanged
+  }
   // Each required region counts the same unmasked pixels independently,
   // including overlapping regions and rectangles crossing strip boundaries.
   if (state && critical.length) counts.local = critical.map(r => {
     let total = 0
     let changed = 0
+    let filtered = 0
     const bottom = Math.min(top + height, r.y + r.height)
     for (let y = Math.max(r.y, top); y < bottom; y++) {
       const start = (y - top) * width + r.x
       for (let i = start; i < start + r.width; i++) {
         if (state[i] !== ignoredPixel) ++total
         if (state[i] === changedPixel) ++changed
+        if (state[i] === filteredPixel) ++filtered
       }
     }
-    return { changed, total }
+    return { changed, total, ...(tolerance && { rawChanged: changed + filtered }) }
   })
   return counts
+}
+
+function accumulate(sum: PixelCounts, strip: PixelCounts) {
+  sum.changed += strip.changed
+  sum.total += strip.total
+  if (strip.rawChanged !== undefined) sum.rawChanged = (sum.rawChanged ?? 0) + strip.rawChanged
 }
 
 export async function renderDifference(
@@ -105,6 +129,7 @@ export async function renderDifference(
     if (!read || !output) throw Error('Canvas unavailable')
     read.globalCompositeOperation = 'copy'
     const result: VisualCounts = { changed: 0, total: 0 }
+    if (rules.tolerance) result.tolerance = rules.tolerance
     if (rules.critical?.length) result.local = rules.critical.map(() => ({ changed: 0, total: 0 }))
     for (let y = 0; y < height; y += rows) {
       signal.throwIfAborted()
@@ -114,12 +139,8 @@ export async function renderDifference(
         return read.getImageData(0, 0, width, h)
       })
       const counts = highlightChanges(before, after, rules, y, cells, height)
-      result.changed += counts.changed
-      result.total += counts.total
-      result.local?.forEach((sum, i) => {
-        sum.changed += counts.local![i].changed
-        sum.total += counts.local![i].total
-      })
+      accumulate(result, counts)
+      result.local?.forEach((sum, i) => accumulate(sum, counts.local![i]))
       output.putImageData(after, 0, y)
       if (read.isContextLost() || output.isContextLost()) throw Error('Canvas unavailable')
       if (y + h < height) await new Promise(resolve => setTimeout(resolve, 0))

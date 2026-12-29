@@ -85,6 +85,51 @@ test('overlapping masks remove pixels once from every denominator and a hidden r
   assert.equal(visualSummary(counts, '49', critical).status, 'fail')
 })
 
+test('a red delta of one is filtered but the block outside the mask remains visible in counts and the map', () => {
+  const before = pixels(6, 4)
+  before.data.fill(255)
+  const after = structuredClone(before)
+  for (const i of [0, 5, 18, 23]) after.data[4 * i]--
+  for (const i of [7, 8, 9, 13, 14, 15]) after.data[4 * i] -= 2
+  const regions = [{ x: 0, y: 0, width: 2, height: 3 }]
+  const critical = [{ x: 1, y: 1, width: 3, height: 3, name: 'Button', threshold: '50' }]
+  const exact = highlightChanges(before, structuredClone(after), { regions, critical })
+  assert.deepEqual(exact, { changed: 7, total: 18, local: [{ changed: 4, total: 7 }] })
+  const tolerance = { red: 1, green: 0, blue: 0 }
+  const cells = Array(24).fill(0)
+  const counts = highlightChanges(before, after, { regions, critical, tolerance }, 0, cells)
+  assert.deepEqual(counts, { changed: 4, rawChanged: 7, total: 18, tolerance,
+    local: [{ changed: 4, rawChanged: 4, total: 7 }] })
+  assert.deepEqual(cells.flatMap((n, i) => n ? [i] : []), [8, 9, 14, 15])
+  const color = i => [...after.data.slice(4 * i, 4 * i + 4)]
+  assert.deepEqual(color(7), [48, 122, 214, 255])
+  assert.deepEqual(color(8), [235, 40, 90, 255])
+  assert.equal(color(5)[0], color(5)[1])
+  const summary = visualSummary(counts, '25', critical)
+  assert.equal(summary.global.status, 'pass')
+  assert.equal(summary.status, 'fail')
+  assert.match(summary.global.raw, /38\.888888889%/)
+  assert.match(summary.global.text, /22\.222222222%/)
+})
+
+test('each RGB limit is inclusive in either direction, alpha always counts, zero restores exact comparison', () => {
+  const before = pixels(6, 1)
+  const after = pixels(6, 1)
+  before.data.fill(100)
+  after.data.set([99, 102, 97, 100, 102, 100, 100, 100, 100, 97, 100, 100,
+    100, 100, 104, 100, 100, 100, 100, 99, 100, 100, 100, 100])
+  for (const [red, green, blue, changed] of [[0, 0, 0, 5], [1, 2, 3, 4], [255, 255, 255, 1]]) {
+    const tolerance = { red, green, blue }
+    const cells = Array(6).fill(0)
+    assert.deepEqual(highlightChanges(before, structuredClone(after), { tolerance }, 0, cells),
+      { total: 6, rawChanged: 5, changed, tolerance })
+    assert.equal(cells[4], 1)
+    assert.equal(cells[5], 0)
+  }
+  for (const red of [NaN, 1.5, -1, 256, '1'])
+    assert.throws(() => highlightChanges(before, after, { tolerance: { red, green: 0, blue: 0 } }))
+})
+
 test('visual history maps changed pixels across partial strips and omits ignored changes', () => {
   const cells = Array(64 * 64).fill(0)
   const after = pixels(65, 2)
@@ -201,6 +246,12 @@ test('strips include the last partial row and cancellation stops subsequent writ
       critical: [{ name: 'Edge', threshold: '0', x: 1, y: 510, width: 3, height: 3 }] })
   assert.deepEqual(masked, { changed: 0, total: width * height - 4, local: [{ changed: 0, total: 7 }] })
   assert.deepEqual(writes.at(-1), [512, 1, 48])
+  const tolerance = { red: 255, green: 0, blue: 0 }
+  const filtered = await renderDifference(canvas, [1], [2], width, height, controller.signal, {
+    tolerance, critical: [{ name: 'Edge', threshold: '0', x: 0, y: 511, width: 2, height: 2 }],
+  })
+  assert.deepEqual(filtered, { changed: 0, rawChanged: 1, total: width * height, tolerance,
+    local: [{ changed: 0, rawChanged: 1, total: 4 }] })
   closed.length = 0
   canvas.putImageData = () => {
     assert.equal(controller.signal.aborted, false)
