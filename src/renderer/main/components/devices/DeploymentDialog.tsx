@@ -135,7 +135,7 @@ export default observer(function DeploymentDialog({ project, targets, script, re
           disabled={!!busy || !ready} onClick={() => void confirm()}>
           {t('deployConfirm', { count: ready })}
         </button>}
-        {finished && review && <WorkflowRunButton smoke review={review} devices={selected}
+        {finished && review && <WorkflowRunButton smoke={targets} review={review} devices={selected}
           disabled={!!busy || !selected.length || !!conflict || !!issues.length || !bindings.ready} run={() => {
             const token = id.current
             if (!token) return

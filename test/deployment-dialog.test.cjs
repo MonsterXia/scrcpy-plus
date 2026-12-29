@@ -104,7 +104,7 @@ test('smoke confirmation respects strict coverage and coordinate review before h
   const metadata = { identifier: 'org.example.test', version: '2', versionCode: '20' }
   const project = { apps: { demo: { android: metadata.identifier } } }
   const targets = [{ key: 'android:one', name: 'Test', state: 'ready', platform: 'android' }]
-  const steps = [{ action: 'tap', x: 0.5, y: 0.5 }]
+  const steps = [{ action: 'tap', platform: 'android', x: 0.5, y: 0.5 }]
   const calls = []
   const main = {
     async projectDeployment({ command }) {
@@ -126,7 +126,8 @@ test('smoke confirmation respects strict coverage and coordinate review before h
   t.after(() => React.act(async () => root.unmount()))
   const render = requireAssertions => React.act(async () => root.render(React.createElement(Dialog, {
     project, targets, script: { version: 1, steps, project }, close() {}, requireAssertions,
-    review: { active: true, targets, steps, name: key => key, suggestions: new WeakMap() },
+    // Even during an empty live refresh the original Android tap requires review.
+    review: { active: true, targets: [], steps, name: key => key, suggestions: new WeakMap() },
     smoke: (id, devices) => calls.push([id, ...devices]),
   })))
   const click = selector => React.act(async () => document.querySelector(selector).click())

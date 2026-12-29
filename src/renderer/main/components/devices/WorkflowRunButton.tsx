@@ -24,7 +24,7 @@ interface Props {
   review: TapReview
   devices: string[]
   retry?: boolean
-  smoke?: boolean
+  smoke?: ITarget[]
   disabled: boolean
   run: () => void
 }
@@ -51,7 +51,9 @@ export const WorkflowRunButton = observer(function WorkflowRunButton({
   useEffect(() => {
     if (pending && !current) setPending(undefined)
   }, [pending, current])
-  const taps = coordinateTaps(review, devices)
+  // A refresh can temporarily empty the live inventory. Determine applicable
+  // taps from the frozen deployment, keeping the live scope for invalidation.
+  const taps = coordinateTaps(smoke ? { ...review, targets: smoke } : review, devices)
   return (
     <>
       <button type="button" data-action={smoke ? 'deploy-smoke' : retry ? 'flow-retry' : 'flow-run'}
