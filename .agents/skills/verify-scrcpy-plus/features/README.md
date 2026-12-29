@@ -1,11 +1,12 @@
 # Scrcpy Plus 桌面验证地图
 
-先完成 [Launch](../SKILL.md#launch)。下表是已覆盖的用户入口和验收范围。从仓库根目录运行，每条命令覆盖所在行的场景。[多端投屏](mirrors.md)有五个场景。运行 `npm run verify:desktop` 可依次检查 Doctor 和表内全部场景。
+先完成 [Launch](../SKILL.md#launch)。下表是已覆盖的用户入口和验收范围。从仓库根目录运行，每条命令覆盖所在行的场景。[多端投屏](mirrors.md)有六个场景。运行 `npm run verify:desktop` 可依次检查 Doctor 和表内全部场景。
 
 ## Baseline preconditions
 
 - 使用当前构建和独立空配置。每次启动都须通过同实例的只读 Doctor 检查。
 - `appearance` 和 `mcp` 使用空设备列表。`profiles` 和 `groups` 从空列表刷新出同名设备，`comparison` 和 `merged-video` 使用三台模拟投屏。`overview`、`mirrors` 和 `workflows` 提供 Pixel fixture、iPhone fixture、Locked fixture，前两台可用，第三台待授权。
+- `startup` 每次从空列表开始，分批发现模拟 USB 设备，覆盖迟到、未授权、身份冲突和重复发现。
 - 无需账号或真机。`mirrors` 模拟投屏会话，`workflows` 使用模拟窗口和设备服务，录制与执行逻辑用项目实现。不得将这些结果外推到 USB、视频帧、控制或原生窗口排列。
 
 ## Features
@@ -18,6 +19,7 @@
 | [多端投屏](mirrors.md) | 默认页、概览和侧栏多端投屏，单台启动、批量启动、布局与停止 | `npm run verify:desktop -- mirrors` |
 | [本机设备偏好](mirrors.md) | 同名手机、别名和收藏、换机和重启恢复 | `npm run verify:desktop -- profiles` |
 | [投屏组合](mirrors.md) | 组合和布局跨重启、缺席、重连与部分失败 | `npm run verify:desktop -- groups` |
+| [启动时自动投屏](mirrors.md) | 可信单机和组合、等待全员、部分失败、保留手动会话、停用和删除 | `npm run verify:desktop -- startup` |
 | [三端页面对比](mirrors.md) | 两到三台投屏对比、叠加、拼图、单栏重试与同步点击 | `npm run verify:desktop -- comparison` |
 | [合并分栏录制](mirrors.md) | 合并布局下选择两至三栏，取消或保存无声视频并解码核对 | `npm run verify:desktop -- merged-video` |
 | [多设备自动化](workflows.md) | 多端投屏中的录制、脚本库、回放、检查点、只读示例、失败重跑和报告预览 | `npm run verify:desktop -- workflows` |

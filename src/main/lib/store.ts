@@ -17,6 +17,12 @@ let screencastStore: JsonFileStore | undefined
 let settingsStore: JsonFileStore | undefined
 let playbackStore: JsonFileStore | undefined
 let mirrorPreferenceStore: JsonFileStore | undefined
+let mirrorStartupStore: JsonFileStore | undefined
+
+// Auto-start consent must never be writable through the generic settings IPC.
+export function getMirrorStartupStore() {
+  return (mirrorStartupStore ??= new JsonFileStore(join(dataDirectory, 'mirror-startup.json')))
+}
 
 export function getMirrorPreferenceStore() {
   return (mirrorPreferenceStore ??= new JsonFileStore(join(dataDirectory, 'mirror-preferences.json')))

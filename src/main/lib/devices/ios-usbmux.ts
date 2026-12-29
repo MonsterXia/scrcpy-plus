@@ -134,9 +134,12 @@ export function muxDevices(value: any): Array<{ id: number; serial: string }> {
 async function usbInventory() {
   return muxDevices((await queryMux({ MessageType: 'ListDevices' })).value)
 }
-export async function isCurrentIos(key: string, generation: number) {
+export async function currentIosGeneration(key: string) {
   const matches = (await usbInventory()).filter(d => 'ios:' + d.serial === key)
-  return matches.length === 1 && matches[0].id === generation
+  if (matches.length === 1) return matches[0].id
+}
+export async function isCurrentIos(key: string, generation: number) {
+  return Number.isSafeInteger(generation) && await currentIosGeneration(key) === generation
 }
 
 type Result = DiagnosticStep['result']

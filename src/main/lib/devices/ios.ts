@@ -8,7 +8,7 @@ import { WdaClient, WdaRejected, pngSize } from './ios-wda'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
 import { parseIosLayout } from './ios-layout'
 import { IosVideo } from './ios-video'
-import { ownershipRunner, WdaAllocation, WdaSessionBusy } from './ios-ownership'
+import { cleanupOwner, ownershipRunner, WdaAllocation, WdaSessionBusy } from './ios-ownership'
 
 export interface IosGeometry { width: number; height: number; rotation: number }
 interface Gesture { geometry: IosGeometry; points: Array<{ x: number; y: number; at: number }> }
@@ -59,9 +59,11 @@ export class IosMirror {
   private videoWork?: Promise<void>
   private frame?: (frame: NativeFrame) => void
   private state?: (state: string) => void
-  constructor(target: ITarget) {
+  constructor(target: ITarget, startup = false) {
     if (target.transport !== 'usb' || !target.connectionId || target.key !== `ios:${target.connectionId}`) throw new Error('Invalid iOS USB target')
-    this.client = new WdaClient(target.connectionId)
+    if (startup && (!Number.isSafeInteger(target.connectionGeneration) || (target.connectionGeneration ?? 0) <= 0))
+      throw new Error('Missing iOS startup connection')
+    this.client = new WdaClient(target.connectionId, startup ? target.connectionGeneration : undefined)
     this.fixedPhoneDisplay = /^iPhone\d+,\d+$/.test(target.model ?? '')
   }
   start(frame: (frame: NativeFrame) => void, state: (state: string) => void) {
@@ -496,21 +498,23 @@ export class IosMirror {
     this.closed = true; this.lifetime.abort(); clearTimeout(this.timer); this.gesture = undefined
     this.closing = (async () => {
       await this.startWork?.catch(() => {})
-      await this.allocation.confirmCleanup(this.client)
       await this.video?.close()
       await this.videoWork?.catch(() => {})
       await this.video?.close(); this.video = undefined
       await this.tail; await this.readWork?.catch(() => {})
-      if (this.sessionId) {
-        try { await this.client.request('DELETE', this.path(''), undefined, undefined, 5000) }
+      const { client, owned } = this.runnerId && (this.sessionId || this.allocation.pending)
+        ? await cleanupOwner(this.client, this.runnerId, this.sessionId) : { client: this.client, owned: true }
+      await this.allocation.confirmCleanup(client)
+      if (this.sessionId && owned) {
+        try { await client.request('DELETE', this.path(''), undefined, undefined, 5000) }
         catch (error) {
           // A restarted runner no longer knows our session. Confirm that before
           // releasing ownership; an unreachable or unchanged runner must fail.
-          const status = await this.client.request('GET', '/status', undefined, undefined, 5000)
+          const status = await client.request('GET', '/status', undefined, undefined, 5000)
           if (status.sessionId === this.sessionId || status.value?.ready !== true) throw error
         }
-        this.sessionId = undefined
       }
+      this.sessionId = undefined
     })().catch(error => { this.closing = undefined; throw error })
     return this.closing
   }

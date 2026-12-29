@@ -13,6 +13,7 @@ const { pathToFileURL } = require('node:url')
 const mergedVideo = require('../../../test/fixtures/automation-electron/merged-video.cjs')
 const comparison = require('../../../test/fixtures/automation-electron/comparison.cjs')
 const inspection = require('../../../test/fixtures/layout-inspection.cjs')
+const startup = require('../../../test/fixtures/mirror-startup.cjs')
 const root = path.resolve(__dirname, '../../..')
 const pkg = require('../../../package.json')
 const readJSON = async file => JSON.parse(await fs.readFile(file, 'utf8'))
@@ -119,8 +120,12 @@ function boot() {
     deviceRequest = mock.deviceRequest
     Object.assign(handlers, mock)
   }
+  const mainStore = {}
+  if (feature === 'startup') Object.assign(handlers, startup.simulate(app, inventory, audit, mainStore))
   const register = ipcMain.handle.bind(ipcMain)
   ipcMain.handle = (channel, fn) => {
+    if (feature === 'startup' && (channel === 'getMainStore' || channel === 'setMainStore'))
+      mainStore[channel] = fn
     if (channel === 'phoneWorkflow' && deviceRequest)
       return register(channel, (e, value) => deviceRequest(fn, e, value))
     return register(channel, Object.hasOwn(handlers, channel) ? handlers[channel] : fn)
@@ -1098,7 +1103,8 @@ async function verify(feature) {
   const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline', 'page-map']
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
-  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, groups: groups.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
+  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, groups: groups.drive,
+    startup: startup.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
   assert.ok(Object.hasOwn(recipes, feature), 'Expected ' + Object.keys(recipes).join(' | '))
   const base = path.join(root, '.device-regression', 'evidence')
   await fs.mkdir(base, { recursive: true })
@@ -1134,6 +1140,13 @@ async function verify(feature) {
       if (feature === 'groups') {
         await require('esbuild').build({
           entryPoints: [path.join(root, 'src/main/window/restoreGroup.ts')], outfile: path.join(scratch, 'restore-group.cjs'),
+          bundle: true, platform: 'node', format: 'cjs',
+        })
+      }
+      if (feature === 'startup') {
+        await require('esbuild').build({
+          entryPoints: [path.join(root, 'src/main/window/mirrorStartup.ts'), path.join(root, 'src/main/lib/JsonFileStore.ts')],
+          outdir: scratch, entryNames: '[name]', outExtension: { '.js': '.cjs' },
           bundle: true, platform: 'node', format: 'cjs',
         })
       }
@@ -1179,6 +1192,14 @@ async function verify(feature) {
           relaunch.completed = true
         }
       }
+      if (feature === 'startup') {
+        for (const [scene, drive] of Object.entries(startup.relaunches)) {
+          const relaunch = { action: 'relaunch', panel: 'devices', scene }
+          report.steps.push(relaunch)
+          await withWindow({ ...run, scene }, 'devices', drive, 'ready-startup-' + scene)
+          relaunch.completed = true
+        }
+      }
       if (feature === 'profiles' || feature === 'groups') {
         const relaunch = { action: 'relaunch', panel: 'devices' }
         report.steps.push(relaunch)
@@ -1207,7 +1228,7 @@ async function verify(feature) {
         report.exits.every(exit => exit.code === 0 && !exit.signal)
     }
     assert.ok(report.cleaned)
-    const relaunches = feature === 'workflows' ? workflowScenes.length :
+    const relaunches = feature === 'workflows' ? workflowScenes.length : feature === 'startup' ? Object.keys(startup.relaunches).length :
       Number(['appearance', 'mcp', 'profiles', 'groups'].includes(feature))
     assert.equal(report.instances.length, 1 + relaunches)
     assert.deepEqual(report.exits.map(exit => exit.pid), report.instances.map(instance => instance.childPid))
@@ -1231,7 +1252,7 @@ async function verify(feature) {
 async function main() {
   assert.ok(process.argv.length <= 3, 'Specify a single scenario or omit it to run all')
   if (process.argv[2]) return verify(process.argv[2])
-  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'profiles', 'groups', 'comparison', 'merged-video', 'workflows']) await verify(feature)
+  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows']) await verify(feature)
 }
 
 if (process.versions.electron) boot()

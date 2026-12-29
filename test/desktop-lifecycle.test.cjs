@@ -19,6 +19,8 @@ function load(cleanup = {}, windowAvailable = true) {
   const profilePath = '/synthetic-profile'
   const server = {}
   const dispatch = () => {}
+  const startupStore = {}, groups = {}
+  const startup = { request: value => value }
   let profile
   let start, report, shutdown, discovery
   const emit = name => () => events.push(name)
@@ -37,7 +39,8 @@ function load(cleanup = {}, windowAvailable = true) {
     initIdentityHistory() {},
     getCurrentDevice: () => undefined,
     getMirrorPreferenceDevice: () => undefined,
-    init(stop, reconcile) {
+    init(stop, reconcile, controller) {
+      assert.equal(controller, startup)
       shutdown = stop
       discovery = reconcile
       events.push('devices')
@@ -79,6 +82,12 @@ function load(cleanup = {}, windowAvailable = true) {
     './window/workspaceShortcuts': () => ({ registerWorkspaceShortcuts: emit('shortcuts') }),
     './window/mirrorOpacity': () => ({ initMirrorOpacity() {} }),
     './window/mirrorFrame': () => ({ initMirrorFrame() {} }),
+    './window/mirrorStartup': () => ({ createMirrorStartup(ops) {
+      assert.equal(ops.groups, groups)
+      assert.equal(ops.store, startupStore)
+      assert.equal(ops.start, dispatch)
+      return startup
+    } }),
     './window/mergedMirrors': () => ({ requestMergedPane: dispatch }),
     './window/androidPlaybackPreferences': () => ({ initAndroidPlaybackPreferences() {} }),
     './window/mirrorPreferences': () => ({ initMirrorPreferences(find) { assert.equal(find, devices.getMirrorPreferenceDevice) } }),
@@ -90,7 +99,7 @@ function load(cleanup = {}, windowAvailable = true) {
       events.push('create UUID')
       return instanceId
     } }),
-    './lib/store': () => ({ getMainStore: () => ({}) }),
+    './lib/store': () => ({ getMainStore: () => groups, getMirrorStartupStore: () => startupStore }),
     'share/common/log': () => name => {
       assert.equal(name, 'main')
       return {
@@ -108,6 +117,12 @@ function load(cleanup = {}, windowAvailable = true) {
     './lib/hdc/toolDocument': () => ({
       initHarmonyToolDocument(sender) { assert.equal(sender, contents) },
       registerHarmonyToolHandler(channel, handler) {
+        if (channel === 'mirrorStartup') {
+          const request = { action: 'read' }
+          assert.equal(handler({}, request), request)
+          events.push(channel)
+          return
+        }
         assert.ok(['openWirelessMirror', 'sampleHarmonyProcess'].includes(channel))
         assert.equal(handler, devices[channel])
         events.push(channel)
@@ -145,7 +160,7 @@ function load(cleanup = {}, windowAvailable = true) {
       return Promise.resolve(server)
     } }),
     './lib/screencastPreparation': () => ({ init: emit('prepare screencast') }),
-    './window/main': () => ({ showWin: emit('show window') }),
+    './window/main': () => ({ showWin: emit('show window'), workspaceMirrors: { start: dispatch } }),
     'share/main/lib/window': () => ({ setDefaultOptions() {}, getWin(name) {
       assert.equal(name, 'main')
       return windowAvailable ? { webContents: contents } : undefined
@@ -236,7 +251,7 @@ test('desktop entry consumes the profile before shared imports and wires startup
   assert.deepEqual(desktop.events.slice(1), [
     'updater', 'terminal', 'HDC', 'create UUID', 'create automation runtime',
     'attach automation lifecycle', 'prepare screencast', 'show window', 'sampleHarmonyProcess',
-    'openWirelessMirror', 'shortcuts', 'GUI workspace',
+    'openWirelessMirror', 'mirrorStartup', 'shortcuts', 'GUI workspace',
     'Android and Harmony files', 'WDA tools', 'screenshot OCR', 'package analysis', 'devices', 'Android tools', 'menu',
   ])
   assert.equal(await desktop.start(), desktop.server)

@@ -2,7 +2,7 @@ import type net from 'node:net'
 import type { WdaClient } from './ios-wda'
 import type { NativeFrame } from './media'
 import { connectIos } from './ios-usbmux'
-import { ownershipRunner, WdaAllocation } from './ios-ownership'
+import { cleanupOwner, ownershipRunner, WdaAllocation } from './ios-ownership'
 import { waitForSetup } from '../ios-provisioning/manager'
 
 export class IosVideoParser {
@@ -66,7 +66,7 @@ export class IosVideo {
     this.captureId = capture.id; this.allocation.settled()
     if (capture.codec !== 'h264' || capture.framing !== 'scrcpy' || !Number.isInteger(capture.port) || capture.port < 1 || capture.port > 65535) throw new Error('Invalid iOS video endpoint')
     this.abort.signal.throwIfAborted()
-    const socket = await connectIos(this.client.udid, capture.port, this.abort.signal)
+    const socket = await connectIos(this.client.udid, capture.port, this.abort.signal, this.client.startupGeneration)
     this.socket = socket
     if (this.closed) { socket.destroy(); throw new Error('iOS video closed') }
     void this.firstFrame.promise.catch(() => {})
@@ -111,19 +111,23 @@ export class IosVideo {
     this.closed = true; this.ready = false; this.abort.abort(); clearTimeout(this.watchdog); this.socket?.destroy()
     this.closing = (async () => {
       await this.starting?.catch(() => {})
-      await this.allocation.confirmCleanup(this.client)
+      const { client, owned, replaced } = this.captureId !== undefined || this.allocation.pending
+        ? await cleanupOwner(this.client, this.runnerId, this.session) : { client: this.client, owned: true, replaced: false }
+      await this.allocation.confirmCleanup(client)
       this.socket?.destroy()
       if (this.captureId !== undefined) {
-        try { await this.client.request('POST', this.path(`/${this.captureId}/stop`), {}, undefined, 5000) }
-        catch (error) {
+        try {
+          if (!owned && !replaced) throw Error('Capture owner changed')
+          if (owned) await client.request('POST', this.path(`/${this.captureId}/stop`), {}, undefined, 5000)
+        } catch (error) {
           // USB loss can restart WDA and invalidate the session-scoped route.
           // A 404 alone is not proof of cleanup: confirm the exact capture is
           // absent through the read-only standalone route, never stop globally.
-          const status = await this.client.request('GET', '/status', undefined, undefined, 5000)
+          const status = await client.request('GET', '/status', undefined, undefined, 5000)
           if (status.value?.ready !== true) throw error
-          const replaced = status.value.scrcpyPlusProtocolVersion === 1 && ownershipRunner(status) !== this.runnerId
-          if (!replaced) {
-            const capture = await this.client.request('GET', `/mobilerun/screencapture/${this.captureId}`, undefined, undefined, 5000)
+          const restarted = status.value.scrcpyPlusProtocolVersion === 1 && ownershipRunner(status) !== this.runnerId
+          if (!restarted) {
+            const capture = await client.request('GET', `/mobilerun/screencapture/${this.captureId}`, undefined, undefined, 5000)
             if (capture.value !== null) throw error
           }
         }
