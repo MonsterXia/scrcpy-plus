@@ -151,10 +151,37 @@ test('a static wrapper can own its label and Android absence rechecks the foregr
     layout: () => page('<node class="Group" bounds="[0,0][90,90]">' + ready + '</node>') })
   assert.equal(wrapped.first.waitReason, 'present')
   let count = 0
-  const switched = await run({ step, selector: { resourceId: 'org.orders:id/mask' },
+  const selector = { resourceId: 'org.orders:id/mask' }
+  const activity = () => page(ready.replace('<node ', '<node package="org.orders" '))
+  const switched = await run({ step, selector, layout: activity,
     top: () => ++count === 1 ? 'org.orders' : 'other' })
   assert.equal(switched.first.waitReason, 'wrong-app')
   assert.equal(switched.calls.filter(op => op === 'layout.dump').length, 1)
+  // A system dialog can replace the hierarchy while the activity remains resumed.
+  for (const owner of ['com.android.systemui', '']) {
+    const dialog = await run({ step, selector,
+      layout: () => page(ready.replace('<node ', '<node package="' + owner + '" ')) })
+    assert.equal(dialog.first.waitReason, 'wrong-app')
+  }
+  const absent = await run({ step, selector, layout: activity, after: [], timeoutMs: 3000 })
+  assert.equal(absent.row.passed, true)
+})
+
+test('Harmony preserves incomplete nodes through device XML conversion before checking absence', () => {
+  const { toHierarchyXml } = load('src/main/lib/hdc/layoutXml.ts')
+  const { phoneWaitLayout } = load('src/automation/phoneLayout.ts')
+  const title = { type: 'Text', text: 'Ready', bounds: '[0,0][10,10]' }
+  const inspect = tree => phoneWaitLayout('harmony', {
+    artifact: { mimeType: 'application/xml', ...size },
+    bytes: Buffer.from(toHierarchyXml(tree)),
+  }, undefined, 'loading')
+  for (const key of ['truncated', 'incomplete']) {
+    const tree = { attributes: { type: 'Page' }, children: [{ attributes: title }] }
+    assert.equal(inspect({ ...tree, [key]: true }), 'incomplete')
+    assert.equal(inspect({ ...tree, children: [{ attributes: { ...title, [key]: false }, [key]: 1 }] }), 'incomplete')
+    assert.equal(inspect({ ...tree, children: [{ attributes: { ...title, [key]: true }, [key]: false }] }), 'incomplete')
+    assert.equal(typeof inspect({ ...tree, [key]: 'false' }), 'object')
+  }
 })
 
 test('iOS absence checks the flattened subtree flags, secondary names and visible content', () => {

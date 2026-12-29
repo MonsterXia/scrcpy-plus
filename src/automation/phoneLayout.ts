@@ -14,6 +14,7 @@ interface NodeInfo {
   key: string
   enabled: boolean
   availabilityUnknown?: boolean
+  inResourceApp?: boolean
   actionable: boolean
   checked?: boolean
   focused?: boolean
@@ -88,6 +89,7 @@ interface WaitLookup {
   gone?: ControlSelector | string
   present: boolean
   hasContent: boolean
+  hasAppContent?: boolean
 }
 
 // Absence must include static indicators, disabled controls and secondary
@@ -150,6 +152,7 @@ function xmlLayout(
   const nodes: NodeInfo[] = []
   const parents = new Map<object, NodeInfo>()
   let reliable = true
+  const resourceApp = wait?.gone && resourceId?.split(':')[0]
   const android: PhoneLayout['android'] =
     resourceId && platform === 'android' && root.tagName === 'hierarchy' && root.hasAttribute('rotation')
       ? { fingerprint: createHash('sha256').update(source).digest('hex'), id: resourceId }
@@ -195,6 +198,7 @@ function xmlLayout(
       bounds: coords ? (coords.slice(1).map(Number) as Bounds) : undefined,
       enabled: parent?.enabled !== false && get('enabled') !== 'false',
       availabilityUnknown: wait && !get('enabled'),
+      inResourceApp: resourceApp ? get('package') === resourceApp : undefined,
       actionable:
         clickable === 'true' || get('editable') === 'true' || (clickable !== 'false' && actions.test(role)),
       checked: get('checkable') === 'true' ? get('checked') === 'true' : undefined,
@@ -311,13 +315,16 @@ export function phoneControlLayout(platform: PhonePlatform, result: unknown, loo
 // to establish uniqueness or absence. Reject partial trees as a whole.
 export function phoneWaitLayout(
   platform: PhonePlatform, result: unknown, resourceId?: string, gone?: ControlSelector | string,
-): PhoneLayout | 'empty' | 'incomplete' | 'present' {
+): PhoneLayout | 'empty' | 'incomplete' | 'present' | 'wrong-app' {
   try {
     const wait: WaitLookup = { gone, present: false, hasContent: false }
     const layout = parseLayout(platform, result, { controlTap: true, wait, resourceId })
     if (layout.truncated || !layout.hitboxes || (resourceId && !layout.android)) return 'incomplete'
     if (wait.present) return 'present'
     if (gone ? !wait.hasContent : !layout.text.length && !layout.regions?.length) return 'empty'
+    // A resumed activity can be behind a system dialog. Its package must
+    // also own visible page content in the sampled hierarchy.
+    if (gone && resourceId && !wait.hasAppContent) return 'wrong-app'
     return layout
   } catch {
     return 'incomplete'
@@ -399,8 +406,10 @@ function parseLayout(platform: PhonePlatform, result: unknown, lookup: Lookup): 
     }
     const wait = lookup.wait
     if (wait?.gone && !/^(?:hierarchy|Root|Application|Window)$/i.test(node.role) &&
-        ((node.label && node.role !== 'SecureTextField') || (typeof wait.gone !== 'string' && node.actionable)))
+        ((node.label && node.role !== 'SecureTextField') || (typeof wait.gone !== 'string' && node.actionable))) {
       wait.hasContent = true
+      if (node.inResourceApp) wait.hasAppContent = true
+    }
     if (node.label) {
       if (node.label.length > 120) {
         shortened = true

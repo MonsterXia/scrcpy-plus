@@ -81,6 +81,10 @@ test('UI Automator exports original hierarchy and uses a distinct shell-cleaned 
   assert.notEqual(paths[0], paths[1])
   output = 'ERROR: null root node returned'
   await assert.rejects(api.androidDumpLayout('a'), /hierarchy/)
+  // A replacement character could turn loading text into an apparent non-match.
+  output = Buffer.concat([Buffer.from('<hierarchy><node text="Load'), Buffer.from([0xff]),
+    Buffer.from('ng" bounds="[0,0][40,40]"/></hierarchy>')])
+  await assert.rejects(api.androidDumpLayout('a'), /utf-8/i)
 })
 
 test('debug-enabled foreground WebView pages use a selected-page loopback relay owned by the inspector window', async t => {
