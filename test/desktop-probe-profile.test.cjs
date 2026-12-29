@@ -33,6 +33,27 @@ test('a probe pins the Electron switch and the actual startup store to its own p
   assert.equal(env.SCRCPY_PLUS_PROFILE, external)
 })
 
+test('the IME probe passes the same physical profile through a temporary directory alias', t => {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'ime-profile-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const directory = path.join(root, 'directory'), alias = path.join(root, 'alias')
+  fs.mkdirSync(directory)
+  fs.symlinkSync(directory, alias, process.platform === 'win32' ? 'junction' : 'dir')
+  // Inspect the real launcher without starting a GUI in the unit suite.
+  const result = spawnSync(process.execPath, ['-e', `
+    require.cache[require.resolve('electron')] = { exports: 'electron-stub' }
+    require('node:child_process').execFileSync = (_, args, { env }) => {
+      process.stdout.write(JSON.stringify([args.at(-1), env.SCRCPY_PLUS_PROFILE]))
+    }
+    require('./script/check-native-ime.cjs')
+  `], { env: { ...process.env, TMPDIR: alias, TMP: alias, TEMP: alias }, encoding: 'utf8', windowsHide: true })
+  assert.equal(result.status, 0, result.stderr)
+  const [option, profile] = JSON.parse(result.stdout)
+  assert.equal(path.dirname(profile), directory)
+  assert.equal(option, '--user-data-dir=' + profile)
+  assert.deepEqual(fs.readdirSync(directory), [])
+})
+
 test('offline, HDC and installed application options survive profile isolation', () => {
   const env = {
     PATH: 'filtered', HTTPS_PROXY: 'http://127.0.0.1:9', no_proxy: 'localhost',

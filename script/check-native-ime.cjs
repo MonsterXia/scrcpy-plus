@@ -21,7 +21,8 @@ if (process.type === 'renderer') {
   const fs = require('node:fs')
   const path = require('node:path')
   const { execFileSync } = require('node:child_process')
-  const profile = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'native-ime-'))
+  // Electron expands macOS's /var alias to /private/var in app.getPath().
+  const profile = fs.mkdtempSync(path.join(fs.realpathSync(require('node:os').tmpdir()), 'native-ime-'))
   const { desktopProbeOptions } = require('./lib/desktop-probe-profile.cjs')
   const { args, env } = desktopProbeOptions(profile, { args: [__filename] })
   delete env.ELECTRON_RUN_AS_NODE
