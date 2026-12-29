@@ -30,7 +30,7 @@ export function iosInspection(snapshot: IosWdaSnapshot) {
     if (item.enabled !== undefined) node.setAttribute('enabled', String(item.enabled))
     if (role === 'SecureTextField') node.setAttribute('password', 'true')
     else {
-      if (item.label) node.setAttribute('text', item.label)
+      if (item.label !== undefined) node.setAttribute('text', item.label)
       if (item.name) node.setAttribute('description', item.name)
     }
     if (rect) {

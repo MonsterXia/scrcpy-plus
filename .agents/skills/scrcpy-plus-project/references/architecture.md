@@ -219,6 +219,7 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 - `layout/Layout.tsx` 根据页面可用宽度（1000px阈值）在三栏与树/预览双栏之间切换；紧凑属性抽屉只有一个 Detail 实例，紧凑 resize 不覆盖三项已保存 weights。刷新串行完成截图解码与 XML 解析，按设备会话丢弃迟到结果；UiSplitPane 子元素先过滤空节点。xmldom0.9 已提供只读 children，不再写入该属性；节点变换只遍历元素。
 - 布局预览在图片解码并设定 canvas 尺寸后挂载 image viewer，卸载清除 pointer/image 回调；树支持键盘选择，属性切换保留选中。WebView 保持活动页/目标双重检查、PID变更清选择，区分错误/无目标/无匹配，动作使用当前查询结果。
 - [检查布局](../../../../docs/scrcpy-plus/integration.md#检查布局) 由 `layout/Inspection.tsx` 管理本次采集的逐项复核与原树定位。`lib/layoutInspection.ts` 校验坐标空间，按祖先、滚动视口和交集分类。Android 与鸿蒙复用 `Layout.tsx` 采集前后的截图比对。iOS 布局页通过 `ios:wdaSnapshot` 要求 `IosMirror` 在同一会话复核原图，`lib/iosInspection.ts` 将 XCTest 层级保留为屏幕点和原行号。自动化的层级读取不额外核对 PNG。
+- [触点与名称](../../../../docs/scrcpy-plus/integration.md#触点与名称) 使用 `lib/layoutAccessibility.ts` 检查同一批可见节点。尺寸只用 XML 根节点密度、手填比例或 XCTest 屏幕点。名称只看同一交互区域的语义与文字，标识符不充当名称。`Inspection.tsx` 为两类检查分别保留当前采集的复核标记。
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。
 
 ## 投屏与输入链路

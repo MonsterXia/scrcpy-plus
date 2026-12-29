@@ -20,7 +20,7 @@ for (const locale of locales) {
       '../../../components/ScreenshotEditor': ({ source }) => React.createElement('span', { 'data-editor': source }),
       'common/util': { t }, '../common/loading': { PanelLoading: () => null },
     }, { main, crypto: { randomUUID } }).default
-    const host = document.createElement('div'), root = createRoot(host)
+    const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
     const render = (deviceKey, panel) => act(() => root.render(React.createElement(View, { deviceKey, panel })))
     const snapshot = { png: 'aGVsbG8=', width: 800, height: 1200, screenWidth: 400, screenHeight: 600 }
     try {
@@ -40,6 +40,12 @@ for (const locale of locales) {
       assert.ok(host.textContent.includes(t('iosLayoutBounds', rect)))
       await act(() => host.querySelector('[data-layout-inspect]').click())
       assert.ok(host.textContent.includes(t('inspectEmpty')))
+      await act(() => host.querySelector('[data-inspect-access]').click())
+      assert.ok(host.querySelector('[data-inspect-kind="small"]'))
+      assert.ok(host.querySelector('[data-inspect-basis="points"]'))
+      assert.ok(host.textContent.includes('44 × 44 pt'))
+      assert.ok(host.textContent.includes('100.00 × 32.00 pt'))
+      assert.equal(host.querySelector('[data-inspect-density]'), null)
       await render('ios:B', 'screenshot')
       await act(() => calls[2].resolve(snapshot))
       const button = Array.from(host.querySelectorAll('button')).find(el => el.textContent === t('save'))
@@ -51,6 +57,7 @@ for (const locale of locales) {
       assert.equal(host.querySelector('[data-editor]'), null)
     } finally {
       await act(() => root.unmount())
+      host.remove()
     }
   })
 }
@@ -74,6 +81,21 @@ test('iOS uses screen points and preserves each row for the local inspection ove
   assert.ok(!doc.toString().includes('Private'))
   assert.equal(iosInspection({ ...snapshot, width: 1800 }), undefined)
   assert.equal(iosInspection({ ...snapshot, elements: [{ ...snapshot.elements[0], depth: 2 }] }), undefined)
+})
+
+test('empty XCTest labels stay distinguishable from missing semantics after both conversions', () => {
+  const { parseIosLayout } = load('src/main/lib/devices/ios-layout.ts')
+  const { iosInspection } = load('src/renderer/main/lib/iosInspection.ts')
+  const { inspectAccessibility } = load('src/renderer/main/lib/layoutAccessibility.ts')
+  const elements = parseIosLayout({
+    type: 'Application', rect: { x: 0, y: 0, width: 390, height: 844 },
+    children: ['', undefined, 'Save'].map((label, i) => ({
+      type: 'Button', label, name: 'id-' + i, rect: { x: 80 * i, y: 20, width: 48, height: 48 },
+    })),
+  })
+  const { doc, image } = iosInspection({ elements, width: 1170, height: 2532, screenWidth: 390, screenHeight: 844 })
+  const report = inspectAccessibility(doc, image, 'ios')
+  assert.deepEqual(Array.from(report.findings, finding => finding.kind), ['missingName', 'unknownName'])
 })
 
 test('a stale landscape XCTest root cannot be paired with an unchanged portrait PNG', () => {

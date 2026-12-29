@@ -242,6 +242,48 @@ test('inspection is scoped to the displayed pair, resets on refresh and never re
   assert.deepEqual([f.saves, f.copied, f.downloaded], [[], [], []])
 })
 
+test('touch reviews use the supplied scale, stay separate from layout decisions and expire on refresh', async t => {
+  const f = await fixture(t)
+  const page = '<Layout bounds="[0,0][100,200]"><ImageButton clickable="true" accessibilityText="" ' +
+    'bounds="[5,5][65,65]"/><Text text="More…" bounds="[0,100][60,150]"/></Layout>'
+  const element = selector => f.host.querySelector(selector)
+  const set = async (el, value) => act(async () => {
+    const input = el.tagName === 'INPUT'
+    const proto = input ? window.HTMLInputElement.prototype : window.HTMLSelectElement.prototype
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value)
+    el.dispatchEvent(new window.Event(input ? 'input' : 'change', { bubbles: true }))
+  })
+  await complete(f, page)
+  await f.click('inspectTitle')
+  await set(element('select'), 'confirmed')
+  await f.click('inspectAccess')
+  assert.ok(element('[data-inspect-kind="unknownSize"]'))
+  assert.ok(element('[data-inspect-kind="missingName"]'))
+  const density = () => element('[data-inspect-density]')
+  await set(density(), '0x2')
+  assert.ok(element('[role="alert"]'))
+  await set(density(), '2')
+  assert.ok(element('[data-inspect-basis="manual"]'))
+  assert.ok(element('[data-inspect-kind="small"]'))
+  await set(element('[data-inspect-kind="small"] select'), 'exception')
+  await f.click('inspectGeometry')
+  assert.equal(element('select').value, 'confirmed')
+  await f.click('inspectAccess')
+  assert.equal(element('[data-inspect-kind="small"] select').value, 'exception')
+  await set(density(), '1')
+  assert.equal(element('[data-inspect-kind="small"]'), null)
+  assert.equal(element('select').value, 'pending')
+  await f.click('inspectLocate')
+  assert.equal(f.tree().selected.tagName, 'ImageButton')
+  assert.equal(f.captures.length, 2)
+  await f.click('refresh')
+  await complete(f, page)
+  await f.click('inspectTitle')
+  await f.click('inspectAccess')
+  assert.equal(density().value, '')
+  assert.ok(element('[data-inspect-kind="unknownSize"]'))
+})
+
 test('mismatched screen geometry is refused even after two identical screenshot reads', async t => {
   const f = await fixture(t)
   await complete(f, '<Layout bounds="[0,0][200,100]"><Node text="Private…" bounds="[8,5][20,20]"/></Layout>')

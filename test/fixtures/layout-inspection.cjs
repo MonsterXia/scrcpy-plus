@@ -9,14 +9,22 @@ const xml = `<hierarchy rotation="0">
       <node class="android.widget.TextView" resource-id="demo:id/order_description"
         text="A rather long description for this order" bounds="[60,160][590,210]"/>
     </node>
-    <node class="android.widget.Button" clickable="true" text="Confirm" bounds="[40,300][330,390]"/>
-    <node class="android.widget.Button" clickable="true" text="Cancel" bounds="[270,300][510,390]"/>
+    <node class="android.widget.Button" clickable="true" text="Confirm" bounds="[40,280][330,390]"/>
+    <node class="android.widget.Button" clickable="true" text="Cancel" bounds="[270,300][510,410]"/>
     <node class="android.widget.ScrollView" scrollable="true" bounds="[40,480][600,600]">
       <node class="android.widget.TextView" text="Scroll for more" bounds="[50,570][300,640]"/>
     </node>
     <node class="android.widget.TextView" text="Delivery instructions" clipped="true" bounds="[40,750][180,810]"/>
     <node class="android.widget.ImageView" bounds="[40,900][620,1100]"/>
     <node class="android.widget.TextView" text="Image caption" bounds="[70,990][450,1050]"/>
+    <node class="android.widget.ImageButton" resource-id="demo:id/action_menu"
+      clickable="true" content-desc="Menu" bounds="[40,1150][100,1210]"/>
+    <node class="android.widget.ImageButton" clickable="true" content-desc="" text="" bounds="[140,1120][260,1240]"/>
+    <node class="android.widget.ImageButton" clickable="true" bounds="[300,1120][420,1240]"/>
+    <node class="android.widget.Button" clickable="true" bounds="[460,1120][580,1240]">
+      <node class="android.widget.TextView" text="Help" bounds="[470,1150][570,1210]"/>
+    </node>
+    <node class="android.widget.ImageView" bounds="[610,1140][690,1220]"/>
   </node>
 </hierarchy>`
 
@@ -52,11 +60,18 @@ function screenshots(source) {
       ctx.rect(x, y, w, h)
       ctx.clip()
     }
-    if (text) {
-      ctx.fillStyle = button ? '#fff' : '#1a2741'
-      ctx.font = button ? 'bold 30px sans-serif' : '28px sans-serif'
-      ctx.textAlign = button ? 'center' : 'left'
-      ctx.fillText(text, button ? x + w / 2 : x, y + h / 2)
+    if (node.getAttribute('class') === 'android.widget.ImageButton') {
+      ctx.fillStyle = '#fff'
+      ctx.font = 'bold ' + w / 2 + 'px sans-serif'
+      ctx.textAlign = 'center'
+      const icon = node.getAttribute('content-desc') === 'Menu' ? '☰' : node.hasAttribute('text') ? '+' : '−'
+      ctx.fillText(icon, x + w / 2, y + h / 2)
+    } else if (text) {
+      const label = button || node.parentElement.getAttribute('clickable') === 'true'
+      ctx.fillStyle = label ? '#fff' : '#1a2741'
+      ctx.font = label ? 'bold 30px sans-serif' : '28px sans-serif'
+      ctx.textAlign = label ? 'center' : 'left'
+      ctx.fillText(text, label ? x + w / 2 : x, y + h / 2)
     }
     for (const child of node.children) draw(child)
     ctx.restore()
@@ -110,6 +125,9 @@ async function drive({ page, act, capture, audit, disk, waitFor }) {
   const row = kind => dialog.locator('[data-inspect-kind="' + kind + '"]')
   const show = kind => row(kind).locator('[data-inspect-show]')
   const decision = kind => row(kind).locator('[data-inspect-decision]')
+  const access = dialog.locator('[data-inspect-access]')
+  const density = dialog.locator('[data-inspect-density]')
+  const basis = dialog.locator('[data-inspect-basis]')
   const refresh = layout.getByRole('button', { name: /^(Refresh|刷新)$/ })
   const labels = () => dialog.locator('[data-inspect-show]').allTextContents()
   const region = () => dialog.locator('[data-inspect-region]').evaluate(el =>
@@ -172,8 +190,64 @@ async function drive({ page, act, capture, audit, disk, waitFor }) {
   await layout.getByRole('tree').locator('[aria-selected="true"]').filter({ hasText: 'order_description' }).waitFor()
   await capture('layout-located-en')
 
+  await act(enter)
+  await act(access)
+  assert.equal(await access.innerText(), 'Touch targets and names')
+  assert.equal(await basis.getAttribute('data-inspect-basis'), 'unknown')
+  assert.match(await basis.innerText(), /48 × 48 dp/)
+  // Two buttons, three icons and the enclosing Help control. The nested
+  // label and decorative images are not separate touch targets.
+  assert.equal(await row('unknownSize').count(), 6)
+  assert.equal(await row('small').count(), 0)
+  await capture('layout-access-unknown-en')
+  await act(density, 'fill', '0')
+  assert.equal(await density.getAttribute('aria-invalid'), 'true')
+  assert.match(await dialog.getByRole('alert').innerText(), /40 to 1600/)
+  assert.equal(await row('unknownSize').count(), 6)
+  await act(density, 'fill', '320')
+  assert.equal(await basis.getAttribute('data-inspect-basis'), 'manual')
+  assert.equal(await row('unknownSize').count(), 0)
+  const findings = await labels()
+  assert.equal(findings.length, 3)
+  await act(show('unknownName'))
+  assert.deepEqual(await region(), [300, 1120, 120, 120])
+  await act(decision('missingName'), 'selectOption', 'exception')
+  assert.deepEqual(await region(), [140, 1120, 120, 120])
+  await act(decision('small'), 'selectOption', 'reviewed')
+  const menu = await region()
+  assert.deepEqual(menu, [40, 1150, 60, 60])
+  assert.match(await dialog.locator('figcaption').innerText(), /30\.00 × 30\.00 dp/)
+  assert.deepEqual(await labels(), findings)
+  assert.equal(await dialog.getByRole('status').innerText(), 'Reviewed 2 of 3')
+  await capture('layout-access-reviewed-en', { menu })
+  await dismiss()
+  await act(enter)
+  assert.equal(await access.getAttribute('aria-pressed'), 'true')
+  assert.equal(await density.inputValue(), '320')
+  assert.equal(await decision('small').inputValue(), 'reviewed')
+  assert.equal(await decision('missingName').inputValue(), 'exception')
+  assert.equal(await decision('unknownName').inputValue(), 'pending')
+  assert.deepEqual(await region(), menu)
+  await act(dialog.locator('[data-inspect-locate]'))
+  await dialog.waitFor({ state: 'detached' })
+  await layout.getByRole('tree').locator('[aria-selected="true"]').filter({ hasText: 'action_menu' }).waitFor()
+  await capture('layout-access-located-en')
+
   await language('zh-CN', 'dark')
   await act(enter)
+  assert.equal(await access.innerText(), '触点与名称')
+  assert.match(await show('small').innerText(), /触点可能过小/)
+  assert.match(await show('missingName').innerText(), /可能缺少名称/)
+  assert.match(await show('unknownName').innerText(), /名称无法确定/)
+  await act(show('missingName'))
+  await capture('layout-access-zh')
+  await act(density, 'fill', '160')
+  assert.equal(await row('small').count(), 0)
+  assert.equal(await row('unknownSize').count(), 0)
+  assert.equal(await decision('missingName').inputValue(), 'pending')
+  await act(density, 'fill', '320')
+  assert.equal(await decision('small').inputValue(), 'pending')
+  await act(dialog.locator('[data-inspect-geometry]'))
   assert.match(await show('overflow').innerText(), /文字可能越界/)
   assert.equal(await decision('overflow').inputValue(), 'confirmed')
   assert.equal(await decision('overlap').inputValue(), 'ignored')
@@ -185,6 +259,9 @@ async function drive({ page, act, capture, audit, disk, waitFor }) {
   await act(enter)
   assert.equal(await decision('overflow').inputValue(), 'pending')
   assert.equal(await decision('overlap').inputValue(), 'pending')
+  await act(access)
+  assert.equal(await density.inputValue(), '')
+  assert.equal(await row('unknownSize').count(), 6)
   await dismiss()
   await act(refresh)
   await layout.getByRole('alert').filter({ hasText: '采集期间屏幕发生变化' }).waitFor()
@@ -195,7 +272,7 @@ async function drive({ page, act, capture, audit, disk, waitFor }) {
   ])
   assert.equal(externalRequests, 0)
   assert.doesNotMatch(JSON.stringify([await disk('main'), await disk('settings')]),
-    /order_description|Long address|data:image|rather long description/)
+    /order_description|Long address|data:image|rather long description|action_menu/)
   await capture('layout-changed-zh', { externalRequests })
 }
 
