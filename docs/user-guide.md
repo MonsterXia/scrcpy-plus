@@ -2,6 +2,8 @@
 
 [返回中文 README](../README_ZH.md) · [从源码构建](build-guide.md)
 
+Scrcpy Plus 用户可查阅[连接兼容性清单](scrcpy-plus/compatibility.md)，按 [Windows](scrcpy-plus/compatibility.md#windows) 或 [macOS](scrcpy-plus/compatibility.md#macos) 核对设备、连接方式与验证范围。当前源码版也可在「帮助 → 连接兼容性」离线查询。
+
 升级到 Scrcpy Plus 请先看 [1.0.5 安装与升级说明](releases/1.0.5.md)。[早期工作台指南](user-guide-1.0.5.md)介绍界面变化。下文适用于 Scrcpy Harmony 1.0.4。
 
 ## 版本与支持范围

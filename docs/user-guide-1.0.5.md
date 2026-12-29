@@ -1,5 +1,7 @@
 # 1.0.5 工作台使用指南
 
+安装前先核对[连接兼容性清单](scrcpy-plus/compatibility.md)。[Windows](scrcpy-plus/compatibility.md#windows) 与 [macOS](scrcpy-plus/compatibility.md#macos) 的实测环境分开记录。当前源码版可在「帮助 → 连接兼容性」离线筛选。
+
 本文介绍 1.0.5 早期工作台的界面和操作。正式版的下载、升级和适用范围见[发行说明](releases/1.0.5.md)，原 1.0.4 的安装、设备授权与投屏说明见[用户指南](user-guide.md)。早期界面的验证范围见[发行归档](releases/prereleases.md#v105-dev0)与[实施记录](maintenance/v1.0.5-ui-completion.md)。
 
 ## 主窗口

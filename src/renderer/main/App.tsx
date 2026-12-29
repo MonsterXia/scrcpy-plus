@@ -15,6 +15,7 @@ import Webview from './components/webview/Webview'
 import DeviceLogs from './components/deviceLogs/DeviceLogs'
 import SettingsContent from './components/settings/SettingsContent'
 import Workspace from './components/workspace/Workspace'
+import CompatibilityHelp from './components/help/Compatibility'
 import { deviceLogsPage, hasIosTools, isToolPage, type ToolPage } from './workspace'
 import IosDeviceTools from './components/ios/IosDeviceTools'
 import IosWdaTools from './components/ios/IosWdaTools'
@@ -132,7 +133,7 @@ export default observer(function App() {
   const revision = useAndroidTools(ready && isToolPage(panel) && toolDevice?.platform === 'android' ? toolDevice.key : undefined)
 
   return (
-    <Workspace onOpenSettings={openSettings} feedback={<><DeviceFileRecoveryNotices /><ClosedRecordingResults /></>}>
+    <Workspace onOpenSettings={openSettings} feedback={<><DeviceFileRecoveryNotices /><ClosedRecordingResults /><CompatibilityHelp /></>}>
       <Panel id="settings" active={panel === 'settings'}>
         <SettingsContent />
       </Panel>

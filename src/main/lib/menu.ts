@@ -6,7 +6,7 @@ import { t } from 'common/util'
 import { isDev } from 'share/common/util'
 import { checkUpdate } from 'share/main/lib/updater'
 import { getUserDataPath, handleEvent } from 'share/main/lib/util'
-import { sendTo } from 'share/main/lib/window'
+import { getWin, sendTo } from 'share/main/lib/window'
 import * as about from 'share/main/window/about'
 import * as processes from 'share/main/window/process'
 import * as terminal from 'share/main/window/terminal'
@@ -104,6 +104,18 @@ function editCommands(): Entry[] {
 
 function helpCommands(): Entry[] {
   const commands: Entry[] = [
+    {
+      id: 'compatibility',
+      label: t('compatibilityTitle'),
+      click() {
+        const workspace = getWin('main')
+        if (!workspace) return
+        if (workspace.isMinimized()) workspace.restore()
+        workspace.show()
+        workspace.focus()
+        sendTo('main', 'openCompatibility')
+      },
+    },
     { label: t('reportIssue'), click: () => shell.openExternal(bugs.url) },
     { type: 'separator' },
   ]
