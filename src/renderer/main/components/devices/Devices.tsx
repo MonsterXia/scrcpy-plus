@@ -262,7 +262,8 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
           <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: allDevices.length, running: running.size })}</span>
           {activePanel && <DeviceGroups sessions={sessions} selection={selection} busy={!!busy} run={run} />}
           {activePanel && <DeviceLab disabled={!!busy || workflowBusy} />}
-          <Diagnostics targets={store.targets} sessions={sessions} active={activePanel} />
+          <Diagnostics targets={store.targets} sessions={sessions} active={activePanel}
+            errors={store.discoveryErrors} unavailable={store.targetsError} />
         </div>
       </div>
       <div className={Style.deviceList}>

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import type { DiagnosticStep, ITarget, MirrorPlatform, MirrorSession } from 'common/types'
 import { t } from 'common/util'
+import { troubleshooting } from '../help/troubleshooting'
 import Style from './Diagnostics.module.scss'
 
 function stageName(stage: DiagnosticStep['stage']) {
@@ -71,28 +72,46 @@ interface Props {
   targets: ITarget[]
   sessions: MirrorSession[]
   active: boolean
+  errors?: string[]
+  unavailable?: boolean
 }
 
-export default observer(function Diagnostics({ targets, sessions, active }: Props) {
+export default observer(function Diagnostics({ targets, sessions, active, errors, unavailable }: Props) {
   const [platform, setPlatform] = useState<MirrorPlatform>()
   const [attempt, retry] = useState(0)
-  const [opening, setOpening] = useState(false)
-  const [failed, setFailed] = useState('')
-  const [report, setReport] = useState<{ scope: string; steps: DiagnosticStep[] }>()
+  const picker = useRef<HTMLSelectElement>(null)
   const devices = targets.filter(device => device.platform === platform && device.transport !== 'receiver')
-  const scope = JSON.stringify([active, platform, attempt,
-    devices.map(d => [d.key, d.connectionGeneration, d.state, d.model]),
-    sessions.filter(s => s.platform === platform).map(s => [s.id, s.state, s.videoMode]),
+  const scope = JSON.stringify([active, platform, attempt, unavailable, platform && errors?.includes(platform),
+    devices.map(d => [d.key, d.connectionId, d.connectionGeneration, d.transport, d.androidAttachment,
+      d.platform === 'android' && d.androidUsbSource, d.ambiguousIdentity, d.state, d.model]),
+    sessions.filter(s => s.platform === platform).map(s => [s.id, s.deviceKey, s.state, s.videoMode, s.connectionIssue]),
   ])
+  // Distinct lifetimes even if the same list reappears after a disconnect.
+  const request = useMemo(() => ({ scope }), [scope])
+  const current = useRef(request)
+  const [opening, setOpening] = useState<typeof request>()
+  const [failed, setFailed] = useState<typeof request>()
+  const [report, setReport] = useState<{ request: typeof request; steps: DiagnosticStep[]; selected?: number }>()
+  useLayoutEffect(() => {
+    current.current = request
+    picker.current?.focus()
+  }, [request])
   useEffect(() => {
     if (!platform || !active) return
     let cancelled = false
-    const publish = (steps: DiagnosticStep[]) => { if (!cancelled) setReport({ scope, steps }) }
+    const publish = (steps: DiagnosticStep[]) => { if (!cancelled) setReport({ request, steps }) }
     main.diagnoseDevices(platform).then(publish, () => publish([{ stage: 'identity', result: 'unknown' }]))
     return () => { cancelled = true }
-  }, [platform, scope, active])
+  }, [platform, request, active])
 
-  const steps = report?.scope === scope ? report.steps : undefined
+  const latest = report?.request === request ? report : undefined
+  // iPhone queries can finish on a newer USB inventory than the workspace.
+  const changed = platform === 'ios' && latest?.steps.some(step => step.generation !== undefined &&
+    devices.some(device => device.key === step.key && device.connectionGeneration !== step.generation))
+  const steps: DiagnosticStep[] | undefined = changed
+    ? [{ stage: 'appleUsb', result: 'reconnecting' }] : latest?.steps
+  const selected = latest?.selected === undefined ? undefined : steps?.[latest.selected]
+  const guide = platform && selected && troubleshooting(platform, selected)
   const keys = [...new Set(steps?.map(step => step.key).filter(Boolean))]
   function label(key: string) {
     const device = devices.find(d => d.key === key)
@@ -101,27 +120,29 @@ export default observer(function Diagnostics({ targets, sessions, active }: Prop
     return model && device.platform !== 'ios' && model !== device.connectionId && model !== key
       ? t('diagDeviceModel', { number, model }) : t('diagDevice', { number })
   }
-  function dismiss() { setPlatform(undefined); setReport(undefined); setFailed('') }
+  function dismiss() { setPlatform(undefined); setReport(undefined) }
+  function retest() { retry(value => value + 1) }
   async function open({ key, generation, action }: DiagnosticStep) {
-    if (!key || !generation || !action || opening) return
-    setOpening(true)
+    if (!key || !generation || !action || opening === request) return
+    setOpening(request)
     try {
       if (action === 'focus') await main.focusMirror(key)
       else await main.openIosMirror(key, generation, action)
-      dismiss()
-    } catch { setFailed(scope) }
-    finally { setOpening(false) }
+      if (current.current === request) dismiss()
+    } catch { if (current.current === request) setFailed(request) }
+    finally { if (current.current === request) setOpening(undefined) }
   }
   return <>
     <button type="button" data-action="diagnose" onClick={() => setPlatform('android')}>{t('diagTitle')}</button>
-    {platform && active && <Dialog title={t('diagTitle')} onDismiss={dismiss} closeLabel={t('close')}
+    {platform && active && <Dialog title={t('diagTitle')} size="wide" onDismiss={dismiss} closeLabel={t('close')}
       footer={<DialogFooter>
-        <button type="button" data-action="retest" data-tone="primary" disabled={!steps} onClick={() => retry(attempt + 1)}>{t('plusRetry')}</button>
-        <button type="button" onClick={dismiss}>{t('close')}</button>
+        <button type="button" data-action="retest" data-tone="primary" disabled={!steps} onClick={retest}>{t('plusRetry')}</button>
+        <button type="button" data-action={steps ? 'close-diagnosis' : 'cancel-diagnosis'}
+          onClick={dismiss}>{t(steps ? 'close' : 'cancel')}</button>
       </DialogFooter>}>
-      <div className={Style.report}>
+      <div className={Style.report} data-reading={!!guide}>
         <label>{t('diagScope')}
-          <select value={platform} onChange={e => setPlatform(e.target.value as MirrorPlatform)}>
+          <select ref={picker} value={platform} onChange={e => setPlatform(e.target.value as MirrorPlatform)}>
             <option value="android">{t('mcpAndroid')}</option>
             <option value="harmony">{t('mcpHarmony')}</option>
             <option value="ios">{t('mcpIphone')}</option>
@@ -129,13 +150,17 @@ export default observer(function Diagnostics({ targets, sessions, active }: Prop
         </label>
         <p>{t('diagHint')}</p>
         {platform === 'ios' && <p>{t('diagOverview')}</p>}
-        {failed === scope && <p role="alert">{t('plusStartFailed')}</p>}
+        {failed === request && <p role="alert">{t('plusStartFailed')}</p>}
         {!steps && <p role="status">{t('diagWaiting')}</p>}
         <dl aria-live="polite">
           {steps?.map((step, index) => <div key={index} data-stage={step.stage} data-result={step.result}>
             <dt>{step.key && <small>{label(step.key)}</small>}{stageName(step.stage)}</dt>
             <dd>{advice(step)}
-              {step.action && <div><button type="button" disabled={opening} data-open-ios={step.action}
+              {troubleshooting(platform, step) && latest && <div>
+                <button type="button" data-action="troubleshoot" aria-haspopup="dialog"
+                  onClick={() => setReport({ ...latest, selected: index })}>{t('guideOpen')}</button>
+              </div>}
+              {step.action && <div><button type="button" disabled={opening === request} data-open-ios={step.action}
                 onClick={() => void open(step)}>
                 {t(step.action === 'focus' ? 'plusOpenWindow' : step.action === 'prepare' ? 'diagPrepare' : 'diagScreenshots')}
               </button></div>}
@@ -143,6 +168,20 @@ export default observer(function Diagnostics({ targets, sessions, active }: Prop
           </div>)}
         </dl>
       </div>
+      {selected && guide && latest && <Dialog size="wide" title={t('guideTitle', { stage: stageName(selected.stage) })}
+        onDismiss={() => setReport({ ...latest, selected: undefined })} footer={<DialogFooter>
+          <button type="button" data-action="help-retest" data-tone="primary" onClick={retest}>{t('guideRetest')}</button>
+          <button type="button" data-action="help-back" onClick={() => setReport({ ...latest, selected: undefined })}>{t('back')}</button>
+        </DialogFooter>}>
+        <div className={Style.guide} data-help="troubleshooting" data-topic={guide.topic}
+          tabIndex={0} role="region" aria-label={stageName(selected.stage)}>
+          <strong>{platform === 'android' ? t('mcpAndroid') : t(platform === 'ios' ? 'mcpIphone' : 'mcpHarmony')}</strong>
+          {selected.key && <span> · {t('diagDevice', { number: keys.indexOf(selected.key) + 1 })}</span>}
+          <p>{advice(selected)}</p>
+          <ol>{guide.checks.map((check, i) => <li key={i}>{check}</li>)}</ol>
+          <p data-privacy="">{t('guideShare')}</p>
+        </div>
+      </Dialog>}
     </Dialog>}
   </>
 })
