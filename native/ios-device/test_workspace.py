@@ -109,6 +109,15 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(row['user'])
         self.assertFalse(row['fileSharing'])
 
+    def test_pinned_lookup_never_substitutes_or_truncates_a_deployment_version(self):
+        for short, build, expected in (
+            ('3.2', '112', ('3.2', '112')), (None, '112', ('', '112')),
+            ('3' * 513, 112, ('', '')), ('3.2', '1' * 513, ('3.2', '')),
+        ):
+            row = workspace.app_row(BUNDLE, {'CFBundleShortVersionString': short, 'CFBundleVersion': build},
+                                    pinned=True)
+            self.assertEqual((row['version'], row['versionCode']), expected)
+
 
 class ProjectDeploymentTests(unittest.IsolatedAsyncioTestCase):
     """In-memory usbmux, lockdown, Installation Proxy and AFC peers only."""
@@ -154,7 +163,8 @@ class ProjectDeploymentTests(unittest.IsolatedAsyncioTestCase):
         if 'BundleIDs' in request['ClientOptions']:
             self.assertEqual(request['ClientOptions']['BundleIDs'], [BUNDLE])
         return {'LookupResult': {
-            BUNDLE: {'ApplicationType': 'User', 'CFBundleIdentifier': self.reported_bundle},
+            BUNDLE: {'ApplicationType': 'User', 'CFBundleIdentifier': self.reported_bundle,
+                     'CFBundleShortVersionString': '3.2', 'CFBundleVersion': '112'},
             'com.example.Other': {'CFBundleIdentifier': 'com.example.Other'},
         }}
 
@@ -188,7 +198,8 @@ class ProjectDeploymentTests(unittest.IsolatedAsyncioTestCase):
                 await self.run_request('apps')
         self.port.assert_not_called()
         self.scans = [[(17, SERIAL)]]
-        self.assertEqual([r['bundleId'] for r in await self.run_request('apps')], [BUNDLE])
+        self.assertEqual([(r['bundleId'], r['version'], r['versionCode']) for r in await self.run_request('apps')],
+                         [(BUNDLE, '3.2', '112')])
         self.assertEqual(self.service.request.await_args.args[0]['ClientOptions']['BundleIDs'], [BUNDLE])
         self.assertEqual([call.args[0] for call in self.port.call_args_list], [17, 17])
 

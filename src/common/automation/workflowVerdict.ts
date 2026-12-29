@@ -17,6 +17,7 @@ export function hasApplicableChecks(row: DeviceReport, steps: WorkflowStep[]) {
 // The legacy passed field describes successful execution, even for scripts
 // without assertions. Derive the desktop verdict from this run's steps only.
 export function workflowVerdict(row: DeviceReport, steps: WorkflowStep[]) {
+  if (row.smoke?.reason) return 'untested'
   const failure = row.steps.find((step) => !step.ok)
   if (failure?.outcome === 'unknown' || failure?.code === 'OUTCOME_UNKNOWN') return 'unknown'
   if (failure?.outcome === 'completed') return 'completed'

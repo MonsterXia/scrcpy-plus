@@ -47,7 +47,8 @@ async function setup(t) {
         signal: new AbortController().signal,
         async shell(command) {
           assert.equal(command, 'bm dump -n ' + app.bundleName)
-          return JSON.stringify({ applicationInfo: device.report ?? app })
+          device.duringRead?.()
+          return device.raw ?? JSON.stringify({ applicationInfo: device.report ?? app })
         },
       }
     },
@@ -90,6 +91,7 @@ async function setup(t) {
     current: key => targets.find(t => t.key === key), choose: async platform => files[platform],
     adapters: { harmony: harmonyDeployment, android: {
       extension: '.apk', read: readApkMetadata, inspect: async () => ({ user: '12' }),
+      readInstalled: async () => ({ installed: { identifier: android, version: '1.1' } }),
       async install({ target, source, check, metadata }) {
         check()
         assert.equal(metadata.identifier, android)
@@ -106,8 +108,29 @@ async function setup(t) {
     return (await deployment.handle({ command: 'choose', platform: 'harmony', id: initial.preview.id })).preview
   }
   const run = async id => (await deployment.handle({ command: 'confirm', id })).preview.rows.map(row => row.status)
-  return { deployment, choose, run, writes, devices, files }
+  return { deployment, choose, run, writes, devices, files, harmonyDeployment, targets }
 }
+
+test('HAP readback checks the original route and rejects ambiguous version or identity evidence', async t => {
+  const { harmonyDeployment, targets, devices: { first }, writes } = await setup(t)
+  const read = () => harmonyDeployment.readInstalled(targets[0], { identifier: app.bundleName })
+  first.report = { ...app, versionCode: 23 }
+  assert.deepEqual((await read()).installed, { identifier: app.bundleName, version: '2.4', versionCode: '23' })
+  first.raw = JSON.stringify({ name: app.bundleName, versionCode: 24, applicationInfo: { versionName: '2.4' } })
+  assert.equal((await read()).installed.versionCode, '24')
+  for (const raw of [
+    JSON.stringify({ versionCode: 23, applicationInfo: app }),
+    JSON.stringify({ applicationInfo: { ...app, bundleName: undefined } }),
+    JSON.stringify({ applicationInfo: app }).replace('"versionCode":24', '"versionCode":23,"versionCode":24'),
+  ]) {
+    first.raw = raw
+    await assert.rejects(read())
+  }
+  delete first.raw
+  first.duringRead = () => first.generation++
+  await assert.rejects(read())
+  assert.deepEqual(writes, [])
+})
 
 test('project HAPs and APKs use their own mappings, package contents and connections', async t => {
   const { choose, run, writes } = await setup(t)

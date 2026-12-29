@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { sendAll } from 'share/main/lib/window'
 import { AndroidUserChanged, withAndroidAdb } from '../devices/android'
-import { verifyInstalledApk } from '../devices/androidApps'
+import { readInstalledApk } from '../devices/androidApps'
 import type { ITarget } from '../../../common/types'
 import type { DeploymentAdapter } from './deployment'
 import { readApkMetadata } from './apk'
@@ -23,6 +23,15 @@ export const androidDeployment: DeploymentAdapter = {
       return { user }
     }, signal)
   },
+  async readInstalled(target, metadata, user) {
+    if (!user) return {}
+    const signal = AbortSignal.timeout(30000)
+    return withAndroidAdb(pinned(target), async (adb, lease) => {
+      const result = await readInstalledApk(adb, user, metadata.identifier, signal)
+      lease.assertCurrent()
+      return result
+    }, signal)
+  },
   async install({ target, source, metadata, user, check, cancelled }) {
     if (!user) return 'user-changed'
     const signal = AbortSignal.timeout(150000)
@@ -40,9 +49,11 @@ export const androidDeployment: DeploymentAdapter = {
         }, signal, user, guard)
         sendAll('applicationListChanged', target.key)
         lease.assertCurrent()
-        const verified = await verifyInstalledApk(adb, user, metadata, signal)
+        const { installed } = await readInstalledApk(adb, user, metadata.identifier, signal)
         lease.assertCurrent()
-        return verified ? 'success' as const : 'unknown' as const
+        return installed && (!metadata.version || installed.version === metadata.version) &&
+          (!metadata.versionCode || installed.versionCode === metadata.versionCode)
+          ? 'success' as const : 'unknown' as const
       }, signal, () => console.warn('Android deployment transport cleanup unconfirmed'))
     } catch (error) {
       if (dispatched) {

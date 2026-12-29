@@ -19,6 +19,8 @@ export { getBundles }
 
 interface BundleDump {
   name?: unknown
+  versionName?: unknown
+  versionCode?: unknown
   installTime?: unknown
   releaseType?: unknown
   mainEntry?: unknown

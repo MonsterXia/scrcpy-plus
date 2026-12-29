@@ -53,7 +53,7 @@ async function fixture(t) {
   const files = { android: path.join(dir, 'check.apk'), ios: path.join(dir, 'check.ipa') }
   const { build } = await import('plist')
   const bytes = createZip([['Payload/Check.app/Info.plist', Buffer.from(build({
-    CFBundleIdentifier: ios, CFBundleShortVersionString: '3.2',
+    CFBundleIdentifier: ios, CFBundleShortVersionString: '3.2', CFBundleVersion: '112',
   }))]])
   await fs.writeFile(files.android, createApk(android, '1.1'))
   await fs.writeFile(files.ios, bytes)
@@ -64,7 +64,7 @@ async function fixture(t) {
       connectionId: 'pixel', androidAttachment: 21 },
   ]
   const calls = [], writes = []
-  const state = { generation: gen, bundleId: ios, version: '3.2', reserved: false }
+  const state = { generation: gen, bundleId: ios, version: '3.2', versionCode: '112', reserved: false }
   const { iosDeployment } = load('src/main/lib/deployment/ios.ts', {
     '../devices/ios-usbmux': {
       isCurrentIos: async (key, id) => key === targets[0].key && id === state.generation,
@@ -86,8 +86,9 @@ async function fixture(t) {
           assert.equal(request.bundleId, ios)
           if (state.readError) throw Error(state.readError)
           if (state.newApp && !writes.includes('ios')) return
-          onRow({ bundleId: state.bundleId, version: state.version })
-          if (state.duplicate) onRow({ bundleId: state.bundleId, version: state.version })
+          const row = { bundleId: state.bundleId, version: state.version, versionCode: state.versionCode }
+          onRow(row)
+          if (state.duplicate) onRow(row)
           state.afterRead?.()
           return
         }
@@ -106,6 +107,7 @@ async function fixture(t) {
     current: key => targets.find(t => t.key === key), choose: async platform => files[platform],
     adapters: { ios: iosDeployment, android: {
       extension: '.apk', read: readApkMetadata, inspect: async () => ({ user: '10' }),
+      readInstalled: async () => ({ installed: { identifier: android, version: '1.1' } }),
       async install({ source, check, metadata }) {
         check()
         assert.equal(path.extname(source), '.apk')
@@ -126,7 +128,7 @@ async function fixture(t) {
     assert.equal(state.reserved, false)
     return response.preview.rows.map(row => row.status)
   }
-  return { calls, writes, state, choose, run, deployment, phone: targets[0] }
+  return { calls, writes, state, choose, run, deployment, phone: targets[0], iosDeployment }
 }
 
 test('project IPA preview can check trust before first install and pin USB through verification', async t => {
@@ -137,8 +139,28 @@ test('project IPA preview can check trust before first install and pin USB throu
   assert.deepEqual(calls, ['apps'])
   assert.deepEqual(writes, [])
   assert.deepEqual(await run(id), ['success', 'success'])
-  assert.deepEqual(calls, ['apps', 'apps', 'install', 'apps'])
+  assert.deepEqual(calls, ['apps', 'apps', 'install', 'apps', 'apps'])
   assert.deepEqual(writes, ['ios', 'android'])
+})
+
+test('project IPA readback preserves an old build and rejects ambiguous or unpinned evidence', async t => {
+  const { iosDeployment, phone, state, choose, run, writes } = await fixture(t)
+  const { id, rows } = await choose()
+  const read = () => iosDeployment.readInstalled(phone, rows[0].metadata)
+  assert.equal(rows[0].metadata.versionCode, '112')
+  state.versionCode = '111'
+  assert.deepEqual((await read()).installed, { identifier: ios, version: '3.2', versionCode: '111' })
+  assert.deepEqual(writes, [])
+  assert.deepEqual(await run(id), ['unknown', 'success'])
+  delete state.versionCode
+  assert.equal((await read()).installed.versionCode, undefined)
+  assert.deepEqual(await run((await choose()).id), ['unknown', 'success'])
+  state.versionCode = '112'
+  state.duplicate = true
+  assert.equal((await read()).installed, undefined)
+  state.duplicate = false
+  state.afterRead = () => state.generation++
+  await assert.rejects(read(), /disconnected/)
 })
 
 test('project IPA skips a mismatched ID, an untrusted device and a new USB generation', async t => {

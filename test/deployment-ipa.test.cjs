@@ -19,7 +19,7 @@ async function read(t, ...entries) {
   return readIpaMetadata(file)
 }
 
-test('IPA preview uses only the main app, preferring the short version over the build', async t => {
+test('IPA preview keeps the main app short version and build distinct without inventing a version', async t => {
   const { build, buildBinary } = await import('plist')
   for (const encode of [build, buildBinary]) {
     const other = Buffer.from(encode({ CFBundleIdentifier: 'io.other.widget', CFBundleVersion: '9' }))
@@ -27,9 +27,9 @@ test('IPA preview uses only the main app, preferring the short version over the 
     assert.deepEqual(await read(t,
       ['Payload/SP Check.app/PlugIns/Widget.appex/Info.plist', other],
       ['Payload/SP Check.app/Watch/Watch.app/Info.plist', other],
-      [main, bytes]), { identifier, version: '1.2.3' })
+      [main, bytes]), { identifier, version: '1.2.3', versionCode: '42' })
     const fallback = Buffer.from(encode({ CFBundleIdentifier: identifier, CFBundleVersion: '42' }))
-    assert.deepEqual(await read(t, [main, fallback]), { identifier, version: '42' })
+    assert.deepEqual(await read(t, [main, fallback]), { identifier, version: '', versionCode: '42' })
   }
 })
 
@@ -38,7 +38,7 @@ test('IPA preview handles extended binary dictionary counts, wide references and
   const fields = Object.fromEntries(Array.from({ length: 130 }, (_, i) => ['key' + i, i]))
   const version = '1.2.3-测试'
   const bytes = Buffer.from(buildBinary({ ...fields, ...info, CFBundleShortVersionString: version }))
-  assert.deepEqual(await read(t, [main, bytes]), { identifier, version })
+  assert.deepEqual(await read(t, [main, bytes]), { identifier, version, versionCode: '42' })
 })
 
 test('IPA preview rejects multiple or missing top-level app plists and unsafe paths', async t => {
@@ -56,6 +56,7 @@ test('IPA preview rejects ambiguous keys, unexpected types and unsafe metadata i
     for (const invalid of [
       [info], { Nested: info }, { CFBundleIdentifier: identifier }, { ...info, CFBundleIdentifier: 'io.other/app' },
       { ...info, CFBundleShortVersionString: 12 }, { ...info, CFBundleShortVersionString: '1\u202e2' },
+      { ...info, CFBundleVersion: '4\u202e2' }, { ...info, CFBundleVersion: '4'.repeat(513) },
     ]) await assert.rejects(read(t, [main, Buffer.from(encode(invalid))]))
     const duplicate = Buffer.from(encode({ ...info, CFBundleIdentifieX: 'io.other.app' }))
     const index = duplicate.indexOf('CFBundleIdentifieX')
