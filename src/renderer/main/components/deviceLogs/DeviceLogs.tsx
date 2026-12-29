@@ -20,7 +20,7 @@ import { limit, viewerEntry, viewerFilter, formatLog, type LogFilter } from './l
 import Style from './DeviceLogs.module.scss'
 
 const maxReportChars = 2 * 1024 * 1024
-type ReportRow = IEntry & { recordId?: number }
+type ReportRow = IEntry & { recordId?: number; receivedAt?: number }
 
 function reportTraces(all: ReportRow[], filtered: ReportRow[], remaining: number): ReportTrace[] | 'tooLarge' {
   // Parse in reception order. Dropping hidden rows first could join unrelated
@@ -45,6 +45,7 @@ export default observer(function DeviceLogs() {
   const active = store.panel === deviceLogsPage
   const viewer = useRef<LogViewer>(null)
   const sequence = useRef(0)
+  const historyStart = useRef(0)
   const [filter, setFilter] = useState<LogFilter>({})
   const identityField = android ? 'pid' : 'processName'
   const identityLabel = t(android ? 'androidLogPid' : 'processName')
@@ -85,12 +86,13 @@ export default observer(function DeviceLogs() {
     cancelRefresh()
     setExceptions(undefined)
     viewer.current?.clear()
+    historyStart.current = viewer.current?.historyStart ?? 0
     setPopulated(false)
     setMatched(false)
   }
   function append(entry: DeviceLogEntry, segment: number) {
     if (!viewer.current) return
-    const row = { ...viewerEntry(entry, android), segment, recordId: ++sequence.current }
+    const row = { ...viewerEntry(entry, android), segment, recordId: ++sequence.current, receivedAt: Date.now() }
     viewer.current.append(row)
     // Parse only while open and batch a burst of stream events into one scan.
     if (exceptions && !refresh.current) {
@@ -139,7 +141,11 @@ export default observer(function DeviceLogs() {
     const snapshot = { stream: stream.id, rows, conditions }
     if (includeTraces !== true) return reply(snapshot)
     const traces = filtered.length ? reportTraces(viewer.current.snapshot('all'), filtered, maxReportChars - length) : []
-    reply(traces === 'tooLarge' ? traces : { ...snapshot, traces })
+    const last: ReportRow | undefined = filtered.at(-1)
+    const clockSample = last?.receivedAt === undefined ? undefined :
+      { device: new Date(last.date).getTime(), received: last.receivedAt }
+    const evicted = viewer.current.historyStart > historyStart.current
+    reply(traces === 'tooLarge' ? traces : { ...snapshot, traces, evicted, clockSample })
   }))
 
   function save(scope: 'filtered' | 'all') {

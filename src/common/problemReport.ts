@@ -50,6 +50,8 @@ export interface ReportTrace {
 
 // Snapshots contain complete messages, never references to a live log stream.
 export interface ReportLogSnapshot {
+  evicted?: boolean
+  clockSample?: { device: number; received: number }
   conditions: string
   rows: { time: number; text: string }[]
   traces?: ReportTrace[]

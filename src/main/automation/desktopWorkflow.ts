@@ -94,6 +94,7 @@ export class DesktopWorkflow {
     this.transfer.clear()
     this.drafts.clear()
     this.checkpoints = undefined
+    this.exports.clear()
     this.exports = new WorkflowExport()
     this.retries.clear()
     this.repairs.clear()
@@ -236,6 +237,12 @@ export class DesktopWorkflow {
           if (!this.history) throw new AutomationFault('UNAVAILABLE', 'History unavailable')
           return { history: clear ? this.history.clear() : this.history.configure(value.limit) }
         }
+        case 'run-logs':
+          fields(value, 'runId', 'row', 'index')
+          return await this.exports.eventLogs(value)
+        case 'check-run-logs':
+          fields(value, 'runId', 'row', 'index', 'token')
+          return await this.exports.eventLogs(value)
         case 'issue-logs':
           fields(value, 'runId', 'row')
           this.analyses.discard()
@@ -389,7 +396,8 @@ export class DesktopWorkflow {
               ...(failureImages && { missingImages }),
             }
             output.capture(report, run.script.steps, runInfo, failureImages,
-              this.deps.logs && { scopes, source: this.deps.logs, project: run.script.project },
+              this.deps.logs && { scopes, source: this.deps.logs, project: run.script.project,
+                bindings: { timing, targets: attempt.logTargets } },
               analysisScope(run, attempt.platforms))
             if (!attempt.smoke && !abort.signal.aborted) {
               const rows = this.repairs.capture(run, report, runInfo, missingTargets)

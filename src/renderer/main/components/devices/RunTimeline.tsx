@@ -7,6 +7,7 @@ import type { RunTiming, WorkflowRunInfo } from 'common/automation/desktopWorkfl
 import { actionNames, reason, verdictLabel } from 'common/automation/workflowLabels'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { isWait, runAxis, type RunEvent, type TimeSpan } from './runAxis'
+import { RunLogs } from './RunLogs'
 import Style from './RunTimeline.module.scss'
 
 interface Props {
@@ -119,6 +120,11 @@ const TimelineDialog = observer(function TimelineDialog({ report, steps, run, na
             <span>{t(isWait(selected.step.action) ? 'runTimeWait' : 'runTimeAction')} · {interval(axis, selected.action)}</span>
           )}
         </div>
+        {selected.step && !('reason' in selected.step) && <div>
+          {result.platform === 'ios' || result.device.startsWith('ios:') ? <small>{t('runLogIOS')}</small> :
+          selected.action ? <RunLogs key={row + '/' + index} runId={run.id} row={row}
+            index={selected.step.index} device={identify(row)} /> : <small>{t('runLogUntimed')}</small>}
+        </div>}
         {result.skipped > (result.platformSkips?.length ?? 0) &&
           <small>{t('flowRemaining', { count: result.skipped - (result.platformSkips?.length ?? 0) })}</small>}
       </div>

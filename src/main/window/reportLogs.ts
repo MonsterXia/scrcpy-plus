@@ -11,8 +11,14 @@ import type { ReportSource } from './problemReport'
 type Reply = ReportLogReply | 'unavailable' | 'tooLarge'
 type Snapshot = ReportLogs | 'unavailable' | 'tooLarge'
 const pending = new Map<string, (event: IpcMainInvokeEvent, reply: Reply) => void>()
-const latest = new WeakMap<WebContents, string>()
-const owners = new WeakMap<WebContents, { token: string; valid: () => boolean }>()
+function logAccess() {
+  return {
+    latest: new WeakMap<WebContents, string>(),
+    owners: new WeakMap<WebContents, { token: string; valid: () => boolean }>(),
+  }
+}
+const reports = logAccess()
+const timeline = logAccess()
 
 function matches(origin: ReportSource, stream: string) {
   if (!origin.connected()) return false
@@ -25,15 +31,16 @@ function matches(origin: ReportSource, stream: string) {
 
 export function logsCurrent(sender: WebContents, token?: string) {
   if (token === undefined) return true
-  const owner = owners.get(sender)
+  const owner = reports.owners.get(sender)
   return !!owner && owner.token === token && owner.valid()
 }
 
 async function requestReportLogs(
   sender: WebContents, frame: IpcMainInvokeEvent['senderFrame'], key: string,
   source: ReportLogs['source'], matchesStream: (id: string) => boolean,
-  includeTraces = false,
+  includeTraces = false, access = reports,
 ): Promise<Snapshot> {
+  const { latest, owners } = access
   const workspace = getWin('main')?.webContents
   if (!workspace || workspace.isDestroyed() || !frame) return 'unavailable'
   const workspaceFrame = workspace.mainFrame
@@ -55,7 +62,11 @@ async function requestReportLogs(
     if (latest.get(sender) !== request || !valid()) return 'unavailable'
     const token = randomUUID()
     owners.set(sender, { token, valid })
-    return { token, source, conditions, rows, ...(includeTraces && reply.traces && { traces: reply.traces }) }
+    return {
+      token, source, conditions, rows, ...(includeTraces && reply.traces && { traces: reply.traces }),
+      ...(access === timeline && reply.evicted === true && { evicted: true }),
+      ...(access === timeline && reply.clockSample && { clockSample: reply.clockSample }),
+    }
   } finally {
     clearTimeout(timer)
     pending.delete(request)
@@ -66,20 +77,26 @@ export function workflowLogSource(sender: WebContents) {
   return {
     async read({ device, platform, generation }: {
       device: string; platform: 'android' | 'harmony'; generation: number
-    }): Promise<Snapshot> {
+    }, purpose?: 'timeline'): Promise<Snapshot> {
       if (sender.isDestroyed() || getWin('main')?.webContents !== sender) return 'unavailable'
+      // Inspecting an event must not authorize, replace or revoke an issue draft.
+      const access = purpose === 'timeline' ? timeline : reports
+      const { latest, owners } = access
       // Invalidate the previous draft even if a second read fails or times out.
       owners.delete(sender)
       latest.delete(sender)
       if (!Number.isSafeInteger(generation) || (platform !== 'android' && platform !== 'harmony')) return 'unavailable'
       return platform === 'android'
         ? requestReportLogs(sender, sender.mainFrame, device, 'Logcat',
-          id => matchesWorkflowLogcat(id, device, generation), true)
+          id => matchesWorkflowLogcat(id, device, generation), true, access)
         : requestReportLogs(sender, sender.mainFrame, device, 'HiLog',
-          id => matchesHilog(id, device, generation), true)
+          id => matchesHilog(id, device, generation), true, access)
     },
-    current: (token: string) => typeof token === 'string' &&
-      getWin('main')?.webContents === sender && logsCurrent(sender, token),
+    current(token: string, purpose?: 'timeline') {
+      if (typeof token !== 'string' || getWin('main')?.webContents !== sender) return false
+      const owner = (purpose === 'timeline' ? timeline : reports).owners.get(sender)
+      return !!owner && owner.token === token && owner.valid()
+    },
   }
 }
 

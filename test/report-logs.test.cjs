@@ -99,3 +99,24 @@ test('only the newest workflow snapshot survives, independently of mirror report
   assert.equal(await reloading, 'unavailable')
   assert.ok(!api.logsCurrent(mirror, mirrorSnapshot.token))
 })
+
+test('timeline inspection has its own connection token and cannot replace issue draft authorization', async () => {
+  const { logs, device, reply, streams } = fixture()
+  const issue = logs.read(device)
+  const timeline = logs.read(device, 'timeline')
+  reply(1, 'first')
+  reply(0, 'first')
+  const a = await issue
+  const b = await timeline
+  assert.ok(logs.current(a.token))
+  assert.ok(logs.current(b.token, 'timeline'))
+  assert.equal(logs.current(a.token, 'timeline'), false)
+  assert.equal(logs.current(b.token), false)
+  const next = logs.read(device, 'timeline')
+  reply(2, 'second')
+  assert.equal(await next, 'unavailable')
+  assert.equal(logs.current(b.token, 'timeline'), false)
+  assert.ok(logs.current(a.token))
+  streams.first.generation++
+  assert.equal(logs.current(a.token), false)
+})

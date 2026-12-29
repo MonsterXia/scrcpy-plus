@@ -1292,9 +1292,10 @@ test('device logs: export retains the same bounded entries as real Ui, paused ev
   let widget
   const copied = [],
     menus = []
+  const logReplies = []
   const f = await logFixture(
     t,
-    {},
+    { replyReportLogs: async (_, data) => logReplies.push(data) },
     (value) => {
       widget = value
     },
@@ -1316,12 +1317,24 @@ test('device logs: export retains the same bounded entries as real Ui, paused ev
       message,
     })
   // UI removes 1,000 oldest records when the 10,000 limit + batch is reached.
+  const logSnapshot = () => {
+    f.listeners.get('requestReportLogs')('request', 'A', true)
+    return logReplies.pop()
+  }
   await setLogFilter(f.host, 'deviceLogSearchMessage', 'message-0')
   await act(async () => {
     for (let i = 0; i < 10999; i++) emit(`message-${i}`)
   })
   assert.equal(widget.displayEntries.length, 1)
+  const beforeEviction = logSnapshot()
+  assert.equal(beforeEviction.evicted, false)
+  assert.equal(beforeEviction.clockSample.device, new Date('2026-11-03T00:00:00Z').getTime())
+  assert.ok(Number.isSafeInteger(beforeEviction.clockSample.received))
   await act(async () => emit('message-10999'))
+  const afterEviction = logSnapshot()
+  assert.equal(afterEviction.evicted, true)
+  assert.equal(afterEviction.rows.length, 0)
+  assert.equal(afterEviction.clockSample, undefined)
   assert.equal(widget.displayEntries.length, 0)
   assert.match(f.host.textContent, /deviceLogNoResults/)
   assert.ok(button(f.host, 'deviceLogSaveFiltered').disabled)
@@ -1363,6 +1376,7 @@ test('device logs: export retains the same bounded entries as real Ui, paused ev
   )
   assert.deepEqual(copied, [visibleMessage])
   await act(async () => button(f.host, 'clear').click())
+  assert.equal(logSnapshot().evicted, false)
   assert.ok(button(f.host, 'deviceLogSaveFiltered').disabled)
   assert.ok(button(f.host, 'deviceLogSaveAll').disabled)
   assert.equal(widget.entries.length, 0)
