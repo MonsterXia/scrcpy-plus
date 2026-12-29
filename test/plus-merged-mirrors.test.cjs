@@ -458,6 +458,18 @@ test('grid, column and row keep independent documents and pins during resize, ro
   f.closeMergedMirrors()
 })
 
+test('a mixed row resizes continuously across the minimum toolbar width', () => {
+  const { paneGeometry } = load('src/main/window/paneGeometry.ts')
+  const row = paneGeometry('row', [0.5, 0.75, 1.5, 2], 0)
+  let previous = row.rectangles(row.minimumWidth, 600)
+  for (let width = row.minimumWidth + 1; width <= 1900; width++) {
+    const next = row.rectangles(width, 600)
+    assert.ok(next.every((r, j) => r.width >= 184 && Math.abs(r.x - previous[j].x) <= 1))
+    assert.equal(next.at(-1).x + next.at(-1).width, width)
+    previous = next
+  }
+})
+
 test('pane edges round once and leave the AppKit strip clear on every row', () => {
   const { paneGeometry } = load('src/main/window/paneGeometry.ts')
   for (const layout of ['grid', 'column', 'row']) for (const inset of [0, 28]) {
