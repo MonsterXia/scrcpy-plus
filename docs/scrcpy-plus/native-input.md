@@ -18,15 +18,18 @@
 
 [#491](https://github.com/MonsterXia/scrcpy-plus/issues/491) 沿用 `nativeMirrorInput`。文字请求带 `paste: true`，`cancelPaste` 使同一投屏会话先前排队的粘贴失效。Android 和 iPhone 在实际写入前再次核对焦点和会话。
 
-在 Windows x64 上使用 `node --test test/plus-native-renderer.test.cjs test/native-input-flow.test.cjs test/plus-native-window.test.cjs test/plus-ios-mirror.test.cjs test/automation-workflow.test.cjs test/report-actions.test.cjs` 检查粘贴、失焦后回切、重连、回执丢失和记录脱敏。渲染器构建后用 `node script/check-native-ime.cjs` 检查两种语言及独立、合并窗口。脚本用合成的快捷键和粘贴事件、模拟的系统菜单回调和内存剪贴板，不读写电脑剪贴板。实际系统菜单、macOS、安装版和两台手机的上屏结果待复核。
+在 Windows x64 上使用 `node --test test/plus-native-renderer.test.cjs test/native-input-flow.test.cjs test/plus-native-window.test.cjs test/plus-ios-mirror.test.cjs test/automation-workflow.test.cjs test/report-actions.test.cjs` 检查粘贴、失焦后回切、重连、回执丢失和记录脱敏。
+
+构建渲染器后运行 `node script/check-native-ime.cjs`。脚本合成 Ctrl/Cmd+V 与纯文本粘贴事件，不向系统发送快捷键。右键由 Chromium 触发，使用应用的菜单处理器、Electron 菜单项和实际的命令回传 IPC，屏蔽原生弹出和窗口激活。剪贴板仅含内存测试数据。检查多行文字、表情、非文本与超限提示，延迟返回读取结果，核对切栏回切、同尺寸画面换代和快速重连后旧内容均未送出。
 
 ## 组合输入的验证范围
 
-每个投屏页面使用独立的 [NativeKeyboard](../../src/renderer/native-mirror/NativeKeyboard.tsx)。它只提交当前组合的非空结束事件，忽略候选键和重复的输入事件。提交沿用原有控制通道，Android 会写入手机剪贴板并执行粘贴，iPhone 通过 WDA 输入。
+每个投屏页面使用独立的 [NativeKeyboard](../../src/renderer/native-mirror/NativeKeyboard.tsx)。Chromium 切换焦点时可能先用未确认的候选触发 `compositionend`，随后才通知页面失焦。页面暂存非空结束事件 16 毫秒。若先收到下一次有效按键、组合或粘贴，则按原顺序提交。失焦、断线、画面换代或打开工具时取消待发文字。组合提交在 `nativeMirrorInput` 中标记为 `composition: true`，主进程接收时还要确认发送视图仍有焦点。Android 会写入手机剪贴板并执行粘贴，iPhone 通过 WDA 输入。
 
 在 Windows x64 上验证 [#490](https://github.com/MonsterXia/scrcpy-plus/issues/490) 时使用以下步骤。
 
-1. 运行 `node --test test/plus-native-renderer.test.cjs`，检查按键、空提交、重复事件、切换焦点和快速重连。36 项通过，包括连接就绪时接续画布焦点和保留工具栏焦点。
-2. 构建渲染器后运行 `node script/check-native-ime.cjs`。脚本在临时配置中加载本地渲染器，将两个独立窗口的 WebContentsView 移入同一宿主窗口，分别在中英文界面检查 Android 和 USB iPhone。通过 Chromium 设置组合文字、退格和确认，另用合成事件模拟 Windows 和 macOS 上最终输入事件先于或晚于组合结束两种顺序。确认“投屏测试 A1”只产生一次文字请求，并核对取消、工具、断线和跨栏后的请求记录。
+1. 运行上面的定向用例，检查按键、空提交、重复事件、切换焦点和快速重连，包括先结束组合、后失焦的事件顺序，以及主进程拒绝失焦视图的迟到提交。
+2. 用上面的 Electron 脚本在临时配置中加载本地渲染器，先使用独立的隐藏窗口，再将两个 WebContentsView 移入同一宿主窗口。通过调试协议控制页面焦点，用 `Input.imeSetComposition` 和 `Input.insertText` 让 Chromium 生成组合事件，检查候选缩短、取消、确认“投屏测试 A1”仅一次、切栏、打开工具和换代。另用合成事件模拟 Windows 和 macOS 上最终输入先于或晚于组合结束的两种顺序。
+3. 中英文各测两种布局和两个平台。Android 用 WebCodecs 编解码本地生成的 H.264，iPhone 用模拟 PNG。等画面绘制回执后，核对渲染器发出的完整请求、画面代次及另一栏无输入。Android 另模拟 USB 等待，确认旧页面无法恢复输入，重新载入页面并绘出新画面后可继续输入。
 
-以上测试使用模拟设备，未运行 macOS、系统中文候选窗或安装版。实际手机上屏结果待用获授权的 Android 和 iPhone 分别复核。需在两种窗口布局下核对文本、退格、取消和切换时的目标，保留平台与连接方式记录。
+以上测试使用模拟设备和输入传输。未运行 macOS、系统中文候选窗、原生弹出菜单、系统剪贴板或安装版。实际手机上屏结果待用获授权的 Android 和 iPhone 分别复核。需在两种窗口布局下核对文本、退格、取消和切换时的目标，保留平台与连接方式记录。

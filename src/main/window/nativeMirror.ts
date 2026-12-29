@@ -88,6 +88,7 @@ export function validateNativeInput(input: NativeMirrorInput) {
   if (input.type === 'text') {
     if (typeof input.text !== 'string' || input.text.length > 16384) throw new Error('Invalid text')
     if (input.paste !== undefined && (input.paste !== true || !input.text || input.text.includes('\0'))) throw new Error('Invalid paste')
+    if (input.composition !== undefined && (input.composition !== true || input.paste || !input.text)) throw new Error('Invalid composition')
   } else if (input.type === 'key') {
     if (!Number.isInteger(input.keyCode) || input.keyCode < 0 || input.keyCode > 300) throw new Error('Invalid key')
   } else if (input.type === 'touch' || input.type === 'scroll') {
@@ -1010,6 +1011,9 @@ class NativeMirrors {
         return
       }
       validateNativeInput(input)
+      // Chromium can end an outstanding composition before its renderer
+      // sees blur. Check the owning view once, before queueing the commit.
+      if (input.type === 'text' && input.composition && !session.contents.isFocused()) return
       const backend = session.backend
       if (!(backend instanceof AndroidMirror) && !(backend instanceof IosMirror)) throw new Error('Control unsupported')
       if (session.info.quality && session.info.state !== 'running') throw Error('Android painted frame unavailable')
