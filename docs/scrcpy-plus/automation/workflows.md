@@ -108,6 +108,24 @@ Windows x64 上四个入口均使用同一份 [SP Check 项目](sp-check-project
 
 等待不会点击。只有后续显式的 `tap` 才会重新定位并发送点击。等待成功仅表示控件已就绪，业务结果仍需单独断言。超时会停止该设备余下步骤，桌面展示原因，CLI 与 MCP 的步骤结果含 `code: "TIMEOUT"` 和 `waitReason`，如 `disabled`、`ambiguous`、`obscured`、`unreachable`、`incomplete` 或 `read-failed`。缺少平台映射或确认连接已变化时直接停止，分别报告 `unmapped` 或 `disconnected`。取消及整轮时限优先。桌面、CLI、MCP 的[三端模拟测试](../../../test/automation-workflow-project.test.cjs)覆盖控件先灰后亮并移动、持续重名和中心遮挡。
 
+## 等待加载遮罩消失
+
+在步骤列表选择「等待文字或控件消失」，点「添加」。选择匹配文字或已保存的控件别名，设置等待上限并保存。可以在步骤行限定平台。例如，把订单脚本的第 1 步换成下面的步骤，等「Loading orders」等提示消失后再执行点击。
+
+```json
+{ "action": "wait_gone", "text": "Loading", "timeoutMs": 8000 }
+```
+
+文字按单个可见节点的文字或辅助功能标签做子串匹配，合并连续空白并忽略大小写。没有文字的遮罩可以在「测试项目 → 控件映射」中另存为 `loading`。例如 iOS 映射填 `{ "role": "ActivityIndicator" }`，再添加仅限 iOS 的步骤。
+
+```json
+{ "action": "wait_gone", "control": "loading", "platform": "ios", "timeoutMs": 8000 }
+```
+
+别名沿用项目的精确匹配规则。静态控件、禁用控件和重复项中只要还有一个可见匹配，就会继续等待。Android 资源 ID 在确认消失前还要核对读取前后的前台应用。每次只读一次层级，复核原连接，首次取得完整、非空且无匹配的页面即可继续。文字模式要求页面还有可读文字。控件模式也接受有可操作控件的页面。系统未提供给层级的内容无法检测，请另用业务断言验证结果。
+
+等待只需查看权限，可取消，受步骤上限和整轮时限约束。超时后该设备停止后续步骤。桌面显示原因，CLI 和 MCP 返回 `TIMEOUT` 和最近的 `waitReason`。其中 `present` 表示仍有匹配，`empty` 表示没有足够的页面内容，`incomplete` 表示层级截断、超出读取限制或数据不完整，`read-failed` 表示读取失败，`wrong-app` 表示前台应用不符。确认掉线或连接被替换时直接停止并报告 `disconnected`。[三端模拟测试](../../../test/automation-workflow-project.test.cjs)覆盖短暂读空后遮罩重现、正常消失和持续存在。[异常测试](../../../test/automation-wait-safety.test.cjs)覆盖残缺层级、掉线、取消和迟到响应。
+
 ## 对比同一页面的控件布局
 
 1. 在「测试项目」中配置应用和至少两个控件别名。为订单页选一个该页独有、各端都能唯一定位的可操作控件，例如「订单详情」。把它用作页面锚点，另选要核对的控件，例如「确认」和「取消」。
@@ -387,6 +405,7 @@ Android 断开后，即使重新接入的设备显示相同的序列号、机型
 | `observe` | 取得当前画面。MCP 批量查看可使用 `phone_parallel` |
 | `wait` | 等待界面层级包含 `text`，`timeoutMs` 默认为 15000，最多 60000 |
 | `wait_clickable` | [等待控件可点击](#等待控件可点击)，使用 `project.controls` 中的 `control` 别名，`timeoutMs` 为 1 至 60000 的整数，默认 15000 |
+| `wait_gone` | [等待加载遮罩消失](#等待加载遮罩消失)，`text` 和项目控件别名 `control` 二选一，`timeoutMs` 为 1 至 60000 的整数，默认 15000 |
 | `assert_text`、`assert_not_text` | 检查当前可见文字包含或不含 `text`，忽略大小写。不做 OCR。没有可靠文字或层级被截断时不会判定文字不存在 |
 | `assert_app` | 前台应用标识必须与 `name` 或 `app` 映射得到的标识完全一致 |
 | `open_app` | `name` 为完整应用名或包标识，也可用 `app` 引用项目应用 |

@@ -10,6 +10,7 @@ const { workflowJUnit } = load('src/cli/junit.ts')
 const confirm = { label: 'Pay', role: 'Button' }
 const ready = '<node class="Button" text="Pay" clickable="true" enabled="true" bounds="[20,10][80,50]"/>'
 const wait = { action: 'wait_clickable', control: 'pay' }
+const gone = { action: 'wait_gone', text: 'LoAdInG' }
 const size = { width: 100, height: 200 }
 function page(body = ready) {
   return {
@@ -19,7 +20,8 @@ function page(body = ready) {
 }
 
 async function run({ layout = () => page(), selector = confirm, timeoutMs = 100, step = wait,
-  frame = size, limit = 5000, cancel, image = false, session = 'running', after = [{ action: 'home' }] } = {}) {
+  frame = size, limit = 5000, cancel, image = false, session = 'running', top = () => 'org.orders',
+  after = [{ action: 'home' }] } = {}) {
   const calls = []
   const target = {
     platform: 'android', key: 'android:fixture', transport: 'usb', connectionId: 'fixture',
@@ -29,7 +31,7 @@ async function run({ layout = () => page(), selector = confirm, timeoutMs = 100,
     ),
   }
   const project = { apps: {}, controls: { pay: { android: selector } } }
-  const script = { version: 1, project, steps: [{ ...step, timeoutMs }, ...after] }
+  const script = { version: 1, ...('control' in step && { project }), steps: [{ ...step, timeoutMs }, ...after] }
   const report = await runWorkflow({ script, devices: [target.key], variables: {}, parallelism: 1, image }, {
     signal: (cancel ?? new AbortController()).signal,
     deadline: Date.now() + limit,
@@ -40,7 +42,7 @@ async function run({ layout = () => page(), selector = confirm, timeoutMs = 100,
         case 'sessions.start': return { deviceKey: target.key, platform: 'android', leaseId: 'l', sessionId: 's' }
         case 'sessions.wait': case 'sessions.get': return { state: session }
         case 'sessions.release': return {}
-        case 'apps.top': return { name: 'org.orders' }
+        case 'apps.top': return { name: top() }
         case 'layout.dump': return layout(target, c, calls)
         case 'screen.capture': return {
           frame: { ...frame, stale: false, sessionId: 's', frameId: 'fresh' }, bytes: Uint8Array.of(42),
@@ -96,12 +98,12 @@ test('an optional final screen uses the verified frame without a second capture'
   assert.equal(calls.filter(op => op === 'screen.capture').length, 1)
 })
 
-test('cancellation and the shorter deadline stop a stalled sample and discard a late ready response', async () => {
+for (const step of [wait, gone]) test(step.action + ' discards late samples on cancel or the shorter deadline', async () => {
   for (const mode of ['cancel', 'step', 'run']) {
     let finish
     const cancel = new AbortController()
     const { first, calls } = await run({
-      limit: mode === 'run' ? 120 : 5000, timeoutMs: mode === 'step' ? 120 : 3000, cancel,
+      step, limit: mode === 'run' ? 120 : 5000, timeoutMs: mode === 'step' ? 120 : 3000, cancel,
       layout: () => new Promise(resolve => {
         finish = resolve
         if (mode === 'cancel') setImmediate(() => cancel.abort())
@@ -114,4 +116,60 @@ test('cancellation and the shorter deadline stop a stalled sample and discard a 
     assert.equal(calls.at(-1), 'sessions.release')
     assert.ok(!calls.includes('screen.capture'))
   }
+})
+
+test('absence needs a complete, nonempty read and a stable connection before the next action', async () => {
+  for (const [reason, layout] of [
+    ['empty', () => page('')],
+    ['empty', () => page(ready.replace('Pay', ''))],
+    ['empty', () => page('<node visible="false">' + ready + '</node>')],
+    ['incomplete', () => ({ ...page(), artifact: { ...page().artifact, truncated: true } })],
+    ['incomplete', () => ({ ...page(), artifact: { ...page().artifact, byteLength: 1 } })],
+    ['incomplete', () => ({ ...page(), bytes: Buffer.from([0xff]) })],
+    ['incomplete', () => page(ready + '<node incomplete="true"/>')],
+    ['incomplete', () => page(ready + '<node class="Text" bounds="partial"/>')],
+    ['incomplete', () => page(ready.replace('Pay', 'X'.repeat(121)))],
+    ['read-failed', () => { throw new protocol.AutomationFault('UNAVAILABLE', 'Private') }],
+    ['present', () => page(ready + '<node text="Private" content-desc="Loading more" enabled="false" bounds="[1,1][8,8]"/>')],
+    ['disconnected', target => { target.androidAttachment++; return page() }],
+  ]) {
+    const { first, report, calls } = await run({ step: gone, layout })
+    assert.deepEqual([first.code, first.waitReason, first.outcome],
+      [reason === 'disconnected' ? 'NOT_FOUND' : 'TIMEOUT', reason, 'not-started'])
+    assert.doesNotMatch(JSON.stringify(report), /Private|Loading|Pay/i)
+    assert.ok(!calls.includes('screen.capture'))
+  }
+  const { row, calls } = await run({ step: gone, after: [], image: true, timeoutMs: 3000 })
+  assert.ok(row.passed)
+  assert.deepEqual(row.screen.bytes, Uint8Array.of(42))
+  assert.equal(calls.filter(op => op === 'layout.dump').length, 1)
+})
+
+test('a static wrapper can own its label and Android absence rechecks the foreground after reading', async () => {
+  const step = { action: 'wait_gone', control: 'pay' }
+  const wrapped = await run({ step, selector: { role: 'Group', label: 'Pay' },
+    layout: () => page('<node class="Group" bounds="[0,0][90,90]">' + ready + '</node>') })
+  assert.equal(wrapped.first.waitReason, 'present')
+  let count = 0
+  const switched = await run({ step, selector: { resourceId: 'org.orders:id/mask' },
+    top: () => ++count === 1 ? 'org.orders' : 'other' })
+  assert.equal(switched.first.waitReason, 'wrong-app')
+  assert.equal(switched.calls.filter(op => op === 'layout.dump').length, 1)
+})
+
+test('iOS absence checks the flattened subtree flags, secondary names and visible content', () => {
+  const { parseIosLayout } = load('src/main/lib/devices/ios-layout.ts')
+  const { phoneWaitLayout } = load('src/automation/phoneLayout.ts')
+  const rect = { x: 2, y: 2, width: 10, height: 10 }
+  const inspect = children => phoneWaitLayout('ios', {
+    artifact: { mimeType: 'application/json' },
+    bytes: Buffer.from(JSON.stringify({ screenWidth: 100, screenHeight: 200,
+      elements: parseIosLayout({ type: 'Application', label: 'Orders', rect, children }) })),
+  }, undefined, 'loading')
+  const title = { type: 'StaticText', label: 'Ready', rect, visible: true }
+  assert.equal(inspect([]), 'empty')
+  for (const flag of ['incomplete', 'truncated'])
+    assert.equal(inspect([title, { type: 'Group', [flag]: true }]), 'incomplete')
+  assert.equal(inspect([{ ...title, name: 'LOADING records' }]), 'present')
+  assert.equal(typeof inspect([title, { ...title, name: 'loading', visible: false }]), 'object')
 })

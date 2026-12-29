@@ -36,6 +36,8 @@ export type WorkflowStep = { delayMs?: number; platform?: PhonePlatform } & (
   | { action: 'assert_text' | 'assert_not_text'; text: string }
   | { action: 'wait'; text: string; timeoutMs?: number }
   | { action: 'wait_clickable'; control: string; timeoutMs?: number }
+  | { action: 'wait_gone'; control: string; timeoutMs?: number }
+  | { action: 'wait_gone'; text: string; timeoutMs?: number }
   | { action: 'pause'; ms: number }
 )
 export interface Workflow {
@@ -54,7 +56,7 @@ export interface WorkflowRun {
   image: boolean
 }
 export type WaitReason = 'missing' | 'ambiguous' | 'hidden' | 'disabled' | 'obscured' | 'unreachable'
-  | 'incomplete' | 'read-failed' | 'wrong-app' | 'unmapped' | 'disconnected'
+  | 'incomplete' | 'read-failed' | 'wrong-app' | 'unmapped' | 'disconnected' | 'empty' | 'present'
 export interface StepReport {
   index: number
   action: WorkflowStep['action']
@@ -139,6 +141,8 @@ const rules = [
   rule('observe', 'view'),
   rule('wait', 'view', { text }, { timeoutMs: integer(60000) }),
   rule('wait_clickable', 'view', { control: projectKey }, { timeoutMs: integer(60000) }),
+  rule('wait_gone', 'view', { control: projectKey }, { timeoutMs: integer(60000) }),
+  rule('wait_gone', 'view', { text }, { timeoutMs: integer(60000) }),
   rule('assert_text', 'view', { text }),
   rule('assert_not_text', 'view', { text }),
   rule('assert_app', 'view', { name: text }),

@@ -11,6 +11,7 @@ export function actionNames(): Record<WorkflowStep['action'], string> {
     assert_app: t('flowTop'),
     wait: t('flowWait'),
     wait_clickable: t('flowWaitClickable'),
+    wait_gone: t('flowWaitGone'),
     tap: t('flowTap'),
     swipe: t('flowSwipe'),
     type: t('flowType'),
@@ -24,10 +25,12 @@ export function actionNames(): Record<WorkflowStep['action'], string> {
   }
 }
 
-export function mappedStepSummary(step: Extract<WorkflowStep, { control: string }>) {
-  if (step.action === 'wait_clickable')
-    return t('flowWaitSummary', { control: step.control, ms: step.timeoutMs ?? defaultWaitMs })
-  return t('flowProjectControl', { control: step.control })
+export function targetSummary(step: Extract<WorkflowStep, { control: string } | { action: 'wait_gone' }>) {
+  if (step.action === 'tap') return t('flowProjectControl', { control: step.control })
+  const ms = step.timeoutMs ?? defaultWaitMs
+  return 'text' in step
+    ? t('flowWaitTextSummary', { text: step.text, ms })
+    : t('flowWaitSummary', { control: step.control, ms })
 }
 
 export function verdictLabel(verdict: ReturnType<typeof workflowVerdict>) {
@@ -55,6 +58,8 @@ export function reason(step: StepReport | PlatformSkip) {
   if (step.waitReason) {
     return {
       missing: t('flowWaitMissing'),
+      present: t('flowWaitPresent'),
+      empty: t('flowWaitEmpty'),
       ambiguous: t('flowWaitAmbiguous'),
       disabled: t('flowWaitDisabled'),
       hidden: t('flowWaitHidden'),
