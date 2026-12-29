@@ -68,7 +68,7 @@ export type NativeMirrorInput = (
   | { type: 'touch'; action: 'down' | 'move' | 'up' | 'cancel'; x: number; y: number }
   | { type: 'scroll'; x: number; y: number; dx: number; dy: number }
   | { type: 'key'; keyCode: number }
-  | { type: 'text'; text: string; androidDirect?: boolean; paste?: true }
+  | { type: 'text'; text: string; androidDirect?: boolean; paste?: true; composition?: true }
 ) & { display?: MirrorDisplay }
 export interface NativeMirrorInfo {
   wireless?: MirrorSession['wireless']
