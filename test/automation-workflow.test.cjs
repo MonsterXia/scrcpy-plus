@@ -294,6 +294,148 @@ const touch = (recorder, action, geometry = canvas, send = async () => {}, key =
     r.native({ type: 'touch', action, display: geometry, x: 0.5, y: 0.625 }, time, layout),
   )
 
+const title = (text, attrs = '') =>
+  `<node class="TextView" text="${text}" bounds="[20,80][800,180]" ${attrs}/>`
+async function recordingPage(options = {}) {
+  let page = options.before ?? hierarchy(button('Continue'))
+  let current = true
+  let reads = 0
+  const fixture = setup(() => source(async () => {
+    reads++
+    return page
+  }, { current: () => current, ...options.source }))
+  await fixture.handle('record', { device, suggestAssertions: options.enabled ?? true })
+  return {
+    ...fixture,
+    reads: () => reads,
+    disconnect: () => { current = false },
+    page: next => { page = next },
+    tap: async () => {
+      await touch(fixture.recorder, 'down')
+      await touch(fixture.recorder, 'up')
+    },
+  }
+}
+
+test('only explicit opt-in yields a stable new page title outside the original recording', async () => {
+  assert.equal((await setup().handle('record', { device, suggestAssertions: 'true' })).error, 'INVALID_ARGUMENT')
+  for (const enabled of [false, true]) {
+    const f = await recordingPage({ enabled })
+    await f.tap()
+    f.page(hierarchy(title('Ready Android') + title('Other private page text')))
+    const { captured } = await f.handle('finish')
+    assert.deepEqual(captured.assertions, enabled ? [{ index: 0, text: 'Ready Android' }] : undefined)
+    assert.deepEqual(captured.script.steps, [{ action: 'tap', x: 0.5, y: 0.625, orientation: 'portrait' }])
+    assert.doesNotMatch(JSON.stringify(captured), /private|hierarchy|bounds|TextView|simulated:/i)
+    if (!enabled) assert.equal(f.reads(), 1)
+    assert.deepEqual(f.calls, [])
+    await f.handle('save', { name: 'unchanged', script: captured.script })
+    assert.doesNotMatch(JSON.stringify([...f.disk]), /Ready|assertions|Continue|hierarchy|bounds/)
+  }
+})
+
+test('unverifiable or sensitive pages cannot supply text assertions', async () => {
+  const cases = [
+    undefined, hierarchy(''), hierarchy(title('Hidden', 'visible="false"')), hierarchy(title('Private', 'sensitive="true"')),
+    hierarchy(title('Private', 'password="true"')), hierarchy(title('Private', 'editable="true"')),
+    hierarchy(title('Private', 'isEditable="unknown"')), hierarchy(title('Private', 'resource-id="demo:id/secret"')),
+    hierarchy(title('Private', 'truncated="true"')), hierarchy(title('Private'), { truncated: true }),
+    hierarchy(title('Private'), { byteLength: 1 }), hierarchy(title('Private'), { width: 900 }),
+    hierarchy('<node class="EditText" text="Private" bounds="[0,0][10,10]"/>' + title('Private')),
+    hierarchy('<node class="TextInput">' + title('Private') + '</node>'),
+    hierarchy(title('Private', 'enabled="false"')),
+  ]
+  for (const page of cases) {
+    const f = await recordingPage()
+    await f.tap()
+    f.page(page)
+    await f.handle('status')
+    const { captured } = await f.handle('finish')
+    assert.equal(captured.assertions, undefined)
+    assert.doesNotMatch(JSON.stringify(captured), /Private|Hidden|TextInput|hierarchy|bounds/i)
+  }
+})
+
+test('unchanged pages, existing substrings, transients and untrusted titles are excluded', async () => {
+  for (const page of [
+    hierarchy(button('Continue')), hierarchy(button('Continue') + title('Notification')),
+    hierarchy(title('TINUE')), hierarchy(title('Password') + title('Code 123456') + title('user@example.test')),
+  ]) {
+    const f = await recordingPage()
+    await f.tap()
+    f.page(page)
+    await f.handle('status')
+    await new Promise(resolve => setTimeout(resolve, 175))
+    await f.handle('status')
+    f.page(hierarchy(title('Transient')))
+    await f.handle('status')
+    f.disconnect()
+    assert.equal((await f.handle('finish')).captured.assertions, undefined)
+  }
+})
+
+test('new input retires an in-flight page comparison and later typing also filters earlier echoes', async () => {
+  for (const earlier of [false, true]) {
+    const f = await recordingPage()
+    await f.tap()
+    f.page(hierarchy(title('Search PrivateValue')))
+    await f.handle('status')
+    if (earlier) {
+      await new Promise(resolve => setTimeout(resolve, 175))
+      await f.handle('status')
+    }
+    f.recorder.invalidate(device, 'privatevalue')
+    await f.handle('status')
+    await f.recorder.observe(device, async () => {}, (capture, now, layout) =>
+      capture.native({ type: 'key', keyCode: 4 }, now, layout))
+    f.page(hierarchy(title('Private')))
+    const { captured } = await f.handle('finish')
+    assert.deepEqual(captured.script.steps.map(step => step.action), ['tap', 'back'])
+    assert.equal(captured.assertions, undefined)
+    assert.doesNotMatch(JSON.stringify(captured), /Private/i)
+  }
+})
+
+test('a delayed key acknowledgement cannot claim a later page after a competing action', async () => {
+  const f = await recordingPage()
+  const sent = Promise.withResolvers()
+  const pending = f.recorder.observe(device, () => sent.promise, (capture, now, layout) =>
+    capture.native({ type: 'key', keyCode: 4 }, now, layout))
+  f.recorder.invalidate(device)
+  f.page(hierarchy(title('Different Page')))
+  sent.resolve()
+  await pending
+  const { captured } = await f.handle('finish')
+  assert.deepEqual(captured.script.steps, [{ action: 'back' }])
+  assert.equal(captured.assertions, undefined)
+})
+
+test('successive navigations keep independent insertion points, including coordinate-only taps', async () => {
+  const f = await recordingPage({ before: hierarchy(title('Start')) })
+  await f.tap()
+  f.page(hierarchy(title('Review')))
+  await f.handle('status')
+  await new Promise(resolve => setTimeout(resolve, 175))
+  await f.handle('status')
+  await f.tap()
+  f.page(hierarchy(title('Completed')))
+  const { captured } = await f.handle('finish')
+  assert.deepEqual(captured.assertions, [{ index: 0, text: 'Review' }, { index: 1, text: 'Completed' }])
+  assert.equal(captured.suggestions, undefined)
+  assert.deepEqual(captured.script.steps.map(s => s.action), ['tap', 'tap'])
+})
+
+test('Harmony navigation receives a local assertion and iOS never polls the WDA input queue', async () => {
+  for (const platform of ['harmony', 'ios']) {
+    const f = await recordingPage({ source: { platform } })
+    await f.recorder.observe(device, async () => {}, (capture, now, layout) => capture.harmonyInput(2, now, layout))
+    f.page(hierarchy(title('操作完成')))
+    const { captured } = await f.handle('finish')
+    assert.deepEqual(captured.assertions, platform === 'harmony' ? [{ index: 0, text: '操作完成' }] : undefined)
+    if (platform === 'ios') assert.equal(f.reads(), 0)
+  }
+})
+
 test('a suggested tap survives confirmation and reload, then follows the button moved up by 200 pixels', async () => {
   let page = hierarchy(button('Save') + button('Cancel', 1700))
   let reads = 0

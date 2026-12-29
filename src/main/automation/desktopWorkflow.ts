@@ -253,7 +253,8 @@ export class DesktopWorkflow {
         case 'delete-folder':
           return workflowLibrary(this.deps.store, value)
         case 'record': {
-          fields(value, 'device', 'capacity')
+          fields(value, 'device', 'capacity', 'suggestAssertions')
+          if (value.suggestAssertions !== undefined && typeof value.suggestAssertions !== 'boolean') invalid()
           const { capacity = maxSteps } = value
           if (
             typeof capacity !== 'number' ||
@@ -272,7 +273,7 @@ export class DesktopWorkflow {
           this.checkpoint = undefined
           this.exports.clear()
           const source = this.deps.recordingSource
-          const layouts = source && new RecordingLayouts(device, source)
+          const layouts = source && new RecordingLayouts(device, source, value.suggestAssertions === true)
           recorder.start(device, capacity, layouts)
           return { recording: recorder.status }
         }
@@ -286,6 +287,7 @@ export class DesktopWorkflow {
               skipped: capture.skipped,
               script: capture.script,
               ...(capture.suggestions.length > 0 && { suggestions: capture.suggestions }),
+              ...(capture.assertions?.length && { assertions: capture.assertions }),
             },
           }
         }

@@ -110,7 +110,7 @@ export type WorkflowCommand =
     }
   | { command: 'preview-report' | 'save-report'; runId: number }
   | { command: 'status' | 'list' | 'finish' | 'discard' | 'cancel' }
-  | { command: 'record'; device: string; capacity?: number }
+  | { command: 'record'; device: string; capacity?: number; suggestAssertions?: boolean }
   | { command: 'tap-orientations'; devices: string[] }
   | ({ command: 'save'; replace?: boolean } & SavedWorkflow)
   | { command: 'delete'; name: string; folder?: string }
@@ -153,6 +153,10 @@ export interface TapSuggestion {
   label: string
   role: string
 }
+export interface AssertionSuggestion {
+  index: number
+  text: string
+}
 export interface WorkflowResponse {
   orientations?: (NonNullable<Point['orientation']> | null)[]
   comparison?: LayoutPage[]
@@ -181,7 +185,7 @@ export interface WorkflowResponse {
   runInfo?: WorkflowRunInfo
   error?: ErrorCode
   recording?: RecordingStatus
-  captured?: { skipped: number; script: Workflow; suggestions?: TapSuggestion[] }
+  captured?: { skipped: number; script: Workflow; suggestions?: TapSuggestion[]; assertions?: AssertionSuggestion[] }
   running?: RunStatus
   saved?: SavedWorkflow[]
   folders?: WorkflowFolder[]

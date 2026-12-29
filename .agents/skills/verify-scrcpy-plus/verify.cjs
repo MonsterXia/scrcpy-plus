@@ -263,7 +263,7 @@ async function withWindow(run, panel, drive, readyName = 'ready-' + panel) {
   const { _electron } = require('playwright-core')
   const { closeOwnedApplication } = await import('../../../script/lib/live-probe-lifecycle.mjs')
   const { feature, report, scratch, profile, hdc } = run
-  const env = { ...process.env, SCRCPY_PLUS_PROFILE: profile, PLUS_VERIFY_FEATURE: feature,
+  const env = { ...process.env, SCRCPY_PLUS_PROFILE: profile, PLUS_VERIFY_FEATURE: feature, PLUS_VERIFY_SCENE: run.scene ?? '',
     OHOS_HDC_SERVER_PORT: String(hdc.server.address().port) }
   delete env.ELECTRON_RUN_AS_NODE
   const initialPolls = report.hdcPolls
@@ -1041,7 +1041,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 }
 
 async function verify(feature) {
-  const workflowScenes = ['repair', 'coordinate-risk']
+  const workflowScenes = ['repair', 'coordinate-risk', 'assertion-suggestions']
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
   const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, groups: groups.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
@@ -1113,7 +1113,7 @@ async function verify(feature) {
           const relaunch = { action: 'relaunch', panel: 'devices', scene }
           report.steps.push(relaunch)
           const drive = require('../../../test/fixtures/automation-electron/' + scene + '.cjs')
-          await withWindow(run, 'devices', context => drive({ ...context, isolatedCopy, targets }), 'ready-' + scene)
+          await withWindow({ ...run, scene }, 'devices', context => drive({ ...context, isolatedCopy, targets }), 'ready-' + scene)
           relaunch.completed = true
         }
       }

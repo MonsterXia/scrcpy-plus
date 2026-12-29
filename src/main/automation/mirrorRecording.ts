@@ -38,9 +38,11 @@ class Capture {
     time: number
     size: Size
     layout?: RecordingLayout
+    page?: RecordingLayout['page']
     target?: ReturnType<RecordingLayout['target']>
   }
   private skipped = 0
+  inputRevision = 0
   pending = 0
   drained?: () => void
   stopped = false
@@ -49,9 +51,19 @@ class Capture {
   refresh() {
     if (!this.stopped && !this.drained && !this.pending && !this.gesture) void this.layouts?.refresh()
   }
+  excludeInput(text: string) {
+    if (!text) return
+    this.recording.excludeInput(text)
+    // A subsequent page can contain even a shortened or reformatted echo.
+    this.layouts?.stopAssertions()
+  }
   invalidate() {
+    this.inputRevision++
     this.layouts?.take()
-    if (this.gesture) this.gesture.layout = undefined
+    if (this.gesture) {
+      this.gesture.layout = undefined
+      this.gesture.page = undefined
+    }
   }
   status() {
     const { count } = this.recording.status
@@ -75,12 +87,14 @@ class Capture {
     this.gesture = undefined
     this.skipped++
   }
-  private key(value: Key | undefined, now: number) {
+  private key(value: Key | undefined, now: number, layout?: RecordingLayout) {
     if (!value) return this.drop()
     this.recording.add(
       value === 'home' || value === 'back' ? { action: value } : { action: 'key', key: value },
       { start: now },
     )
+    if (value === 'home' || value === 'back')
+      this.layouts?.afterAction(this.recording.status.count - 1, layout?.page)
   }
   private touch(
     action: 'down' | 'move' | 'up' | 'cancel',
@@ -109,6 +123,7 @@ class Capture {
         size,
         time: now,
         layout,
+        page: layout?.page?.matches(size) ? layout.page : undefined,
         target: layout?.target(x, y, size),
       }
       return
@@ -126,6 +141,7 @@ class Capture {
       // A stationary, sustained press is a zero-distance swipe.
       this.recording.add({ action: 'swipe', ...from, toX: x, toY: y, durationMs }, { start: time, end: now })
     }
+    if (size && first.page?.matches(size)) this.layouts?.afterAction(this.recording.status.count - 1, first.page)
   }
   native(input: NativeMirrorInput, now: number, layout?: RecordingLayout, releaseLast = false) {
     switch (input.type) {
@@ -136,9 +152,9 @@ class Capture {
         return this.touch(input.action, point.x, point.y, now, input.display, layout)
       }
       case 'key':
-        return this.key(nativeKeys[input.keyCode], now)
+        return this.key(nativeKeys[input.keyCode], now, layout)
       case 'text':
-        this.recording.excludeInput(input.text)
+        this.excludeInput(input.text)
         if (input.text) this.recording.add('type', { mergeTyping: true, start: now })
         return
       case 'scroll': {
@@ -158,12 +174,12 @@ class Capture {
       }
     }
   }
-  harmonyInput(action: ScreencastInputAction | number, now: number) {
-    if (typeof action === 'number') return this.key(harmonyKeys[action], now)
+  harmonyInput(action: ScreencastInputAction | number, now: number, layout?: RecordingLayout) {
+    if (typeof action === 'number') return this.key(harmonyKeys[action], now, layout)
     if (action.type === 'text') {
-      this.recording.excludeInput(action.text)
+      this.excludeInput(action.text)
       if (action.text) this.recording.add('type', { mergeTyping: true, start: now })
-    } else if (action.keys.length === 1) this.key(harmonyKeys[action.keys[0]], now)
+    } else if (action.keys.length === 1) this.key(harmonyKeys[action.keys[0]], now, layout)
     else this.drop()
   }
   harmonyTouch(
@@ -219,7 +235,7 @@ export class MirrorRecording {
     active.invalidate()
     // Other clients can share a GUI mirror. Exclude their echoed text without
     // recording their actions as steps.
-    if (submittedText) active.recording.excludeInput(submittedText)
+    if (submittedText) active.excludeInput(submittedText)
   }
   interrupt(device: string) {
     if (this.active?.device !== device) return
@@ -228,17 +244,21 @@ export class MirrorRecording {
   }
   async finishConfirmed() {
     const active = this.active
-    if (!active || !active.pending || active.stopped) return this.finish()
+    if (!active || active.stopped) return this.finish()
     // Stop accepting new events right away, but allow the last tap or input
     // already in flight to receive its device acknowledgement.
     if (active.drained) return
-    await new Promise<void>((resolve) => {
+    if (active.pending) await new Promise<void>((resolve) => {
       const timeout = setTimeout(resolve, 2000)
       active.drained = () => {
         clearTimeout(timeout)
         resolve()
       }
     })
+    if (this.active === active && !active.stopped && !active.pending && active.layouts?.checking) {
+      active.drained = () => {}
+      await active.layouts.settle()
+    }
     if (this.active === active) return this.finish()
   }
   finish() {
@@ -250,6 +270,7 @@ export class MirrorRecording {
       ...active.status(),
       script: active.recording.snapshot(),
       suggestions: active.recording.suggestions,
+      assertions: active.layouts?.assertions.filter(item => !active.recording.echoesInput(item.text)),
     }
   }
   observe<T>(
@@ -259,14 +280,23 @@ export class MirrorRecording {
     submittedText?: string,
   ) {
     const active = this.active
-    if (!active || active.device !== device || active.stopped || active.drained) return operation()
+    if (!active || active.device !== device || active.stopped) return operation()
+    if (active.drained) {
+      this.invalidate(device, submittedText)
+      return operation()
+    }
     const time = Date.now()
+    const revision = ++active.inputRevision
     const layout = active.layouts?.take()
     // A transport failure can leave the typed value visible in a suggestion
     // even though there was no acknowledgement to record a type step.
-    if (submittedText) active.recording.excludeInput(submittedText)
+    if (submittedText) active.excludeInput(submittedText)
     active.pending++
-    return this.complete(active, operation, (target) => record(target, time, layout))
+    return this.complete(active, operation, (target) => {
+      record(target, time, layout)
+      // A later event may have changed the screen before this acknowledgement.
+      if (revision !== active.inputRevision) active.layouts?.cancelComparison()
+    })
   }
   private async complete<T>(active: Capture, operation: () => Promise<T>, record: (target: Capture) => void) {
     try {

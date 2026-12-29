@@ -73,7 +73,7 @@ export function inputSystemKey(key: string, code: number, generation?: number, c
   return gateCaptureInput(key, undefined, () => {
     route?.assertCurrent()
     return mirrorRecording.observe(key, () => sendScreencastSystemKey(key, code, route?.endpoint ?? endpoint, route?.signal),
-      (capture, time) => capture.harmonyInput(code, time)).then(() => confirmed?.())
+      (capture, time, layout) => capture.harmonyInput(code, time, layout)).then(() => confirmed?.())
   })
 }
 
@@ -115,6 +115,6 @@ export function init(c: DeviceClient) {
     const confirmed = reportActions.harmonyInput(event.sender, action)
     return withCaptureInput(event, id, (key, signal) =>
       mirrorRecording.observe(key, () => sendScreencastInput(key, action, client.options, signal),
-        (capture, time) => capture.harmonyInput(action, time), action.type === 'text' ? action.text : undefined).then(() => confirmed?.()))
+        (capture, time, layout) => capture.harmonyInput(action, time, layout), action.type === 'text' ? action.text : undefined).then(() => confirmed?.()))
   })
 }
