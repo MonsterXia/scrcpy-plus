@@ -17,6 +17,32 @@ async function fixture(t,dispatch,protocolVersion){
  return {client,profilePath,stderr:()=>stderr}
 }
 const ok=(r,data)=>({apiVersion:1,requestId:r.requestId,ok:true,data})
+test('stdio keeps a denied input request separate from the declared purpose and grants', async t => {
+  const { trackAutomation } = load('src/main/automation/phoneClients.ts')
+  const service = trackAutomation(async r => ({
+    apiVersion: 1, requestId: r.requestId, ok: false,
+    error: { code: 'UNAUTHORIZED', outcome: 'not-started', retryable: false, message: 'private-reason' },
+  }), {
+    leases: () => [], get: sessionId => ({ sessionId, platform: 'android', deviceKey: 'private-device' }),
+  })
+  const { client } = await fixture(t, service.dispatch)
+  const result = await client.callTool({
+    name: 'input_text', arguments: { session: 'private-session', text: 'private-input' },
+    _meta: { 'scrcpy-plus/purpose': 'enter', description: 'private-explanation' },
+  })
+  assert.equal(result.structuredContent.error.code, 'UNAUTHORIZED')
+  assert.equal(service.activity.length, 1)
+  const [row] = service.activity
+  assert.equal(row.receipt, 'denied')
+  assert.equal(row.basis, undefined)
+  assert.equal(row.required, 'input')
+  assert.equal(row.claim.mode, 'full')
+  assert.equal(row.claim.tool, 'input.text')
+  assert.equal(row.claim.purpose, 'enter')
+  assert.ok(row.claim.allow.includes('input'))
+  assert.match(row.device, /^[0-9a-f]{12}$/)
+  assert.doesNotMatch(JSON.stringify(row), /private|mcp-test/)
+})
 test('real SDK stdio lists shared schemas, validates before dispatch and preserves structured errors',async t=>{
  let calls=0;const f=await fixture(t,async r=>{calls++;return r.operation==='input.key'?{apiVersion:1,requestId:r.requestId,ok:false,error:{code:'UNSUPPORTED',message:'view only',retryable:false,outcome:'not-started'}}:ok(r,{devices:[]})})
  const {tools}=await f.client.listTools();const schema=load('src/common/automation/protocol.ts').operations

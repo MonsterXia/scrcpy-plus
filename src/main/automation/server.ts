@@ -6,6 +6,7 @@ import { AutomationFault, MAX_REQUEST_BYTES, failure, parseRequest, snapshotOutc
 import type { AutomationRequest, AutomationContext, AutomationResult } from '../../common/automation/protocol'
 import { createToken, isAuthorized } from './auth'
 import { resolveClientRole } from '../../automation/clientIdentity'
+import { parseActivityClaim } from '../../common/automation/activityClaim'
 import { acquireOwnership, discoveryDirectory, publishDiscovery, removeDiscovery, secureDirectory } from '../../automation/discovery'
 
 export interface ServerOptions {
@@ -83,6 +84,16 @@ export async function startAutomationServer(options: ServerOptions) {
       let snapshotTransferActive = false
       const context: AutomationContext = {
         clientId: parsed.clientId, clientRole: resolveClientRole(parsed.clientId), deadline, signal: current.signal,
+      }
+      const header = request.headers['x-scrcpy-activity']
+      if (typeof header === 'string' && header.length <= 512) {
+        try {
+          const value: unknown = JSON.parse(header)
+          // Only accept the compact adapter encoding. Duplicate fields and
+          // duplicate HTTP headers cannot be interpreted as a valid claim.
+          const claim = JSON.stringify(value) === header && parseActivityClaim(value)
+          if (claim) context.activityClaim = claim
+        } catch { /* A bad client annotation must not change the request. */ }
       }
       if (parsed.operation === 'screen.snapshot') {
         context.reportSnapshotTransfer = active => { snapshotTransferActive = active }

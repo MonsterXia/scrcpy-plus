@@ -113,6 +113,7 @@ test('built CLI package runs outside repository with no application or native de
   assert.equal(report.local[encoder], undefined)
   assert.deepEqual(report.mit.sort(), [...requiredMcpInputs,
     'src/automation/checkpointControls.ts',
+    'src/common/automation/activityClaim.ts',
     'src/automation/baselineFile.ts', 'src/cli/visualWorkflow.ts', 'src/cli/visualCapture.ts', 'src/cli/visualPixels.ts',
     'src/common/automation/checkpointBaseline.ts', 'src/common/automation/checkpointAnchors.ts',
     'src/common/automation/visualHistory.ts', 'src/common/automation/visualPixels.ts',

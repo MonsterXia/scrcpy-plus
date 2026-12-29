@@ -426,12 +426,13 @@ export class AutomationController {
       checkPresentation()
       this.frames.observe(id, latest.metadata)
       checkPresentation()
-      const geometry = ['tap','swipe','scroll'].includes(action.type) ? this.frames.geometry(id, frameId || '')
-        : source.target.platform === 'android' ? latest.metadata : undefined
+      const reference = ['tap','swipe','scroll'].includes(action.type) ? this.frames.geometry(id, frameId || '') : undefined
+      const geometry = reference ?? (source.target.platform === 'android' ? latest.metadata : undefined)
       if (guard && geometry) {
         guard.check(latest.png!)
         Object.assign(geometry, { touchSize: guard.touchSize, generationId: source.target.connectionGeneration })
       }
+      if (reference && !reference.stale) current.reportActivityFrame?.()
       await this.perform(source, action, geometry, current, () => {
         checkPresentation()
         guard?.dispatch()
