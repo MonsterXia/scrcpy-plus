@@ -42,6 +42,9 @@ const MergedPaneLayout = observer(function MergedPaneLayout({ onCollapse }: { on
     if (!heading) return
     const read = () => {
       const { layout, revision, count, live, role } = heading.dataset
+      // A hidden pane can retain hover/focus and never start its auto-hide
+      // timer. Do not resurrect those controls when restoring the layout.
+      if (role === 'thumbnail') onCollapse()
       setState(layout ? { layout, revision: Number(revision),
         canEnlarge: Number(count) > 1 && live !== 'false' && !role } : undefined)
     }
