@@ -7,6 +7,7 @@ export interface PackageFile {
   size: number
   compressed: number
   digest: string
+  architectures?: string[]
 }
 
 export interface PackageMetadata {
@@ -19,13 +20,17 @@ export interface PackageMetadata {
   module?: string
   moduleType?: string
   devices?: string[]
+  executable?: string
   // Missing evidence is distinct from a parsed, empty list.
   declarations?: { name: string; value?: string }[]
 }
 
 export interface PackageReport {
-  format: 'apk' | 'hap'
-  notice?: 'legacy' | 'missing' | 'incomplete'
+  format: 'apk' | 'hap' | 'ipa'
+  notice?: 'legacy' | 'missing' | 'incomplete' | 'ambiguous'
+  appPath?: string
+  extensions?: { path: string; metadata: PackageMetadata; architectures?: string[] }[]
+  frameworks?: string[]
   metadata: PackageMetadata
   architectures: string[]
   size: number
