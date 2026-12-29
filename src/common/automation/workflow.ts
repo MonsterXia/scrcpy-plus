@@ -10,6 +10,7 @@ import { androidId, checkProjectKey, parseProject, projectKey, type ProjectIssue
 export const maxDevices = 8
 export const maxSteps = 100
 export const maxParallel = 4
+export const defaultWaitMs = 15000
 export const directions = ['up', 'down', 'left', 'right'] as const
 export const workflowKeys = ['enter', 'backspace', 'tab', ...directions] as const
 export type Direction = (typeof directions)[number]
@@ -34,6 +35,7 @@ export type WorkflowStep = { delayMs?: number; platform?: PhonePlatform } & (
   | { action: 'open_app' | 'assert_app'; app: string }
   | { action: 'assert_text' | 'assert_not_text'; text: string }
   | { action: 'wait'; text: string; timeoutMs?: number }
+  | { action: 'wait_clickable'; control: string; timeoutMs?: number }
   | { action: 'pause'; ms: number }
 )
 export interface Workflow {
@@ -50,6 +52,8 @@ export interface WorkflowRun {
   parallelism: number
   image: boolean
 }
+export type WaitReason = 'missing' | 'ambiguous' | 'hidden' | 'disabled' | 'obscured' | 'unreachable'
+  | 'incomplete' | 'read-failed' | 'wrong-app' | 'unmapped' | 'disconnected'
 export interface StepReport {
   index: number
   action: WorkflowStep['action']
@@ -58,6 +62,7 @@ export interface StepReport {
   code?: ErrorCode | 'ASSERTION_FAILED' | 'AMBIGUOUS_TARGET' | 'SCREEN_CHANGED'
   outcome?: Outcome
   message?: string
+  waitReason?: WaitReason
 }
 export interface PlatformSkip {
   index: number
@@ -132,6 +137,7 @@ function rule(
 const rules = [
   rule('observe', 'view'),
   rule('wait', 'view', { text }, { timeoutMs: integer(60000) }),
+  rule('wait_clickable', 'view', { control: projectKey }, { timeoutMs: integer(60000) }),
   rule('assert_text', 'view', { text }),
   rule('assert_not_text', 'view', { text }),
   rule('assert_app', 'view', { name: text }),

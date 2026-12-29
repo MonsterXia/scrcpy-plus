@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { t } from 'common/util'
-import type { PlatformSkip, StepReport, WorkflowStep } from './workflow'
+import { defaultWaitMs, type PlatformSkip, type StepReport, type WorkflowStep } from './workflow'
 import type { PhonePlatform } from './phone'
 import { isAssertion, type workflowVerdict } from './workflowVerdict'
 
@@ -10,6 +10,7 @@ export function actionNames(): Record<WorkflowStep['action'], string> {
     assert_not_text: t('flowNoText'),
     assert_app: t('flowTop'),
     wait: t('flowWait'),
+    wait_clickable: t('flowWaitClickable'),
     tap: t('flowTap'),
     swipe: t('flowSwipe'),
     type: t('flowType'),
@@ -21,6 +22,12 @@ export function actionNames(): Record<WorkflowStep['action'], string> {
     observe: t('flowObserve'),
     scroll: t('flowScroll'),
   }
+}
+
+export function mappedStepSummary(step: Extract<WorkflowStep, { control: string }>) {
+  if (step.action === 'wait_clickable')
+    return t('flowWaitSummary', { control: step.control, ms: step.timeoutMs ?? defaultWaitMs })
+  return t('flowProjectControl', { control: step.control })
 }
 
 export function verdictLabel(verdict: ReturnType<typeof workflowVerdict>) {
@@ -45,6 +52,21 @@ export function reason(step: StepReport | PlatformSkip) {
   if (step.ok) return t(isAssertion(step) ? 'flowPassed' : 'flowExecuted')
   if (step.outcome === 'unknown' || step.code === 'OUTCOME_UNKNOWN') return t('flowUncertain')
   if (step.outcome === 'completed') return t('flowAfterAction')
+  if (step.waitReason) {
+    return {
+      missing: t('flowWaitMissing'),
+      ambiguous: t('flowWaitAmbiguous'),
+      disabled: t('flowWaitDisabled'),
+      hidden: t('flowWaitHidden'),
+      obscured: t('flowWaitObscured'),
+      unreachable: t('flowWaitUnreachable'),
+      incomplete: t('flowWaitIncomplete'),
+      'read-failed': t('flowWaitReadFailed'),
+      'wrong-app': t('flowWaitWrongApp'),
+      unmapped: t('flowWaitUnmapped'),
+      disconnected: t('flowWaitDisconnected'),
+    }[step.waitReason]
+  }
   switch (step.code) {
     case 'ASSERTION_FAILED':
       return t('flowAssertion')

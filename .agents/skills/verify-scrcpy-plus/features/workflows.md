@@ -43,6 +43,8 @@ Preconditions:
 
 - **控件修复**　在同一临时配置中重新启动，选模拟 iPhone，用旧名称 Next 找不到按钮。中文深色的 `repair-local-zh` 比较本地候选 Continue，拒绝后检查原稿和输入计数不变。英文浅色下只勾选 Continue，`repair-share-en` 中复制的请求不得含其他控件、设备、变量值或脚本。模拟客户端回传候选 ID 和理由，核对 `repair-diff-en`。重名应阻止保存。改名另存副本，单独载入并重新勾选目标和填写变量，点击运行后 `repair-trial` 才能出现输入和通过结果。最后从脚本库载入原稿核对定位不变。
 
+- **等待控件可点击**　在控件修复后的模拟 iPhone 上，`wait-clickable-timeout-en` 用两个同类型按钮验证超时跳过点击。`wait-clickable-add-en` 在英文浅色下添加别名等待，切换中文深色后编辑并校验上限，检查 `wait-clickable-invalid-zh`，按 Esc 恢复焦点。`wait-clickable-executed-zh` 核对仅 iOS、3000 毫秒、已执行且未验证，复制报告并检查两次运行均零输入。
+
 ## Gotchas
 
 - `history-enabled` 在全新配置确认历史默认关闭，选择保留 20 条并检查 Esc 后的焦点。中文深色下的 `history-version` 按当前脚本版本核对首次与重跑、断言通过率及失败步骤。仅看重跑后取消清空，核对磁盘上全部摘要仍在，再确认清空并核对保留上限未变。设备服务使用上述模拟边界，摘要写入临时配置的 `data/phone-workflow-history.json`。

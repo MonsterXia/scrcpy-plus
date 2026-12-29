@@ -6,6 +6,7 @@ import { appliesTo, phonePlatforms, type PhonePlatform } from '../common/automat
 import { PhoneController, type PhonePresentation } from './phone'
 import type { PhoneRequest, WorkflowTarget } from './phoneSession'
 import { MissingTapTarget, StepFailure } from './phoneSteps'
+import { WaitFailure } from './phoneWait'
 import { createPhoneIdentity } from './clientIdentity'
 import { preflightProject } from './projectPreflight'
 
@@ -34,7 +35,9 @@ interface Result extends DeviceReport {
   screen?: Record<string, unknown>
 }
 
-function failedStep(error: unknown): Pick<StepReport, 'code' | 'message' | 'outcome'> {
+function failedStep(error: unknown): Pick<StepReport, 'code' | 'message' | 'outcome' | 'waitReason'> {
+  if (error instanceof WaitFailure)
+    return { code: error.code, waitReason: error.waitReason, message: error.message, outcome: 'not-started' }
   if (error instanceof StepFailure)
     return { code: error.code, message: error.message, outcome: 'not-started' }
   if (error instanceof AutomationFault) {

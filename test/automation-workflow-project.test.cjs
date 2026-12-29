@@ -74,7 +74,7 @@ function layout(platform, { title, bundle } = apps[platform]) {
 
 // The real workflow entry points, session leases and hierarchy parsers run
 // against a simulated device service. Never open a local desktop connection.
-function fixture(t, { wrong, absent, allowed = platforms, replaceAt, page } = {}) {
+function fixture(t, { wrong, absent, allowed = platforms, replaceAt, page, allow = ['view', 'launch', 'input'] } = {}) {
   const sessions = new AutomationSessions('project')
   const inventory = platforms.map((platform, i) => ({
     key: devices[i], platform, transport: 'usb', state: 'ready', name: 'SP Check fixture',
@@ -137,7 +137,7 @@ function fixture(t, { wrong, absent, allowed = platforms, replaceAt, page } = {}
     call, recorder: {}, ready: async () => true,
     store: { get: k => disk.get(k), set: (k, v) => disk.set(k, structuredClone(v)) },
   })
-  const policy = { mode: 'automation', platforms: allowed, allow: ['view', 'launch', 'input'] }
+  const policy = { mode: 'automation', platforms: allowed, allow }
   const automation = new PhoneAutomation(call, policy, bytes => bytes, async () => {})
   t.after(() => {
     automation.close()
@@ -375,7 +375,58 @@ function checkTaps(f, expected) {
   assert.equal(f.requests('sessions.release').length, f.requests('sessions.start').length)
 }
 
+test('MCP waits on all three platforms with only view permission and no input capabilities', async t => {
+  const page = orderPage({
+    android: xml => xml.replace('clickable=', 'visible-to-user="true" clickable='),
+    harmony: () => '<Button enabled="true" visible="true" clickable="true" text="确认" bounds="[10,10][90,50]"/>',
+    ios: ([node]) => [{ ...node, enabled: true, visible: true }],
+  })
+  const f = fixture(t, { page, allow: ['view'] })
+  for (const device of f.inventory)
+    device.enabled = new Set(['sessions.start', 'layout.dump', 'screen.capture', 'apps.top'])
+  const script = { ...orderScript, steps: [{ action: 'wait_clickable', control: 'confirm' }] }
+  const report = await f.run('phone_test', script)
+  assert.equal(report.succeeded, 3, JSON.stringify(report))
+  checkTaps(f, [])
+})
+
 for (const entry of ['desktop', 'CLI', 'phone_replay', 'phone_test']) {
+  test(entry + ' waits for a mapped button, then taps its new center only on the ready device', async t => {
+    const script = {
+      ...orderScript,
+      steps: [{ action: 'wait_clickable', control: 'confirm', timeoutMs: 1400 }, ...orderScript.steps.slice(1)],
+    }
+    const f = fixture(t, { page: orderPage({
+      android(xml, read) {
+        const button = xml.replace('clickable=', 'visible-to-user="true" clickable=')
+        if (read === 1) return button.replace('enabled="true"', 'enabled="false"')
+        // It moves after the successful poll. The tap needs a fresh lookup.
+        return read === 2 ? button : button.replace('[20,100][160,140]', '[120,200][260,240]')
+      },
+      harmony: () => [10, 90].map(y =>
+        `<Button enabled="true" visible="true" clickable="true" text="确认" bounds="[10,${y}][90,${y + 40}]"/>`,
+      ).join(''),
+      ios: ([node]) => [
+        { ...node, enabled: true, visible: true },
+        { ...node, enabled: true, visible: true, label: 'Cancel', rect: { x: 220, y: 600, width: 40, height: 40 } },
+      ],
+    }) })
+    const report = await f.run(entry, script)
+    assert.equal(report.succeeded, 1, JSON.stringify(report))
+    const [ready, duplicate, covered] = report.results
+    assert.deepEqual(ready.steps.map(s => [s.action, s.ok]), [
+      ['wait_clickable', true], ['tap', true], ['assert_text', true],
+    ])
+    checkTaps(f, [[devices[0], 190, 220]])
+    for (const [row, reason] of [[duplicate, 'ambiguous'], [covered, 'obscured']]) {
+      assert.equal(row.skipped, 2)
+      assert.deepEqual(row.steps.map(s => [s.index, s.action, s.ok, s.code, s.waitReason]), [
+        [1, 'wait_clickable', false, 'TIMEOUT', reason],
+      ])
+      assert.ok(f.requests('layout.dump').filter(p => p.device === row.device).length > 1)
+    }
+  })
+
   test(entry + ' resolves a single mapped tap to three distinct controls at step 2', async t => {
     const f = fixture(t, { page: orderPage() })
     const report = await f.run(entry, orderScript)

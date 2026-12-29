@@ -582,7 +582,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         ) : panel === 'json' ? (
           <WorkflowJson active={active} script={script} change={replace} imported={load} close={() => setPanel(undefined)} />
         ) : (
-          <WorkflowSteps steps={steps} change={change} suggestions={suggestions.current}
+          <WorkflowSteps steps={steps} controls={Object.keys(script.project?.controls ?? {})}
+            change={change} suggestions={suggestions.current}
             editControl={control => {
               setInitialControl(control)
               setPanel('project')
