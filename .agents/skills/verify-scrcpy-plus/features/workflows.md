@@ -6,7 +6,7 @@
 
 - `automation-ready` 继承已选择的设备，排除未授权设备，空脚本无法运行。
 - `recording` 在模拟投屏窗口点击和键入，确认录制计数、停止、追加文字断言和文本变量。
-- `mirror-en-US-light` 检查独立的[模拟投屏窗口](../../../../test/fixtures/automation-electron/mirror.tsx)。标题栏只有一行，设备名与示例文字分开显示，底部主按钮居中且不裁切。用 Tab 在关闭、输入框和继续之间循环，再点关闭。模拟点击仍落在 1080 × 2400 屏幕的 (540, 1800)。
+- `mirror-en-US-light` 和 `mirror-zh-CN-dark` 检查独立的[模拟投屏窗口](../../../../test/fixtures/automation-electron/mirror.tsx)。标题栏只有一行，设备名与示例文字分开显示，底部主按钮居中且不裁切。用 Tab 在关闭、输入框和继续之间循环，英文浅色下点关闭，中文深色下按 Esc。模拟点击仍落在 1080 × 2400 屏幕的 (540, 1800)。
 - `coordinate-risk-en`、`coordinate-risk-zh` 核对回放前的坐标和方向风险、原录制建议、逐步编辑与撤销。
 - `checkpoints-select-zh`、`checkpoints-select-en` 验证原步骤号多选和撤销。`checkpoints-compare-zh`、`checkpoints-compare-en` 分别检查三台模拟设备的对应画面及超时、缺图原因。
 - `assertion-suggestion-zh`、`assertion-edited-en`、`assertion-cancelled-en` 核对本次录制的下一页断言建议、逐条取舍和误入取消页时的失败。

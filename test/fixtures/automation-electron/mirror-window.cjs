@@ -7,6 +7,8 @@ module.exports = async function checkMirror({ mirror, page, capture, app }, lang
   const surface = host.getByRole('dialog', { name: zh ? '模拟投屏' : 'Simulated mirror' })
   await surface.waitFor()
   const theme = await page.locator('[data-workspace]').first().getAttribute('data-theme')
+  assert.equal(theme, zh ? 'dark' : 'light')
+  assert.equal(await page.locator('html').getAttribute('lang'), language)
   assert.equal(await host.getAttribute('data-theme'), theme)
   assert.equal(await mirror.locator('html').getAttribute('lang'), language)
   const close = surface.getByRole('button', { name: zh ? '关闭' : 'Close' })
@@ -33,6 +35,8 @@ module.exports = async function checkMirror({ mirror, page, capture, app }, lang
     await mirror.keyboard.press('Tab')
     assert.ok(await field.evaluate(el => el === document.activeElement))
   }
+  await mirror.keyboard.press('Shift+Tab')
+  assert.ok(await button.evaluate(el => el === document.activeElement))
   await input.focus()
   await capture('mirror-' + language + '-' + theme, { language, theme }, mirror)
 }
