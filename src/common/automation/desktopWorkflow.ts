@@ -213,7 +213,7 @@ export interface WorkflowCheckpoint {
     device: string
     platform?: PhonePlatform
     anchors?: ControlAnchors
-    shot: ComparisonFrame | { status: 'missed' | 'failed' | 'platform' } | { status: 'unavailable'; reason: 'limit' }
+    shot: ComparisonFrame | { status: 'missed' | 'failed' | 'platform' } | { status: 'unavailable'; reason: 'limit' | 'generation' }
   }[]
 }
 export interface ReportPreview {

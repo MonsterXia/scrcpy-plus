@@ -87,6 +87,7 @@ const Comparison = observer(function Comparison({ selected, checkpoint }: Compar
           shot.status === 'missed' ? 'checkpointMissed' :
           shot.status === 'platform' ? 'checkpointPlatform' :
           'reason' in shot && shot.reason === 'limit' ? 'checkpointLimit' :
+          'reason' in shot && shot.reason === 'generation' ? 'anchorGeneration' :
           checkpoint ? 'checkpointUnavailable' : 'compareFailed')}</p>
         {!checkpoint && <button type="button" onClick={() => change(i, { status: 'pending' })}>{t('plusRetry')}</button>}
       </div>,

@@ -25,6 +25,9 @@ export interface AutomationContext {
 export class AutomationFault extends Error {
   constructor(public code: ErrorCode, message: string, public outcome: Outcome = 'not-started', public retryable = false) { super(message) }
 }
+export class FrameGenerationChanged extends AutomationFault {
+  constructor() { super('UNAVAILABLE', 'Mirror reset') }
+}
 export class UnconfirmedProcessCleanup extends AutomationFault {
   constructor(message: string) { super('OUTCOME_UNKNOWN', message, 'unknown') }
 }

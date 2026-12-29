@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { AutomationFault, checkContext, isRecord, MAX_IMAGE_BYTES } from '../common/automation/protocol'
+import { AutomationFault, checkContext, FrameGenerationChanged, isRecord, MAX_IMAGE_BYTES } from '../common/automation/protocol'
 import type { DeviceReport, StepReport, WorkflowReport, WorkflowRun } from '../common/automation/workflow'
 import type { FailureImage, MissingImage, ReadCheckpoint, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
 import { appliesTo, phonePlatforms, type PhonePlatform } from '../common/automation/phone'
@@ -152,7 +152,8 @@ async function executeBatch(
       if (anchors) row.anchors = anchors
       row.shot = { status: 'captured', metadata, png: Uint8Array.from(png) }
     } catch (error) {
-      row.shot = { status: captureFailure(error) }
+      row.shot = !signal.aborted && error instanceof FrameGenerationChanged
+        ? { status: 'unavailable', reason: 'generation' } : { status: captureFailure(error) }
     }
   }
 
