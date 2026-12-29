@@ -38,7 +38,21 @@ node dist/cli/index.cjs workflow validate --file docs/scrcpy-plus/automation/sp-
 
 ### SP Check 验证边界（#510）
 
-Windows x64 执行 `node --test test/automation-workflow-project.test.cjs`。桌面脚本库、CLI 标准输入、MCP 的 `phone_test` 和 `phone_replay` 都在同一批次通过三端启动、前台断言和等待 `SPProof`。使用仓库样本标识和模拟的应用清单、会话与层级。单独让鸿蒙返回其他前台应用后，该设备第 2 步断言失败，跳过第 3 步，另两台通过。缺鸿蒙标识且 iOS 缺前台能力时，三个目标都没有申请会话。
+在仓库根目录执行以下命令即可离线复核。第一组检查映射与预检，包括 CLI 标准输入。缺鸿蒙标识且 iOS 缺前台能力时，三个目标都没有申请会话。第二组临时构建独立 CLI 和 MCP，通过同一个本机服务比较桌面脚本库、CLI 文件输入、MCP 标准输入输出协议的 `phone_test` 和 `phone_replay`。应用清单、会话、前台和页面层级均由测试程序模拟。
+
+```sh
+node --test test/automation-workflow-project.test.cjs
+node --test --test-name-pattern "SP Check" test/automation-phone.test.cjs
+```
+
+Windows x64 上四个入口均使用同一份 [SP Check 项目](sp-check-project.json)，每批选择 Android、鸿蒙和 iOS 三个目标。逐台核对实际请求中的应用标识和租约释放。前台断言后第一次读取仍显示 `Loading`，第二次才返回各端的 `SPProof` 标题。
+
+| 模拟场景 | 四个入口的结果 | CLI 退出码 |
+| --- | --- | --- |
+| 三端前台标识正确 | 三台均启动对应应用、通过前台断言并等到标题 | 0 |
+| 只有鸿蒙前台标识多出 `.other` 后缀 | 鸿蒙第 2 步返回 `ASSERTION_FAILED`，跳过第 3 步，没有继续轮询。另两台通过 | 1 |
+
+另在隔离的 Electron 窗口以英文浅色和中文深色导入项目，检查缺少鸿蒙标识时禁用运行。补齐后保存、加载并运行，报告为 3/3 通过。重启后从脚本库重载同一项目，在上述错误前台场景中报告为 2/3 通过，鸿蒙跳过一步。
 
 真机未测。后续在授权的 Android、鸿蒙和 USB iPhone 上安装 SP Check，分别核对三台通过与单台前台错误的报告，复查实际启动和层级加载时序。请勿将模拟结果用作真机验收。
 
