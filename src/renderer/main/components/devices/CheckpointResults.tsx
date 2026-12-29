@@ -15,10 +15,9 @@ function checkpointPlatform(key: string): ITarget['platform'] {
   return 'harmony'
 }
 
-export const CheckpointResults = observer(function CheckpointResults({ result, groups, targets, choose, discard }: {
+export const CheckpointResults = observer(function CheckpointResults({ result, navigation, targets, discard }: {
   result: WorkflowCheckpoint
-  groups: WorkflowCheckpoint[]
-  choose: (index: number) => void
+  navigation?: { groups: WorkflowCheckpoint[]; choose: (index: number) => void }
   targets: Pick<ITarget, 'key' | 'name' | 'platform'>[]
   discard: () => void
 }) {
@@ -32,9 +31,10 @@ export const CheckpointResults = observer(function CheckpointResults({ result, g
   })
   const summary = (group: WorkflowCheckpoint) => t('checkpointSummary', { index: group.index,
     count: group.frames.filter(row => row.shot.status === 'captured').length, total: group.frames.length })
-  const picker = groups.length > 1 && <label>
+  const groups = navigation?.groups ?? [result]
+  const picker = navigation && groups.length > 1 && <label>
     {t('checkpointView')}
-    <select data-flow="checkpoint-group" value={result.index} onChange={e => choose(Number(e.target.value))}>
+    <select data-flow="checkpoint-group" value={result.index} onChange={e => navigation.choose(Number(e.target.value))}>
       {groups.map(group => <option key={group.index} value={group.index}>{summary(group)}</option>)}
     </select>
   </label>

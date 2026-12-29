@@ -164,6 +164,37 @@ test('multiple checkpoints and failure diagnostics use one budget, with no extra
   assert.equal(next.failureImages.length, 1)
 })
 
+test('parallel checkpoints can reuse the remaining bytes after one image was too large', async () => {
+  const devices = ['android:first', 'android:second', 'android:third']
+  const unit = 1024 * 1024
+  const sizes = [new Uint8Array(11 * unit), new Uint8Array(3 * unit)]
+  const barriers = sizes.map(() => ({ count: 0, ready: Promise.withResolvers() }))
+  const reads = new Map()
+  const { run } = fixture(devices, async (op, key) => {
+    if (op === 'apps.top') return { name: 'org.demo' }
+    if (op === 'screen.capture') return {
+      frame: { sessionId: key, frameId: 'latest', width: 1, height: 1, stale: false }, bytes: new Uint8Array(unit),
+    }
+  }, async key => {
+    const index = reads.get(key) ?? 0
+    reads.set(key, index + 1)
+    const barrier = barriers[index]
+    if (++barrier.count === devices.length) barrier.ready.resolve()
+    await barrier.ready.promise
+    return { metadata: { width: 1, height: 1 }, png: sizes[index] }
+  })
+  const script = [steps[0], steps[1], { action: 'assert_app', name: 'missing' }]
+  const { checkpoints, report, failureImages } = await run(script, {
+    checkpoints: [2, 1], parallelism: 3, captureFailures: true,
+  })
+  const states = checkpoints.map(group => group.frames.map(({ shot }) => shot.reason ?? shot.status).sort())
+  assert.deepEqual(states, [['captured', 'captured', 'limit'], ['captured', 'captured', 'captured']])
+  assert.equal(failureImages.length, 1)
+  const retained = checkpoints.flatMap(group => group.frames.map(row => row.shot.png?.byteLength ?? 0))
+  assert.equal(retained.reduce((sum, n) => sum + n, failureImages[0].png.byteLength), 32 * unit)
+  assert.ok(report.results.every(row => row.steps[2].code === 'ASSERTION_FAILED'))
+})
+
 for (const index of [1, 2]) {
   test('stopping failure diagnostics preserves the earlier verdict at checkpoint ' + index, async () => {
     const started = Promise.withResolvers()

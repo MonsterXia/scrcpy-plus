@@ -697,8 +697,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           </section>
         )}
         {active && !editing && !busy && <div className={Style.bar}>
-          {captured && current && <CheckpointResults key={current.runId} result={current} groups={captured.groups}
-            choose={index => setCaptured({ ...captured, index })} targets={captured.targets} discard={discardCurrent} />}
+          {captured && current && <CheckpointResults key={current.runId} result={current}
+            navigation={{ groups: captured.groups, choose: index => setCaptured({ ...captured, index }) }}
+            targets={captured.targets} discard={discardCurrent} />}
           <button type="button" data-action="flow-baselines" aria-haspopup="dialog"
             onClick={() => setShowBaselines(true)}>{t('baselineTitle')}</button>
         </div>}
