@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
+import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
 import { t } from 'common/util'
 import { phonePlatforms, type PhonePlatform } from 'common/automation/phone'
 import { platformName } from 'common/automation/workflowLabels'
@@ -40,17 +41,17 @@ export const EntryEditor = observer(function EntryEditor({ project, existing, ap
   const { controls } = page
   const rules = Object.entries(controls)
 
-  function save() {
+  function save(remove = false) {
     const entries = { ...project.entries }
     const key = name.trim()
     if (!existing && Object.hasOwn(entries, key)) return setInvalid(true)
     // Reparse the entire project, including the referenced aliases. No
     // transient empty platform list can enter the library or a share file.
     try {
-      if (removing) delete entries[existing]
-      const next: WorkflowProject = { ...project, entries: removing ? entries : { ...entries, [key]: page } }
-      if (removing && !Object.keys(entries).length) delete next.entries
-      apply(parseProject(next), removing ? Object.keys(entries)[0] : key)
+      if (remove) delete entries[existing]
+      const next: WorkflowProject = { ...project, entries: remove ? entries : { ...entries, [key]: page } }
+      if (remove && !Object.keys(entries).length) delete next.entries
+      apply(parseProject(next), remove ? Object.keys(entries)[0] : key)
     } catch { setInvalid(true) }
   }
 
@@ -62,15 +63,14 @@ export const EntryEditor = observer(function EntryEditor({ project, existing, ap
     setInvalid(false)
   }
 
-  const dismiss = () => removing ? setRemoving(false) : cancel()
-  return <Dialog size="wide" title={t('entriesTitle')} onDismiss={dismiss} contentClassName={Style.content}
+  return <Dialog size="wide" title={t('entriesTitle')} onDismiss={cancel} contentClassName={Style.content}
     footer={<DialogFooter>
-      <button type="button" data-entry-save="" data-tone={removing ? 'danger' : 'primary'} onClick={save}>
-        {t(removing ? 'entriesDelete' : 'flowProjectApply')}
+      <button type="button" data-entry-save="" data-tone="primary" onClick={() => save()}>
+        {t('flowProjectApply')}
       </button>
-      <button type="button" data-confirm-cancel={removing ? '' : undefined} onClick={dismiss}>{t('cancel')}</button>
+      <button type="button" onClick={cancel}>{t('cancel')}</button>
     </DialogFooter>}>
-    {removing ? <p role="alert">{t('entriesDeleteConfirm', { page: existing })}</p> : <>
+    <>
       <p>{t('entriesSetup')}</p>
       <div className={Style.fields} onChange={() => setInvalid(false)}>
         <label>{t('entriesKey')}
@@ -114,8 +114,12 @@ export const EntryEditor = observer(function EntryEditor({ project, existing, ap
         </div>
       </section>)}
       <p>{t('entriesEditNote')}</p>
-      {existing && <button type="button" data-entry-delete="" onClick={() => setRemoving(true)}>{t('entriesDelete')}</button>}
-    </>}
+      {existing && <button type="button" data-entry-delete="" aria-haspopup="dialog"
+        onClick={() => setRemoving(true)}>{t('entriesDelete')}</button>}
+    </>
     {invalid && <p role="alert">{t('entriesInvalid')}</p>}
+    {removing && <ConfirmDialog visible title={t('entriesDelete')} confirmLabel={t('entriesDelete')}
+      message={t('entriesDeleteConfirm', { page: existing })}
+      onCancel={() => setRemoving(false)} onConfirm={() => { setRemoving(false); save(true) }} />}
   </Dialog>
 })

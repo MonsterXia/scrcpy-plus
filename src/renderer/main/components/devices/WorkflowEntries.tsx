@@ -185,7 +185,7 @@ export const WorkflowEntries = observer(function WorkflowEntries({ project, targ
                   <bdi>{cell.label || t('layoutCompareUnnamed')}</bdi>
                   <span>{t('layoutComparePosition', { x: (cell.x * 100).toFixed(2), y: (cell.y * 100).toFixed(2) })}</span>
                 </>}
-                {snapshot && status !== 'skip' && <select data-entry-decision=""
+                {snapshot && !stale[i] && status !== 'skip' && <select data-entry-decision=""
                   aria-label={t('layoutCompareDecision', { name, control: key })}
                   value={snapshot.marks.get(index) ?? 'pending'} onChange={e => {
                     const marks = new Map(snapshot.marks).set(index, e.currentTarget.value as Decision)
