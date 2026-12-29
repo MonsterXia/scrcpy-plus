@@ -1,6 +1,7 @@
 .history {
   display: grid;
   min-width: 0;
+  overflow-wrap: anywhere;
   gap: 10px;
   p { margin: 0; }
   article {
@@ -10,7 +11,7 @@
     border-radius: 10px;
     background: var(--workspace-bg);
   }
-  button, [role='alert'] { color: var(--workspace-danger); }
+  button, [role='alert'], [data-region-verdict='fail'], [data-global-verdict='fail'] { color: var(--workspace-danger); }
 }
 
 .filters {

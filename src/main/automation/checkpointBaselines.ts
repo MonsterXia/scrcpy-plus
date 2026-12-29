@@ -6,14 +6,14 @@ import { AutomationFault, invalid, isRecord, MAX_IMAGE_BYTES } from '../../commo
 import { maxSteps, type Workflow } from '../../common/automation/workflow'
 import type { WorkflowCheckpoint } from '../../common/automation/desktopWorkflow'
 import {
-  baselineLimit, noteLimit, regionLimit, type BaselineEntry, type BaselineImage, type BaselineInfo, type IgnoreRegion,
+  baselineLimit, noteLimit, validRegions, type BaselineEntry, type BaselineImage, type BaselineInfo,
 } from '../../common/automation/checkpointBaseline'
 import { frameMetadata } from './frames'
 import { scriptVersion } from './workflowHistory'
 
 const idPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
 const digestPattern = /^[0-9a-f]{64}$/
-const headerLimit = 2048
+const headerLimit = 10 * 1024
 
 export function checkpointIdentity(script: Workflow, index: number) {
   // Use the same complete, canonical workflow as the history summary.
@@ -25,20 +25,6 @@ function note(value: unknown) {
   return value.trim()
 }
 
-function parseRegions(value: unknown, bounds: BaselineInfo): IgnoreRegion[] {
-  if (!Array.isArray(value) || value.length > regionLimit || Object.keys(value).length !== value.length) invalid()
-  return Array.from(value, item => {
-    if (!isRecord(item) || Object.keys(item).length !== 4 ||
-      !['x', 'y', 'width', 'height'].every(key => Object.hasOwn(item, key))) invalid()
-    const { x, y, width, height } = item
-    if (typeof x !== 'number' || !Number.isInteger(x) || x < 0 ||
-        typeof y !== 'number' || !Number.isInteger(y) || y < 0 ||
-        typeof width !== 'number' || !Number.isInteger(width) || width < 1 || x + width > bounds.width ||
-        typeof height !== 'number' || !Number.isInteger(height) || height < 1 || y + height > bounds.height) invalid()
-    return { x, y, width, height }
-  })
-}
-
 function parseInfo(value: unknown): BaselineInfo {
   if (!isRecord(value)) invalid()
   const { platform, index, identity } = value
@@ -47,7 +33,14 @@ function parseInfo(value: unknown): BaselineInfo {
     typeof identity !== 'string' || !digestPattern.test(identity)) invalid()
   const { width, height, rotation, capturedAt } = frameMetadata({ ...value, generation: 1, sequence: 1 })
   const info: BaselineInfo = { identity, index, platform, width, height, rotation, capturedAt, note: note(value.note) }
-  if (value.regions !== undefined) info.regions = parseRegions(value.regions, info)
+  if (value.regions !== undefined) {
+    if (!validRegions(value.regions, info)) invalid()
+    info.regions = value.regions
+  }
+  if (value.critical !== undefined) {
+    if (!validRegions(value.critical, info, true)) invalid()
+    info.critical = value.critical
+  }
   return info
 }
 
@@ -144,16 +137,18 @@ export class CheckpointBaselines {
     })
   }
 
-  updateRegions(id: unknown, expected: unknown, value: unknown) {
+  updateRegions(id: unknown, expected: unknown, regions: unknown, critical?: unknown) {
     return this.edit(async ids => {
       if (typeof id !== 'string' || !ids.includes(id) ||
           typeof expected !== 'string' || !digestPattern.test(expected)) invalid()
       const { info, png, revision } = await this.load(id, true)
       if (!png || expected !== revision) invalid()
-      const regions = parseRegions(value, info)
-      if (regions.length) info.regions = regions
-      else delete info.regions
-      return this.write(id, info, png)
+      if (regions === undefined) invalid()
+      // Canonical field order matters for the checksum, regardless of edit order.
+      const next = parseInfo({ ...info, regions, critical: critical === undefined ? info.critical : critical })
+      if (!next.regions?.length) delete next.regions
+      if (!next.critical?.length) delete next.critical
+      return this.write(id, next, png)
     })
   }
 
@@ -162,7 +157,7 @@ export class CheckpointBaselines {
     const row = checkpoint.frames[frame]
     if (row?.shot.status !== 'captured') invalid()
     const info = parseInfo({ ...row.shot.metadata, identity: checkpoint.identity, index: checkpoint.index,
-      note: label, platform: row.platform, regions: undefined })
+      note: label, platform: row.platform, regions: undefined, critical: undefined })
     const png = Buffer.from(row.shot.png)
     return this.edit(async ids => {
       if (replace !== undefined && (typeof replace !== 'string' || !ids.includes(replace))) invalid()

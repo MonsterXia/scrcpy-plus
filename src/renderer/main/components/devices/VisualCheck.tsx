@@ -2,10 +2,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import type { BaselineImage } from 'common/automation/checkpointBaseline'
-import { mapSide, validVersion, versionLimit, visualHistoryLimit } from 'common/automation/visualHistory'
+import { mapSide, validVersion, versionLimit, visualHistoryLimit, type VisualCounts } from 'common/automation/visualHistory'
+import { visualSummary } from 'common/automation/visualLabels'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { t } from 'common/util'
-import { maxVisualPixels, renderDifference, visualVerdict, type PixelCounts } from './visualDiff'
+import { maxVisualPixels, renderDifference } from './visualDiff'
 import Style from './CheckpointBaselines.module.scss'
 
 interface Pair {
@@ -19,7 +20,7 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
   const canvas = useRef<HTMLCanvasElement>(null)
   const [threshold, setThreshold] = useState('0.1')
   const [mode, setMode] = useState('pair')
-  const [result, setResult] = useState<Pair & { counts?: PixelCounts; cells?: number[] }>()
+  const [result, setResult] = useState<Pair & { counts?: VisualCounts; cells?: number[] }>()
   const [form, setForm] = useState(false)
   const [version, setVersion] = useState('')
   const [map, setMap] = useState(false)
@@ -36,7 +37,7 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
     if (oversized || !target) return
     const abort = new AbortController()
     const cells = new Array<number>(Math.min(mapSide, width) * Math.min(mapSide, height)).fill(0)
-    void renderDifference(target, saved.png, current, width, height, abort.signal, saved.info.regions, cells).then(counts => {
+    void renderDifference(target, saved.png, current, width, height, abort.signal, saved.info, cells).then(counts => {
       if (!abort.signal.aborted) setResult({ saved, current, counts, cells })
     }).catch(() => {
       if (!abort.signal.aborted) setResult({ saved, current })
@@ -49,12 +50,11 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
 
   const fresh = result?.saved === saved && result.current === current
   const counts = fresh ? result.counts : undefined
-  const verdict = counts && visualVerdict(counts, threshold)
-  const status = verdict ? verdict.passed ? 'pass' : 'fail' :
-    oversized || fresh ? 'unavailable' : 'pending'
+  const summary = counts && visualSummary(counts, threshold, saved.info.critical)
+  const status = summary?.status ?? (oversized || fresh ? 'unavailable' : 'pending')
   const view = counts ? mode : 'pair'
   async function keep() {
-    if (!counts || !verdict || !validVersion(version) || busy) return
+    if (!counts || !summary?.complete || !validVersion(version) || busy) return
     setBusy(true)
     try {
       const response = await main.phoneWorkflow({
@@ -85,19 +85,20 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, runId
       <label>{t('visualLimit')}
         <input data-flow="visual-threshold" type="number" min="0" max="100" step="0.01"
           value={threshold} onChange={e => { setThreshold(e.target.value); setRetained(false) }}
-          aria-invalid={!!counts?.total && !verdict} />
+          aria-invalid={!!counts?.total && summary?.global.status === 'unavailable'} />
       </label>
-      <button type="button" data-action="visual-keep" disabled={!verdict}
+      <button type="button" data-action="visual-keep" disabled={!summary?.complete}
         onClick={() => { setForm(true); setError(undefined); setVersion(''); setMap(false); setRetained(false) }}>
         {t('visualKeep')}
       </button>
     </div>
     <p role="status" data-visual-verdict={status}>
-      {verdict && counts ? t(verdict.passed ? 'visualPass' : 'visualFail', {
-        percent: verdict.percent, changed: counts.changed, total: counts.total, threshold,
-      }) : oversized ? t('visualLarge') : !fresh ? t('visualPending') :
-        counts?.total === 0 ? t('visualAllIgnored') : counts ? t('visualInvalidLimit') : t('visualDecodeError')}
+      {summary?.result ?? t(oversized ? 'visualLarge' : !fresh ? 'visualPending' : 'visualDecodeError')}
     </p>
+    {!!summary?.local.length && <p data-global-verdict={summary.global.status}>
+      {t('visualGlobal')} · {summary.global.text}
+    </p>}
+    {summary?.local.map((area, i) => <p key={i} data-region-verdict={area.status}>{area.text}</p>)}
     {retained && <small role="status">{t('visualRetained')}</small>}
     {form && <Dialog title={t('visualKeep')} onDismiss={busy ? undefined : () => setForm(false)} closeLabel={t('close')}
       footer={<DialogFooter>
