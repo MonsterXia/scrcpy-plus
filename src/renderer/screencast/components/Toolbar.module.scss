@@ -350,6 +350,13 @@
   .panel { margin-left: auto; }
 }
 
+:global(html:has(#merged-mirror-label[data-role='thumbnail'])) {
+  .entry.entry, .frameBar { display: none; }
+}
+:global(html:has(#merged-mirror-label[data-role='primary'])) .frameBar button {
+  @media (max-width: 450px) { span { display: none; } }
+}
+
 .enterBorderless {
   margin: 4px;
   padding: 4px 8px;

@@ -11,6 +11,7 @@ export interface MirrorSource {
   platform: MirrorPlatform
   deviceKey: string
   heading: MirrorHeading
+  live?(): boolean
   claimGui?(): void
 }
 
@@ -38,6 +39,8 @@ let sources: () => MirrorSource[] = () => []
 let interval: ReturnType<typeof setInterval> | undefined
 let layoutKey = ''
 let fullscreenTile: Tile | undefined
+// A display choice only. This never selects the leader of a tap group.
+let spotlight: Tile | undefined
 let requestedFocus: Tile | undefined
 const tiles = new Map<number, Tile>()
 let manualOrder: Tile[] | undefined
@@ -59,7 +62,8 @@ function attach(source: MirrorSource, parent: windows.MirrorWindow) {
     label: () => {
       if (!tile.contents.isDestroyed())
         tile.contents.send('mergedMirrorLabel', source.heading, toolInset, header,
-          sortedTiles().indexOf(tile) + 1, tiles.size, revision, layout)
+          sortedTiles().indexOf(tile) + 1, tiles.size, revision, layout,
+          spotlight && (spotlight === tile ? 'primary' : 'thumbnail'), source.live?.() !== false)
     },
     enterFullscreen: () => {
       fullscreenTile = tile
@@ -84,7 +88,13 @@ function attach(source: MirrorSource, parent: windows.MirrorWindow) {
         'document.fullscreenElement && document.exitFullscreen()',
       )
     }
-    if (requestedFocus === tile && !tile.contents.isDestroyed()) tile.contents.focus()
+    if (requestedFocus === tile && !tile.contents.isDestroyed()) {
+      if (spotlight && spotlight !== tile) {
+        spotlight = tile.source.live?.() === false ? undefined : tile
+        sync(false, true)
+      }
+      tile.contents.focus()
+    }
   }
   child.on('show', tile.hide)
   view.webContents.on('did-finish-load', tile.label)
@@ -103,6 +113,7 @@ function release(tile: Tile) {
   if (manualOrder) manualOrder = manualOrder.filter(member => member !== tile)
   if (fullscreenTile === tile) fullscreenTile = undefined
   if (requestedFocus === tile) requestedFocus = undefined
+  if (spotlight === tile) spotlight = undefined
   child.removeListener('show', tile.hide)
   const { view, contents } = tile
   contents.removeListener('did-finish-load', tile.label)
@@ -143,8 +154,32 @@ export function requestMergedPane(event: IpcMainInvokeEvent, request: MergedPane
   const from = ordered.findIndex(t => t.contents === event.sender)
   if (from < 0) return
   const tile = ordered[from]
+  if (request.action === 'spotlight' || request.action === 'restore' || request.action === 'cycle') {
+    let focus = tile
+    if (request.action === 'restore') {
+      if (spotlight !== tile) return
+      spotlight = undefined
+    } else if (request.action === 'cycle') {
+      if (tile !== spotlight || (request.delta !== 1 && request.delta !== -1)) return
+      const live = ordered.filter(member => member.source.live?.() !== false)
+      if (live.length < 2) return
+      focus = live[(live.indexOf(tile) + request.delta + live.length) % live.length]
+      spotlight = focus
+    } else {
+      if (ordered.length < 2 || tile.source.live?.() === false) return
+      spotlight = tile
+    }
+    sync(false, true)
+    if (tiles.get(focus.id) === focus && !focus.contents.isDestroyed()) {
+      requestedFocus = focus
+      focus.contents.focus()
+    }
+    return
+  }
+  if (spotlight && spotlight !== tile) return
   if (request.action === 'layout') {
     if (request.layout === 'row' || request.layout === 'column' || request.layout === 'grid') {
+      spotlight = undefined
       layout = request.layout
       sync(false, true)
     }
@@ -182,7 +217,8 @@ function position() {
   const inset = host.presentation ? 0 : toolInset
   const sorted = sortedTiles()
   if (!sorted.length) return
-  const rects = paneGeometry(layout, sorted.map(ratio), inset).rectangles(width, height)
+  const primary = spotlight ? sorted.indexOf(spotlight) : -1
+  const rects = paneGeometry(layout, sorted.map(ratio), inset, primary).rectangles(width, height)
   sorted.forEach((tile, i) => {
     if (tile.contents.isDestroyed()) return
     const visible = !fullscreenTile || fullscreenTile === tile
@@ -209,8 +245,9 @@ function sync(initial = false, keepBounds = false) {
     return
   }
   const sorted = sortedTiles()
-  const key = layout + ':' + sorted
-    .map((tile) => [tile.source.window.id, ratio(tile)].join('/'))
+  if (sorted.length < 2 || spotlight?.source.live?.() === false) spotlight = undefined
+  const key = layout + ':' + (spotlight?.id ?? '') + ':' + sorted
+    .map((tile) => [tile.id, ratio(tile), tile.source.live?.()].join('/'))
     .join(',')
   if (key === layoutKey) return
   layoutKey = key
@@ -221,14 +258,14 @@ function sync(initial = false, keepBounds = false) {
   const area = screen.getDisplayMatching(frame).workArea
   // Keep the normal host's constraints current even when its views live in a
   // borderless presentation. Restoring or resizing must honor the new rows.
-  const dimensions = paneGeometry(layout, sorted.map(ratio), toolInset)
+  const dimensions = paneGeometry(layout, sorted.map(ratio), toolInset, spotlight ? sorted.indexOf(spotlight) : -1)
   const normal = host.getBounds(), inner = host.getContentBounds()
   const minWidth = Math.min(area.width, Math.max(320, dimensions.minimumWidth + normal.width - inner.width))
   const minHeight = Math.min(area.height, Math.max(200, dimensions.minimumHeight + normal.height - inner.height))
   if (current !== host) host.setMinimumSize(minWidth, minHeight)
   current.setMinimumSize(minWidth, minHeight)
   let width = frame.width, height = frame.height
-  if (layout === 'row' && !keepBounds && !host.presentation) {
+  if (!spotlight && layout === 'row' && !keepBounds && !host.presentation) {
     const total = sorted.reduce((sum, tile) => sum + ratio(tile), 0)
     const horizontal =
       frame.width - content.width + (sorted.length - 1) * gap
@@ -314,6 +351,7 @@ export function closeMergedMirrors() {
 
 export function showMergedMirrors(provider: () => MirrorSource[]) {
   arrangement = Symbol()
+  spotlight = undefined
   sources = provider
   if (host && !host.isDestroyed()) {
     sync()

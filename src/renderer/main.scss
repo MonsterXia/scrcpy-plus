@@ -1,4 +1,20 @@
 #merged-tap-primary { display: none; }
+#merged-pane-thumbnail, #merged-pane-restore {
+  position: fixed; z-index: 100001; border: 0; padding: 0;
+  cursor: pointer; -webkit-app-region: no-drag;
+  &:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+}
+#merged-pane-thumbnail {
+  inset: 0; background: transparent;
+  &:disabled { cursor: default; }
+  &:enabled:hover { box-shadow: inset 0 0 0 2px var(--color-primary); }
+}
+#merged-pane-restore {
+  top: calc(var(--mirror-tool-inset) + 7px); right: 42px;
+  height: 30px; width: 68px; border-radius: 6px;
+  font: 13px/1.2 system-ui; background: var(--color-fill-secondary); color: var(--color-text);
+  &:hover { color: var(--color-primary); }
+}
 // A merged column can be only 99px wide. Reserve room for wrapping labels
 // below both the Android recording notice and the borderless toolbar.
 body:has(#merged-video-stop:not([hidden])) {
@@ -51,7 +67,13 @@ html[data-mirror-label] {
     > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     small { font-size: 12px; line-height: 16px; font-weight: 400; opacity: .78; }
     z-index: 1;
+    &[data-role='primary'] {
+      right: 114px;
+      &::before { background: var(--color-primary); color: white; }
+    }
+    &[data-role='thumbnail'] { left: 0; right: 0; }
   }
+  &:has(#merged-mirror-label[data-role='thumbnail']) #merged-tap-primary { display: none; }
 }
 
 // The compact strip sits outside the phone viewport in both window layouts.
@@ -69,5 +91,10 @@ html[data-mirror-borderless] {
     font-size: 13px;
     z-index: 100001;
     small { display: none; }
+    &[data-role='primary'] { right: calc(136px + var(--frame-restore-width)); }
+  }
+  &:has(#merged-mirror-label[data-role='primary']) {
+    @media (max-width: 450px) { --frame-restore-width: 28px; }
+    #merged-pane-restore { right: calc(64px + var(--frame-restore-width)); top: 2px; height: 28px; }
   }
 }

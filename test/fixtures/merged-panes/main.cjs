@@ -60,7 +60,6 @@ async function capturePane(tile, name) {
 }
 
 async function touch(tile) {
-  await tile.window.focusMirrorTile()
   const { x, y } = await center(tile, 'canvas')
   const offset = report.inputs.length
   mouse(tile, 'mouseDown', x, y)
@@ -117,13 +116,17 @@ async function exercise() {
     await tile.read('document.querySelector("canvas")?.width === 180'), 'initial frame on ' + key(tile))))
   const pins = new Map(tiles.map(tile => [tile, api.pinMergedTile(key(tile), 'video')]))
   let expectedInputs = 0
-  async function tap(tile) {
-    await touch(tile)
-    expectedInputs += 2
+  function recordInputs(name, tile, count) {
+    expectedInputs += count
     assert.equal(report.inputs.length, expectedInputs)
-    report.steps.push({ name: 'tap', device: key(tile), inputs: report.inputs.slice(-2) })
+    report.steps.push({ name, device: key(tile), inputs: report.inputs.slice(-count) })
   }
-  async function check(name, order, focused, capture = false, layout = 'row') {
+  async function tap(tile, focus = true) {
+    if (focus) await tile.window.focusMirrorTile()
+    await touch(tile)
+    recordInputs('tap', tile, 2)
+  }
+  async function check(name, order, focused, capture = false, layout = 'row', primary) {
     const step = { name, expected: order.map(key) }
     report.steps.push(step)
     await until(async () => {
@@ -133,7 +136,8 @@ async function exercise() {
         const panel = document.getElementById(document.querySelector('button[aria-controls$="-tools"]').getAttribute('aria-controls'))
         const color = [...canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data]
         return { position: +label.dataset.position, count: +label.dataset.count, revision: +label.dataset.revision,
-          layout: label.dataset.layout, text: label.innerText, description: label.getAttribute('aria-label'), color,
+          layout: label.dataset.layout, role: label.dataset.role, text: label.innerText,
+          description: label.getAttribute('aria-label'), color,
           language: document.documentElement.lang, dark: document.body.classList.contains('-theme-with-dark-background'),
           toolsHidden: getComputedStyle(panel).visibility === 'hidden',
           focused: document.hasFocus() && document.activeElement === label,
@@ -142,7 +146,9 @@ async function exercise() {
       step.tiles = states.map((state, index) => ({ ...state, id: order[index].doc.id, bounds: order[index].view.getBounds() }))
       return states.every((state, index) => state.position === index + 1 && state.count === order.length &&
         state.layout === layout && state.toolsHidden && state.revision > 0 &&
+        state.role === (primary ? primary === order[index] ? 'primary' : 'thumbnail' : undefined) &&
         state.revision === states[0].revision && state.header <= state.canvas + 1 &&
+        order[index].rgb.every((channel, j) => Math.abs(channel - state.color[j]) <= 4) &&
         (!focused || state.focused === (focused === order[index])))
     }, name)
     assert.deepEqual(api.mergedTapChoices().map(item => item.key), step.expected)
@@ -199,6 +205,8 @@ async function exercise() {
   for (const tile of [h, i, a]) await tap(tile)
   await require('./layouts.cjs')({ report, host, api, active, pins, a, b, h, i,
     until, check, mouse, center, drag, tap, capturePane, labels })
+  await require('./spotlight.cjs')({ report, host, api, active, pins, a, h, i,
+    until, check, mouse, center, tap, recordInputs, present, capturePane, labels })
   assert.deepEqual(report.errors, [])
   api.closeMergedMirrors()
   for (const tile of tiles) {
