@@ -12,7 +12,7 @@ function setTitle(title: string) {
 }
 
 function showMirrorHeading(heading: { name: string; detail?: string } | null, inset: number, height: number,
-  position: number, count: number, revision: number) {
+  position: number, count: number, revision: number, layout: string) {
   const label = document.getElementById('merged-mirror-label')
   if (!label) return
   const root = document.documentElement
@@ -23,6 +23,7 @@ function showMirrorHeading(heading: { name: string; detail?: string } | null, in
     delete label.dataset.position
     delete label.dataset.count
     delete label.dataset.revision
+    delete label.dataset.layout
     label.removeAttribute('tabindex')
     label.removeAttribute('aria-label')
     delete root.dataset.mirrorLabel
@@ -33,6 +34,7 @@ function showMirrorHeading(heading: { name: string; detail?: string } | null, in
 
   label.dataset.position = String(position)
   label.dataset.count = String(count)
+  label.dataset.layout = layout
   label.dataset.revision = String(revision)
   label.tabIndex = 0
   const name = document.createElement('span')

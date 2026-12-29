@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { BrowserWindow, ipcMain, screen, type Rectangle, type WebContents } from 'electron'
-import { minimumFrameTileWidth, mirrorTileGap, type MirrorFrameRequest, type MirrorFrameState } from 'common/mirrorFrame'
+import type { MirrorFrameRequest, MirrorFrameState } from 'common/mirrorFrame'
 import { minimumMirrorOpacity } from 'common/mirrorOpacity'
 import { mirrorOwner, mirrorsIn, pageContents, type MirrorWindow } from 'share/main/lib/window'
 
@@ -14,7 +14,7 @@ interface Gesture {
 
 interface Presentation {
   original: MirrorWindow
-  minimumWidth: number
+  minimum(): [number, number]
   gesture?: Gesture
 }
 
@@ -52,9 +52,15 @@ function present(original: MirrorWindow, sender: WebContents) {
     ...bounds, frame: false, show: false, resizable: true, acceptFirstMouse: true,
     title: original.getTitle(), backgroundColor: '#101114',
   })
-  const minimumWidth = Math.max(280, members.length * (minimumFrameTileWidth + mirrorTileGap) - mirrorTileGap)
-  const session: Presentation = { original, minimumWidth }
   const independent = original === members[0]
+  const session: Presentation = {
+    original,
+    minimum: () => {
+      if (independent) return [280, 320]
+      const [width, height] = original.getMinimumSize()
+      return [width, height]
+    },
+  }
   const layout = () => {
     if (!independent) return original.layoutViews?.()
     const [width, height] = frame.getContentSize()
@@ -65,7 +71,7 @@ function present(original: MirrorWindow, sender: WebContents) {
   }
   const recover = () => {
     session.gesture = undefined
-    if (!frame.isDestroyed()) place(frame, frame.getBounds(), minimumWidth)
+    if (!frame.isDestroyed()) place(frame, frame.getBounds(), ...session.minimum())
   }
   const hide = () => original.hide()
   const closing = (event?: Electron.Event) => {
@@ -118,7 +124,7 @@ function present(original: MirrorWindow, sender: WebContents) {
   try {
     frame.setMenu(null)
     copyAppearance(original, frame)
-    place(frame, bounds, minimumWidth)
+    place(frame, bounds, ...session.minimum())
     original.on('show', hide)
     original.on('close', closing)
     original.on('closed', closing)
@@ -196,7 +202,7 @@ export function initMirrorFrame() {
       const bounds = current.getBounds()
       const scale = request.action === 'grow' ? 1.1 : 0.9
       place(current, { ...bounds, width: Math.round(bounds.width * scale), height: Math.round(bounds.height * scale) },
-        session.minimumWidth)
+        ...session.minimum())
       return
     }
     if (!('x' in request) || !Number.isFinite(request.x) || !Number.isFinite(request.y) ||
@@ -208,7 +214,7 @@ export function initMirrorFrame() {
       const start = session.gesture
       const b = start.bounds, dx = x - start.x, dy = y - start.y
       place(current, start.action === 'move' ? { ...b, x: b.x + dx, y: b.y + dy } :
-        { ...b, width: b.width + dx, height: b.height + dy }, session.minimumWidth)
+        { ...b, width: b.width + dx, height: b.height + dy }, ...session.minimum())
     }
   })
 }

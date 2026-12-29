@@ -230,6 +230,7 @@
 }
 
 .resolution { display: inline-flex; align-items: center; gap: 5px; }
+.resolution:has([data-merged-layout]) { flex-wrap: wrap; max-width: 100%; margin: 4px; }
 
 .opacity {
   display: flex;

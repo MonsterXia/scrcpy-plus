@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MirrorSession, NativeMirrorFrame, NativeMirrorInfo, NativeMirrorInput } from 'common/types'
 import { t } from 'common/util'
 import H264Decoder from '../screencast/lib/H264Decoder'
+import { framePoint } from '../screencast/lib/pointerPosition'
 import { isFileDrop, notify } from 'share/renderer/lib/util'
 import { installDroppedApks } from '../lib/util'
 import Style from './App.module.scss'
@@ -336,16 +337,7 @@ export default observer(function App() {
     } catch { if (!waitingForUsb.current) setStatus('error') }
   }
   function point(event: { clientX: number; clientY: number }, clamp = false) {
-    const element = canvas.current
-    if (!element) return undefined
-    const rect = element.getBoundingClientRect()
-    const scale = Math.min(rect.width / element.width, rect.height / element.height)
-    const width = element.width * scale, height = element.height * scale
-    if (!width || !height) return undefined
-    const x = (event.clientX - rect.left - (rect.width - width) / 2) / width
-    const y = (event.clientY - rect.top - (rect.height - height) / 2) / height
-    if (!clamp && (x < 0 || x > 1 || y < 0 || y > 1)) return undefined
-    return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) }
+    return canvas.current && framePoint(canvas.current, event, clamp)
   }
   function releasePointer(event: React.PointerEvent<HTMLCanvasElement>) {
     if (!touching.current || pointer.current !== event.pointerId) return
@@ -387,7 +379,15 @@ export default observer(function App() {
   const decoding = status === 'running' && error === 'plusNativeDecodeError'
   const statusTitle = setup ? t('plusIosNotReady') : failed ? t(presented.current ? 'plusConnectionInterrupted' : 'plusConnectionFailed') : decoding ? t('plusVideoRecovering') : t('plusNativeStarting')
   return <main className={`${Style.page} ${StatusStyle.theme} ${interactive ? Style.interactive : ''}`}
-    onPointerDownCapture={() => keyboard.current?.cancel()}
+    onPointerDownCapture={event => {
+      if (event.target === canvas.current && !point(event)) {
+        // The canvas is focusable. Its letterbox must not redirect typing to the phone.
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+      keyboard.current?.cancel()
+    }}
     onClickCapture={event => {
       if (toolsToggle.current?.contains(event.target as Node)) keyboard.current?.cancel()
     }}
@@ -448,6 +448,7 @@ export default observer(function App() {
       onContextMenu={event => {
         if (!keyboard.current) return
         event.preventDefault()
+        if ((event.button === 2 || event.ctrlKey) && !point(event)) return
         keyboard.current.menu(event.nativeEvent)
       }}
       onPointerDown={event => {

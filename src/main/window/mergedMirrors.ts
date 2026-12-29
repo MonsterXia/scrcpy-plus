@@ -1,8 +1,9 @@
 import { screen } from 'electron'
 import type { IpcMainInvokeEvent, WebContents, WebContentsView } from 'electron'
-import type { MergedPaneRequest } from 'common/mergedPane'
+import type { MergedPaneRequest, PaneLayout } from 'common/mergedPane'
 import type { MirrorHeading, MirrorPlatform } from 'common/types'
-import { minimumFrameTileWidth, mirrorTileGap as gap } from 'common/mirrorFrame'
+import { mirrorTileGap as gap } from 'common/mirrorFrame'
+import { paneGeometry } from './paneGeometry'
 import * as windows from 'share/main/lib/window'
 
 export interface MirrorSource {
@@ -40,6 +41,7 @@ let fullscreenTile: Tile | undefined
 let requestedFocus: Tile | undefined
 const tiles = new Map<number, Tile>()
 let manualOrder: Tile[] | undefined
+let layout: PaneLayout = 'row'
 let revision = 0
 
 function attach(source: MirrorSource, parent: windows.MirrorWindow) {
@@ -57,7 +59,7 @@ function attach(source: MirrorSource, parent: windows.MirrorWindow) {
     label: () => {
       if (!tile.contents.isDestroyed())
         tile.contents.send('mergedMirrorLabel', source.heading, toolInset, header,
-          sortedTiles().indexOf(tile) + 1, tiles.size, revision)
+          sortedTiles().indexOf(tile) + 1, tiles.size, revision, layout)
     },
     enterFullscreen: () => {
       fullscreenTile = tile
@@ -141,6 +143,13 @@ export function requestMergedPane(event: IpcMainInvokeEvent, request: MergedPane
   const from = ordered.findIndex(t => t.contents === event.sender)
   if (from < 0) return
   const tile = ordered[from]
+  if (request.action === 'layout') {
+    if (request.layout === 'row' || request.layout === 'column' || request.layout === 'grid') {
+      layout = request.layout
+      sync(false, true)
+    }
+    return
+  }
   let to: number
   if (request.action === 'move' && (request.delta === -1 || request.delta === 1)) {
     to = from + request.delta
@@ -152,7 +161,7 @@ export function requestMergedPane(event: IpcMainInvokeEvent, request: MergedPane
     if (x < 0 || y < 0) return
     to = ordered.findIndex(other => {
       const r = other.view.getBounds()
-      return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
+      return x >= r.x && x < r.x + r.width && y >= r.y + (host?.presentation ? 0 : toolInset) && y < r.y + r.height
     })
   } else return
   if (to === from || to < 0 || to >= ordered.length) return
@@ -172,31 +181,13 @@ function position() {
   const [width, height] = (host.presentation ?? host).getContentSize()
   const inset = host.presentation ? 0 : toolInset
   const sorted = sortedTiles()
-  const total = sorted.reduce((sum, tile) => sum + ratio(tile), 0)
-  const available = Math.max(1, width - (sorted.length - 1) * gap)
-  // A landscape neighbour must not squeeze another view's exit controls out.
-  const minimum = host.presentation && sorted.some(tile => available * ratio(tile) / total < minimumFrameTileWidth)
-    ? Math.min(minimumFrameTileWidth, available / sorted.length) : 0
-  const extra = available - minimum * sorted.length
-  let sum = 0
-  const edge = (count: number) => Math.round(minimum * count + extra * sum / total)
+  if (!sorted.length) return
+  const rects = paneGeometry(layout, sorted.map(ratio), inset).rectangles(width, height)
   sorted.forEach((tile, i) => {
     if (tile.contents.isDestroyed()) return
-    const left = edge(i)
-    sum += ratio(tile)
     const visible = !fullscreenTile || fullscreenTile === tile
     tile.view.setVisible(visible)
-    if (visible)
-      tile.view.setBounds(
-        fullscreenTile
-          ? { x: 0, y: 0, width, height }
-          : {
-              x: i * gap + left,
-              y: -inset,
-              width: Math.max(1, edge(i + 1) - left),
-              height: Math.max(1, height) + inset,
-            },
-      )
+    if (visible) tile.view.setBounds(fullscreenTile ? { x: 0, y: 0, width, height } : rects[i])
   })
 }
 
@@ -218,17 +209,26 @@ function sync(initial = false, keepBounds = false) {
     return
   }
   const sorted = sortedTiles()
-  const key = sorted
+  const key = layout + ':' + sorted
     .map((tile) => [tile.source.window.id, ratio(tile)].join('/'))
     .join(',')
   if (key === layoutKey) return
   layoutKey = key
   revision++
   for (const tile of sorted) tile.label()
-  if (!keepBounds && !host.presentation && !host.isFullScreen() && !host.isMaximized()) {
-    const frame = host.getBounds(),
-      content = host.getContentBounds()
-    const area = screen.getDisplayMatching(frame).workArea
+  const current = host.presentation ?? host
+  const frame = current.getBounds(), content = current.getContentBounds()
+  const area = screen.getDisplayMatching(frame).workArea
+  // Keep the normal host's constraints current even when its views live in a
+  // borderless presentation. Restoring or resizing must honor the new rows.
+  const dimensions = paneGeometry(layout, sorted.map(ratio), toolInset)
+  const normal = host.getBounds(), inner = host.getContentBounds()
+  const minWidth = Math.min(area.width, Math.max(320, dimensions.minimumWidth + normal.width - inner.width))
+  const minHeight = Math.min(area.height, Math.max(200, dimensions.minimumHeight + normal.height - inner.height))
+  if (current !== host) host.setMinimumSize(minWidth, minHeight)
+  current.setMinimumSize(minWidth, minHeight)
+  let width = frame.width, height = frame.height
+  if (layout === 'row' && !keepBounds && !host.presentation) {
     const total = sorted.reduce((sum, tile) => sum + ratio(tile), 0)
     const horizontal =
       frame.width - content.width + (sorted.length - 1) * gap
@@ -241,10 +241,13 @@ function sync(initial = false, keepBounds = false) {
         (area.height - vertical) * total,
       ),
     )
-    const width = Math.round(picture + horizontal),
-      height = Math.round(picture / total + vertical)
-    host.setMinimumSize(Math.min(320, width), Math.min(200, height))
-    host.setBounds({
+    width = Math.max(minWidth, Math.round(picture + horizontal))
+    height = Math.round((width - horizontal) / total + vertical)
+  }
+  if (!current.isFullScreen() && !current.isMaximized()) {
+    width = Math.max(minWidth, Math.min(area.width, width))
+    height = Math.max(minHeight, Math.min(area.height, height))
+    current.setBounds({
       x: Math.max(area.x, Math.min(frame.x, area.x + area.width - width)),
       y: Math.max(area.y, Math.min(frame.y, area.y + area.height - height)),
       width,
@@ -297,6 +300,7 @@ function detachAll(parent: windows.MirrorWindow) {
   host = undefined
   for (const tile of tiles.values()) release(tile)
   manualOrder = undefined
+  layout = 'row'
   layoutKey = ''
 }
 

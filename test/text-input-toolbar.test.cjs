@@ -96,10 +96,11 @@ async function fixture(
         './Toolbar.module.scss': {}, 'common/util': { t: key => key },
       }),
       './MirrorToolsPanel': load('src/renderer/screencast/components/MirrorToolsPanel.tsx', {
+        'common/util': { t: key => key },
         './MirrorOpacityControl': () => null,
         './MirrorFrameControl': () => null,
         './Toolbar.module.scss': {}, '@scrcpy-plus/ui-toolbar/react': widgets,
-      }, {}, true),
+      }, { document, MutationObserver: window.MutationObserver }, true),
       './Toolbar.module.scss': {},
       'common/util': { t: (key) => key },
       '@scrcpy-plus/ui-toolbar/react': widgets,

@@ -169,6 +169,33 @@ test('clamps a released pointer to the last valid device pixel', async () => {
   ])
 })
 
+test('only the painted Harmony frame can start a drag in a mixed-orientation pane', async () => {
+  const f = await fixture({ width: 1080, height: 2160 })
+  f.canvas.getBoundingClientRect = () => ({ x: 10, y: 20, width: 200, height: 200 })
+  for (const portrait of [true, false]) {
+    f.context.testImage = portrait
+      ? { naturalWidth: 270, naturalHeight: 540 } : { naturalWidth: 540, naturalHeight: 270 }
+    f.context.main.getDisplaySize = async () => portrait
+      ? { width: 1080, height: 2160 } : { width: 2160, height: 1080 }
+    await f.draw()
+    for (const [x, y] of portrait ? [[59, 120], [160, 120]] : [[110, 69], [110, 170]]) {
+      f.pointer('pointerdown', x, y)
+      f.pointer('pointermove', 110, 120)
+      f.pointer('pointerup', 110, 120)
+    }
+    assert.deepEqual(f.calls, [])
+    f.pointer('pointerdown', 110, 120)
+    f.pointer('pointerup', 200, 210)
+    const [width, height] = portrait ? [1080, 2160] : [2160, 1080]
+    const [x, y] = portrait ? [1079, 2052] : [2052, 1079]
+    assert.deepEqual(f.calls.splice(0), [
+      ['down', 'device', width / 2, height / 2],
+      ['move', 'device', x, y],
+      ['up', 'device', x, y],
+    ])
+  }
+})
+
 test('a fast drag delivers its final move before release and a cancelled drag releases only once', async () => {
   const f = await fixture()
   await f.draw()

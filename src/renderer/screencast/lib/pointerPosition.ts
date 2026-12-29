@@ -4,28 +4,22 @@ function positiveLength(value: number) {
   return Number.isFinite(value) && value > 0
 }
 
-function devicePixel(offset: number, length: number, pixels: number) {
-  const fraction = Math.max(0, Math.min(1, offset / length))
-  return Math.min(pixels - 1, Math.round(fraction * pixels))
-}
-
-export function pointerPosition(
+// CSS object-fit: contain. Only an existing gesture may run past a frame edge.
+export function framePoint(
   canvas: HTMLCanvasElement,
-  display: { width: number; height: number } | null | undefined,
-  event: Pick<PointerEvent, 'clientX' | 'clientY'>
+  event: Pick<PointerEvent, 'clientX' | 'clientY'>,
+  clamp = false,
 ) {
   if (
-    !display ||
-    !Number.isInteger(display.width) || display.width < 1 ||
-    !Number.isInteger(display.height) || display.height < 1 ||
     !positiveLength(canvas.width) || !positiveLength(canvas.height) ||
     !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)
   ) return null
 
   const box = canvas.getBoundingClientRect()
+  const originX = box.x ?? box.left, originY = box.y ?? box.top
   if (
     !positiveLength(box.width) || !positiveLength(box.height) ||
-    !Number.isFinite(box.x) || !Number.isFinite(box.y)
+    !Number.isFinite(originX) || !Number.isFinite(originY)
   ) return null
 
   // Keep the fitting axis exact, including the full box width for equal aspects.
@@ -36,11 +30,29 @@ export function pointerPosition(
   } else {
     height = width * (canvas.height / canvas.width)
   }
-  const left = box.x + (box.width - width) / 2
-  const top = box.y + (box.height - height) / 2
+  const left = originX + (box.width - width) / 2
+  const top = originY + (box.height - height) / 2
+  const x = (event.clientX - left) / width
+  const y = (event.clientY - top) / height
+  if (!clamp && (x < 0 || x >= 1 || y < 0 || y >= 1)) return null
+  return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) }
+}
 
+export function pointerPosition(
+  canvas: HTMLCanvasElement,
+  display: { width: number; height: number } | null | undefined,
+  event: Pick<PointerEvent, 'clientX' | 'clientY'>,
+  clamp = true,
+) {
+  if (
+    !display ||
+    !Number.isInteger(display.width) || display.width < 1 ||
+    !Number.isInteger(display.height) || display.height < 1
+  ) return null
+  const point = framePoint(canvas, event, clamp)
+  if (!point) return null
   return {
-    pointerX: devicePixel(event.clientX - left, width, display.width),
-    pointerY: devicePixel(event.clientY - top, height, display.height),
+    pointerX: Math.min(display.width - 1, Math.round(point.x * display.width)),
+    pointerY: Math.min(display.height - 1, Math.round(point.y * display.height)),
   }
 }
