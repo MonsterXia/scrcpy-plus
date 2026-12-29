@@ -284,6 +284,54 @@ test('touch reviews use the supplied scale, stay separate from layout decisions 
   assert.ok(element('[data-inspect-kind="unknownSize"]'))
 })
 
+test('a language pair needs page confirmation, keeps manual matches separate and expires on reconnection', async t => {
+  const f = await fixture(t)
+  const page = (text, id) => `<Layout bounds="[0,0][100,200]" pageId="${id}">
+    <Text inspectorKey="title" text="${text}" bounds="[10,10][90,30]"/>
+    <Text password="true" text="NOT-FOR-REVIEW" bounds="[10,50][90,70]"/>
+  </Layout>`
+  const get = attr => f.host.querySelector('[data-local-' + attr + ']')
+  const choose = (attr, value) => act(async () => {
+    get(attr).value = value
+    get(attr).dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  await complete(f, page('Continue', 'cart'))
+  await f.click('inspectTitle')
+  await f.click('localCompare')
+  await f.click('localPinEn')
+  assert.equal(get('confirm'), null)
+  await f.click('close')
+  await f.click('refresh')
+  await complete(f, page('继续…', 'checkout'))
+  await f.click('inspectTitle')
+  assert.match(f.host.querySelector('[role="alert"]').textContent, /localConflict/)
+  assert.equal(get('result'), null)
+  await f.click('localConfirm')
+  assert.equal(get('second').value, '-1')
+  assert.doesNotMatch(f.host.querySelector('[data-inspection]').textContent, /NOT-FOR-REVIEW/)
+  await choose('second', '0')
+  assert.equal(get('decision'), null)
+  await f.click('localMatch')
+  assert.equal(get('change').dataset.localChange, 'truncation')
+  await choose('decision', 'ignored')
+  await f.click('inspectGeometry')
+  assert.equal(f.host.querySelector('[data-inspect-decision]').value, 'pending')
+  await f.click('localCompare')
+  assert.equal(get('decision').value, 'ignored')
+  await f.click('localRelease')
+  assert.equal(get('decision'), null)
+  await choose('second', '0')
+  await f.click('localMatch')
+  assert.equal(get('decision').value, 'pending')
+  await act(async () => runInAction(() => { f.store.toolDevice.connectionGeneration = 7 }))
+  await complete(f, page('继续', 'cart'))
+  await f.click('inspectTitle')
+  await f.click('localCompare')
+  assert.ok(get('pin'))
+  assert.equal(get('confirm'), null)
+  assert.deepEqual([f.saves, f.copied, f.downloaded, f.captures.length, f.dumps.length], [[], [], [], 6, 3])
+})
+
 test('mismatched screen geometry is refused even after two identical screenshot reads', async t => {
   const f = await fixture(t)
   await complete(f, '<Layout bounds="[0,0][200,100]"><Node text="Private…" bounds="[8,5][20,20]"/></Layout>')

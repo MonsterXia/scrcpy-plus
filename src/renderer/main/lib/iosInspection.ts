@@ -8,6 +8,7 @@ export function iosInspection(snapshot: IosWdaSnapshot) {
   const { screenWidth: width, screenHeight: height, elements } = snapshot
   const doc = new DOMImplementation().createDocument(null, 'Screen', null)
   const root = doc.documentElement!
+  if (Number.isFinite(snapshot.rotation)) root.setAttribute('rotation', String(snapshot.rotation))
   const rows = new Map<Element, number>()
   const parents = [root]
   if (!elements?.length || elements.length > 10000 ||

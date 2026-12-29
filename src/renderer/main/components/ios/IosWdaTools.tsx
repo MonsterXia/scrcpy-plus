@@ -12,7 +12,7 @@ import Style from './IosWdaTools.module.scss'
 type Props = { deviceKey: string; panel: IosWdaPanel; generation?: number }
 
 export default function IosWdaTools(props: Props) {
-  return <SnapshotPanel key={props.deviceKey + props.panel} {...props} />
+  return <SnapshotPanel key={JSON.stringify([props.deviceKey, props.panel, props.generation])} {...props} />
 }
 
 const SnapshotPanel = observer(function SnapshotPanel({ deviceKey, panel, generation }: Props) {

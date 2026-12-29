@@ -62,6 +62,37 @@ for (const locale of locales) {
   })
 }
 
+test('iOS layout drops the pinned language when the same key has a new connection', async () => {
+  const frames = []
+  const View = load('src/renderer/main/components/ios/IosWdaTools.tsx', {
+    'common/util': { t: key => key }, '../common/loading': { PanelLoading: () => null },
+  }, { main: {
+    iosWdaSnapshot: async (_key, _panel, _id, generation) => {
+      frames.push(generation)
+      return { png: 'aGVsbG8=', width: 800, height: 1200, screenWidth: 400, screenHeight: 600, elements: [
+        { type: 'Application', depth: 0, rect: { x: 0, y: 0, width: 400, height: 600 } },
+        { label: 'Continue', type: 'Button', depth: 1, rect: { x: 10, y: 20, width: 100, height: 48 } },
+      ] }
+    },
+  }, crypto: { randomUUID } }).default
+  const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+  const click = attr => act(async () => host.querySelector('[' + attr + ']').click())
+  try {
+    for (const generation of [2, 3]) {
+      await act(async () => root.render(React.createElement(View, { deviceKey: 'ios:A', panel: 'layout', generation })))
+      await click('data-layout-inspect')
+      await click('data-inspect-localization')
+      await click('data-local-pin="en"')
+      assert.ok(host.querySelector('[data-local-clear]'))
+      assert.equal(host.querySelector('[data-local-confirm]'), null)
+    }
+    assert.deepEqual(frames, [2, 3])
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+  }
+})
+
 test('iOS uses screen points and preserves each row for the local inspection overlay', () => {
   const { iosInspection } = load('src/renderer/main/lib/iosInspection.ts')
   const { inspectLayout } = load('src/renderer/main/lib/layoutInspection.ts')
@@ -73,7 +104,8 @@ test('iOS uses screen points and preserves each row for the local inspection ove
       { type: 'SecureTextField', depth: 1, label: 'Private…', rect: { x: 10, y: 120, width: 100, height: 30 } },
     ],
   }
-  const { doc, image, rows } = iosInspection(snapshot)
+  const { doc, image, rows } = iosInspection({ ...snapshot, rotation: 180 })
+  assert.equal(doc.documentElement.getAttribute('rotation'), '180')
   const report = inspectLayout(doc, image)
   assert.equal(report.findings.length, 1)
   assert.equal(report.findings[0].box[0], 10.5)

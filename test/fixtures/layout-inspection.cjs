@@ -28,6 +28,29 @@ const xml = `<hierarchy rotation="0">
   </node>
 </hierarchy>`
 
+function order(locale) {
+  const zh = locale === 'zh'
+  const app = 'package="org.example.store"'
+  return `<hierarchy rotation="0">
+    <node class="android.widget.FrameLayout" ${app} bounds="[0,0][720,1280]">
+      <node class="android.widget.Button" ${app} resource-id="org.example.store:id/place_order"
+        clickable="true" text="${zh ? '提交订单' : 'Place your order'}" clipped="${!zh}"
+        bounds="${zh ? '[40,100][220,200]' : '[60,100][240,200]'}"/>
+      <node class="android.widget.LinearLayout" ${app} bounds="[40,300][600,400]">
+        <node class="android.widget.TextView" ${app} resource-id="org.example.store:id/instructions"
+          text="${zh ? '请核实收货地址和配送时间，&#10;提交订单后无法再修改。' : 'Verify the delivery details.'}"
+          lineCount="${zh ? 2 : 1}" bounds="${zh ? '[60,310][580,440]' : '[60,310][580,390]'}"/>
+      </node>
+      <node class="android.widget.TextView" ${app} resource-id="org.example.store:id/title"
+        text="${zh ? '订单' : 'Order summary'}" bounds="[40,20][600,80]"/>
+      <node class="android.widget.TextView" ${app} text="${zh ? '暂无优惠' : 'No discounts'}"
+        bounds="${zh ? '[40,500][440,580]' : '[90,500][490,580]'}"/>
+      <node class="android.widget.TextView" ${app} resource-id="org.example.store:id/delivery"
+        text="${zh ? '免运费' : 'Free shipping'}" bounds="[230,100][600,200]"/>
+    </node>
+  </hierarchy>`
+}
+
 // Draw the same XML into a detached canvas in an isolated world. No host pixels.
 function screenshots(source) {
   const doc = new DOMParser().parseFromString(source, 'application/xml')
@@ -55,7 +78,7 @@ function screenshots(source) {
       ctx.fillStyle = button ? (text === 'Confirm' ? '#215cc6' : '#46536b') : '#ffffff'
       ctx.fillRect(x, y, w, h)
     }
-    if (node.hasAttribute('clipped') || node.hasAttribute('scrollable')) {
+    if (node.getAttribute('clipped') === 'true' || node.hasAttribute('scrollable')) {
       ctx.beginPath()
       ctx.rect(x, y, w, h)
       ctx.clip()
@@ -71,7 +94,9 @@ function screenshots(source) {
       ctx.fillStyle = label ? '#fff' : '#1a2741'
       ctx.font = label ? 'bold 30px sans-serif' : '28px sans-serif'
       ctx.textAlign = label ? 'center' : 'left'
-      ctx.fillText(text, label ? x + w / 2 : x, y + h / 2)
+      const lines = text.split('\n')
+      lines.forEach((line, i) => ctx.fillText(line, label ? x + w / 2 : x,
+        y + h / 2 + (i - (lines.length - 1) / 2) * 42))
     }
     for (const child of node.children) draw(child)
     ctx.restore()
@@ -85,8 +110,10 @@ function screenshots(source) {
 }
 
 function simulate(audit) {
-  let images
+  const pages = [xml, xml, xml, order('zh'), order('en')]
+  const images = new Map()
   let reads = 0
+  const source = () => pages[Math.floor(reads / 2)]
   audit.externalRequests = 0
   return {
     'android:selectTools'(event, key) {
@@ -102,18 +129,20 @@ function simulate(audit) {
     },
     async 'android:screencap'(event, key) {
       assert.equal(key, pixel)
-      images ??= await event.sender.executeJavaScriptInIsolatedWorld(1001, [{
-        code: '(' + screenshots + ')(' + JSON.stringify(xml) + ')',
-      }])
+      const page = source()
+      assert.ok(page, 'unexpected layout capture')
+      if (!images.has(page)) images.set(page, await event.sender.executeJavaScriptInIsolatedWorld(1001, [{
+        code: '(' + screenshots + ')(' + JSON.stringify(page) + ')',
+      }]))
       // The third capture changes between the hierarchy and verification reads.
       const changed = ++reads === 6
       audit.commands.push([changed ? 'changed' : 'screen', key])
-      return images[Number(changed)]
+      return images.get(page)[Number(changed)]
     },
     'android:dumpWindowHierarchy'(_, key) {
       assert.equal(key, pixel)
       audit.commands.push(['hierarchy', key])
-      return xml
+      return source()
     },
   }
 }
@@ -274,6 +303,100 @@ async function drive({ page, act, capture, audit, disk, waitFor }) {
   assert.doesNotMatch(JSON.stringify([await disk('main'), await disk('settings')]),
     /order_description|Long address|data:image|rather long description|action_menu/)
   await capture('layout-changed-zh', { externalRequests })
+
+  await compareLanguages({ layout, dialog, refresh, enter, act, dismiss, language, capture })
+  const final = await audit()
+  assert.deepEqual(final.commands.slice(commands.length), [
+    ['screen', pixel], ['hierarchy', pixel], ['screen', pixel],
+    ['screen', pixel], ['hierarchy', pixel], ['screen', pixel],
+  ])
+  assert.equal(final.externalRequests, 0)
+  assert.doesNotMatch(JSON.stringify([await disk('main'), await disk('settings')]),
+    /org\.example\.store|Place your order|提交订单|data:image/)
+}
+
+async function compareLanguages({ layout, dialog, refresh, enter, act, dismiss, language, capture }) {
+  const localization = dialog.locator('[data-inspect-localization]')
+  const pin = dialog.locator('[data-local-pin="zh"]')
+  const first = dialog.locator('[data-local-first]')
+  const second = dialog.locator('[data-local-second]')
+  const result = dialog.locator('[data-local-result]')
+  const review = dialog.locator('[data-local-decision]')
+  const changes = () => result.locator('[data-local-change]').evaluateAll(elements =>
+    elements.map(el => el.dataset.localChange).sort())
+  const regions = () => dialog.locator('[data-local-region]').evaluateAll(elements =>
+    elements.map(el => ['x', 'y', 'width', 'height'].map(name => Number(el.getAttribute(name)))))
+  await act(refresh)
+  await act(enter)
+  await act(localization)
+  await act(pin)
+  await dismiss()
+  await act(refresh)
+  await act(enter)
+  assert.equal(await localization.getAttribute('aria-pressed'), 'true')
+  assert.equal(await localization.innerText(), '中英文对照')
+  assert.equal(await result.count(), 0)
+  await act(dialog.locator('[data-local-confirm]'))
+  assert.equal(await first.inputValue(), '0')
+  assert.equal(await second.inputValue(), '0')
+  assert.ok(await dialog.locator('svg image').evaluateAll(images =>
+    images.length === 2 && images[0].href.baseVal !== images[1].href.baseVal))
+  const buttonChanges = ['overlap', 'position', 'truncation']
+  assert.deepEqual(await changes(), buttonChanges)
+  assert.deepEqual(await regions(), [[40, 100, 180, 100], [60, 100, 180, 100]])
+  await act(review, 'selectOption', 'reviewed')
+  assert.deepEqual(await changes(), buttonChanges)
+  await act(first, 'selectOption', '1')
+  assert.equal(await second.inputValue(), '1')
+  assert.deepEqual(await regions(), [[60, 310, 520, 130], [60, 310, 520, 80]])
+  const instructions = await changes()
+  assert.deepEqual(instructions, ['overflow', 'position', 'wrap'])
+  assert.match(await result.innerText(), /唯一标识配对/)
+  assert.equal(await review.inputValue(), 'pending')
+  await capture('layout-local-zh', { instructions })
+  await dismiss()
+
+  await language('en-US', 'light')
+  await act(enter)
+  assert.equal(await localization.innerText(), 'Chinese and English')
+  assert.equal(await first.inputValue(), '1')
+  // A longer translation inside unchanged bounds is not a clipping signal.
+  await act(first, 'selectOption', '2')
+  assert.equal(await second.inputValue(), '2')
+  assert.deepEqual(await changes(), [])
+  assert.match(await result.innerText(), /No change in the available layout signals/)
+  assert.deepEqual(await regions(), [[40, 20, 560, 60], [40, 20, 560, 60]])
+  // Without a stable ID, selecting a candidate still requires explicit
+  // confirmation before it can be reviewed or located.
+  await act(first, 'selectOption', '3')
+  const match = dialog.locator('[data-local-match]')
+  assert.equal(await second.inputValue(), '-1')
+  assert.ok(await match.isDisabled())
+  assert.ok(await second.locator('option[value="0"]').isDisabled())
+  await act(second, 'selectOption', '3')
+  assert.equal(await review.count(), 0)
+  assert.deepEqual(await changes(), [])
+  assert.equal(await dialog.locator('[data-inspect-locate]').count(), 0)
+  await act(match)
+  assert.deepEqual(await changes(), ['position'])
+  assert.match(await result.innerText(), /Matched by hand/)
+  assert.deepEqual(await regions(), [[40, 500, 400, 80], [90, 500, 400, 80]])
+  await act(review, 'selectOption', 'ignored')
+  assert.deepEqual(await changes(), ['position'])
+  await act(first, 'selectOption', '0')
+  assert.equal(await review.inputValue(), 'reviewed')
+  assert.deepEqual(await changes(), buttonChanges)
+  await capture('layout-local-en', { buttonChanges })
+  await act(dialog.locator('[data-inspect-locate]'))
+  await dialog.waitFor({ state: 'detached' })
+  await layout.getByRole('tree').locator('[aria-selected="true"]').filter({ hasText: 'place_order' }).waitFor()
+  await act(enter)
+  await act(first, 'selectOption', '3')
+  assert.equal(await review.inputValue(), 'ignored')
+  await act(dialog.locator('[data-local-clear]'))
+  await pin.waitFor()
+  assert.equal(await result.count(), 0)
+  await dismiss()
 }
 
 module.exports = { simulate, drive }
