@@ -66,7 +66,7 @@ export class IosVideo {
     this.captureId = capture.id; this.allocation.settled()
     if (capture.codec !== 'h264' || capture.framing !== 'scrcpy' || !Number.isInteger(capture.port) || capture.port < 1 || capture.port > 65535) throw new Error('Invalid iOS video endpoint')
     this.abort.signal.throwIfAborted()
-    const socket = await connectIos(this.client.udid, capture.port, this.abort.signal)
+    const socket = await connectIos(this.client.udid, capture.port, this.abort.signal, this.client.startupGeneration)
     this.socket = socket
     if (this.closed) { socket.destroy(); throw new Error('iOS video closed') }
     void this.firstFrame.promise.catch(() => {})

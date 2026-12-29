@@ -56,6 +56,7 @@ interface Session {
   starting?: Promise<void>
   stopping?: Promise<void>
   initialLoadFailed?: boolean
+  existingWdaOnly?: boolean
   usbMissing?: boolean
   reconnectPending?: boolean
   videoRequested?: boolean
@@ -74,6 +75,11 @@ interface Session {
 // from discovery, a late backend event or a queued renderer request.
 function inUse(session: Session) {
   return !session.info.cleanupOnly && !session.window.isDestroyed() && session.automation?.inUse?.() !== false
+}
+function startupIphone(target: ITarget, targets: ITarget[]) {
+  return target.platform === 'ios' && target.transport === 'usb' && target.state === 'ready' &&
+    !!target.connectionId && Number.isSafeInteger(target.connectionGeneration) && target.connectionGeneration! > 0 &&
+    !!deviceId(target, targets)
 }
 function presentedIosRevision(session: Session) {
   const display = session.iosDisplay
@@ -266,22 +272,29 @@ class NativeMirrors {
       if (session.target.platform !== 'ios' || session.target.transport !== 'usb' || !inUse(session)) return
       const target = devices.get(session.info.deviceKey)
       const state = target?.state
+      if (session.existingWdaOnly) {
+        const verified = target && startupIphone(target, targets) ? target : undefined
+        if (verified && verified.connectionGeneration === session.target.connectionGeneration && !session.usbMissing) return
+        // Retire the original USB lifetime permanently. A later verified
+        // replacement is available to an explicit retry, never to discovery.
+        session.nextIosTarget = verified
+      }
       // USB still lists the phone. Its active WDA transport can outlive a
       // failed lockdown metadata read, but do not start a new session yet.
-      if (state === 'unavailable') return
-      const missing = state !== 'ready'
+      if (state === 'unavailable' && !session.existingWdaOnly) return
+      const missing = state !== 'ready' || !!session.existingWdaOnly
       const removed = missing && !session.usbMissing
       session.usbMissing = missing
       if (removed) {
         for (const call of session.setupCalls) call.abort(Error('cancelled'))
-        session.reconnectPending = true
+        session.reconnectPending = !session.existingWdaOnly
         this.state(session, 'disconnected'); session.gate.reset()
         const backend = session.backend
         // Stop the transport even if a previous discovery is still enabling video.
         // Its finalizer must not release the reservation for this unplug cleanup.
         return this.trackRecovery(session, Promise.allSettled([session.recovery, backend?.close()]).then(async () => {
           if (!inUse(session)) return
-          session.reconnectPending = true
+          session.reconnectPending = !session.existingWdaOnly
           if (session.info.state !== 'disconnected') this.state(session, 'disconnected')
           if (session.backend !== backend) await session.backend?.close()
         }))
@@ -316,7 +329,7 @@ class NativeMirrors {
     if (session && !session.usbMissing && inUse(session) && session.target.connectionGeneration === generation)
       return { ...session.info }
   }
-  async start(target: ITarget, gui = true, screenshotsOnly = false) {
+  async start(target: ITarget, gui = true, screenshotsOnly = false, existingWdaOnly = false) {
     if (this.disposed) throw new Error('Mirrors closed')
     if (target.platform !== 'android' && !(target.platform === 'ios' && target.transport === 'usb')) {
       throw new Error('Unsupported mirror transport')
@@ -327,6 +340,9 @@ class NativeMirrors {
         key !== 'android:wireless:' + target.connectionId || !Number.isSafeInteger(target.androidAttachment) ||
         !target.androidAttachment || target.androidAttachment < 0)) throw Error('Wireless connection unavailable')
     const existing = [...this.sessions.values()].find(session => session.info.deviceKey === key)
+    const automaticIos = existingWdaOnly && target.platform === 'ios'
+    if (automaticIos && (existing || this.snapshots.has(key) || !startupIphone(target, [target])))
+      throw Error('iOS startup target unavailable')
     if (existing) {
       if (existing.androidWait) throw Error('Waiting for Android USB')
       if (wireless || existing.info.wireless) throw Error('Wireless mirror already open')
@@ -345,7 +361,10 @@ class NativeMirrors {
         } else if (existing.automation) existing.automation.guiOpened()
         else existing.window.focus()
       }
-      if (existing.ready && ['error', 'disconnected'].includes(existing.info.state)) await this.open(existing)
+      if (existing.ready && ['error', 'disconnected'].includes(existing.info.state)) {
+        if (existing.existingWdaOnly && gui) await this.manualIosRetry(existing)
+        else await this.open(existing)
+      }
       return
     }
     this.init()
@@ -362,6 +381,7 @@ class NativeMirrors {
         Array.from(this.sessions.values(), session => session.target.mirrorTitle)),
       window: win, contents, gui, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(),
       drawRequests: new Map(),
+      existingWdaOnly: automaticIos,
       restoreMode: gui && !screenshotsOnly && !wireless,
       nextIosTarget: target.platform === 'ios' ? target : undefined,
       videoRequested: !screenshotsOnly && target.platform === 'ios' && target.transport === 'usb' }
@@ -473,7 +493,7 @@ class NativeMirrors {
         quality.requested !== quality.working) quality.failure ??= 'startup'
     }
     if (value === 'connected') session.hasConnected = true
-    if (session.hasConnected && session.target.platform === 'ios' && session.target.transport === 'usb' &&
+    if (!session.existingWdaOnly && session.hasConnected && session.target.platform === 'ios' && session.target.transport === 'usb' &&
       (value === 'disconnected' || value === 'error')) {
       session.reconnectPending = value !== 'error' || !['ios-wda-busy','ios-wda-stalled'].includes(session.info.connectionIssue || '')
     }
@@ -506,8 +526,19 @@ class NativeMirrors {
       console.warn('ReplayKit returned to screenshot mode:', error instanceof Error ? error.message : 'unknown')
     }
   }
+  private async manualIosRetry(session: Session) {
+    if (session.recovery) await session.recovery
+    if (!inUse(session) || (session.usbMissing && !session.nextIosTarget)) throw Error('Mirror device unavailable')
+    if (session.starting) return session.starting
+    session.existingWdaOnly = false
+    session.usbMissing = false
+    session.reconnectPending = false
+    return this.open(session)
+  }
   private open(session: Session, preset?: AndroidPreset): Promise<void> {
     if (!inUse(session) || session.usbMissing) return Promise.reject(new Error('Mirror device unavailable'))
+    if (session.existingWdaOnly && ['error', 'disconnected'].includes(session.info.state))
+      return Promise.reject(new Error('Manual iOS retry required'))
     if (session.manualSetup) return Promise.reject(new Error('iOS setup in progress'))
     if (session.starting) return session.starting
     if (preset && session.info.quality) {
@@ -517,7 +548,11 @@ class NativeMirrors {
     session.firstOpen.resolve()
     let backend: AndroidMirror | IosMirror | undefined = session.backend
     session.starting = (async () => {
-      if (session.target.platform === 'ios' && session.target.transport === 'usb') {
+      if (session.existingWdaOnly) {
+        // Only the WDA client's atomic free-session claim is allowed. No
+        // provisioning manager, Runner recovery or snapshot takeover here.
+        if (session.backend || this.snapshots.has(session.target.key)) throw Error('iOS startup target busy')
+      } else if (session.target.platform === 'ios' && session.target.transport === 'usb') {
         const call = new AbortController(); session.setupCalls.add(call)
         try {
           // Keep the mirror window and setup guidance accessible while a previous
@@ -556,13 +591,15 @@ class NativeMirrors {
         if (!canRememberMirrorPreference(session.target)) session.info.preferenceStatus = 'temporary'
       }
       const proposed = session.pendingQuality
-      backend = session.target.platform === 'android' ? new AndroidMirror(session.target, session.info.quality?.requested) : new IosMirror(session.target)
+      backend = session.target.platform === 'android' ? new AndroidMirror(session.target, session.info.quality?.requested)
+        : new IosMirror(session.target, session.existingWdaOnly)
       session.videoRetriesLeft = session.hasConnected || session.lastRunnerRecovery ? 3 : undefined
       session.backend = backend
       if (backend instanceof IosMirror) session.info.videoMode = session.videoRequested ? 'video-starting' : 'screenshot'
       this.state(session, 'starting')
       await backend.start(frame => {
         if (!session.ready || !inUse(session) || session.usbMissing || session.backend !== backend) return
+        if (session.existingWdaOnly && ['error', 'disconnected'].includes(session.info.state)) return
         session.recording?.frame(frame)
         const revision = backend instanceof IosMirror ? backend.inputRevision : undefined
         // If a turn reversed during video, resume the decoder on a keyframe.
@@ -585,6 +622,7 @@ class NativeMirrors {
         }
       }, (value: string, failure?: 'timeout') => {
         if (session.usbMissing || session.backend !== backend) return
+        if (session.existingWdaOnly && ['error', 'disconnected'].includes(session.info.state)) return
         // Only a painted frame from the backend opened for this choice can commit it.
         if (proposed && proposed === session.pendingQuality && value === 'connected' && session.ready && inUse(session)) {
           session.info.preferenceStatus = writeMirrorPreference(session.target, proposed)
@@ -592,8 +630,11 @@ class NativeMirrors {
         }
         if (failure && session.info.quality) session.info.quality.failure = failure
         this.state(session, value)
+        // Stop the backend's own observation retries after a lost connection.
+        if (session.existingWdaOnly && (value === 'error' || value === 'disconnected') && backend)
+          this.trackRecovery(session, backend.close())
       }).catch(async error => {
-        if (error?.code === 'IOS_WDA_SESSION_BUSY' && !session.usbMissing && inUse(session)) {
+        if (!session.existingWdaOnly && error?.code === 'IOS_WDA_SESSION_BUSY' && !session.usbMissing && inUse(session)) {
           const call = new AbortController()
           session.setupCalls.add(call)
           try { await inspectContendedIos(session.target.connectionId!, call.signal) }
@@ -601,7 +642,8 @@ class NativeMirrors {
         }
         throw error
       })
-      if (backend instanceof IosMirror && !session.nextIosTarget && session.videoRequested)
+      if (backend instanceof IosMirror && !session.nextIosTarget && session.videoRequested &&
+        (!session.existingWdaOnly || session.info.state === 'running'))
         await this.enableIosVideo(session, backend)
     })().catch(async error => {
       let cleaned = false, cleanupError: unknown
@@ -616,7 +658,8 @@ class NativeMirrors {
         if (session.target.platform === 'android' && /LIBUSB_ERROR_(ACCESS|BUSY)|device is already in use/i.test(message)) {
           session.info.connectionIssue = 'usb-access'
         }
-        if (session.target.platform === 'ios' && session.target.transport === 'usb') {
+        // WDA-specific setup errors open the account/repair dialog automatically.
+        if (!session.existingWdaOnly && session.target.platform === 'ios' && session.target.transport === 'usb') {
           const failure = (cleanupError || error) as { code?: string } | undefined
           session.info.connectionIssue = failure?.code === 'IOS_WDA_STALLED' ? 'ios-wda-stalled'
             : failure?.code === 'IOS_WDA_ALLOCATION_UNKNOWN' ? 'ios-cleanup-unknown'
@@ -631,7 +674,7 @@ class NativeMirrors {
       session.starting = undefined
       // Discovery may replace the phone during start() or video negotiation.
       // Close the old transport before applying the next identity and its mode.
-      if (session.nextIosTarget && !session.usbMissing && !session.manualSetup && inUse(session)) {
+      if (!session.existingWdaOnly && session.nextIosTarget && !session.usbMissing && !session.manualSetup && inUse(session)) {
         this.state(session, 'disconnected')
         session.reconnectPending = false
         return this.open(session)
@@ -940,6 +983,10 @@ class NativeMirrors {
       if (session.info.wireless && (restart || session.starting || session.backend || session.info.state !== 'starting'))
         throw Error('Select the current wireless connection again')
       if (restart && !session.starting) this.state(session, 'disconnected')
+      // Renderer mount sends no argument. Only the retry and repair buttons
+      // pass a boolean, including false for an ordinary user retry.
+      if (session.existingWdaOnly && restart !== undefined && ['error', 'disconnected'].includes(session.info.state))
+        return this.manualIosRetry(session)
       return this.open(session)
     })
     this.registerApkInstallation()

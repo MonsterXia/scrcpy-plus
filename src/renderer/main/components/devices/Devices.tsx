@@ -9,6 +9,7 @@ import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
 import Diagnostics from './Diagnostics'
 import DeviceGroups from './DeviceGroups'
+import MirrorStartup from './MirrorStartup'
 import DeviceLab from './DeviceLab'
 import { deviceLabels, loadProfiles, originalName, type Profile } from './deviceProfiles'
 import ProfileEditor from './ProfileEditor'
@@ -261,6 +262,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
         <div className={Style.rowActions}>
           <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: allDevices.length, running: running.size })}</span>
           {activePanel && <DeviceGroups sessions={sessions} selection={selection} busy={!!busy} run={run} />}
+          {activePanel && <MirrorStartup disabled={!!busy || workflowBusy} />}
           {activePanel && <DeviceLab disabled={!!busy || workflowBusy} />}
           <Diagnostics targets={store.targets} sessions={sessions} active={activePanel}
             errors={store.discoveryErrors} unavailable={store.targetsError} />

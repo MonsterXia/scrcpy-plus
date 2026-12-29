@@ -7,10 +7,14 @@ export interface WdaResponse { value: any; sessionId?: string | null }
 export class WdaRejected extends Error {}
 export class WdaClient {
   private sessionCommands: Promise<unknown> = Promise.resolve()
-  constructor(readonly udid: string) {}
+  constructor(readonly udid: string, readonly startupGeneration?: number) {}
   // One USB socket per request. Neither HTTP redirects nor failed writes are retried.
   async request(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal, timeoutMs = 10000, onDispatch?: () => void, generation?: number): Promise<WdaResponse> {
     if (!/^\/[a-zA-Z0-9_/?=.-]*$/.test(path)) throw new Error('Invalid WDA route')
+    if (this.startupGeneration !== undefined) {
+      if (generation !== undefined && generation !== this.startupGeneration) throw new Error('USB connection changed')
+      generation = this.startupGeneration
+    }
     if (!path.startsWith('/session/')) return this.exchange(method, path, body, signal, timeoutMs, onDispatch, generation)
     // The Runner executes session commands serially. Start the transport timeout
     // when this command can run, so a slow hierarchy does not disconnect a mirror.

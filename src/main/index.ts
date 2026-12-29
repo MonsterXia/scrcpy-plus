@@ -12,7 +12,8 @@ import { attachAutomationLifecycle } from './automation/lifecycle'
 import { createAutomationRuntime } from './automation/runtime'
 import { startAutomationServer } from './automation/server'
 import * as devices from './lib/devices'
-import { getMainStore } from './lib/store'
+import { getMainStore, getMirrorStartupStore } from './lib/store'
+import type { StartupRequest } from 'common/mirrorStartup'
 import { createAndroidLab, disposeAndroidTools, initAndroidTools, refreshAndroidWorkspace } from './lib/devices/androidTools'
 import { initDeviceFiles } from './lib/devices/deviceFiles'
 import { initIosWdaTools } from './lib/devices/ios-wda-tools-ipc'
@@ -33,7 +34,8 @@ import { initMirrorFrame } from './window/mirrorFrame'
 import { requestMergedPane } from './window/mergedMirrors'
 import { initAndroidPlaybackPreferences } from './window/androidPlaybackPreferences'
 import { initMirrorPreferences, readMirrorPreference } from './window/mirrorPreferences'
-import { showWin } from './window/main'
+import { createMirrorStartup } from './window/mirrorStartup'
+import { showWin, workspaceMirrors } from './window/main'
 
 const logger = log('main')
 logger.info('start')
@@ -75,6 +77,9 @@ app.on('ready', () => {
   initHarmonyToolDocument(webContents)
   registerHarmonyToolHandler('sampleHarmonyProcess', createHarmonyProcessSampler(devices.getCurrentDevice))
   registerHarmonyToolHandler('openWirelessMirror', devices.openWirelessMirror)
+  const startup = createMirrorStartup({ ...workspaceMirrors, groups: getMainStore(), store: getMirrorStartupStore(),
+    verifyIos: devices.verifyStartupIos })
+  registerHarmonyToolHandler('mirrorStartup', (owner, request: StartupRequest) => startup.request(request, owner.signal))
   registerWorkspaceShortcuts()
   registerProblemReports()
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
@@ -102,7 +107,7 @@ app.on('ready', () => {
     runtime.iosWorkspace.reconcile(targets)
     reconcileWda(targets)
     runtime.usbPorts.reconcileIos(targets)
-  })
+  }, startup)
 
   initAndroidTools(webContents, devices.getCurrentDevice)
   initMenu()

@@ -7,8 +7,11 @@ import { diagnoseAndroid, discoverAndroid, getAndroidOverview, isCurrentWireless
 import { diagnoseIos, discoverIos, getIosOverview, isCurrentIos } from './ios-usbmux'
 import { nativeMirrors } from '../../window/nativeMirror'
 import * as screencast from '../../window/screencast'
+import type { createMirrorStartup } from '../../window/mirrorStartup'
 
 export const mirrorSessions = nativeMirrors
+type DesktopStartup = Pick<ReturnType<typeof createMirrorStartup>, 'manual' | 'discovered' | 'dispose'>
+let mirrorStartup: DesktopStartup | undefined
 let current = new Map<string, ITarget>()
 // Wireless ADB is an explicit, temporary GUI choice, never a tool or saved target.
 let wireless: ITarget[] = []
@@ -253,17 +256,32 @@ export function getMirrorPreferenceDevice(key: string) {
       mirrorSnapshot.evidence.ownsTarget?.(key) === false) return
   return mirrorSnapshot.targets.get(key)
 }
-export async function startSelected(key: string) {
+export async function verifyStartupIos(target: ITarget) {
+  if (target.platform !== 'ios' || !target.connectionId || !target.connectionGeneration ||
+      !await isCurrentIos(target.key, target.connectionGeneration)) return 'unavailable' as const
+  const { mode, wda } = await inspectIosServices(target.connectionId)
+  if (!await isCurrentIos(target.key, target.connectionGeneration)) return 'unavailable' as const
+  if (mode === 'trustRequired' || mode === 'unchecked') return 'unauthorized' as const
+  if (mode !== 'confirmed' || wda !== 'confirmed') return 'wdaUnavailable' as const
+  return 'ready' as const
+}
+
+export async function startSelected(key: string, automatic = false) {
   if (typeof key !== 'string') throw new Error('Invalid device key')
   const target = current.get(key)
   if (!target) throw new Error('Refresh devices before starting')
+  mirrorStartup?.manual(key)
   if (target.platform === 'harmony') {
     if (target.state !== 'ready') throw new Error('Device requires authorization')
     await screencast.showWin(target)
   }
+  // A saved rule does not authorize ReplayKit's broadcast confirmation.
+  else if (automatic && target.platform === 'ios') await mirrorSessions.start(target, true, true, true)
   else await mirrorSessions.start(target)
 }
-export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targets: ITarget[]) => void) {
+export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targets: ITarget[]) => void,
+  startup?: DesktopStartup) {
+  mirrorStartup = startup
   // A device key may reappear on the replacement daemon. Its old capture and
   // queued input belong to the removed connection, even if the key is equal.
   deviceEvents.on('serverChanged', (port: number) => {
@@ -305,6 +323,9 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
   reconcileTools = onIosDiscovery
   handleEvent('getDevices', async () => {
     const inventory = await getDevices()
+    // Only the desktop inventory drives a saved rule. Internal tool reads
+    // and the periodic iOS renewal scan must never open a window.
+    void startup?.discovered(inventory).catch(() => console.warn('Mirror startup unavailable'))
     return wireless.length ? { ...inventory, wireless } : inventory
   })
   handleEvent('diagnoseDevices', async (platform: string) => {
@@ -338,6 +359,7 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
       target.connectionGeneration !== generation || mirrorSessions.list().some(s => s.deviceKey === key)) {
       throw new Error('Refresh devices before starting')
     }
+    mirrorStartup?.manual(key)
     await mirrorSessions.start(target, true, mode === 'screenshots')
   })
   handleEvent('getDeviceOverview', async (key: string, generation?: number) => {
@@ -355,6 +377,8 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
   handleEvent('getMirrorSessions', () => [...screencast.listSessions(), ...mirrorSessions.list()])
   handleEvent('stopMirrorSession', async (id: string) => {
     if (typeof id !== 'string') throw new Error('Invalid session')
+    const session = [...screencast.listSessions(), ...mirrorSessions.list()].find(item => item.id === id)
+    if (session) mirrorStartup?.manual(session.deviceKey)
     if (!(await screencast.closeSession(id))) await mirrorSessions.stop(id, 'gui')
   })
   const renewal = setInterval(() => {
@@ -367,6 +391,7 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
     event.preventDefault()
     if (stopping) return
     stopping = true
+    startup?.dispose()
     clearInterval(renewal); disposeIosSetup()
     screencast.dispose()
     void Promise.allSettled([mirrorSessions.dispose(), disposeTools?.()]).then(results => {

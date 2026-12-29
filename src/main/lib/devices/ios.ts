@@ -59,9 +59,11 @@ export class IosMirror {
   private videoWork?: Promise<void>
   private frame?: (frame: NativeFrame) => void
   private state?: (state: string) => void
-  constructor(target: ITarget) {
+  constructor(target: ITarget, startup = false) {
     if (target.transport !== 'usb' || !target.connectionId || target.key !== `ios:${target.connectionId}`) throw new Error('Invalid iOS USB target')
-    this.client = new WdaClient(target.connectionId)
+    if (startup && (!Number.isSafeInteger(target.connectionGeneration) || (target.connectionGeneration ?? 0) <= 0))
+      throw new Error('Missing iOS startup connection')
+    this.client = new WdaClient(target.connectionId, startup ? target.connectionGeneration : undefined)
     this.fixedPhoneDisplay = /^iPhone\d+,\d+$/.test(target.model ?? '')
   }
   start(frame: (frame: NativeFrame) => void, state: (state: string) => void) {

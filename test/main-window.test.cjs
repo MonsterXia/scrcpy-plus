@@ -30,7 +30,8 @@ test('workspace routes both mirror backends and keeps its process bindings acros
     },
     './screencast': capture,
     './arrangeMirrors': { arrangeMirrors: (...args) => arrangements.push(args) },
-    './mergedMirrors': { showMergedMirrors: provider => provider(), getMergedArrangement: () => 'arrangement' },
+    './mergedMirrors': { showMergedMirrors: provider => provider(), getMergedArrangement: () => 'arrangement',
+      getMergedMirrorWindow: () => undefined },
     './mirrorLayout': { getMirrorLayout: provider => provider(), focusMirror: (key, provider) => [key, ...provider()],
       applyMirrorLayout: (request, provider, area, paneLayout) => arrangements.push([request, provider(), area, provider, paneLayout]) },
     'share/main/lib/util': { handleEvent(key, fn) { assert.ok(!ipc.has(key)); ipc.set(key, fn) } },
@@ -79,6 +80,10 @@ test('workspace routes both mirror backends and keeps its process bindings acros
     layout: 'merged', paneLayout: 'grid', members: [{ id: 'android/android:a', sessionId: existing.id }],
   })
   assert.equal(arrangements[3][4], 'grid')
+  assert.equal(api.workspaceMirrors.hasMerged(), false)
+  api.workspaceMirrors.layout('merged', [existing.deviceKey])
+  assert.equal(arrangements[4][4], 'row')
+  assert.deepEqual(Array.from(arrangements[4][3]()), [source])
   native.getSources = () => [{ deviceKey: existing.deviceKey, window: { id: 4 } }]
   assert.deepEqual(Array.from(arrangements[2][3]()), [], 'do not absorb later windows with the same key')
   let prevented = 0
