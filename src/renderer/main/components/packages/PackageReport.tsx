@@ -9,15 +9,16 @@ import Style from './PackageAnalysis.module.scss'
 export const bytes = (size: number) => t('pkgBytes', { size: size.toLocaleString() })
 
 const pageSize = 10
-export const Pages = observer(function Pages({ count, item }: {
-  count: number; item: (index: number) => ReactNode
+export const Pages = observer(function Pages({ count, item, change }: {
+  count: number; item: (index: number) => ReactNode; change?: (index: number) => string
 }) {
   const [page, setPage] = useState(0)
   const first = Math.min(page * pageSize, Math.max(0, Math.floor((count - 1) / pageSize) * pageSize))
   const last = Math.min(first + pageSize, count)
-  if (!count) return <p>{t('pkgNoItems')}</p>
+  if (!count) return <p>{t(change ? 'pkgSame' : 'pkgNoItems')}</p>
   return <>
-    <ul>{Array.from({ length: last - first }, (_, i) => <li key={first + i}>{item(first + i)}</li>)}</ul>
+    <ul>{Array.from({ length: last - first }, (_, i) =>
+      <li key={first + i} data-change={change?.(first + i)}>{item(first + i)}</li>)}</ul>
     {count > pageSize && <div className={Style.pager}>
       <button type="button" disabled={!first} onClick={() => setPage(page - 1)}>{t('pkgPrev')}</button>
       <span role="status">{t('pkgPages', { first: first + 1, last, total: count })}</span>
@@ -65,6 +66,13 @@ const Extensions = observer(function Extensions({ report }: { report: PackageRep
   </section>
 })
 
+export function categoryLabels(): Record<PackageCategory, string> {
+  return {
+    resources: t('pkgResources'), assets: t('pkgAssets'), library: t('pkgLibraries'),
+    code: t('pkgCode'), metadata: t('pkgMetadata'), other: t('pkgOther'),
+  }
+}
+
 export default observer(function Report({ report }: { report: PackageReport }) {
   const { metadata: data, size, files, architectures } = report
   const ipa = report.format === 'ipa'
@@ -73,10 +81,7 @@ export default observer(function Report({ report }: { report: PackageReport }) {
   const [search, setSearch] = useState('')
   const filtered = useMemo(() => largest.filter(file => (!category || file.category === category) &&
     file.path.toLowerCase().includes(search.toLowerCase())), [category, search, largest])
-  const labels: Record<PackageCategory, string> = {
-    resources: t('pkgResources'), assets: t('pkgAssets'), library: t('pkgLibraries'),
-    code: t('pkgCode'), metadata: t('pkgMetadata'), other: t('pkgOther'),
-  }
+  const labels = categoryLabels()
   const fields = ipa ? [[t('pkgAppPath'), report.appPath], ...ipaFields(data)] : [
     [t('pkgName'), data.name], [t('pkgIdentifier'), data.identifier],
     [t('pkgVersion'), data.version], [t('pkgBuild'), data.versionCode],
@@ -99,7 +104,7 @@ export default observer(function Report({ report }: { report: PackageReport }) {
       </div>)}
       <div><dt>{t(ipa ? 'pkgIpaArch' : 'pkgAbi')}</dt><dd>{architectures.length > pageSize
         ? <Pages count={architectures.length} item={i => <bdi>{architectures[i]}</bdi>} />
-        : <bdi>{architectures.join(', ') || t('unknown')}</bdi>}</dd></div></dl>
+        : <bdi>{architectures.join(', ') || t(ipa ? 'unknown' : 'pkgNoItems')}</bdi>}</dd></div></dl>
       <p>{ipa ? t('pkgIpaSource') : t(report.format === 'apk' ? 'pkgApkSource' : 'pkgHapSource')}</p>
     </section>
     <section data-package="categories">

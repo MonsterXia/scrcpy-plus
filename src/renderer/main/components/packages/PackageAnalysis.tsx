@@ -5,16 +5,20 @@ import { t } from 'common/util'
 import type { AnalysisResult } from 'common/packageAnalysis'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import Report from './PackageReport'
+import Comparison from './PackageComparison'
 import Style from './PackageAnalysis.module.scss'
 
 export default observer(function PackageAnalysis({ close }: { close: () => void }) {
   const input = useRef<HTMLInputElement>(null)
+  const second = useRef<HTMLInputElement>(null)
+  const compare = useRef<HTMLButtonElement>(null)
   const pick = useRef<HTMLButtonElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
   const active = useRef<string | undefined>(undefined)
   const cancelled = useRef(false)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<AnalysisResult>()
+  const [later, setLater] = useState<AnalysisResult>()
   const [dragging, setDragging] = useState(false)
   const cancel = () => {
     if (!active.current || cancelled.current) return
@@ -35,20 +39,23 @@ export default observer(function PackageAnalysis({ close }: { close: () => void 
   }, [])
   useLayoutEffect(() => {
     if (busy) cancelButton.current?.focus()
+    else if (later) compare.current?.focus()
     else if (result) pick.current?.focus()
-  }, [busy, result])
+  }, [busy, result, later])
 
-  async function read(files: FileList | null) {
+  async function read(files: FileList | null, comparing = false) {
     setDragging(false)
     if (active.current || !files?.length) return
+    const publish = comparing ? setLater : setResult
+    setLater(undefined)
     if (files.length !== 1 || !/\.(apk|hap|ipa)$/i.test(files[0].name)) {
-      setResult({ error: 'unsupported' })
+      publish({ error: 'unsupported' })
       return
     }
     const id = crypto.randomUUID()
     active.current = id
     cancelled.current = false
-    setResult(undefined)
+    if (!comparing) setResult(undefined)
     setBusy(true)
     let response: AnalysisResult
     try { response = await main.analyzePackage(id, files[0]) }
@@ -56,13 +63,16 @@ export default observer(function PackageAnalysis({ close }: { close: () => void 
     if (active.current !== id) return
     active.current = undefined
     // A completed IPC response may still be in transit when Cancel is pressed.
-    setResult(cancelled.current ? { error: 'cancelled' } : response)
+    publish(cancelled.current ? { error: 'cancelled' } : response)
     setBusy(false)
   }
   const errors = {
     invalid: t('pkgInvalid'), limit: t('pkgLimit'), unsupported: t('pkgUnsupported'),
     busy: t('pkgBusy'), cancelled: t('pkgCancelled'),
   }
+  const before = result && 'report' in result ? result.report : undefined
+  const after = later && 'report' in later ? later.report : undefined
+  const error = later && 'error' in later ? later.error : result && 'error' in result ? result.error : undefined
   return <Dialog title={t('pkgTitle')} size="wide" onDismiss={busy ? cancel : close}
     contentClassName={Style.content} footer={<DialogFooter>
       {busy ? <button ref={cancelButton} type="button" data-action="package-cancel" onClick={cancel}>{t('cancel')}</button>
@@ -79,9 +89,21 @@ export default observer(function PackageAnalysis({ close }: { close: () => void 
       <button type="button" ref={pick} disabled={busy} data-action="package-pick"
         onClick={() => input.current?.click()}>{t('pkgChoose')}</button>
     </div>
+    {before && <div className={Style.comparison}>
+      <p>{t('pkgCompareBase')}</p>
+      <input ref={second} type="file" data-package="file-next" hidden accept=".apk,.hap,.ipa" onChange={event => {
+        void read(event.currentTarget.files, true)
+        event.currentTarget.value = ''
+      }} />
+      <button type="button" ref={compare} disabled={busy} data-action="package-next"
+        onClick={() => second.current?.click()}>{t('pkgCompare')}</button>
+      {after && <button type="button" data-action="package-back" onClick={() => setLater(undefined)}>{t('pkgReturn')}</button>}
+    </div>}
     {busy && <p role="status">{t('pkgWorking')}</p>}
-    {result && ('report' in result ? <Report report={result.report} />
-      : result.error === 'cancelled' ? <p role="status" data-package="cancelled">{errors.cancelled}</p>
-        : <p role="alert" data-package="error">{errors[result.error]}</p>)}
+    {error && (error === 'cancelled' ? <p role="status" data-package="cancelled">{errors.cancelled}</p>
+      : <p role="alert" data-package="error">{errors[error]}</p>)}
+    {before && !busy && (after
+      ? <Comparison before={before} after={after} />
+      : <Report report={before} />)}
   </Dialog>
 })
