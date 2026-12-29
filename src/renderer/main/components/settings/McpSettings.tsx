@@ -53,6 +53,7 @@ export default observer(function McpSettings({ active }: { active: boolean }) {
     if (value || clear) {
       setBusy(clear ? 'clearing' : 'saving')
       setResult(undefined)
+      if (clear) setSetup(previous => previous && { ...previous, activity: [] })
     }
     try {
       const next = await main.mcpSetup(value, clear ? 'clear-activity' : undefined)

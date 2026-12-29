@@ -39,20 +39,27 @@ export function trackAutomation(
     }
     const generation = log.generation
     const entry = log.begin(request, c, sessions)
-    // A transport timeout can precede a late backend response. Keep the
-    // first receipt and do not turn an interrupted request into a success.
-    const abort = () => entry?.finish(undefined, { code: c.signal.reason?.code === 'TIMEOUT' ? 'TIMEOUT' : 'CANCELLED' })
-    if (c.signal?.aborted) abort()
-    else c.signal?.addEventListener('abort', abort, { once: true })
+    // HTTP can override a handler's result (deadline, active transfer or
+    // encoding error). Record its decision once, even for a hung handler.
+    const { onServiceReceipt, ...context } = c
+    if (entry) onServiceReceipt?.(entry.finish)
+    const direct = onServiceReceipt ? undefined : entry
+    const abort = () => direct?.finish(undefined, {
+      code: c.signal.reason?.code === 'TIMEOUT' ? 'TIMEOUT' : 'CANCELLED',
+      outcome: c.signal.reason?.outcome,
+    })
+    if (direct && c.signal?.aborted) abort()
+    else if (direct) c.signal?.addEventListener('abort', abort, { once: true })
     try {
-      const result = await execute(request, entry ? { ...c, reportActivityFrame: entry.reportActivityFrame } : c)
-      entry?.finish(result)
+      if (entry) context.reportActivityFrame = entry.reportActivityFrame
+      const result = await execute(request, context)
+      direct?.finish(result)
       return result
     } catch (error) {
-      entry?.finish(undefined, error)
+      direct?.finish(undefined, error)
       throw error
     } finally {
-      c.signal?.removeEventListener('abort', abort)
+      if (direct) c.signal?.removeEventListener('abort', abort)
       if (phone) schedule(c.clientId, generation)
     }
   }

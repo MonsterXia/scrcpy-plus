@@ -19,6 +19,8 @@ export interface AutomationContext {
   activityClaim?: ActivityClaim
   // Main process only, called after validating a supplied positional input frame.
   reportActivityFrame?: () => void
+  // The HTTP boundary resolves cancellation and encoding after the handler returns.
+  onServiceReceipt?: (record: (result: AutomationResult) => void) => void
   deadline: number
   signal: AbortSignal
   // The HTTP deadline can elapse while the snapshot's Windows wrapper is still being stopped.
