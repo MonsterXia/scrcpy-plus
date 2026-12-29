@@ -31,6 +31,8 @@ export interface WorkflowTimeline {
   runId: number
   device: string
   bundle: string
+  process: { name: string; pid: number }
+  foregroundChanged?: boolean
   steps: { index: number; start: number; end: number; state: 'ok' | 'failed' | 'cancelled' }[]
   samples: { time: number; end: number; sample: AndroidProcessSample }[]
 }

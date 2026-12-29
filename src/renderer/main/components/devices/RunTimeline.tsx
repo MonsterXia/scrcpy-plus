@@ -3,16 +3,19 @@ import { observer } from 'mobx-react-lite'
 import { useMemo, useState } from 'react'
 import { t } from 'common/util'
 import type { WorkflowReport, WorkflowStep } from 'common/automation/workflow'
-import type { FailureImage, RunTiming, WorkflowCheckpoint, WorkflowRunInfo } from 'common/automation/desktopWorkflow'
+import type { FailureImage, RunTiming, WorkflowCheckpoint, WorkflowRunInfo, WorkflowTimeline } from 'common/automation/desktopWorkflow'
 import { actionNames, reason, verdictLabel } from 'common/automation/workflowLabels'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { isWait, runAxis, type RunEvent, type TimeSpan } from './runAxis'
 import { RunLogs } from './RunLogs'
 import { RunFrames } from './RunFrames'
+import { RunMetrics } from './RunMetrics'
+import { runSeries } from './runPerformance'
 import Style from './RunTimeline.module.scss'
 
 interface Props {
   timing?: RunTiming
+  timelines?: WorkflowTimeline[]
   groups?: WorkflowCheckpoint[]
   images?: FailureImage[]
   report: WorkflowReport
@@ -49,7 +52,7 @@ function placement(axis: TimeSpan, span: TimeSpan) {
   }
 }
 
-function initial(rows: RunEvent[][]) {
+function initial(rows: RunEvent[][]): { row: number; index: number; cursor?: number } {
   for (const [row, events] of rows.entries()) {
     const index = events.findIndex(item => ['failed', 'cancelled', 'uncertain'].includes(item.state))
     if (index >= 0) return { row, index }
@@ -58,10 +61,12 @@ function initial(rows: RunEvent[][]) {
 }
 
 const TimelineDialog = observer(function TimelineDialog({
-  report, steps, run, name, timing, groups, images, close,
+  report, steps, run, name, timing, groups, images, timelines = [], close,
 }: Props & { close: () => void }) {
   const { rows, axis } = useMemo(() => runAxis(report, steps, run.id, timing), [report, steps, run.id, timing])
-  const [{ row, index }, choose] = useState(() => initial(rows))
+  const [{ row, index, cursor }, choose] = useState(() => initial(rows))
+  const series = report.results.map(item => runSeries(timelines, run.id, item.device))
+  const active = series[row]
   const events = rows[row]
   const selected = events[index]
   const result = report.results[row]
@@ -88,7 +93,9 @@ const TimelineDialog = observer(function TimelineDialog({
         {rows.map((track, i) => (
           <div className={Style.row} key={i} data-track={i} data-current={row === i}>
             <button type="button" aria-pressed={row === i} title={identify(i)}
-              onClick={() => choose({ row: i, index: initial([track]).index })}>{identify(i)}</button>
+              onClick={() => choose({ row: i, index: initial([track]).index })}>{identify(i)}
+              {series[i] && <small data-run-count="">{t('runPerfCount', { count: series[i].samples.length })}</small>}
+            </button>
             <div className={Style.track}>
               {axis && track.some(event => event.span) ? track.map((event, j) => {
                 if (!event.span) return null
@@ -135,6 +142,9 @@ const TimelineDialog = observer(function TimelineDialog({
         </div>}
         {result.skipped > (result.platformSkips?.length ?? 0) &&
           <small>{t('flowRemaining', { count: result.skipped - (result.platformSkips?.length ?? 0) })}</small>}
+        {active && axis ? <RunMetrics series={active} events={events} axis={axis} anonymous={anonymous}
+          index={index} cursor={cursor} select={(cursor, next) => choose({ row, index: next ?? index, cursor })} /> :
+          series.some(Boolean) && <small data-run-no-samples="">{t(active ? 'runPerfClock' : 'runPerfNone')}</small>}
       </div>
     </div>
   </Dialog>

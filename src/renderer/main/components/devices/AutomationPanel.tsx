@@ -120,6 +120,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [timing, setTiming] = useState<WorkflowResponse['timing']>()
   const [sampling, setSampling] = useState<WorkflowSelection[]>([])
   const [timelines, setTimelines] = useState<WorkflowTimeline[]>([])
+  const keepTimelines = useRef(false)
   const [runNames, setRunNames] = useState(new Map<string, string>())
   const [platforms, setPlatforms] = useState(new Map<string, ITarget['platform']>())
   const [captureFailures, setCaptureFailures] = useState(false)
@@ -303,6 +304,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     })
     bindings.clear()
     const stopReceiving = receiveDuringRun(!smoke && log === availableLog ? log : undefined, selected)
+    keepTimelines.current = !smoke
     const performance = sampling.filter(item => selected.includes(item.device) && ready.some(device =>
       device.key === item.device && device.platform === 'android' && !device.ambiguousIdentity &&
       !device.transientIdentity && device.androidAttachment === item.attachment))
@@ -331,7 +333,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         setReport(result.report)
         setRunInfo(result.runInfo)
         setTiming(result.timing)
-        setTimelines(result.performance?.filter(row => row.runId === result.runInfo?.id) ?? [])
+        if (keepTimelines.current)
+          setTimelines(result.performance?.filter(row => row.runId === result.runInfo?.id) ?? [])
         if (captureRequested.current) setImages(result.failureImages)
         const groups = result.checkpoints ?? (result.checkpoint && [result.checkpoint])
         if (groups?.length) {
@@ -368,6 +371,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       setShowBaselines(false)
       setShowHistory(false)
       setSampling([])
+      keepTimelines.current = false
       setTimelines([])
       setDeployment(undefined)
       setComparison(undefined)
@@ -790,7 +794,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             <WorkflowResults report={report} script={script} images={images} name={runName} runInfo={runInfo}
               timeline={active && runInfo && report.results.length > 0 &&
                 <RunTimeline key={runInfo.id} report={report} steps={steps} timing={timing} run={runInfo}
-                  name={runName} groups={captured?.groups} images={images} />}
+                  name={runName} groups={captured?.groups} images={images} timelines={timelines} />}
               platforms={platforms}
               onRepair={active && !panel && !busy ? () => {
                 // Leave the original in the editor. No device or binding is
