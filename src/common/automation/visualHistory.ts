@@ -82,6 +82,9 @@ export type VisualCommand =
   | { command: 'visual-delete'; id: string }
   | ({ command: 'visual-keep'; runId: number; checkpointIndex?: number; frame: number; id: string; revision: string; version: string;
       threshold: string; cells?: number[] } & VisualCounts)
+  | ({ command: 'visual-approval-preview'; runId: number; checkpointIndex: number; frame: number; id: string; revision: string;
+      version: string; threshold: string; reason: string; expected: true } & VisualCounts)
+  | { command: 'visual-approve' | 'visual-approval-cancel'; token: string }
   | { command: 'preview-visual-report'; choices: VisualChoice[] }
   | { command: 'save-visual-report'; token: string }
 

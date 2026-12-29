@@ -4,10 +4,10 @@ import { join } from 'node:path'
 import escape from '@scrcpy-plus/utilities/escape'
 import { getLocale, t } from '../../common/util'
 import { anchorFor, sameRect } from '../../common/automation/checkpointAnchors'
-import { baselineMatch } from '../../common/automation/checkpointBaseline'
+import { approvalLimit, baselineMatch, validApprovalReason } from '../../common/automation/checkpointBaseline'
 import type { WorkflowCheckpoint, WorkflowResponse } from '../../common/automation/desktopWorkflow'
 import { invalid, isRecord } from '../../common/automation/protocol'
-import { validTolerance, visualHistoryLimit, type VisualRecord } from '../../common/automation/visualHistory'
+import { validTolerance, validVisualRecord, visualHistoryLimit, type VisualRecord } from '../../common/automation/visualHistory'
 import { visualLabels, visualMap } from '../../common/automation/visualLabels'
 import type { CheckpointBaselines } from './checkpointBaselines'
 import type { SaveReport } from './workflowExport'
@@ -57,6 +57,14 @@ export class VisualReports {
   private store: VisualHistory
   private preview?: { html: string; token: string }
   private generation = 0
+  private approval?: {
+    token: string
+    before: VisualRecord
+    frame: number
+    reason: string
+    current: () => (WorkflowCheckpoint & { script: string }) | undefined
+  }
+  private approvalGeneration = 0
   constructor(directory: string, private baselines: CheckpointBaselines) {
     this.store = new VisualHistory(join(directory, 'visual-history'))
   }
@@ -64,6 +72,13 @@ export class VisualReports {
   reset() {
     this.generation++
     this.preview = undefined
+    this.discardApproval()
+  }
+
+  discardApproval(step?: number) {
+    if (step !== undefined && this.approval?.before.index !== step) return
+    this.approvalGeneration++
+    this.approval = undefined
   }
 
   async handle(
@@ -71,9 +86,24 @@ export class VisualReports {
     current: () => (WorkflowCheckpoint & { script: string }) | undefined,
     save?: SaveReport,
   ): Promise<WorkflowResponse> {
-    if (value.command === 'visual-keep') {
-      fields(value, 'id', 'revision', 'runId', 'checkpointIndex', 'frame', 'version', 'threshold', 'changed', 'total', 'cells', 'local',
-        'tolerance', 'rawChanged')
+    if (value.command === 'visual-approve' || value.command === 'visual-approval-cancel') {
+      fields(value, 'token')
+      const pending = this.approval
+      if (!pending || value.token !== pending.token) invalid()
+      this.approval = undefined
+      if (value.command === 'visual-approval-cancel') return {}
+      const generation = this.approvalGeneration
+      const checkpoint = pending.current()
+      if (!checkpoint) invalid()
+      const active = () => generation === this.approvalGeneration && pending.current() === checkpoint
+      return { baseline: await this.baselines.approve(checkpoint, pending.frame, pending.before, pending.reason, active) }
+    }
+    if (value.command === 'visual-keep' || value.command === 'visual-approval-preview') {
+      const approving = value.command === 'visual-approval-preview'
+      fields(value, 'id', 'revision', 'runId', 'checkpointIndex', 'frame', 'version', 'threshold', 'changed', 'total', 'local',
+        'tolerance', 'rawChanged', ...(approving ? ['reason', 'expected'] : ['cells']))
+      if (approving) this.discardApproval()
+      const generation = this.approvalGeneration
       const { frame, version, threshold, changed, total, cells, local, tolerance, rawChanged } = value
       const checkpoint = current()
       if (!checkpoint || value.runId !== checkpoint.runId || typeof frame !== 'number' || !Number.isInteger(frame) ||
@@ -94,10 +124,23 @@ export class VisualReports {
         const position = local?.[i]?.position
         if (typeof target === 'string' || !position || !sameRect(target, position)) invalid()
       })
-      await this.store.keep({ baselineId: saved.id, revision: saved.revision, note, version, script: checkpoint.script,
+      const record = { baselineId: saved.id, revision: saved.revision, note, version, script: checkpoint.script,
         index, platform, width, height, rotation, regions: regions ?? [], capturedAt: shot.metadata.capturedAt,
         changed, total, threshold, ...(tolerance && { tolerance }), ...(rawChanged !== undefined && { rawChanged }),
-        ...(critical && { critical }), ...(local && { local }), ...(cells && { cells }) })
+        ...(critical && { critical }), ...(local && { local }), ...(cells && { cells }) }
+      if (approving) {
+        const before = { ...record, id: randomUUID() }
+        if (generation !== this.approvalGeneration || value.expected !== true || value.checkpointIndex !== index ||
+            !validApprovalReason(value.reason) || !validVisualRecord(before) ||
+            (!changed && !before.local?.some(area => area.changed)) || (saved.approvals?.length ?? 0) >= approvalLimit) invalid()
+        // Confirmation accepts only an opaque token. Bind the original step
+        // resolver so another device, run or edited baseline cannot be substituted.
+        const token = randomUUID()
+        this.approval = { token, before: structuredClone(before), frame, reason: value.reason,
+          current: () => current() === checkpoint ? checkpoint : undefined }
+        return { approvalToken: token }
+      }
+      await this.store.keep(record)
       return { retained: true }
     }
     if (value.command === 'save-visual-report') {
