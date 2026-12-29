@@ -71,7 +71,8 @@ app.on('ready', () => {
   const webContents = getWin('main')?.webContents
   if (!webContents) throw new Error('Main window unavailable after startup')
   const disposeVideo = initMcpDesktop(webContents, instanceId, runtime.activity, runtime.controller,
-    runtime.recordingSource, runtime.taps, runtime.register, () => createAndroidLab(devices.getCurrentDevice), runtime.pageReader)
+    runtime.recordingSource, runtime.taps, runtime.register, runtime.clearActivity,
+    () => createAndroidLab(devices.getCurrentDevice), runtime.pageReader)
   initHarmonyToolDocument(webContents)
   registerHarmonyToolHandler('sampleHarmonyProcess', createHarmonyProcessSampler(devices.getCurrentDevice))
   registerHarmonyToolHandler('openWirelessMirror', devices.openWirelessMirror)

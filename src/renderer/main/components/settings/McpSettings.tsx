@@ -4,6 +4,7 @@ import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { McpClient, McpMode, McpPreferences, McpSetup, PhonePlatform } from 'common/automation/mcp'
 import { copyText } from 'share/renderer/lib/clipboard'
+import { McpActivityPanel } from './McpActivityPanel'
 import Style from './SettingsContent.module.scss'
 import Mcp from './McpSettings.module.scss'
 
@@ -39,22 +40,23 @@ function instruction(client: McpClient) {
 
 export default observer(function McpSettings({ active }: { active: boolean }) {
   const [setup, setSetup] = useState<McpSetup>()
-  const [busy, setBusy] = useState<'saving' | 'testing' | 'copying'>()
+  const [busy, setBusy] = useState<'saving' | 'testing' | 'copying' | 'clearing'>()
   const [loadFailed, setLoadFailed] = useState(false)
   const [result, setResult] = useState<Result>()
   const revision = useRef(0)
   const loading = useRef(false)
 
-  const refresh = useCallback(async (value?: McpPreferences) => {
-    if (loading.current && !value) return
+  const refresh = useCallback(async (value?: McpPreferences, clear = false) => {
+    if (loading.current && !value && !clear) return
     const id = ++revision.current
     loading.current = true
-    if (value) {
-      setBusy('saving')
+    if (value || clear) {
+      setBusy(clear ? 'clearing' : 'saving')
       setResult(undefined)
+      if (clear) setSetup(previous => previous && { ...previous, activity: [] })
     }
     try {
-      const next = await main.mcpSetup(value)
+      const next = await main.mcpSetup(value, clear ? 'clear-activity' : undefined)
       if (revision.current !== id) return
       setLoadFailed(false)
       setSetup(next)
@@ -264,23 +266,8 @@ export default observer(function McpSettings({ active }: { active: boolean }) {
             </pre>
           </details>
         )}
-        <details>
-          <summary>{t('mcpActivity')}</summary>
-          <p>{t('mcpActivityHint')}</p>
-          {!setup.activity.length ? (
-            <p>{t('mcpNoActivity')}</p>
-          ) : (
-            <ol>
-              {setup.activity.map(({ time, operation, ok }, index) => (
-                <li key={index}>
-                  <time>{new Date(time).toLocaleTimeString()}</time>
-                  <code>{operation}</code>
-                  <span data-ok={ok}>{t(ok ? 'mcpOk' : 'mcpError')}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </details>
+        <McpActivityPanel active={active} rows={setup.activity} busy={!!busy}
+          clear={() => void refresh(undefined, true)} />
       </div>
     </section>
   )

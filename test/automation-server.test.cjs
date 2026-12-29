@@ -116,7 +116,8 @@ test('deadline aborts a hung handler and returns bounded structured timeout', as
 
 test('HTTP deadline reports unknown only while a snapshot transfer may still be live', { timeout: 5000 }, async t => {
   const ended = Promise.withResolvers()
-  const f = await fixture(t, async (request, context) => {
+  const { trackAutomation } = load('src/main/automation/phoneClients.ts')
+  const tracked = trackAutomation(async (request, context) => {
     if (request.params.device === 'active') {
       context.reportSnapshotTransfer?.(true)
       await new Promise(resolve => context.signal.addEventListener('abort', resolve, { once: true }))
@@ -130,24 +131,51 @@ test('HTTP deadline reports unknown only while a snapshot transfer may still be 
       context.reportSnapshotTransfer?.(false)
     }
     return new Promise(() => {})
-  })
+  }, { leases: () => [] })
+  const f = await fixture(t, tracked.dispatch)
   const headers = { authorization: `Bearer ${f.discovery.token}`, 'x-scrcpy-instance': f.discovery.instanceId }
   const request = (operation, params) => post(f.endpoint, headers,
     JSON.stringify({ ...req, operation, params, timeoutMs: 40 }))
   const active = await request('screen.snapshot', { device: 'active' })
+  const receipt = () => {
+    const [row] = tracked.activity
+    return [row.operation, row.receipt, row.code]
+  }
+  assert.deepEqual(receipt(), ['screen.snapshot', 'unknown', 'OUTCOME_UNKNOWN'])
   const settled = await ended.promise
   function outcome(error) {
     return [error.code, error.outcome, error.retryable]
   }
   assert.deepEqual(outcome(active.body.error), outcome(settled))
+  assert.equal(tracked.activity.length, 1)
   for (const device of ['before-transfer', 'closed']) {
     const result = await request('screen.snapshot', { device })
     assert.deepEqual(outcome(result.body.error), ['TIMEOUT', 'not-started', true])
+    assert.deepEqual(receipt(), ['screen.snapshot', 'failed', 'TIMEOUT'])
   }
   const read = await request('service.status', {})
   assert.deepEqual(outcome(read.body.error), ['TIMEOUT', 'not-started', true])
+  assert.equal(tracked.activity.length, 3)
+  const list = await request('sessions.list', {})
+  assert.deepEqual(outcome(list.body.error), ['TIMEOUT', 'not-started', true])
+  assert.deepEqual(receipt(), ['sessions.list', 'failed', 'TIMEOUT'])
   const write = await request('input.text', { session: 'fixture', text: 'hello' })
   assert.deepEqual(outcome(write.body.error), ['TIMEOUT', 'unknown', false])
+  assert.deepEqual(receipt(), ['input.text', 'unknown', 'TIMEOUT'])
+  assert.equal(tracked.activity.length, 5)
+})
+test('activity reports the final HTTP failure when the handler result cannot be sent', async t => {
+  const { trackAutomation } = load('src/main/automation/phoneClients.ts')
+  const tracked = trackAutomation(async request => ({
+    apiVersion: 1, requestId: request.requestId, ok: true, data: 'X'.repeat(1024 * 1024),
+  }), { leases: () => [] })
+  const f = await fixture(t, tracked.dispatch)
+  const headers = { authorization: `Bearer ${f.discovery.token}`, 'x-scrcpy-instance': f.discovery.instanceId }
+  const result = await post(f.endpoint, headers, JSON.stringify({ ...req, operation: 'sessions.list' }))
+  assert.equal(result.body.error.code, 'INTERNAL')
+  assert.equal(tracked.activity.length, 1)
+  assert.equal(tracked.activity[0].receipt, 'failed')
+  assert.equal(tracked.activity[0].code, 'INTERNAL')
 })
 test('client disconnect and server shutdown abort active operations', async t => {
   let started, aborted

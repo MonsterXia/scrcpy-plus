@@ -1,5 +1,6 @@
 // Machine-facing tool descriptions are protocol data, independent of GUI locale.
 import descriptions from './descriptions.json'
+import type { ActivityClaim } from './activityClaim'
 export const API_VERSION = 1 as const
 export const MAX_REQUEST_BYTES = 1024 * 1024
 export const MAX_IMAGE_BYTES = 32 * 1024 * 1024
@@ -14,6 +15,12 @@ export interface AutomationContext {
   clientId: string
   // Local execution metadata only. The v1 request schema never accepts a role.
   clientRole?: ClientRole
+  // Untrusted advisory metadata from the adapter, never used for authorization.
+  activityClaim?: ActivityClaim
+  // Main process only, called after validating a supplied positional input frame.
+  reportActivityFrame?: () => void
+  // The HTTP boundary resolves cancellation and encoding after the handler returns.
+  onServiceReceipt?: (record: (result: AutomationResult) => void) => void
   deadline: number
   signal: AbortSignal
   // The HTTP deadline can elapse while the snapshot's Windows wrapper is still being stopped.

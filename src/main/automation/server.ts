@@ -6,6 +6,7 @@ import { AutomationFault, MAX_REQUEST_BYTES, failure, parseRequest, snapshotOutc
 import type { AutomationRequest, AutomationContext, AutomationResult } from '../../common/automation/protocol'
 import { createToken, isAuthorized } from './auth'
 import { resolveClientRole } from '../../automation/clientIdentity'
+import { parseActivityClaim } from '../../common/automation/activityClaim'
 import { acquireOwnership, discoveryDirectory, publishDiscovery, removeDiscovery, secureDirectory } from '../../automation/discovery'
 
 export interface ServerOptions {
@@ -38,6 +39,7 @@ export async function startAutomationServer(options: ServerOptions) {
   async function handle(request: IncomingMessage, response: ServerResponse) {
     let requestId = 'invalid-request', timer: ReturnType<typeof setTimeout> | undefined
     let controller: AbortController | undefined
+    let recordReceipt: ((result: AutomationResult) => void) | undefined
     try {
       if (!isAuthorized(request, token, host, instanceId)) { request.resume(); send(response, 403, failure(requestId, new AutomationFault('UNAUTHORIZED', 'Local service authorization failed'))); return }
       if (closing) throw new AutomationFault('UNAVAILABLE', 'Service is stopping')
@@ -83,6 +85,17 @@ export async function startAutomationServer(options: ServerOptions) {
       let snapshotTransferActive = false
       const context: AutomationContext = {
         clientId: parsed.clientId, clientRole: resolveClientRole(parsed.clientId), deadline, signal: current.signal,
+        onServiceReceipt: record => { recordReceipt = record },
+      }
+      const header = request.headers['x-scrcpy-activity']
+      if (typeof header === 'string' && header.length <= 512) {
+        try {
+          const value: unknown = JSON.parse(header)
+          // Only accept the compact adapter encoding. Duplicate fields and
+          // duplicate HTTP headers cannot be interpreted as a valid claim.
+          const claim = JSON.stringify(value) === header && parseActivityClaim(value)
+          if (claim) context.activityClaim = claim
+        } catch { /* A bad client annotation must not change the request. */ }
       }
       if (parsed.operation === 'screen.snapshot') {
         context.reportSnapshotTransfer = active => { snapshotTransferActive = active }
@@ -97,9 +110,12 @@ export async function startAutomationServer(options: ServerOptions) {
       const work = options.dispatch(parsed, context)
       const result = await Promise.race([work, cancelled])
       send(response, 200, result)
+      recordReceipt?.(result)
     } catch (error) {
       request.resume()
-      send(response, 400, failure(requestId, error))
+      const result = failure(requestId, error)
+      recordReceipt?.(result)
+      send(response, 400, result)
     } finally {
       clearTimeout(timer)
       if (controller) active.delete(controller)

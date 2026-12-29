@@ -41,6 +41,7 @@ export function initMcpDesktop(
   recordingSource: (key: string, forPages?: boolean) => RecordingSource | undefined,
   taps: TapGroup,
   register: (name: string, handler: OperationHandler) => void,
+  clearActivity: () => void,
   createSampler?: () => WorkflowSampler,
   pageReader?: PageReaderFactory,
 ) {
@@ -95,8 +96,12 @@ export function initMcpDesktop(
       return false
     }
   }
-  ipcMain.handle('mcpSetup', async (e, value?: unknown): Promise<McpSetup> => {
+  ipcMain.handle('mcpSetup', async (e, value?: unknown, command?: unknown): Promise<McpSetup> => {
     owner(e)
+    if (command !== undefined) {
+      if (value !== undefined || command !== 'clear-activity') throw Error('Invalid MCP settings action')
+      clearActivity()
+    }
     if (value !== undefined) {
       if (!validPreferences(value)) throw Error('Invalid MCP preferences')
       flows.reviews.reset()

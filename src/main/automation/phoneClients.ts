@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { McpSetup } from '../../common/automation/mcp'
+import { ActivityLog } from './activity'
 import type { AutomationRequest, AutomationContext, AutomationResult } from '../../common/automation/protocol'
 import type { AutomationSessions } from './sessions'
 import { clientRole } from '../../automation/clientIdentity'
@@ -9,24 +9,23 @@ import { clientRole } from '../../automation/clientIdentity'
 // Existing CLI/full MCP identities keep their original persistent semantics.
 export function trackAutomation(
   execute: (value: AutomationRequest, context: AutomationContext) => Promise<AutomationResult>,
-  sessions: Pick<AutomationSessions, 'leases' | 'releaseLease'>,
+  sessions: Pick<AutomationSessions, 'get' | 'leases' | 'releaseLease'>,
   idleMs = 120000,
 ) {
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
-  const activity: McpSetup['activity'] = []
-  function schedule(clientId: string) {
+  const log = new ActivityLog()
+  function schedule(clientId: string, generation: number) {
     clearTimeout(timers.get(clientId))
     timers.delete(clientId)
-    const leases = sessions.leases(clientId)
+    const leases = sessions.leases(clientId).map(({ leaseId, sessionId }) => ({
+      leaseId, onFailure: log.cleanupFailure(generation, sessionId),
+    }))
     if (!leases.length) return
     const timer = setTimeout(() => {
       timers.delete(clientId)
       const c = { clientId, signal: new AbortController().signal, deadline: Date.now() + 17000 }
-      for (const { leaseId } of leases) {
-        void sessions.releaseLease(leaseId, c).catch(() => {
-          activity.unshift({ operation: 'sessions.release', time: Date.now(), ok: false })
-          activity.length = Math.min(activity.length, 30)
-        })
+      for (const { leaseId, onFailure } of leases) {
+        void sessions.releaseLease(leaseId, c).catch(onFailure)
       }
     }, idleMs)
     timer.unref()
@@ -38,19 +37,31 @@ export function trackAutomation(
       clearTimeout(timers.get(c.clientId))
       timers.delete(c.clientId)
     }
+    const generation = log.generation
+    const entry = log.begin(request, c, sessions)
+    // HTTP can override a handler's result (deadline, active transfer or
+    // encoding error). Record its decision once, even for a hung handler.
+    const { onServiceReceipt, ...context } = c
+    if (entry) onServiceReceipt?.(entry.finish)
+    const direct = onServiceReceipt ? undefined : entry
+    const abort = () => direct?.finish(undefined, {
+      code: c.signal.reason?.code === 'TIMEOUT' ? 'TIMEOUT' : 'CANCELLED',
+      outcome: c.signal.reason?.outcome,
+    })
+    if (direct && c.signal?.aborted) abort()
+    else if (direct) c.signal?.addEventListener('abort', abort, { once: true })
     try {
-      const result = await execute(request, c)
-      // Intentionally exclude identifiers, arguments, text, screenshots and logs.
-      if (
-        !['doctor', 'schema', 'service.status', 'sessions.get', 'sessions.wait'].includes(request.operation)
-      ) {
-        activity.unshift({ operation: request.operation, time: Date.now(), ok: result.ok })
-        activity.length = Math.min(activity.length, 30)
-      }
+      if (entry) context.reportActivityFrame = entry.reportActivityFrame
+      const result = await execute(request, context)
+      direct?.finish(result)
       return result
+    } catch (error) {
+      direct?.finish(undefined, error)
+      throw error
     } finally {
-      if (phone) schedule(c.clientId)
+      if (direct) c.signal?.removeEventListener('abort', abort)
+      if (phone) schedule(c.clientId, generation)
     }
   }
-  return { dispatch, activity }
+  return { dispatch, activity: log.entries, clearActivity: () => log.clear() }
 }

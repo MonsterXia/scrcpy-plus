@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import type { ActivityClaim } from './activityClaim'
+import type { ErrorCode } from './protocol'
 import { phonePlatforms as mcpPlatforms, type PhonePlatform } from './phone'
 export { mcpPlatforms, type PhonePlatform }
 export const mcpClients = ['codex', 'claude', 'cursor', 'json'] as const
@@ -128,6 +130,25 @@ export function enabledTools(policy: McpPolicy) {
   return names
 }
 
+// The client declaration is advisory. Only the desktop supplies the
+// operation, target aliases, verified evidence and actual receipt.
+export interface McpActivity {
+  id: number
+  time: number
+  operation: string
+  ok: boolean
+  device?: string
+  session?: string
+  app?: string
+  frame?: string
+  platform?: PhonePlatform
+  required?: McpAccess
+  claim?: Omit<ActivityClaim, 'callId'> & { group: string }
+  basis?: 'validated-frame' | 'frame' | 'layout' | 'session'
+  receipt: 'denied' | 'delivered' | 'completed' | 'unknown' | 'failed' | 'read'
+  code?: ErrorCode
+}
+
 export interface McpSetup {
   preferences: McpPreferences
   configuration: string
@@ -135,7 +156,7 @@ export interface McpSetup {
   packaged: boolean
   ready: boolean
   tools: number
-  activity: { time: number; operation: string; ok: boolean }[]
+  activity: McpActivity[]
 }
-export type IpcMcpSetup = (preferences?: McpPreferences) => Promise<McpSetup>
+export type IpcMcpSetup = (preferences?: McpPreferences, command?: 'clear-activity') => Promise<McpSetup>
 export type IpcMcpTest = () => Promise<{ ok: boolean; tools: number }>
