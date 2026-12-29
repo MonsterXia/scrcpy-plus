@@ -1,95 +1,22 @@
 // SPDX-License-Identifier: MIT
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { AutomationFault, invalid, isRecord, MAX_IMAGE_BYTES } from '../../common/automation/protocol'
-import { maxSteps, type Workflow } from '../../common/automation/workflow'
+import { AutomationFault, invalid } from '../../common/automation/protocol'
 import type { WorkflowCheckpoint } from '../../common/automation/desktopWorkflow'
-import { anchorFor, sameRect, validAnchors } from '../../common/automation/checkpointAnchors'
+import { anchorFor, sameRect } from '../../common/automation/checkpointAnchors'
 import { validVisualRecord, type VisualRecord } from '../../common/automation/visualHistory'
 import {
-  approvalLimit, baselineLimit, baselineMatch, noteLimit, validApprovalReason, validRegions,
+  approvalLimit, baselineLimit, baselineMatch, validApprovalReason,
   type BaselineApproval, type BaselineEntry, type BaselineImage, type BaselineInfo,
 } from '../../common/automation/checkpointBaseline'
-import { frameMetadata } from './frames'
-import { scriptVersion } from './workflowHistory'
+import {
+  baselinePath, digest, digestPattern, headerLimit, idPattern, parseInfo, readBaselineFile, revision,
+} from '../../automation/baselineFile'
+export { checkpointIdentity } from '../../automation/baselineFile'
 
-const idPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
-const digestPattern = /^[0-9a-f]{64}$/
-// Keep the v1 header and allow bounded approval summaries, never a second image.
-const headerLimit = (24 + approvalLimit * 16) * 1024
 const writing = new Set<string>()
-
-export function checkpointIdentity(script: Workflow, index: number) {
-  // Use the same complete, canonical workflow as the history summary.
-  return createHash('sha256').update(scriptVersion(script) + ':' + index).digest('hex')
-}
-
-function note(value: unknown) {
-  if (typeof value !== 'string' || !value.trim() || value.length > noteLimit || /[\r\n\0]/.test(value)) invalid()
-  return value.trim()
-}
-
-function parseInfo(value: unknown): BaselineInfo {
-  if (!isRecord(value)) invalid()
-  const { platform, index, identity } = value
-  if (platform !== 'ios' && platform !== 'android' && platform !== 'harmony') invalid()
-  if (typeof index !== 'number' || !Number.isInteger(index) || index < 1 || index > maxSteps ||
-    typeof identity !== 'string' || !digestPattern.test(identity)) invalid()
-  const { width, height, rotation, capturedAt } = frameMetadata({ ...value, generation: 1, sequence: 1 })
-  const info: BaselineInfo = { identity, index, platform, width, height, rotation, capturedAt, note: note(value.note) }
-  if (value.regions !== undefined) {
-    if (!validRegions(value.regions, info)) invalid()
-    info.regions = value.regions
-  }
-  if (value.anchors !== undefined) {
-    if (!validAnchors(value.anchors, info)) invalid()
-    info.anchors = value.anchors
-  }
-  if (value.critical !== undefined) {
-    if (!validRegions(value.critical, info, true)) invalid()
-    for (const rule of value.critical) {
-      if (!rule.control) continue
-      const anchor = anchorFor(info.anchors, rule.control)
-      if (typeof anchor === 'string' || !sameRect(anchor, rule)) invalid()
-    }
-    info.critical = value.critical
-  }
-  return info
-}
-
-function validApprovals(value: unknown, id: string): value is BaselineApproval[] {
-  return Array.isArray(value) && value.length > 0 && value.length <= approvalLimit &&
-    value.every(item => isRecord(item) && Object.keys(item).length === 4 &&
-      typeof item.revision === 'string' && digestPattern.test(item.revision) &&
-      typeof item.approvedAt === 'number' && Number.isSafeInteger(item.approvedAt) &&
-      item.approvedAt >= 0 && item.approvedAt <= 8640000000000000 &&
-      validApprovalReason(item.reason) && validVisualRecord(item.before) &&
-      item.before.baselineId === id && !Object.hasOwn(item.before, 'cells'))
-}
-
-function digest(info: BaselineInfo, png: Buffer, approvals?: BaselineApproval[], current = '') {
-  if (png.length < 45 || png.length > MAX_IMAGE_BYTES || png.readBigUInt64BE() !== 0x89504e470d0a1a0an ||
-      png.toString('ascii', 12, 16) !== 'IHDR' || png.readUInt32BE(16) !== info.width ||
-      png.readUInt32BE(20) !== info.height || png.toString('ascii', png.length - 8, png.length - 4) !== 'IEND')
-    invalid()
-  const hash = createHash('sha256').update(JSON.stringify(info)).update(png)
-  // The newest approval can refer to the revision we are computing. Hash
-  // that self-reference as an empty slot. Older revisions remain literal.
-  if (approvals) hash.update(JSON.stringify(approvals.map((item, index) =>
-    index === approvals.length - 1 && item.revision === current ? { ...item, revision: '' } : item)))
-  return hash.digest('hex')
-}
-
-// Two entries can have identical content. Also invalidate open editors on
-// replacement with the exact same frame. Older v1 files have no write stamp.
-function revision(id: string, checksum: string, stamp?: unknown) {
-  const hash = createHash('sha256').update(id).update(checksum)
-  if (stamp === undefined) return hash.digest('hex')
-  if (typeof stamp !== 'string' || !idPattern.test(stamp)) invalid()
-  return hash.update(stamp).digest('hex')
-}
 
 // A bounded JSON line followed by the original PNG. Replacing one file commits
 // the image and its description together. Listing never loads all images.
@@ -97,11 +24,6 @@ export class CheckpointBaselines {
   private directory: string
   constructor(directory: string) {
     this.directory = resolve(directory)
-  }
-
-  private path(id: unknown) {
-    if (typeof id !== 'string' || !idPattern.test(id)) invalid()
-    return join(this.directory, id + '.spb')
   }
 
   private async ids() {
@@ -115,35 +37,9 @@ export class CheckpointBaselines {
       .map(item => item.name.slice(0, -4)).filter(id => idPattern.test(id))
   }
 
-  private async load(id: string, image: boolean): Promise<Omit<BaselineImage, 'png'> & { png?: Buffer }> {
-    const file = await open(this.path(id), 'r')
-    try {
-      const { size } = await file.stat()
-      const header = Buffer.alloc(Math.min(size, headerLimit))
-      const { bytesRead } = await file.read(header, 0, header.length, 0)
-      const end = header.subarray(0, bytesRead).indexOf(10)
-      const length = size - end - 1
-      if (end <= 0 || length < 45 || length > MAX_IMAGE_BYTES) invalid()
-      const record = JSON.parse(header.toString('utf8', 0, end))
-      if (record.version !== 1) invalid()
-      const info = parseInfo(record.info)
-      if (typeof record.digest !== 'string' || !digestPattern.test(record.digest)) invalid()
-      const current = revision(id, record.digest, record.stamp)
-      if (!image) return { id, info, revision: current }
-      const approvals: unknown = record.approvals
-      if (approvals !== undefined && !validApprovals(approvals, id)) invalid()
-      const png = Buffer.alloc(length)
-      if ((await file.read(png, 0, length, end + 1)).bytesRead !== length ||
-          digest(info, png, approvals, current) !== record.digest) invalid()
-      return { id, info, png, revision: current, ...(approvals && { approvals }) }
-    } finally {
-      await file.close()
-    }
-  }
-
   async headers() {
     return Promise.all((await this.ids()).map(async (id): Promise<BaselineEntry & { revision?: string }> => {
-      try { return await this.load(id, false) } catch { return { id } }
+      try { return await readBaselineFile(this.directory, id, false) } catch { return { id } }
     }))
   }
 
@@ -154,9 +50,7 @@ export class CheckpointBaselines {
 
   async read(id: unknown): Promise<BaselineImage> {
     if (typeof id !== 'string' || !(await this.ids()).includes(id)) invalid()
-    const result = await this.load(id, true)
-    if (!result.png || !result.revision) invalid()
-    return { ...result, png: result.png }
+    return readBaselineFile(this.directory, id, true)
   }
 
   private async edit<T>(update: (ids: string[]) => Promise<T>) {
@@ -168,7 +62,7 @@ export class CheckpointBaselines {
   delete(id: unknown) {
     return this.edit(async ids => {
       if (typeof id !== 'string' || !ids.includes(id)) invalid()
-      await unlink(this.path(id))
+      await unlink(baselinePath(this.directory, id))
     })
   }
 
@@ -256,7 +150,7 @@ export class CheckpointBaselines {
     if (approval) approval.revision = next
     const header = JSON.stringify({ version: 1, info, digest: checksum, stamp, approvals }) + '\n'
     if (Buffer.byteLength(header) > headerLimit) invalid()
-    const path = this.path(id)
+    const path = baselinePath(this.directory, id)
     await mkdir(this.directory, { recursive: true, mode: 0o700 })
     const temporary = path + '.' + randomUUID() + '.tmp'
     const file = await open(temporary, 'wx', 0o600)

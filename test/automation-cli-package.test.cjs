@@ -113,6 +113,9 @@ test('built CLI package runs outside repository with no application or native de
   assert.equal(report.local[encoder], undefined)
   assert.deepEqual(report.mit.sort(), [...requiredMcpInputs,
     'src/automation/checkpointControls.ts',
+    'src/automation/baselineFile.ts', 'src/cli/visualWorkflow.ts', 'src/cli/visualCapture.ts', 'src/cli/visualPixels.ts',
+    'src/common/automation/checkpointBaseline.ts', 'src/common/automation/checkpointAnchors.ts',
+    'src/common/automation/visualHistory.ts', 'src/common/automation/visualPixels.ts',
     'src/automation/clientIdentity.ts', 'src/common/automation/phone.ts',
     'src/automation/client.ts', 'src/cli/files.ts', 'src/cli/index.ts', 'src/cli/output.ts',
     'src/automation/profile.ts', 'src/automation/start.ts', 'src/common/automation/descriptions.json',
@@ -191,6 +194,65 @@ test('built CLI package runs outside repository with no application or native de
     const previous = process.env.SCRCPY_PLUS_TEST_CLIENT_PACKAGE
     if (previous) assert.deepEqual(await checkServiceStatus(path.resolve(previous), profilePath), expected)
     assert.deepEqual(await checkServiceStatus(directory, profilePath), expected)
+    await t.test('standalone CLI verifies a desktop baseline over the binary frame transport and writes JUnit', async () => {
+      const { execFile } = require('node:child_process')
+      const { promisify } = require('node:util')
+      const { PNG } = require('pngjs')
+      const { CheckpointBaselines, checkpointIdentity } = load('src/main/automation/checkpointBaselines.ts')
+      const device = { key: 'android:fixture', connectionId: 'fixture', state: 'ready',
+        platform: 'android', transport: 'usb', androidAttachment: 1 }
+      const session = { sessionId: 'fixture-session', deviceKey: device.key, platform: device.platform,
+        state: 'running', revision: 1 }
+      const script = { version: 1, steps: [{ action: 'assert_app', name: 'org.example.fixture' }] }
+      const file = path.join(profilePath, 'workflow.json')
+      const junit = path.join(profilePath, 'check.xml')
+      fs.writeFileSync(file, JSON.stringify(script))
+      const size = { width: 4, height: 3, rotation: 0 }
+      const sample = new PNG({ ...size })
+      sample.data.fill(255)
+      const png = PNG.sync.write(sample)
+      const store = new CheckpointBaselines(path.join(profilePath, 'data', 'checkpoint-baselines'))
+      const saved = await store.save({
+        index: 1, identity: checkpointIdentity(script, 1),
+        frames: [{ platform: device.platform, shot: { status: 'captured', metadata: { ...size, capturedAt: Date.now() }, png } }],
+      }, 0, 'Private fixture note')
+      let sequence = 0
+      const released = []
+      service.register('devices.list', async () => ({ devices: [device] }))
+      service.register('sessions.start', async () => ({ ...session, leaseId: 'fixture-lease' }))
+      service.register('sessions.wait', async () => session)
+      service.register('sessions.get', async () => session)
+      service.register('apps.top', async () => ({ name: script.steps[0].name }))
+      service.register('screen.capture', async ({ session }) => ({
+        frame: { ...size, sessionId: session, frameId: 'sample-' + ++sequence, sequence, generation: 1,
+          geometryEpoch: 1, displayRevision: 1, capturedAt: Date.now(), stale: false, clock: 'host', mimeType: 'image/png' },
+        bytes: png,
+      }))
+      service.register('sessions.release', async ({ lease }) => { released.push(lease); return {} })
+      const run = promisify(execFile)(process.execPath, [
+        path.join(directory, pkg.bin['scrcpy-plus']), 'workflow', 'run', '--profile', profilePath,
+        '--file', file, '--device', device.key, '--visual-checkpoint', '1', '--visual-baseline', saved.id,
+        '--visual-revision', saved.revision, '--visual-limit', '0.1', '--visual-tolerance', '0,0,0',
+        '--require-visual', '--json', '--junit', junit,
+      ], { cwd: profilePath, env: { ...process.env, NODE_PATH: '' }, encoding: 'utf8', timeout: 30000 })
+      const { stdout } = await run
+      assert.equal(run.child.exitCode, 0)
+      const { data } = JSON.parse(stdout)
+      assert.equal(data.passed, true)
+      assert.equal(data.visual.revision, saved.revision)
+      assert.equal(data.results[0].visual.status, 'passed')
+      assert.equal(data.results[0].visual.global.changed, 0)
+      assert.equal(data.results[0].visual.global.total, size.width * size.height)
+      assert.ok(sequence >= 2)
+      assert.deepEqual(released, ['fixture-lease'])
+      const xml = fs.readFileSync(junit, 'utf8')
+      assert.match(xml, /classname="ScrcpyPlus.visual"/)
+      assert.match(xml, /failures="0"/)
+      assert.match(xml, /errors="0"/)
+      assert.ok(xml.includes(saved.revision))
+      for (const value of [device.key, script.steps[0].name, saved.info.note, saved.id, png.toString('base64')])
+        assert.ok(!xml.includes(value) && !stdout.includes(value))
+    })
   } finally { await server.close() }
 })
 

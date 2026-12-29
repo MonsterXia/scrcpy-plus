@@ -9,7 +9,7 @@ import {
   baselineLimit, baselineMatch, noteLimit, type BaselineEntry, type BaselineImage, type BaselineInfo,
 } from 'common/automation/checkpointBaseline'
 import Style from './CheckpointBaselines.module.scss'
-import { VisualCheck } from './VisualCheck'
+import { VisualCheck, VisualCli } from './VisualCheck'
 import { RegionEditor } from './RegionEditor'
 import { VisualHistoryDialog } from './VisualHistoryDialog'
 import { BaselinePreview as Preview } from './BaselinePreview'
@@ -174,6 +174,7 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
       </div> : match && row?.shot.status !== 'platform' && <p role="status" data-visual-verdict="unavailable"
         data-baseline-match={match}>{row && 'reason' in row.shot && row.shot.reason === 'generation'
           ? t('anchorGeneration') : reasons[match]()}</p>}
+      {saved && !row && !pending && <VisualCli saved={saved} threshold="0.1" tolerance={{ red: 0, green: 0, blue: 0 }} />}
       {full && <p>{t('baselineLimit', { count: baselineLimit })}</p>}
       {saved && approved === saved.revision && <p role="status">{t('approvalSaved')}</p>}
       <div className={Style.actions}>

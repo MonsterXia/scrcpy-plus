@@ -15,6 +15,7 @@ export interface PhoneLease {
   platform: PhonePlatform
   session: string
   lease: string
+  checkAttachment?: (inventory: unknown) => void
 }
 export interface WorkflowTarget {
   platform: PhonePlatform
@@ -149,6 +150,9 @@ export class PhoneSession {
       platform: target.platform,
       session: result.sessionId,
       lease: result.leaseId,
+      // A later observation can verify the selection made before start
+      // without exposing the original device inventory or connection ID.
+      checkAttachment: attachment?.check,
     }
     this.current = lease
     this.attachment = attachment

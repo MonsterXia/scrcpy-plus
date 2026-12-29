@@ -6,6 +6,7 @@ import { phoneClient } from '../automation/phoneClient'
 import { runWorkflow } from '../automation/workflowRunner'
 import { readText, writeOutput } from './files'
 import { checkJUnitPath, workflowJUnit } from './junit'
+import { runVisualWorkflow, type visualArgs } from './visualWorkflow'
 
 interface Options {
   profilePath: string
@@ -19,6 +20,7 @@ export interface WorkflowArgs {
   devices: string[]
   parallelism?: number
   requireAssertions?: boolean
+  visual?: ReturnType<typeof visualArgs>
   bindings: boolean
   junit?: string
 }
@@ -28,9 +30,15 @@ export function workflowHelp() {
     'workflow run --file <script.json|-> --device <key> [--device <key> ...]',
     '  [--parallelism <1..4>] [--variables-stdin] [--profile <absolute-path>] [--timeout-ms <1..600000>]',
     '  [--require-assertions] [--junit <new-file.xml>] [--json]',
+    '  [--visual-checkpoint <step> --visual-baseline <uuid> --visual-revision <sha256>',
+    '    [--visual-limit <percent>] [--visual-tolerance <r,g,b>] [--require-visual]]',
+    'Copy visual arguments from Checkpoint baselines in the same profile. Steps start at 1.',
+    'Defaults: 0.1% global limit, exact RGB and alpha. Baseline regions always apply.',
+    'Visual results are advisory unless --require-visual makes a failed or unavailable check exit 1.',
     'With --require-assertions, every selected device needs an applicable text or foreground app assertion.',
     'A missing assertion blocks the whole batch before the first step and exits 1.',
     'JUnit writes one anonymized test case per device to a new file in an existing directory.',
+    'With visual checks, JSON and JUnit separate anonymous operations, assertions and visual results.',
     'Use a version 1 recording. Validate works offline. Run requires a running desktop service.',
     'Use app keys in open_app and assert_app with project.apps mappings for android, harmony and ios.',
     'Tap by exact label, screen fractions or full Android resourceId (com.example.app:id/confirm).',
@@ -79,7 +87,7 @@ export async function workflowCommand(
   })
   if (args.junit !== undefined) await checkJUnitPath(args.junit)
   const call = phoneClient(options.profilePath)
-  const report = await runWorkflow(run, {
+  const report = args.visual ? await runVisualWorkflow(run, args.visual, call, options) : await runWorkflow(run, {
     signal: options.signal,
     deadline: options.deadline,
     requestFor: () => call,

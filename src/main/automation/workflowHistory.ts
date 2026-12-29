@@ -11,6 +11,8 @@ import type { HistoryEntry, HistoryLimit, WorkflowHistory } from '../../common/a
 import type JsonFileStore from '../lib/JsonFileStore'
 import { versionEvidence, untestedReasons } from '../../common/automation/smoke'
 import { appliesTo, phonePlatforms } from '../../common/automation/phone'
+import { scriptVersion } from '../../automation/baselineFile'
+export { scriptVersion }
 
 function readSmoke(value: unknown, steps: number): SmokeRecord {
   if (!isRecord(value) || !Array.isArray(value.steps) || value.steps.length !== steps) invalid()
@@ -54,15 +56,6 @@ function smokeRecords(script: Workflow, report: WorkflowReport): SmokeRecord[] {
 }
 
 export type HistoryStore = Pick<JsonFileStore, 'getForUpdate' | 'set'>
-
-// Hash the validated script, never its bindings, device selection or run options.
-// Object property order may differ between an imported file and the editor.
-export function scriptVersion(script: Workflow) {
-  const canonical = JSON.stringify(script, (_, value) => isRecord(value)
-    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
-    : value)
-  return createHash('sha256').update(canonical).digest('hex')
-}
 
 function limitOf(value: unknown): HistoryLimit {
   const limit = historyLimits.find(item => item === value)
