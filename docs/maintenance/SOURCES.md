@@ -1,5 +1,35 @@
 # 维护来源记录
 
+## 投屏断连、输入与安装版升级验收
+
+2026-12-29，以下 8 个 PR 已合入主干。独立审查列显示送审提交的前 8 位，链接指向复核结论。CI 列列出对应 PR 的应用测试通过数和跳过数。各次检查针对不同提交，不能累加。文档 PR #613 只运行文档检查。主干回归和仍待真机或发行环境验收的项目见[维护记录](../../RUNBOOK.md#投屏断连输入与安装版升级验收2026-12-29)。
+
+| 工单 | 验证入口 | PR | 独立审查 | CI 通过 / 跳过 |
+| --- | --- | --- | --- | --- |
+| [#426](https://github.com/MonsterXia/scrcpy-plus/issues/426)、[#492](https://github.com/MonsterXia/scrcpy-plus/issues/492) | [无线清单更新与 USB 断连隔离](../../test/plus-devices.test.cjs) | [#609](https://github.com/MonsterXia/scrcpy-plus/pull/609) | [`0c9ece44`](https://github.com/MonsterXia/scrcpy-plus/pull/609#issuecomment-8185731990) | [4,331 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52520928362/job/162490810657) |
+| [#492](https://github.com/MonsterXia/scrcpy-plus/issues/492)、[#426](https://github.com/MonsterXia/scrcpy-plus/issues/426) | [控制通道关闭时取消未结束的单指触摸](../../test/android-finger-touch.test.cjs) | [#616](https://github.com/MonsterXia/scrcpy-plus/pull/616) | [`98f05e19`](https://github.com/MonsterXia/scrcpy-plus/pull/616#issuecomment-8186788545) | [4,351 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52528549661/job/162516085989) |
+| [#426](https://github.com/MonsterXia/scrcpy-plus/issues/426)、[#501](https://github.com/MonsterXia/scrcpy-plus/issues/501)、[#510](https://github.com/MonsterXia/scrcpy-plus/issues/510)、[#490](https://github.com/MonsterXia/scrcpy-plus/issues/490)、[#491](https://github.com/MonsterXia/scrcpy-plus/issues/491) | [Android 16 模拟器首帧、输入、演示与项目脚本](../../docs/scrcpy-plus/android-avd-checks.md) | [#613](https://github.com/MonsterXia/scrcpy-plus/pull/613) | [`5688272f`](https://github.com/MonsterXia/scrcpy-plus/pull/613#issuecomment-8185587472) | [文档检查](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52521172390/job/162490705368) |
+| [#490](https://github.com/MonsterXia/scrcpy-plus/issues/490)、[#491](https://github.com/MonsterXia/scrcpy-plus/issues/491) | [组合输入失焦时取消，延迟粘贴时核对目标](../../script/check-native-ime.cjs) | [#612](https://github.com/MonsterXia/scrcpy-plus/pull/612) | [`c17e15d8`](https://github.com/MonsterXia/scrcpy-plus/pull/612#issuecomment-8185685410) | [4,328 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52520899718/job/162489936139) |
+| [#490](https://github.com/MonsterXia/scrcpy-plus/issues/490)、[#491](https://github.com/MonsterXia/scrcpy-plus/issues/491) | [两种桌面系统上的组合输入与粘贴检查](../../docs/scrcpy-plus/native-input.md) | [#615](https://github.com/MonsterXia/scrcpy-plus/pull/615) | [`afc52cb5`](https://github.com/MonsterXia/scrcpy-plus/pull/615#issuecomment-8187990244) | [4,351 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52526130906/job/162507681111) |
+| [#510](https://github.com/MonsterXia/scrcpy-plus/issues/510) | [SP Check 三端项目的四种运行入口](../../test/automation-phone.test.cjs) | [#611](https://github.com/MonsterXia/scrcpy-plus/pull/611) | [`1ee004e2`](https://github.com/MonsterXia/scrcpy-plus/pull/611#issuecomment-8185619701) | [4,334 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52520347135/job/162488045971) |
+| [#541](https://github.com/MonsterXia/scrcpy-plus/issues/541) | [USB 连接更换后丢弃旧进程样本](../../test/ios-workspace-ipc.test.cjs) | [#614](https://github.com/MonsterXia/scrcpy-plus/pull/614) | [`22977723`](https://github.com/MonsterXia/scrcpy-plus/pull/614#issuecomment-8185745141) | [4,328 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52521277598/job/162491305869) |
+| [#506](https://github.com/MonsterXia/scrcpy-plus/issues/506) | [公开版升级、自动化客户端及清理检查](../../docs/maintenance/installed-automation-acceptance.md) | [#610](https://github.com/MonsterXia/scrcpy-plus/pull/610) | [`ffe7ca17`](https://github.com/MonsterXia/scrcpy-plus/pull/610#issuecomment-8188144084) | [4,357 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52530615726/job/162522957852) |
+
+### 从 1.0.5 升级的非发布预检
+
+[送审提交 `ffe7ca17`](https://github.com/MonsterXia/scrcpy-plus/commit/ffe7ca17469597d35818213375a55e3d56116633) 已包含 Android 断连修复。[常规 Windows 安装](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52530615726/job/162524327802) 和 [macOS 安装](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52530615726/job/162524327895) 使用仓库版本 1.0.5，测试合并提交 `138db440` 与送审提交的文件树相同。两个安装包中的 Android 服务摘要相同，随包声明与仓库匹配。
+
+[手动预检](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52530636743) 使用 `verify_105_upgrade=1.0.5 1.0.5`，从同一提交临时构建 `1.0.6-preflight.0`。表内摘要均为该次预检的 SHA-256。各平台升级时复用全新安装时的安装包，升级后还核对独立客户端与首次安装使用的归档相同。[公开基线](release-1.0.5.md#公开附件)另按固定摘要检查。
+
+| 平台 | 临时安装包 SHA-256 | 独立客户端 SHA-256 |
+| --- | --- | --- |
+| [Windows x64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52530636743/job/162530853139) | `ad384a180ee29bf10aeac730d617d201357ffd35496d178a4dc794edb62880de` | `d4f5952073c81f6f0225c0f77d6c01d689e4fb877c37fb5d66d2fb5a0df08786` |
+| [macOS arm64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52530636743/job/162530853142) | `4cabf28d7fb8b81ee7813231b1af2113997af3f44a64b35a0fd2ac34f8c5a157` | `b5e4bc1091a38eae56c3268ec971020951e75bc13a771df2b53fec82572afdfc` |
+
+在此前一次升级预检中，[macOS 日志](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52522657042/job/162510011423)显示更新窗口在 Playwright 收到“确定”按钮的点击回执前关闭。该次清理成功，未完成重启和下载重试。修正后同时验证目标按钮收到一次可信点击、窗口正常关闭且没有崩溃。最终两端均通过稳定版、允许 Beta、离线、取消、恢复以及下载失败后的重试。下载失败由受控网络触发，发行页只核对 URL 交接。
+
+Windows 使用未签名的应用和安装器，macOS 应用使用临时签名。两端使用合成设备偏好，未连接手机。临时包未发布，正式候选必须使用[原位升级流程](installed-automation-acceptance.md#真实候选的原位升级)重新验收。
+
 ## 投屏恢复、进程采样与工作流验收
 
 本轮 8 张工单对应 9 个 PR。[#531](https://github.com/MonsterXia/scrcpy-plus/issues/531) 分两次合入，先支持从手动操作生成草稿，再修正报告复制反馈。独立审查列链接至最终送审提交的复核意见，CI 列按作业记录应用单测通过数和跳过数。各次测试针对不同提交，不能相加。整合验证、模拟读数对照和真机待办见[维护记录](../../RUNBOOK.md#投屏恢复进程采样与工作流验收2026-12-28)。

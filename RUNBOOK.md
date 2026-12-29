@@ -1,5 +1,40 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 投屏断连、输入与安装版升级验收（2026-12-29）
+
+本轮核对全部 13 张开放工单，合入 8 个 PR，修复了刷新无线清单后仍可使用旧 USB 传输、切换焦点时误发未确认的候选词、按住画面断线后首次点击失效和 iPhone 重连后收到旧采样的问题。改动、独立审查、CI 和临时安装包摘要见[维护来源记录](docs/maintenance/SOURCES.md#投屏断连输入与安装版升级验收)。本轮没有使用实体手机或正式签名凭据，未发布新版。
+
+在 [`e03f9f24`](https://github.com/MonsterXia/scrcpy-plus/commit/e03f9f24390f6ae795fa63564ce0cc8ac00db2c6) 上完成整合回归。Windows x64、Node 22.22.2 运行 `npm test`，应用 4,346 项通过、20 项跳过。[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52538180991/job/162548894165) 应用 4,359 项通过、7 项跳过。两处均无失败或取消，工具库两种模式各通过 606 项、各有 4 项待测。本机 82 项定向测试通过。应用及构建脚本类型检查、lint、中英文词条检查、Android 服务、桌面与 CLI 构建均通过。iOS USB 流库离线构建成功，132 项 Python 测试通过。
+
+### 模拟设备和桌面验证
+
+Electron 45 使用隔离配置。`npm run verify:desktop` 的 10 个标准场景通过。加上中英文 USB 断连、iPhone 性能和本地偏好重启检查，共核实 21 个实例正常退出并清理，231 对截图与无障碍快照齐全。
+
+- [Android 16 模拟器](docs/scrcpy-plus/android-avd-checks.md) 通过私有回环 ADB 服务分别使用 USB 和无线清单标签。测试覆盖 H.264 首帧、设备重选、中文与多行输入、项目启动及离线演示期间接入。按住画面时断开，原窗口恢复后的首次点击曾经失效。修复后，旧控制器取消自身未结束的单指触摸，应用收到一次取消，恢复后的首次点击使计数从 1 变为 2。先松手再断开时没有收到取消。进程被强制终止时，不能保证取消送达。
+- [三端项目](docs/scrcpy-plus/automation/workflows.md) 分别通过桌面、独立 CLI、MCP 的 `phone_test` 和 `phone_replay` 运行。在模拟场景中故意让鸿蒙的前台应用不匹配，该端断言失败并跳过后续等待，另两端通过。批次结束后逐台确认租约已释放。
+- [鸿蒙](docs/scrcpy-plus/harmony-performance.md) 和 [USB iPhone](docs/maintenance/ios-performance.md) 分别使用模拟读数 33,280 KiB 和 34,078,720 字节，两种语言的趋势图均显示 32.5 MiB。迟到的 128 MiB 样本未入图，恢复后从 8.0 MiB 另起一段。[Android 网络](docs/scrcpy-plus/performance.md#查看网络用量)复核了固定样例和已有模拟器记录。
+
+[输入验证](docs/scrcpy-plus/native-input.md) 在 [Windows x64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52526155631/job/162538274970) 和 [macOS arm64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52526155631/job/162538272538) 各通过 8 组，覆盖独立窗口和合并分栏、中英文、Android 和 iPhone。两端使用实际 Electron、模拟 USB 会话和内存剪贴板。组合事件由 Chromium 调试协议和页面测试代码驱动，未操作系统输入法的候选窗口或实体手机。
+
+### 安装与发行检查
+
+[升级预检](docs/maintenance/installed-automation-acceptance.md) 在一次性 Windows x64 和 macOS arm64 环境中分别完成全新安装、从公开 1.0.5 原位升级、重启、卸载与清理。升级后核对了语言、主题、Beta 偏好、缩放、置顶和合成设备记录。两端均验证只读示例、内置 CLI、9 个 MCP 工具及独立客户端。临时版本为 `1.0.6-preflight.0`，Windows 未签名，macOS 应用为临时签名。仓库版本仍为 1.0.5。
+
+- [#505](https://github.com/MonsterXia/scrcpy-plus/issues/505) 用已签名的 Node.js 副本验证 Windows SDK SignTool 和项目校验器，另核对无签名样本。发布者或版本错误、签名与声明不符、文件被修改等六个反例全部拒绝。未检测到已就绪的正式签名环境。详见[Windows 发行流程](docs/maintenance/windows-release-ci.md)。
+- [#507](https://github.com/MonsterXia/scrcpy-plus/issues/507) 复核[公开的 1.0.5](docs/maintenance/release-1.0.5.md#公开附件)。16 份附件的大小及 SHA-256 匹配，EXE、ZIP 和 DMG 同时符合更新清单中的 SHA-512。Windows EXE 的 Authenticode 结果为 `NotSigned`。macOS 的正式签名和公证状态来自原验收报告。Windows 主机通过[更新检查器](script/check-release-source.mjs)复测两个目标平台，各自的稳定版和允许 Beta 路径均回退到公开发行页并返回 1.0.5。
+
+### 验收范围与剩余工单
+
+- [#406](https://github.com/MonsterXia/scrcpy-plus/issues/406) 需在 Windows x64 实际安装版上同时接入获授权的 Android、鸿蒙和 iPhone，记录断开一台时其余设备的行为，逐台确认退出及清理。本次针对该项只检查了[设备验收计划](test/device-regression/README.md)。
+- [#426](https://github.com/MonsterXia/scrcpy-plus/issues/426) 和 [#492](https://github.com/MonsterXia/scrcpy-plus/issues/492) 仍需在同一手机上验证 USB 与无线并存、拔插、身份冲突，以及停止投屏后原连接是否保留。
+- [#501](https://github.com/MonsterXia/scrcpy-plus/issues/501) 还要在离线演示期间接入手机，验证样例与真实目标隔离。
+- [#490](https://github.com/MonsterXia/scrcpy-plus/issues/490) 和 [#491](https://github.com/MonsterXia/scrcpy-plus/issues/491) 待在 Windows 和 macOS 上用系统中文输入法、菜单和剪贴板核对 Android 与 USB iPhone 上收到的文字。
+- [#510](https://github.com/MonsterXia/scrcpy-plus/issues/510) 用三端 SP Check 在同一批次中启动、核对前台并等待 `SPProof`，再让一端进入错误的前台应用。模拟已通过，仍待三机同测。
+- [#539](https://github.com/MonsterXia/scrcpy-plus/issues/539) 待比对 Android 的 UID 计数及速率。[#540](https://github.com/MonsterXia/scrcpy-plus/issues/540) 与 [#541](https://github.com/MonsterXia/scrcpy-plus/issues/541) 分别需要鸿蒙 `VmRSS` 和 USB iPhone `memResidentSize` 原始读数，并核对切换进程、权限限制和断开时的清理。
+- [#505](https://github.com/MonsterXia/scrcpy-plus/issues/505) 等待授权的 Windows 签名环境及正式成品。
+- [#506](https://github.com/MonsterXia/scrcpy-plus/issues/506) 在候选确定后以同一批真实附件复验两平台安装与升级。
+- [#507](https://github.com/MonsterXia/scrcpy-plus/issues/507) 待核对手机证据、确定版本和发行范围、取得正式授权，再发布已验证的附件并复核更新入口和回退办法。
+
 ## 投屏恢复、进程采样与工作流验收（2026-12-28）
 
 两批 8 张工单共合入 9 个 PR，其中一项补充修正了复现报告的复制提示。[#523](https://github.com/MonsterXia/scrcpy-plus/issues/523)、[#524](https://github.com/MonsterXia/scrcpy-plus/issues/524)、[#531](https://github.com/MonsterXia/scrcpy-plus/issues/531)、[#535](https://github.com/MonsterXia/scrcpy-plus/issues/535) 已关闭。其余四项已通过离线验证，仍待授权手机复核。各项测试、独立审查和 CI 见[维护来源记录](docs/maintenance/SOURCES.md#投屏恢复进程采样与工作流验收)。
