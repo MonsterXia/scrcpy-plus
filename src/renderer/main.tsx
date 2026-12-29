@@ -8,6 +8,7 @@ import log from 'share/common/log'
 import 'share/renderer/main'
 import { startVideoSession } from 'share/renderer/video/store'
 import { initLanguage } from './lib/language'
+import { installMergedPanes } from './lib/mergedPanes'
 import './window-controls.css'
 import 'share/renderer/widgets.scss'
 import './widgets.scss'
@@ -69,6 +70,7 @@ async function openWindowPage() {
   if (!mount) throw new Error('Renderer mount element #app is missing')
   if (name === 'update') document.body.classList.add('update-window')
   if (name === 'native-mirror' || name === 'screencast') {
+    installMergedPanes()
     const button = document.createElement('button')
     button.id = 'merged-tap-primary'
     button.type = 'button'
