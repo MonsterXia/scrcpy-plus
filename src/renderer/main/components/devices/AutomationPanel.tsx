@@ -37,6 +37,7 @@ import { WorkflowJson } from './WorkflowJson'
 import { useWorkflowBindings, WorkflowVariables, type WorkflowBindings } from './WorkflowVariables'
 import { WorkflowResults } from './WorkflowResults'
 import { WorkflowPerformance } from './WorkflowPerformance'
+import { RunTimeline } from './RunTimeline'
 import { WorkflowPerformancePicker } from './WorkflowPerformancePicker'
 import { ReproductionNotice } from './WorkflowReproduction'
 import { RetryFailures } from './RetryFailures'
@@ -115,6 +116,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [running, setRunning] = useState<RunStatus>()
   const [report, setReport] = useState<WorkflowReport>()
   const [runInfo, setRunInfo] = useState<WorkflowRunInfo>()
+  const [timing, setTiming] = useState<WorkflowResponse['timing']>()
   const [sampling, setSampling] = useState<WorkflowSelection[]>([])
   const [timelines, setTimelines] = useState<WorkflowTimeline[]>([])
   const [runNames, setRunNames] = useState(new Map<string, string>())
@@ -153,6 +155,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     clearCheckpoint()
     setReport(undefined)
     setRunInfo(undefined)
+    setTiming(undefined)
     setTimelines([])
     setImages(undefined)
     setCaptureFailures(false)
@@ -325,6 +328,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         setHistoryFailed(!!result.historyFailed)
         setReport(result.report)
         setRunInfo(result.runInfo)
+        setTiming(result.timing)
         setTimelines(result.performance?.filter(row => row.runId === result.runInfo?.id) ?? [])
         if (captureRequested.current) setImages(result.failureImages)
         const groups = result.checkpoints ?? (result.checkpoint && [result.checkpoint])
@@ -769,6 +773,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         {report && !editing && (
           <>
             <WorkflowResults report={report} script={script} images={images} name={runName} runInfo={runInfo}
+              timeline={active && runInfo && report.results.length > 0 &&
+                <RunTimeline key={runInfo.id} report={report} steps={steps} timing={timing} run={runInfo} name={runName} />}
               platforms={platforms}
               onRepair={active && !panel && !busy ? () => {
                 // Leave the original in the editor. No device or binding is

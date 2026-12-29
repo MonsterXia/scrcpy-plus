@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { AutomationFault, checkContext, isRecord, MAX_IMAGE_BYTES } from '../common/automation/protocol'
 import type { DeviceReport, StepReport, WorkflowReport, WorkflowRun } from '../common/automation/workflow'
-import type { FailureImage, MissingImage, ReadCheckpoint, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
+import type { DeviceTiming, FailureImage, MissingImage, ReadCheckpoint, StepTiming, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
 import { appliesTo, phonePlatforms, type PhonePlatform } from '../common/automation/phone'
 import { PhoneController, type PhonePresentation } from './phone'
 import type { PhoneRequest, WorkflowTarget } from './phoneSession'
@@ -15,6 +15,7 @@ interface RunContext {
   signal: AbortSignal
 }
 interface BatchOptions extends RunContext {
+  timings?: Map<string, DeviceTiming>
   missingTargets?: Set<number>
   failureImages?: FailureImage[]
   missingImages?: Record<number, MissingImage>
@@ -157,6 +158,10 @@ async function executeBatch(
     const device = devices[index]
     const variables = run.variablesByDevice ? run.variablesByDevice.get(device)! : run.variables
     const start = Date.now()
+    const timing: DeviceTiming | undefined = options.timings && {
+      queued: started, start, steps: [], ...(signal.aborted && { cancelledInQueue: true }),
+    }
+    if (timing) options.timings?.set(device, timing)
     const result: Result = {
       device,
       passed: false,
@@ -178,6 +183,7 @@ async function executeBatch(
           ok: false,
         }
         const frame = checkpoints?.groups.get(entry.index)?.frames[index]
+        const phases: Partial<Pick<StepTiming, 'delayStart' | 'delayEnd' | 'actionStart'>> = {}
         try {
           if (!phone) {
             checkContext({ clientId: '', deadline, signal })
@@ -193,6 +199,10 @@ async function executeBatch(
             result.platformSkips ??= []
             result.platformSkips.push({ index: entry.index, action: step.action, platform: step.platform, reason: 'platform-mismatch' })
             if (frame) frame.shot = { status: 'platform' }
+            if (timing) {
+              const at = Date.now()
+              timing.steps.push({ index: entry.index, start: at, end: at })
+            }
             options.progress?.(index, entry.index)
             continue
           }
@@ -200,6 +210,7 @@ async function executeBatch(
           if (!result.steps.length) timeline?.start(device)
           const image = run.image && i === last
           const screen: Record<string, unknown> | undefined = await phone.step(step, {
+            mark: timing ? phase => { phases[phase] = Date.now() } : undefined,
             target,
             project: run.script.project,
             device,
@@ -214,10 +225,13 @@ async function executeBatch(
             throw new AutomationFault('UNAVAILABLE', 'Screen after action unavailable', 'completed')
           if ((interactive || image) && isRecord(screen)) attachScreen(result, screen)
           entry.ok = true
-          timeline?.step(device, entry.index, since, Date.now(), 'ok')
+          const end = Date.now()
+          timing?.steps.push({ index: entry.index, start: since, ...phases, end })
+          timeline?.step(device, entry.index, since, end, 'ok')
         } catch (error) {
           // Exclude optional diagnostics and session teardown from the step window.
           const end = Date.now()
+          timing?.steps.push({ index: entry.index, start: since, ...phases, end })
           options.onFailure?.(index, since, end)
           if (error instanceof MissingTapTarget) options.missingTargets?.add(index)
           Object.assign(entry, failedStep(error))
@@ -274,7 +288,9 @@ async function executeBatch(
           result.passed = false
         }
       }
-      result.elapsedMs = Date.now() - start
+      const end = Date.now()
+      if (timing) timing.end = end
+      result.elapsedMs = end - start
     }
   }
   async function worker() {

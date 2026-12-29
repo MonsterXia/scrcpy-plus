@@ -161,7 +161,31 @@ export interface AssertionSuggestion {
   text: string
   delayMs: number
 }
+// Volatile host-clock observations for one desktop run. Never part of the
+// copyable report, JUnit, shared scripts or history. Rows follow report order.
+export interface StepTiming {
+  index: number
+  start: number
+  delayStart?: number
+  delayEnd?: number
+  actionStart?: number
+  end: number
+}
+export interface DeviceTiming {
+  queued: number
+  start: number
+  cancelledInQueue?: boolean
+  end?: number
+  steps: StepTiming[]
+}
+export interface RunTiming {
+  runId: number
+  start: number
+  end: number
+  rows: (DeviceTiming | null)[]
+}
 export interface WorkflowResponse {
+  timing?: RunTiming
   orientations?: (NonNullable<Point['orientation']> | null)[]
   comparison?: LayoutPage[]
   performance?: WorkflowTimeline[]

@@ -23,6 +23,7 @@ export interface PhonePresentation {
 }
 
 interface StepOptions {
+  mark?: (phase: 'delayStart' | 'delayEnd' | 'actionStart') => void
   target?: WorkflowTarget
   project?: WorkflowProject
   device: string
@@ -205,7 +206,14 @@ export class PhoneController {
     const { device, variables, image, deadline, signal, pinned, returnScreen } = options
     return this.exclusive(deadline, signal, async (c) => {
       this.latest = undefined
-      if (step.delayMs) await pause(step.delayMs, c)
+      if (step.delayMs) {
+        options.mark?.('delayStart')
+        try {
+          await pause(step.delayMs, c)
+        } finally {
+          options.mark?.('delayEnd')
+        }
+      }
       const lease = await this.session.ensure(device, c, pinned, options.target)
       checkContext(c)
       if (options.target && lease.platform !== options.target.platform)
@@ -216,6 +224,7 @@ export class PhoneController {
         if (!id) invalid('Missing project app mapping')
         return id
       }
+      options.mark?.('actionStart')
       const p: StepParams = { device, image }
       switch (step.action) {
         case 'observe':

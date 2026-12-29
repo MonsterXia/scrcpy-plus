@@ -4,6 +4,7 @@ import type {
   MissingImage,
   ReadCheckpoint,
   RunStatus,
+  DeviceTiming,
   WorkflowResponse,
 } from '../../common/automation/desktopWorkflow'
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
@@ -348,11 +349,13 @@ export class DesktopWorkflow {
             const missingImages: Record<number, MissingImage> = {}
             const scopes = new Map<number, LogScope>()
             const startedAt = Date.now()
+            const timings = new Map<string, DeviceTiming>()
             const started = new Set<string>()
             const missingTargets = new Set<number>()
             if (selections.length)
               timeline = new WorkflowPerformance(attempt.id, selections, abort.signal, this.deps.createSampler)
             const options: Parameters<typeof runWorkflow>[1] = {
+              timings,
               timeline,
               missingTargets,
               failureImages,
@@ -376,6 +379,10 @@ export class DesktopWorkflow {
             const report = attempt.smoke
               ? await runSmoke(attempt.smoke, run, value.retryOf !== undefined, options)
               : await runWorkflow(run, options)
+            const timing = {
+              runId: attempt.id, start: startedAt, end: Date.now(),
+              rows: report.results.map(row => timings.get(row.device) ?? null),
+            }
             const runInfo = {
               ...attempt.finish(report, abort.signal.aborted),
               ...(run.script.reproduction && { issueId: run.script.reproduction.issueId }),
@@ -401,6 +408,7 @@ export class DesktopWorkflow {
               ...(historyFailed && { historyFailed }),
               report,
               runInfo,
+              timing,
               ...(timeline && { performance: timeline.results() }),
               ...(failureImages && { failureImages }),
               ...checkpoints?.response(),
