@@ -55,3 +55,12 @@
 .filters {
   select, input { min-width: 0; flex: 1 1 180px; }
 }
+
+.comparison {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  p { flex: 1 1 220px; }
+  button { white-space: normal; }
+}
