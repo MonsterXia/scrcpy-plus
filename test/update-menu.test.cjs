@@ -29,7 +29,13 @@ function fixture(saved = {}, translations, { mac = false, dev = false, writeFail
         webContents: { getFocusedWebContents: () => focused },
       }
       if (id === 'share/main/lib/window') return {
+        getWin(name) {
+          assert.equal(name, 'main')
+          return { isMinimized: () => true, restore: () => effects.push('restore'),
+            show: () => effects.push('show'), focus: () => effects.push('focus') }
+        },
         sendTo: (name, channel) => {
+          if (channel === 'openCompatibility') return effects.push([name, channel])
           assert.equal(name, 'main'); assert.equal(channel, 'refreshMenu')
           const item = menu[0].submenu[1]
           snapshots.push({ label: item.label, enabled: item.enabled !== false })
@@ -158,7 +164,7 @@ for (const mac of [false, true]) {
       ])
       assert.deepEqual(labels('tools'), ['applicationLogs', 'processManager'])
       assert.deepEqual(labels('help'), [
-        'reportIssue', 'separator', ...(dev ? ['openUserDataDir', 'debugMainProcess'] : []), 'toggleDevtools',
+        'compatibilityTitle', 'reportIssue', 'separator', ...(dev ? ['openUserDataDir', 'debugMainProcess'] : []), 'toggleDevtools',
       ])
       assert.equal(entry('help', 'toggleDevtools').role.toLowerCase(), 'toggledevtools')
       if (mac) assert.equal(entry('Scrcpy Plus', 'hideOthers').role.toLowerCase(), 'hideothers')
@@ -166,6 +172,7 @@ for (const mac of [false, true]) {
       assert.equal(quit.accelerator, mac ? 'Command+Q' : 'Ctrl+Q')
       entry('Scrcpy Plus', 'aboutApp').click()
       for (const item of submenu('tools')) item.click()
+      entry('help', 'compatibilityTitle').click()
       entry('help', 'reportIssue').click()
       if (dev) {
         entry('help', 'openUserDataDir').click()
@@ -173,7 +180,8 @@ for (const mac of [false, true]) {
       }
       quit.click()
       assert.deepEqual(f.effects, [
-        'about', 'terminal', 'process', ['url', require('../package.json').bugs.url],
+        'about', 'terminal', 'process', 'restore', 'show', 'focus', ['main', 'openCompatibility'],
+        ['url', require('../package.json').bugs.url],
         ...(dev ? [['folder', 'profile/'], 'debug'] : []), 'quit',
       ])
 
