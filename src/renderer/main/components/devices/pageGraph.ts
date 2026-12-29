@@ -2,7 +2,7 @@
 import type { PageEvent, PageSample, PageTrace } from 'common/automation/pageMap'
 
 export const traceLimit = 12
-export interface PageNode { id: number; name?: string; review?: boolean }
+export interface PageNode { id: number; name?: string; review?: boolean; expected?: boolean }
 export type Visit = { key: string; node: number }
 type Point = Visit | Extract<PageSample, { missing: string }>
 export type Edge = Omit<PageEvent, 'before' | 'after'> & { before?: Point; after?: Point }
@@ -77,8 +77,9 @@ function assign(graph: PageGraph, matches: (visit: Visit) => boolean, node: numb
 
 export function mergePages(graph: PageGraph, from: number, to: number) {
   if (from === to || ![from, to].every(id => graph.nodes.some(node => node.id === id))) return graph
+  const expected = graph.nodes.some(node => (node.id === from || node.id === to) && node.expected)
   const nodes = graph.nodes.filter(node => node.id !== from).map(node =>
-    node.id === to ? { ...node, review: false } : node)
+    node.id === to ? { ...node, review: false, expected } : node)
   return { ...graph, nodes, traces: assign(graph, visit => visit.node === from, to) }
 }
 
