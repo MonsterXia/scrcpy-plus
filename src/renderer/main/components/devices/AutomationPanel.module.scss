@@ -334,6 +334,15 @@
   border-radius: 8px;
   background: var(--workspace-bg);
 }
+.tapRisks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+  .bar strong {
+    margin-right: auto;
+  }
+}
 .tapEditor {
   display: grid;
   gap: 12px;

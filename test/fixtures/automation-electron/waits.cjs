@@ -75,4 +75,12 @@ module.exports = async function waits({ page, act, flow, field, button, device, 
   assert.deepEqual(completed.steps.map(s => [s.action, s.ok]), [['wait_clickable', true]])
   await result.scrollIntoViewIfNeeded()
   await capture('wait-clickable-executed-zh', { inputs: 0, steps: completed.steps })
+
+  // Keep the next workflow scene's starting language and theme intact.
+  await act(page.locator('aside [data-action="settings"]'))
+  await act(settings.getByRole('combobox', { name: '语言' }), 'selectOption', 'en-US')
+  await act(settings.getByRole('combobox', { name: 'Theme' }), 'selectOption', 'light')
+  await page.locator('[data-workspace][data-theme="light"]').waitFor()
+  await act(page.locator('[data-navigation="devices"]'))
+  await flow.waitFor()
 }

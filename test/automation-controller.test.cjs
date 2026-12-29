@@ -201,6 +201,29 @@ test('checkpoint requires the same workflow lease and a post-step frame, includi
   assert.equal(win.destroyed, true)
 })
 
+test('tap preflight only reports the orientation of a current GUI presentation', async () => {
+  let epoch = 1
+  const f = fixture(target, undefined, () => epoch)
+  const read = () => f.controller.mirrorOrientation(target.key)
+  assert.equal(read(), undefined)
+  assert.equal(f.windows.length, 0)
+  await f.controller.start(target.key, ctx())
+  const win = f.windows[0]
+  f.present(win)
+  assert.equal(read(), undefined)
+  win.hook.guiOpened()
+  assert.equal(read(), 'portrait')
+  epoch++
+  assert.equal(read(), undefined)
+  f.present(win, 2)
+  f.report(win, 'starting')
+  assert.equal(read(), undefined)
+  f.present(win, 3)
+  win.hook.state('disconnected')
+  assert.equal(read(), undefined)
+  assert.deepEqual(f.calls, [])
+})
+
 test('recording layout ownership follows the visible GUI, connection and painted display', async () => {
   let epoch = 1
   const f = fixture(target, undefined, () => epoch)

@@ -9,7 +9,7 @@ import type {
 } from '../../common/automation/desktopWorkflow'
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
 import type { McpAccess } from '../../common/automation/mcp'
-import { maxSteps, parseDevices, parseRun, parseWorkflow } from '../../common/automation/workflow'
+import { maxSteps, parseDevices, parseRun, parseWorkflow, type Point } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
 import { runWorkflow } from '../../automation/workflowRunner'
 import { createPhoneIdentity } from '../../automation/clientIdentity'
@@ -43,6 +43,7 @@ interface Dependencies {
   readCheckpoint?: ReadCheckpoint
   ready(): Promise<boolean>
   canRecord(device: string): boolean
+  orientation?(device: string): Point['orientation']
   recordingSource?(device: string): RecordingSource | undefined
   recorder: MirrorRecording
   store: LibraryStore
@@ -105,6 +106,9 @@ export class DesktopWorkflow {
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'tap-orientations':
+          fields(value, 'devices')
+          return { orientations: parseDevices(value.devices).map(key => this.deps.orientation?.(key) ?? null) }
         case 'analysis-preview':
           fields(value, 'runId', 'row', 'steps', 'logs', 'code')
           return this.analyses.preview(value, this.exports.analysisEvidence(value))

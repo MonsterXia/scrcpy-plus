@@ -6,6 +6,7 @@
 
 - `automation-ready` 继承已选择的设备，排除未授权设备，空脚本无法运行。
 - `recording` 在模拟投屏窗口点击和键入，确认录制计数、停止、追加文字断言和文本变量。
+- `coordinate-risk-en`、`coordinate-risk-zh` 核对回放前的坐标和方向风险、原录制建议、逐步编辑与撤销。
 - `library-saved`、`library-confirm`、`library-deleted` 保存、加载和确认删除，核对脚本库文件。
 - `invalid-script`、`script` 导入导出 JSON，拒绝错误版本，检查多台设备、并行数和运行变量。
 - `passed`、`report-copied`、`partial-failure`、`cancelled` 核对两台通过、报告内容、仅一台未通过和同时停止。确认变量清理和租约释放。
@@ -44,6 +45,8 @@ Preconditions:
 - **控件修复**　在同一临时配置中重新启动，选模拟 iPhone，用旧名称 Next 找不到按钮。中文深色的 `repair-local-zh` 比较本地候选 Continue，拒绝后检查原稿和输入计数不变。英文浅色下只勾选 Continue，`repair-share-en` 中复制的请求不得含其他控件、设备、变量值或脚本。模拟客户端回传候选 ID 和理由，核对 `repair-diff-en`。重名应阻止保存。改名另存副本，单独载入并重新勾选目标和填写变量，点击运行后 `repair-trial` 才能出现输入和通过结果。最后从脚本库载入原稿核对定位不变。
 
 - **等待控件可点击**　在控件修复后的模拟 iPhone 上，`wait-clickable-timeout-en` 用两个同类型按钮验证超时跳过点击。`wait-clickable-add-en` 在英文浅色下添加别名等待，切换中文深色后编辑并校验上限，检查 `wait-clickable-invalid-zh`，按 Esc 恢复焦点。`wait-clickable-executed-zh` 核对仅 iOS、3000 毫秒、已执行且未验证，复制报告并检查两次运行均零输入。
+
+- **坐标风险**　在控件修复后重新启动，选择模拟 Pixel，导入带项目、控件别名、iOS 限定点击和横屏坐标的脚本，追加录制一次 Continue。点「运行 / 回放」，英文浅色和中文深色下列表都应仅显示第 3、4 步，分别提示方向冲突和 Continue 按钮建议。用 Tab、Esc 与取消按钮检查焦点和原稿。编辑第 4 步采用建议，核对项目与别名不变，撤销后重新采纳。移除横屏和别名步骤后，确认没有设备命令。再次运行，`coordinate-repaired` 只应点击上移后的 (540, 1600)，原坐标 (540, 1800) 已是 Cancel。另导入指向新中心的坐标，确认无原录制建议，明确保留后才多一次点击，`coordinate-kept` 核对坐标不变。
 
 ## Gotchas
 

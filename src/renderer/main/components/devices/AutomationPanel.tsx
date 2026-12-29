@@ -22,6 +22,7 @@ import { CheckpointResults } from './CheckpointResults'
 import { CheckpointBaselines } from './CheckpointBaselines'
 import { actionNames } from 'common/automation/workflowLabels'
 import { WorkflowSteps } from './WorkflowSteps'
+import { WorkflowRunButton } from './WorkflowRunButton'
 import { WorkflowExample } from './WorkflowExample'
 import { ProjectEditor, ProjectIssues } from './WorkflowProject'
 import { ControlPreview } from './WorkflowControls'
@@ -360,6 +361,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   )
   const canRun = !busy && !editing && steps.length > 0 && !!devices.length && bindings.ready && !missing.length
   const runName = (key: string) => runNames.get(key) ?? key
+  const tapReview = { active, targets, steps, change, suggestions: suggestions.current, name }
 
   return (
     <div className={Style.panel} data-automation>
@@ -659,16 +661,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               {t(running.cancelling ? 'flowCancelling' : 'flowCancel')}
             </button>
           ) : (
-            <button
-              type="button"
-              data-action="flow-run"
-              className={Style.primary}
-              disabled={!canRun}
-              onClick={() => void run(devices, bindings.data)}
-            >
-              <span className="icon-play" aria-hidden="true" />
-              {t('flowRun')}
-            </button>
+            <WorkflowRunButton review={tapReview} devices={devices} disabled={!canRun}
+              run={() => void run(devices, bindings.data)} />
           )}
         </div>
         {running && (
@@ -710,6 +704,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             {active && runInfo && !report.passed && (
               <RetryFailures
                 report={report}
+                review={tapReview}
                 runInfo={runInfo}
                 targets={targets}
                 name={runName}
