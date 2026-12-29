@@ -13,7 +13,7 @@ import { saveWorkflowReport } from '../../../src/main/automation/saveWorkflowRep
 import { mirrorRecording } from '../../../src/main/automation/mirrorRecording'
 import type { ITarget, NativeMirrorInput } from '../../../src/common/types'
 
-export function simulate(inventory: ITarget[], audit: { commands: string[][] }, scratch: string) {
+export function simulate(inventory: ITarget[], audit: { commands: string[][]; taps?: number[][] }, scratch: string) {
   const devices = inventory.filter((d) => d.state === 'ready')
   for (const device of devices) {
     device.connectionId = device.key.slice(device.key.indexOf(':') + 1)
@@ -71,6 +71,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
         png: translatedDevices.has(id) ? shifted : screenshot }
     },
     ready: async () => true,
+    orientation: () => 'portrait',
     canRecord: (key) => session.has(key),
     recordingSource: (key) => {
       const win = session.get(key)
@@ -149,6 +150,8 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
           if (params.text !== 'demo-binding') throw Error('Wrong variable')
           return { observationToken: 'text' }
         case 'input.tap':
+          if (typeof params.x === 'number' && typeof params.y === 'number')
+            (audit.taps ??= []).push([params.x, params.y])
           if (params.x !== 540 || params.y !== (translated ? 1400 : 1600)) throw Error('Wrong coordinates')
           if (resourceRuns.has(key)) translatedDevices.add(key)
           return { observationToken: 'tap' }

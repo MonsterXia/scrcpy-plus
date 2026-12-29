@@ -56,6 +56,22 @@ function setup(recordingSource, respond) {
   }
 }
 
+test('orientation preflight accepts device keys alone and never calls the device service', async () => {
+  const reads = []
+  const desktop = new DesktopWorkflow({
+    recorder: {},
+    orientation(key) {
+      reads.push(key)
+      if (key === device) return 'landscape'
+    },
+  })
+  const request = { command: 'tap-orientations', devices: [other, device] }
+  for (const fields of [{ devices: [] }, { devices: [device, device] }, { script: {} }, { variables: {} }])
+    assert.equal((await desktop.handle({ ...request, ...fields })).error, 'INVALID_ARGUMENT')
+  assert.deepEqual(await desktop.handle(request), { orientations: [null, 'landscape'] })
+  assert.deepEqual(reads, [other, device])
+})
+
 test('desktop validates saved scripts, rejects unknown fields and never commits variables or a failed overwrite', async () => {
   const { handle, disk, blockWrites } = setup()
   const script = { version: 1, steps: [{ action: 'type', variable: 'input1' }] }

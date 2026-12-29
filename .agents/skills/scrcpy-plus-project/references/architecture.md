@@ -376,6 +376,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runtime.ts` 和 `window/nativeMirror.ts` 进入 `lib/devices/ios.ts`。WDA 队列等待和 USB 建连后，发送前同步核对原租约、画面代际及显示版本。已派发的输入在转屏后继续等待回执，只有后续观察可以重试。
 
+桌面回放与失败重跑共用 `WorkflowRunButton.tsx`，按所选平台检查坐标点击。`phoneWorkflow` 的 `tap-orientations` 只接收设备键，由 `AutomationController.mirrorOrientation` 从当前 GUI 投屏帧记录按序返回方向或空值，不发起发现、采集或输入。风险列表用原步骤对象查录制建议，经 `WorkflowTap` 保存后回到可撤销的编辑器。预检结果不授予执行权限，回放仍由 `phoneSteps.ts` 重新校验方向和唯一控件。
+
 自动化坐标校验延伸到派发点：AndroidMirror.input 的内部 expectedGeometry 由 nativeMirrors.inputBackend 绑定原截图尺寸，设备队列执行时再核对，释放不受新几何阻断；Harmony adapter 接受缩放但检查图像方向/比例，并在非释放触摸前有界读取实际尺寸。Android GUI 用已呈现帧的尺寸和几何代际防止旋转时的错位，已开始手势的释放仍能送达。自动化不伪造 GUI sender。
 
 [Android USB 拔插恢复](../../../../docs/scrcpy-plus/android-usb-reconnect.md) 使用 `android.ts` 的 `androidUsbSource`、`androidAttachment` 和原传输证据。`devices/index.ts` 完成冲突标记后分设备调用 `nativeMirror.ts` 的 `reconcileAndroid`。确认丢失后关闭原后端及自动化租约，保留用户持有的窗口与合并视图。等待 60 秒期间，连续两份完整清单确认同一来源、同一身份的新代次才重载原生页面。原生页与多端投屏页用现有 `stopMirrorSession` 取消等待。首帧绘制由新后端确认。
