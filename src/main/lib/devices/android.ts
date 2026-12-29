@@ -153,6 +153,12 @@ let nextAttachment = 0
 let latestDiscovery = 0
 const attachments = new Map<string, AndroidAttachment>()
 const wirelessPrefix = 'android:wireless:'
+type ServerCheck = (key: string, original: Omit<AndroidAttachment, 'id'>) => boolean
+let pendingUsbChecks: ServerCheck[] | undefined
+let reportUsbConflicts: ((keys: string[]) => void) | undefined
+export function setAndroidConflictHandler(handler: (keys: string[]) => void) {
+  reportUsbConflicts = handler
+}
 
 function sameDescriptors(a: Pick<AndroidAttachment, 'identity' | 'nativeIdentity'>,
   b: Pick<AndroidAttachment, 'identity' | 'nativeIdentity'>) {
@@ -182,6 +188,7 @@ function revokeAttachment(key: string, observed?: AndroidAttachment) {
 
 async function androidSources(mode: 'discovery' | 'verify' | 'wireless') {
   const observed = new Map(attachments)
+  const pending = pendingUsbChecks
   const monitored = [...connections].filter(([key, owner]) => !key.startsWith(wirelessPrefix) && owner.connected)
   const [usb, local] = await Promise.allSettled([
     mode === 'wireless' ? [] : usbDevices(), discoverLocalAdb(undefined, mode === 'discovery'),
@@ -195,12 +202,22 @@ async function androidSources(mode: 'discovery' | 'verify' | 'wireless') {
   const byTransport = Map.groupBy(listed, device => device.transportId)
   const incomplete = usb.status === 'rejected' ||
     (local.status === 'rejected' && (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED')
-  const sameUsbTransport = (key: string, original: AndroidAttachment) => {
+  const sameUsbTransport: ServerCheck = (key, original) => {
     const rows = byAdb.get(key.slice(8))
     const row = rows?.[0]
     return !!row && rows?.length === 1 && !row.ambiguous && row.state === 'device' &&
       row.transportId === original.transportId && byTransport.get(row.transportId)?.length === 1 &&
       sameAdbIdentity(row, original.identity)
+  }
+  if (mode !== 'discovery' && local.status === 'fulfilled') {
+    // A full poll can still be waiting for native USB or brand reads. It
+    // must not recreate a candidate disproved by an intervening ADB list.
+    if (pending && pending === pendingUsbChecks) pending.push(sameUsbTransport)
+    const conflicts: string[] = []
+    for (const [serial, rows] of byAdb) {
+      if (rows.length > 1 || rows[0].ambiguous) conflicts.push('android:' + serial)
+    }
+    if (conflicts.length) reportUsbConflicts?.(conflicts)
   }
   const evidence = (key: string): Omit<AndroidAttachment, 'id'> | undefined => {
     const wireless = key.startsWith(wirelessPrefix)
@@ -303,8 +320,13 @@ export async function isCurrentWirelessAndroid(key: string, id: number) {
 
 export async function discoverAndroid() {
   const scan = ++latestDiscovery
-  const { usb, local, byUsb: usbByIdentity, byAdb, byWireless, monitored, evidence } = await androidSources('discovery')
+  const checks: ServerCheck[] = []
+  pendingUsbChecks = checks
+  let snapshot: Awaited<ReturnType<typeof androidSources>>
+  try { snapshot = await androidSources('discovery') }
+  finally { if (pendingUsbChecks === checks) pendingUsbChecks = undefined }
   if (scan !== latestDiscovery) return { targets: [], wireless: [], partial: true, canConfirmAbsence: () => false }
+  const { usb, local, byUsb: usbByIdentity, byAdb, byWireless, monitored, evidence } = snapshot
   if (local.status === 'rejected' && (local.reason as NodeJS.ErrnoException)?.code !== 'ECONNREFUSED') {
     console.warn('Local ADB discovery failed', local.reason)
   }
@@ -376,9 +398,14 @@ export async function discoverAndroid() {
       state: ambiguousIdentity ? 'unavailable' : device.state === 'device' ? 'ready' : device.state,
     }
   })
+  const interrupted = new Set<string>()
   for (const target of [...targets, ...wireless]) {
     const source = evidence(target.key)
     if (!source || target.state !== 'ready' || target.ambiguousIdentity) continue
+    if (!source.wireless && source.transportId !== undefined && checks.some(check => !check(target.key, source))) {
+      interrupted.add(target.key)
+      continue
+    }
     const current = attachments.get(target.key) ?? { ...source, id: ++nextAttachment }
     attachments.set(target.key, current)
     target.androidAttachment = current.id
@@ -386,9 +413,10 @@ export async function discoverAndroid() {
       target.androidUsbSource = current.transportId === undefined ? 'direct' : 'adb'
   }
   return {
-    targets, wireless,
+    targets: targets.filter(target => !interrupted.has(target.key)), wireless,
     partial: usbFailed || localFailed,
     canConfirmAbsence(key: string) {
+      if (interrupted.has(key)) return false
       const source = connections.get(key)?.source
       if (source) return source === 'usb' ? !usbFailed : !localFailed
       return !unconfirmed.has(key)

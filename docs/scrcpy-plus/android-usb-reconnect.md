@@ -33,7 +33,13 @@ node --test --test-concurrency=1 test/android-local-server.test.cjs test/plus-de
 
 打开[已连接的无线设备](android-wireless-mirroring.md)时，应用会复查本机 ADB 清单。若清单显示原 USB 传输已经消失、被占用或身份冲突，立即阻止该传输上的排队输入，并丢弃该代次的恢复记录。即使下一次完整清单又显示相同的 USB 序列号和传输 ID，也须重新连续确认两次。无线复查不枚举直连 USB，读取失败也不会直接判定 USB 断开。
 
-[组合回归](../../test/plus-devices.test.cjs)使用内存传输、合成视频包和窗口夹具，串联设备发现、原生窗口与自动化控制器。Windows、Node 22.22.2 下以下四项通过。分别核对旧触摸释放、按键及自动化文字被拒绝，旧租约和旧画面在 USB 恢复后失效，无线窗口在 USB 等待、恢复和关闭后仍可操作，以及读取失败或较早发出的查询不会误停其他连接。本次未接入外部 ADB 或真机。
+短暂出现的重复 USB 序列号也会进入设备身份冲突记录。即使后续只剩一台同型号手机，也需要手动重新选择。若无线复查发现传输失效，仍在读取中的旧清单不能为该设备提供恢复依据，其他设备仍可使用。
+
+[组合回归](../../test/plus-devices.test.cjs)使用内存传输、合成视频包和窗口夹具，串联设备发现、原生窗口与自动化控制器。Windows、Node 22.22.2 下以下六项通过，未接入外部 ADB 或真机。
+
+- 旧触摸释放、按键和自动化文字均被拒绝。USB 恢复后旧租约和旧画面失效，无线窗口在 USB 等待、恢复和关闭后仍可操作。
+- 无线复查发现重复序列号或被筛掉的冲突行时，覆盖已有恢复候选和仍无候选两种情况。两者都要求重新选择。
+- 读取失败或较早发出的查询不会误停其他连接。中断前的旧清单不能提前恢复 USB。
 
 ```sh
 node --test --test-name-pattern "a wireless selection observing|USB wait keeps|wireless recheck" test/plus-devices.test.cjs

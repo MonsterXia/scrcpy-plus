@@ -48,7 +48,7 @@ test('once observed, duplicate identities cannot regain local preferences when t
     const devices = load('src/main/lib/devices/index.ts', {
       electron: { app: {} }, 'share/main/lib/util': {},
       '../hdc': harmonyDiscovery(),
-      './android': { discoverAndroid: async () => ({ targets: [
+      './android': { setAndroidConflictHandler() {}, discoverAndroid: async () => ({ targets: [
         { key: 'android:phone', platform: 'android', ambiguousIdentity: conflict },
         { key: 'android:other', platform: 'android' },
       ] }) },
@@ -750,7 +750,7 @@ test('a wireless selection observing a reassigned USB transport fences queued US
   assert.deepEqual(f.clients[1].calls.map(call => call.content), ['still active'])
 })
 
-test('USB wait keeps a new wireless window independent across an interrupted USB return and stale leases', async t => {
+async function usbWaitWithWireless(t) {
   const f = attachmentFixture(t, true)
   const desktop = require('./helpers/native-mirror-window.cjs')({}, Date, contents => {
     contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'file:///native' })
@@ -768,6 +768,8 @@ test('USB wait keeps a new wireless window independent across an interrupted USB
     './android': f.android, '../../window/nativeMirror': desktop,
     '../../window/screencast': { closeSession: () => false, listSessions: () => [] },
   }, { setInterval: () => ({ unref() {} }) })
+  const history = new Map()
+  devices.initIdentityHistory(history)
   devices.init()
   const { AutomationController } = require('./helpers/load-automation.cjs')('src/main/automation/controller.ts')
   const automation = new AutomationController({ instanceId: 'fixture',
@@ -811,19 +813,39 @@ test('USB wait keeps a new wireless window independent across an interrupted USB
   assert.equal(automation.sessions.get(lease.sessionId).state, 'stopped')
   assert.equal(windows.length, 1)
   await assert.rejects(send(original, oldDisplay, 'offline'), /document unavailable/)
+  return { f, handlers, devices, mirrors, history, windows, context, paint, send, original, oldDisplay,
+    endpoint, peer, video, wifi, automation, lease, session }
+}
+
+test('USB wait keeps a new wireless window independent across an interrupted USB return and stale leases', async t => {
+  const { f, handlers, devices, mirrors, windows, context, paint, send, original, oldDisplay,
+    endpoint, peer, video, wifi, automation, lease, session } = await usbWaitWithWireless(t)
 
   // First USB candidate, then a wireless click that sees its transport
   // reassigned. Even if the next poll looks identical it is a new lifetime.
   f.devices.push({ ...peer, raw: { ...peer.raw }, video: video() })
   const returning = { ...f.local, transportId: 88n }
-  f.state.local = [returning, endpoint]
+  const sibling = { ...f.local, serial: 'b', transportId: 90n }
+  f.state.local = [returning, sibling, endpoint]
   const [candidate] = (await handlers.getDevices()).targets
-  f.state.local = [endpoint, networkRow('192.0.2.11:5555', returning.transportId)]
+  // The older full list is already being read when the wireless click
+  // discovers the break. It cannot count towards either confirmation.
+  const reading = Promise.withResolvers(), resume = Promise.withResolvers()
+  f.state.onList = async () => {
+    f.state.onList = undefined
+    reading.resolve()
+    await resume.promise
+  }
+  const stale = handlers.getDevices()
+  await reading.promise
+  f.state.local = [endpoint, networkRow('192.0.2.11:5555', returning.transportId), sibling]
   await devices.openWirelessMirror(context(), wifi.key, wifi.androidAttachment)
   const independent = windows[1]
   const wirelessDisplay = await paint(independent)
   await send(independent, wirelessDisplay, 'waiting')
-  f.state.local = [returning, endpoint]
+  resume.resolve()
+  assert.deepEqual(Array.from((await stale).targets, t => t.key), ['android:b'])
+  f.state.local = [returning, sibling, endpoint]
   const [fresh] = (await handlers.getDevices()).targets
   assert.notEqual(fresh.androidAttachment, candidate.androidAttachment)
   assert.equal(mirrors.list()[0].state, 'waiting')
@@ -845,6 +867,34 @@ test('USB wait keeps a new wireless window independent across an interrupted USB
   assert.deepEqual(f.clients.map(client => client.calls.map(c => c.content)),
     [[], ['waiting', 'restored', 'alone'], ['new frame']])
   assert.deepEqual(f.opens, [73n, 74n, 88n])
+})
+
+for (const first of [true, false]) test('wireless recheck preserves a USB identity conflict during wait, prior candidate: ' + first, async t => {
+  const { f, handlers, devices, mirrors, history, windows, context, paint, send, original,
+    endpoint, peer, video, wifi } = await usbWaitWithWireless(t)
+  f.devices.push({ ...peer, raw: { ...peer.raw }, video: video() })
+  const returning = { ...f.local, transportId: 88n }
+  const replacement = { ...f.local, transportId: 89n }
+  if (first) {
+    f.state.local = [returning, endpoint]
+    await handlers.getDevices()
+  }
+  // Only the wireless recheck sees two phones with the same serial, or
+  // a visible row flagged ambiguous by the parser due to a hidden peer.
+  f.state.local = first ? [returning, replacement, endpoint] : [{ ...replacement, ambiguous: true }, endpoint]
+  await devices.openWirelessMirror(context(), wifi.key, wifi.androidAttachment)
+  f.state.local = [replacement, endpoint]
+  const display = await paint(windows[1])
+  await handlers.getDevices()
+  const [remaining] = (await handlers.getDevices()).targets
+  await new Promise(setImmediate)
+  assert.equal(original.isDestroyed(), true)
+  assert.equal(remaining.ambiguousIdentity, true)
+  assert.deepEqual(Array.from(history.get('deviceIdentityConflicts')), ['android/android:a'])
+  assert.equal(mirrors.list().length, 1)
+  await send(windows[1], display, 'independent')
+  assert.equal(f.clients[1].calls[0].content, 'independent')
+  assert.deepEqual(f.opens, [73n, 74n])
 })
 
 test('a wireless recheck neither probes direct USB nor mistakes a failed read for USB disconnection', async t => {
