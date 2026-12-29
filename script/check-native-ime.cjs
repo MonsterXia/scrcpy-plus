@@ -21,7 +21,8 @@ if (process.type === 'renderer') {
   const fs = require('node:fs')
   const path = require('node:path')
   const { execFileSync } = require('node:child_process')
-  const profile = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'native-ime-'))
+  // Electron expands macOS's /var alias to /private/var in app.getPath().
+  const profile = fs.mkdtempSync(path.join(fs.realpathSync(require('node:os').tmpdir()), 'native-ime-'))
   const { desktopProbeOptions } = require('./lib/desktop-probe-profile.cjs')
   const { args, env } = desktopProbeOptions(profile, { args: [__filename] })
   delete env.ELECTRON_RUN_AS_NODE
@@ -182,7 +183,9 @@ async function check() {
   const path = require('node:path')
   const { setTimeout: delay } = require('node:timers/promises')
   assert.equal(path.resolve(app.getPath('userData')), path.resolve(process.env.SCRCPY_PLUS_PROFILE))
-  console.log('Electron', process.versions.electron, 'temporary profile verified')
+  const target = process.platform + '-' + process.arch
+  console.log('Electron', process.versions.electron, target, 'temporary profile verified')
+  if (process.env.SCRCPY_PLUS_INPUT_TARGET) assert.equal(target, process.env.SCRCPY_PLUS_INPUT_TARGET)
   const makeHost = width => new BrowserWindow({ width, height: 580, show: false })
   const tiles = []
   // Build the native menu and route its commands through the original IPC

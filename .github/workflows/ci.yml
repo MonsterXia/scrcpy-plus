@@ -7,6 +7,10 @@ on:
     branches: [master]
   workflow_dispatch:
     inputs:
+      verify_native_input:
+        description: Check IME and paste in isolated Electron views on Windows x64 and macOS arm64
+        type: boolean
+        default: false
       verify_electron_runtime:
         description: Rebuild the pinned FFmpeg and test a private Electron runtime on both release platforms
         type: boolean
@@ -256,3 +260,33 @@ jobs:
   electron-runtime-probe:
     if: github.event_name == 'workflow_dispatch' && inputs.verify_electron_runtime
     uses: ./.github/workflows/electron-runtime-probe.yml
+
+  native-input:
+    if: github.event_name == 'workflow_dispatch' && inputs.verify_native_input
+    name: native-input-${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: darwin-arm64
+          - os: windows-latest
+            target: win32-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run runtime
+      # npm ci already built the local packages in postinstall.
+      - run: npm --ignore-scripts run build:renderer
+      - name: Verify composition and paste with simulated USB sessions
+        env:
+          SCRCPY_PLUS_INPUT_TARGET: ${{ matrix.target }}
+        run: node script/check-native-ime.cjs

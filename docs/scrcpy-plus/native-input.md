@@ -32,4 +32,14 @@
 2. 用上面的 Electron 脚本在临时配置中加载本地渲染器，先使用独立的隐藏窗口，再将两个 WebContentsView 移入同一宿主窗口。通过调试协议控制页面焦点，用 `Input.imeSetComposition` 和 `Input.insertText` 让 Chromium 生成组合事件，检查候选缩短、取消、确认“投屏测试 A1”仅一次、切栏、打开工具和换代。另用合成事件模拟 Windows 和 macOS 上最终输入先于或晚于组合结束的两种顺序。
 3. 中英文各测两种布局和两个平台。Android 用 WebCodecs 编解码本地生成的 H.264，iPhone 用模拟 PNG。等画面绘制回执后，核对渲染器发出的完整请求、画面代次及另一栏无输入。Android 另模拟 USB 等待，确认旧页面无法恢复输入，重新载入页面并绘出新画面后可继续输入。
 
-以上测试使用模拟设备和输入传输。未运行 macOS、系统中文候选窗、原生弹出菜单、系统剪贴板或安装版。实际手机上屏结果待用获授权的 Android 和 iPhone 分别复核。需在两种窗口布局下核对文本、退格、取消和切换时的目标，保留平台与连接方式记录。
+## Windows 与 macOS 托管验收
+
+在 GitHub Actions 的 [CI](../../.github/workflows/ci.yml) 中选择待验分支，手动运行时只勾选 `verify_native_input`。也可在仓库内执行以下命令，将 `master` 换成待验分支。
+
+```sh
+gh workflow run ci.yml --ref master -f verify_native_input=true
+```
+
+除常规测试和 lint 外，检查 `native-input-win32-x64` 和 `native-input-darwin-arm64` 两个作业。每个作业只构建所需的本地依赖和渲染器。核对日志中的 Electron 版本、实际架构、临时配置确认及 8 组 `PASS`。两项均须成功退出。该开关不启动打包或签名，普通 PR 和推送也不会启动这两个作业。
+
+两端均使用模拟设备、模拟输入传输、调试协议和合成事件。系统中文候选窗、原生弹出菜单、系统剪贴板与安装版需另验。实际手机上屏结果待用获授权的 Android 和 iPhone 分别复核。需在两种窗口布局下核对文本、退格、取消和切换时的目标，保留平台与连接方式记录。
