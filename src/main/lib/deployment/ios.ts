@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { ITarget } from '../../../common/types'
+import type { PackageMetadata } from '../../../common/automation/deployment'
 import { isCurrentIos } from '../devices/ios-usbmux'
 import { iosWorkspaceDevice, reserveIosWorkspaceMutation, runIosWorkspace } from '../devices/ios-workspace-operations'
 import type { DeploymentAdapter } from './deployment'
@@ -15,17 +16,21 @@ async function pinned(target: ITarget) {
 }
 
 // A successful lookup requires a paired session even for a new app.
-async function lookup(target: ITarget, identifier: string, version?: string) {
+async function lookup(target: ITarget, identifier: string) {
   const { device, expectedDeviceId } = await pinned(target)
-  let found = 0, matched = false
+  let count = 0
+  let installed: PackageMetadata | undefined
   await runIosWorkspace(device, { op: 'apps', expectedDeviceId, bundleId: identifier }, AbortSignal.timeout(60000), row => {
-    if (row.bundleId === identifier) {
-      found++
-      matched = row.version === version
+    count++
+    if (row.bundleId !== identifier || typeof row.version !== 'string') return
+    for (const value of [row.version, row.versionCode]) {
+      if (value !== undefined && (typeof value !== 'string' || value.length > 512 ||
+        /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value))) return
     }
+    installed = { identifier, version: row.version, versionCode: row.versionCode }
   })
   if (!await isCurrentIos(target.key, expectedDeviceId)) throw Error('disconnected')
-  return matched && found === 1
+  return count === 1 ? installed : undefined
 }
 
 function needsTrust(message: string) {
@@ -45,6 +50,9 @@ export const iosDeployment: DeploymentAdapter = {
       return { status: needsTrust(message) ? 'trust' : 'unavailable' }
     }
   },
+  async readInstalled(target, metadata) {
+    return { installed: await lookup(target, metadata.identifier) }
+  },
   async install({ target, metadata, source, check, cancelled }) {
     let release: (() => void) | undefined
     let dispatched = false
@@ -57,7 +65,9 @@ export const iosDeployment: DeploymentAdapter = {
       await runIosWorkspace(device, { op: 'install', expectedDeviceId, path: source },
         AbortSignal.timeout(600000), () => {}, { onDispatch() { check(); dispatched = true } })
       verifying = true
-      return await lookup(target, metadata.identifier, metadata.version) ? 'success' : 'unknown'
+      const installed = await lookup(target, metadata.identifier)
+      return installed && (!metadata.version || installed.version === metadata.version) &&
+        (!metadata.versionCode || installed.versionCode === metadata.versionCode) ? 'success' : 'unknown'
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
       if (!dispatched && cancelled()) return 'cancelled'

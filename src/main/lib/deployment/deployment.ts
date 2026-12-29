@@ -6,8 +6,9 @@ import type { ITarget } from '../../../common/types'
 import type {
   DeploymentPreview, DeploymentResponse, DeploymentRow, InstallResult, PackageMetadata, Platform,
 } from '../../../common/automation/deployment'
-import { isRecord } from '../../../common/automation/protocol'
-import { parseDevices } from '../../../common/automation/workflow'
+import { invalid, isRecord } from '../../../common/automation/protocol'
+import { parseDevices, type WorkflowRun } from '../../../common/automation/workflow'
+import { smokeEvidence, smokeMatches } from '../../../common/automation/smoke'
 import { workflowConnection } from '../../../common/automation/workflowRetry'
 import { mappedApp, parseProject } from '../../../common/automation/workflowProject'
 import { withInstallationSource } from '../../automation/adapters/installSource'
@@ -24,6 +25,9 @@ export interface DeploymentAdapter {
   extension: '.apk' | '.hap' | '.ipa'
   read(file: string): Promise<PackageMetadata>
   inspect(target: ITarget, metadata: PackageMetadata): Promise<{ user?: string; status?: 'trust' | 'unavailable' }>
+  readInstalled(target: ITarget, metadata: PackageMetadata, user?: string): Promise<{
+    installed?: PackageMetadata; userChanged?: boolean
+  }>
   install(request: InstallRequest): Promise<InstallResult>
 }
 interface Dependencies {
@@ -32,6 +36,7 @@ interface Dependencies {
   adapters: Partial<Record<Platform, DeploymentAdapter>>
 }
 interface Plan {
+  app: string
   view: DeploymentPreview
   targets: ITarget[]
   files: Map<Platform, { path: string; digest: string }>
@@ -72,7 +77,7 @@ export class ProjectDeployment {
       const expected = mappedApp(project, app, platform)
       return { key, platform, expected, status: this.deps.adapters[platform] ? 'missing' : 'unsupported' }
     })
-    return { view: { id: randomUUID(), rows, state: 'preview' }, targets, files: new Map(), cancelled: false }
+    return { app, view: { id: randomUUID(), rows, state: 'preview' }, targets, files: new Map(), cancelled: false }
   }
 
   private check(target: ITarget) {
@@ -81,6 +86,45 @@ export class ProjectDeployment {
     if (!current || !connection || connection.status === 'conflict' || current.ambiguousIdentity ||
         workflowConnection([current], target.key)?.connection !== connection.connection)
       throw Error('Device changed')
+  }
+
+  private async readBack(target: ITarget, row: DeploymentRow): Promise<DeploymentRow> {
+    const adapter = this.deps.adapters[row.platform]!
+    const generation = target.platform === 'android' ? target.androidAttachment : target.connectionGeneration
+    try {
+      this.check(target)
+      if (!generation || generation < 1 || !Number.isSafeInteger(generation)) throw Error('Missing generation')
+      const result = await adapter.readInstalled(target, row.metadata!, row.user).catch(() => undefined)
+      this.check(target)
+      return { ...row, installed: result?.installed, status: result?.userChanged ? 'user-changed' : row.status }
+    } catch {
+      return { ...row, installed: undefined, status: 'disconnected' }
+    }
+  }
+
+  // Consume the completed plan once. The renderer can narrow the selection,
+  // but cannot supply versions, substitute a target or promote a failed install.
+  takeSmoke(id: unknown, run: WorkflowRun) {
+    const plan = this.plan
+    if (!plan || plan.view.id !== id || plan.view.state !== 'finished' || this.selecting) invalid()
+    const { rows } = plan.view
+    for (const key of run.devices) {
+      const row = rows.find(item => item.key === key)
+      if (!row || smokeEvidence(row).reason || !smokeMatches(run.script, plan.app, row)) invalid()
+    }
+    this.plan = undefined
+    return {
+      targets: plan.targets,
+      app: plan.app,
+      rows: rows.map((row, index) => ({
+        key: row.key, user: row.user, evidence: { ...smokeEvidence(row), slot: index + 1 },
+      })),
+      check: async (key: string) => {
+        const index = plan.targets.findIndex(target => target.key === key)
+        if (index < 0 || smokeEvidence(rows[index]).reason) invalid()
+        return { ...smokeEvidence(await this.readBack(plan.targets[index], rows[index])), slot: index + 1 }
+      },
+    }
   }
 
   private async choose(plan: Plan, platform: Platform, adapter: DeploymentAdapter) {
@@ -145,6 +189,11 @@ export class ProjectDeployment {
           catch { return 'unknown' }
         })
         row.status = result.value
+        if (row.status === 'success' || row.status === 'unknown') {
+          const checked = await this.readBack(target, row)
+          row.installed = checked.installed
+          if (row.status === 'success') row.status = checked.status
+        }
         row.cleanupFailed ||= !result.cleanupConfirmed
       } catch { row.status = 'changed' }
     }

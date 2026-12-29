@@ -60,6 +60,7 @@ async function fixture(t) {
       async readAndroidShell(phone, command) {
         if (command.startsWith('am get-current-user;')) return phone.user + '\nSCRCPY_EXIT:0\n'
         assert.ok(command.startsWith('dumpsys package ' + identifier + ';'))
+        phone.duringRead?.()
         return [
           'Packages:', '  Package [' + phone.identifier + '] (abc):',
           '    versionCode=' + phone.code + ' minSdk=29', '    versionName=' + phone.version,
@@ -82,8 +83,27 @@ async function fixture(t) {
     assert.equal(preview.state, 'finished')
     return preview.rows.map(row => row.status)
   }
-  return { file, phones, writes, sources, deployment, request, choose, send, run }
+  return { file, phones, writes, sources, deployment, request, choose, send, run, androidDeployment }
 }
+
+test('APK readback preserves actual build and fails closed on changed user or attachment', async t => {
+  const { androidDeployment, phones: [phone], request, writes } = await fixture(t)
+  const read = () => androidDeployment.readInstalled(request.targets[0], { identifier }, '0')
+  phone.code = 36
+  assert.deepEqual((await read()).installed, { identifier, version: '3.2.1', versionCode: '36' })
+  phone.version = '3.2.1\n    versionCode=37'
+  await assert.rejects(read())
+  phone.version = '3.2.1'
+  phone.installed = false
+  await assert.rejects(read())
+  phone.installed = true
+  phone.duringRead = () => { phone.user = '12' }
+  assert.deepEqual(await read(), { userChanged: true })
+  phone.user = '0'
+  phone.duringRead = () => { phone.target.androidAttachment++ }
+  await assert.rejects(read(), /detached/)
+  assert.deepEqual(writes, [])
+})
 
 test('project APK preview is read-only, installation verifies each pinned user once and cleans copies', async t => {
   const { choose, writes, run, send, sources, file } = await fixture(t)

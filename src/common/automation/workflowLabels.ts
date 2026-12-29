@@ -3,6 +3,25 @@ import { t } from 'common/util'
 import { defaultWaitMs, type PlatformSkip, type StepReport, type WorkflowStep } from './workflow'
 import type { PhonePlatform } from './phone'
 import { isAssertion, type workflowVerdict } from './workflowVerdict'
+import type { AppVersion, SmokeEvidence } from './smoke'
+
+export function smokeNotes({ platform, target, installed, reason, slot }: SmokeEvidence, tested = true) {
+  const format = (value?: AppVersion) => t('smokeBuild', {
+    version: value?.version || '—', build: value?.versionCode || '—',
+  })
+  const notes = [t('smokeVersions', {
+    platform: platformName(platform), target: format(target), observed: format(installed),
+  })]
+  if (slot) notes[0] = t('smokeSlot', { slot }) + ' · ' + notes[0]
+  if (reason) notes.push({
+    install: t('smokeInstall'), identity: t('smokeIdentity'), version: t('smokeVersion'),
+    evidence: t('smokeEvidence'), connection: t('smokeConnection'), user: t('smokeUser'),
+    excluded: t('smokeExcluded'), cancelled: t('smokeCancelled'), preflight: t('smokePreflight'),
+    foreground: t('smokeForeground'),
+  }[reason])
+  else if (tested) notes.push(t('smokeTested', { version: format(installed) }))
+  return notes
+}
 
 export function actionNames(): Record<WorkflowStep['action'], string> {
   return {
@@ -33,6 +52,7 @@ export function mappedStepSummary(step: Extract<WorkflowStep, { control: string 
 export function verdictLabel(verdict: ReturnType<typeof workflowVerdict>) {
   return {
     notApplicable: t('flowNotApplicable'),
+    untested: t('smokeUntested'),
     unknown: t('flowUnknown'),
     completed: t('flowLostScreen'),
     cancelled: t('flowCancelled'),

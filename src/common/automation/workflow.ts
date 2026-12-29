@@ -72,6 +72,7 @@ export interface PlatformSkip {
   reason: 'platform-mismatch'
 }
 export interface DeviceReport {
+  smoke?: import('./smoke').SmokeEvidence
   device: string
   passed: boolean
   elapsedMs: number

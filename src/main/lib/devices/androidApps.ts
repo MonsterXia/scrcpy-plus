@@ -70,23 +70,32 @@ async function supportsCacheOnly(adb: Adb, signal?: AbortSignal) {
   return /^\s*(?:pm\s+)?clear\s+[^\n]*\[--cache-only\]/m.test(help)
 }
 
-function packageBlock(name: string, dump: string) {
-  const packages = dump.split(/^Packages:\s*$/m)[1]
+function packageBlock(name: string, dump: string, strict = false) {
+  const sections = dump.split(/^Packages:\s*$/m)
+  const packages = sections[1]
   if (!packages) throw new Error('Missing Android package metadata')
-  const block = packages.trimStart().split(/\n(?=\S| {2}Package \[)/)[0]
+  const blocks = packages.trimStart().split(/\n(?=\S| {2}Package \[)/)
+  if (strict && (sections.length !== 2 || blocks[1]?.startsWith('  Package [')))
+    throw new Error('Ambiguous Android package metadata')
+  const block = blocks[0]
   if (!block.startsWith(`Package [${name}]`))
     throw new Error('Android package metadata does not match requested package')
   return block
 }
 
-function parseBundle(name: string, block: string, user: string, supportsCleanCache: boolean): IBundleInfo {
-  const users = block.split(/^\s*User (\d+):/m)
-  const userIndex = users.findIndex((id, index) => index % 2 === 1 && id === user)
-  const userState = userIndex > 0 ? users[userIndex + 1] : ''
-  if (!/^[^\r\n]*\binstalled=true\b/.test(userState))
+function installedPackage(block: string, user: string) {
+  const [header, ...users] = block.split(/^\s*User (\d+):/m)
+  const states = users.filter((_, index) => index % 2 === 1 && users[index - 1] === user)
+  const flags = states[0]?.split(/\r?\n/, 1)[0].match(/\binstalled=\S+/g)
+  if (states.length !== 1 || flags?.length !== 1 || flags[0] !== 'installed=true')
     throw new Error('Android package is not installed for the selected user')
+  return { header, userState: states[0] }
+}
+
+function parseBundle(name: string, block: string, user: string, supportsCleanCache: boolean): IBundleInfo {
+  const { header, userState } = installedPackage(block, user)
   const installedAt = userState.match(/\bfirstInstallTime=([^\r\n]+)/)?.[1]
-    || users[0].match(/\bfirstInstallTime=([^\r\n]+)/)?.[1]
+    || header.match(/\bfirstInstallTime=([^\r\n]+)/)?.[1]
   const flags = block.match(/^\s*(?:pkgFlags|flags)=\[([^\]]*)\]/m)?.[1]
   return {
     bundleName: name, label: name, icon: '', vendor: '', releaseType: '',
@@ -98,18 +107,23 @@ function parseBundle(name: string, block: string, user: string, supportsCleanCac
   }
 }
 
-// Verify directly on the lease that dispatched the install. No helper upload
-// or display-name fallback, and no package belonging only to another user.
-export async function verifyInstalledApk(adb: Adb, user: string,
-  { identifier, version, versionCode }: { identifier: string; version: string; versionCode?: string },
-  signal: AbortSignal) {
-  await currentUser(adb, signal, user)
+// Read directly on the pinned lease. A different active user invalidates
+// the whole result, including when the package is installed for both users.
+export async function readInstalledApk(adb: Adb, user: string, identifier: string, signal: AbortSignal) {
+  if (await currentUser(adb, signal) !== user) return { userChanged: true }
   const dump = await shell(adb, `dumpsys package ${packageArgument(identifier)}`, undefined, signal)
-  const block = packageBlock(identifier, dump)
-  const info = parseBundle(identifier, block, user, false)
-  const code = block.match(/^\s*versionCode=(\d+)\b/m)?.[1]
-  await currentUser(adb, signal, user)
-  return (!version || info.versionName === version) && (!versionCode || versionCode === code)
+  if (await currentUser(adb, signal) !== user) return { userChanged: true }
+  const block = packageBlock(identifier, dump, true)
+  const { header } = installedPackage(block, user)
+  const names = [...header.matchAll(/^\s*versionName=(.*)$/gm)]
+  const codes = [...header.matchAll(/^\s*versionCode=(\S*).*$/gm)]
+  const version = names[0]?.[1] === 'null' ? '' : names[0]?.[1] ?? ''
+  const versionCode = codes[0]?.[1]
+  if (names.length > 1 || codes.length > 1 ||
+      version.length > 1024 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(version) ||
+      (versionCode !== undefined && !/^\d{1,20}$/.test(versionCode)))
+    throw new Error('Invalid Android version evidence')
+  return { installed: { identifier, version, versionCode } }
 }
 
 export function isActivity(name: string, component: string) {

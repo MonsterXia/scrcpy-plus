@@ -20,7 +20,7 @@ import { isAssertion } from 'common/automation/workflowVerdict'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
 import { CheckpointResults } from './CheckpointResults'
 import { CheckpointBaselines } from './CheckpointBaselines'
-import { actionNames } from 'common/automation/workflowLabels'
+import { actionNames, platformName } from 'common/automation/workflowLabels'
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowRunButton } from './WorkflowRunButton'
 import { WorkflowExample } from './WorkflowExample'
@@ -242,15 +242,18 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       setPending(false)
     }
   }
-  async function run(selected: string[], data: WorkflowBindings, retryOf?: number) {
+  async function run(selected: string[], data: WorkflowBindings, retryOf?: number, deploymentId?: string) {
     if (busy || editing || !selected.length || !steps.length) return
+    const smoke = !!deploymentId || (retryOf !== undefined && !!report?.results[0]?.smoke)
     reset()
     clearResults()
-    captureRequested.current = captureFailures
-    keepCheckpoint.current = !!checkpoint
+    captureRequested.current = !smoke && captureFailures
+    keepCheckpoint.current = !smoke && !!checkpoint
     const participants = targets.filter(t => selected.includes(t.key)).map(({ key, platform }) =>
       ({ key, platform, name: name(key) }))
-    setRunNames(new Map(selected.map((device) => [device, name(device)])))
+    setRunNames(new Map(deploymentId && deployment
+      ? deployment.map(target => [target.key, target.name + ' · ' + platformName(target.platform)])
+      : selected.map((device) => [device, name(device)])))
     setPlatforms(new Map(participants.map(target => [target.key, target.platform])))
     setPanel(undefined)
     setRunning({
@@ -259,7 +262,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       progress: selected.map((device) => ({ device, completed: 0 })),
     })
     bindings.clear()
-    const stopReceiving = receiveDuringRun(log === availableLog ? log : undefined, selected)
+    const stopReceiving = receiveDuringRun(!smoke && log === availableLog ? log : undefined, selected)
     const performance = sampling.filter(item => selected.includes(item.device) && ready.some(device =>
       device.key === item.device && device.platform === 'android' && !device.ambiguousIdentity &&
       !device.transientIdentity && device.androidAttachment === item.attachment))
@@ -268,15 +271,16 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       const result = await main.phoneWorkflow({
         command: 'run',
         devices: selected,
-        ...(retryOf === undefined && group.connections && { groupConnections: group.connections }),
+        ...(!smoke && retryOf === undefined && group.connections && { groupConnections: group.connections }),
+        ...(deploymentId && { deploymentId }),
         retryOf,
         script,
         ...data,
         parallelism,
         requireAssertions,
-        captureFailures,
-        ...(performance.length && { performance }),
-        ...(checkpoint ? { checkpoint } : {}),
+        captureFailures: !smoke && captureFailures,
+        ...(!smoke && performance.length && { performance }),
+        ...(!smoke && checkpoint ? { checkpoint } : {}),
       })
       if (result.error === 'NOT_FOUND' && group.connections && retryOf === undefined) {
         group.invalidate()
@@ -505,7 +509,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       )}
       {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
       {deployment && script.project && active && (
-        <DeploymentDialog targets={deployment} project={script.project} close={() => setDeployment(undefined)} />
+        <DeploymentDialog targets={deployment} project={script.project} script={script} close={() => setDeployment(undefined)}
+          review={tapReview} requireAssertions={requireAssertions}
+          smoke={(id, selected, data) => {
+            setDeployment(undefined)
+            void run(selected, data, undefined, id)
+          }} />
       )}
       {comparison && script.project && active && (
         <LayoutComparison targets={comparison} project={script.project} close={() => setComparison(undefined)} />

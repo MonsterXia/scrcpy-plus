@@ -4,12 +4,22 @@ import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
 import type { DeploymentPreview, DeploymentRow, Platform } from 'common/automation/deployment'
-import type { Workflow } from 'common/automation/workflow'
+import { variableNames, type Workflow } from 'common/automation/workflow'
+import { smokeEvidence, smokeMatches } from 'common/automation/smoke'
+import { smokeNotes } from 'common/automation/workflowLabels'
+import { workflowRequirements } from 'common/automation/workflowProject'
+import { WorkflowRunButton, type TapReview } from './WorkflowRunButton'
+import { ProjectIssues } from './WorkflowProject'
+import { useWorkflowBindings, WorkflowVariables, type WorkflowBindings } from './WorkflowVariables'
 import { phonePlatforms } from 'common/automation/phone'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import Style from './DeploymentDialog.module.scss'
 
 interface Props {
+  script: Workflow
+  review: TapReview
+  requireAssertions: boolean
+  smoke(id: string, selected: string[], data: WorkflowBindings): void
   project: NonNullable<Workflow['project']>
   targets: ITarget[]
   close(): void
@@ -35,7 +45,7 @@ const messages: Record<DeploymentRow['status'], () => string> = {
   success: () => t('deploySuccess'),
 }
 
-export default observer(function DeploymentDialog({ project, targets, close }: Props) {
+export default observer(function DeploymentDialog({ project, targets, script, review, requireAssertions, smoke, close }: Props) {
   const apps = Object.keys(project.apps)
   const [app, setApp] = useState(apps[0])
   const [preview, setPreview] = useState<DeploymentPreview>()
@@ -45,6 +55,12 @@ export default observer(function DeploymentDialog({ project, targets, close }: P
   const id = useRef<string | undefined>(undefined)
   const ready = preview?.rows.filter(row => row.status === 'ready').length ?? 0
   const finished = preview?.state === 'finished'
+  const [selected, setSelected] = useState<string[]>([])
+  const names = variableNames(script?.steps ?? [])
+  const bindings = useWorkflowBindings(targets, selected, names)
+  const conflict = preview?.rows.some(row => selected.includes(row.key) && !smokeMatches(script, app, row))
+  const issues = targets.filter(target => selected.includes(target.key)).flatMap(target =>
+    workflowRequirements(script, target.key, target.platform, requireAssertions))
 
   function discard() {
     if (id.current) void main.projectDeployment({ command: 'discard', id: id.current }).catch(() => {})
@@ -86,6 +102,7 @@ export default observer(function DeploymentDialog({ project, targets, close }: P
     try {
       const result = await main.projectDeployment({ command: 'confirm', id: token })
       if (!result.preview) throw Error()
+      setSelected(result.preview.rows.filter(row => !smokeEvidence(row).reason).map(row => row.key))
       setPreview(result.preview)
     } catch {
       discard()
@@ -118,6 +135,13 @@ export default observer(function DeploymentDialog({ project, targets, close }: P
           disabled={!!busy || !ready} onClick={() => void confirm()}>
           {t('deployConfirm', { count: ready })}
         </button>}
+        {finished && review && <WorkflowRunButton smoke={targets} review={review} devices={selected}
+          disabled={!!busy || !selected.length || !!conflict || !!issues.length || !bindings.ready} run={() => {
+            const token = id.current
+            if (!token) return
+            id.current = undefined
+            smoke(token, selected, bindings.data)
+          }} />}
         <button type="button" disabled={!!busy} onClick={close}>{t('close')}</button>
       </>}
     </DialogFooter>}>
@@ -143,9 +167,14 @@ export default observer(function DeploymentDialog({ project, targets, close }: P
       count: rows.filter(row => row.status === 'success').length, total: rows.length,
     }) : t(busy === 'choosing' ? 'deployReading' : 'deployHint')}</p>
     {failed && <p role="alert">{t('deployFailed')}</p>}
+    {finished && <p>{t('smokeHint')}</p>}
+    {conflict && <p role="alert">{t('smokeConflict')}</p>}
+    {!!issues.length && <ProjectIssues issues={issues} name={review.name} />}
     <ol>
-      {rows.map(({ key, platform, expected, status, file, metadata, user, cleanupFailed }) =>
-        <li key={key} data-deploy-device={key} data-status={status}>
+      {rows.map(row => {
+        const { key, platform, expected, status, file, metadata, user, cleanupFailed } = row
+        const evidence = smokeEvidence(row)
+        return <li key={key} data-deploy-device={key} data-status={status}>
           <div className={Style.device}>
             <strong>{targets.find(target => target.key === key)?.name ?? key}</strong>
             <span>{platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'HarmonyOS'}</span>
@@ -154,14 +183,25 @@ export default observer(function DeploymentDialog({ project, targets, close }: P
           <code>{key}</code>
           {expected ? <p>{t('deployExpected', { identifier: expected })}</p> : <p>{t('deployNoMapping')}</p>}
           {file && <bdi>{file}</bdi>}
-          {metadata && <div>
+          {finished && metadata && <bdi>{metadata.identifier}</bdi>}
+          {!finished && metadata && <div>
             <bdi>{metadata.identifier}</bdi>
             {metadata.version && <span>{t('deployVersion', { version: metadata.version })}</span>}
             {metadata.versionCode && <span>{t('deployCode', { code: metadata.versionCode })}</span>}
           </div>}
           <strong className={Style.result}>{messages[status]()}</strong>
+          {finished && <>
+            {smokeNotes(evidence, false).map(note => <p key={note}>{note}</p>)}
+            <label><input type="checkbox" disabled={!!evidence.reason} checked={selected.includes(key)}
+              onChange={e => setSelected(e.target.checked ? [...selected, key] : selected.filter(item => item !== key))} />
+              {t('smokeInclude', { name: targets.find(target => target.key === key)?.name ?? key })}
+            </label>
+          </>}
           {cleanupFailed && <p role="alert">{t('deployCleanup')}</p>}
-        </li>)}
+        </li>
+      })}
     </ol>
+    {finished && !!names.length && !!selected.length && <WorkflowVariables kind="run" bindings={bindings}
+      name={key => targets.find(target => target.key === key)?.name ?? key} />}
   </Dialog>
 })

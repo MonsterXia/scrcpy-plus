@@ -111,13 +111,19 @@ def shares_documents(info):
     return info.get('ApplicationType') == 'User' and info.get('UIFileSharingEnabled') is True
 
 
-def app_row(bundle, info):
+def app_row(bundle, info, *, pinned=False):
     def field(*keys):
         return next((info[k][:512] for k in keys if isinstance(info.get(k), str) and info[k]), '')
-    return {'bundleId': bundle, 'name': field('CFBundleDisplayName', 'CFBundleName') or bundle,
-            'version': field('CFBundleShortVersionString', 'CFBundleVersion'),
-            'user': info.get('ApplicationType') == 'User',
-            'fileSharing': shares_documents(info)}
+    row = {'bundleId': bundle, 'name': field('CFBundleDisplayName', 'CFBundleName') or bundle,
+           'version': field('CFBundleShortVersionString', 'CFBundleVersion'),
+           'user': info.get('ApplicationType') == 'User',
+           'fileSharing': shares_documents(info)}
+    if pinned:
+        # Display fallbacks and truncated prefixes cannot verify a deployment.
+        for key, source in (('version', 'CFBundleShortVersionString'), ('versionCode', 'CFBundleVersion')):
+            value = info.get(source)
+            row[key] = value if valid_text(value, 512) else ''
+    return row
 
 
 STAGING_NAME = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(ipa|pending-install)')
@@ -450,7 +456,7 @@ async def operate(request, emit_row, on_log_ready=None, on_install_dispatch=None
                     if expected is not None and (bid != bundle or app.get('CFBundleIdentifier') != bid):
                         continue
                     if BUNDLE.fullmatch(bid):
-                        emit_row(app_row(bid, app))
+                        emit_row(app_row(bid, app, pinned=expected is not None))
             elif apps.get(bundle, {}).get('ApplicationType') == 'User':
                 await proxy.uninstall(bundle)
             else:
