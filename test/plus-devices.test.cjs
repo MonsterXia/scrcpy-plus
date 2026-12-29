@@ -763,9 +763,14 @@ async function usbWaitWithWireless(t) {
   const devices = load('src/main/lib/devices/index.ts', {
     electron: { app: { on() {} } },
     'share/main/lib/util': { handleEvent(name, fn) { handlers[name] = fn } },
-    '../hdc': { ...harmonyDiscovery(), deviceEvents: new (require('node:events').EventEmitter)() },
+    '../hdc': { ...harmonyDiscovery(() => f.state.harmonyRead?.() ?? []), deviceEvents: new (require('node:events').EventEmitter)() },
     './ios-usbmux': { discoverIos: async () => [] },
-    './android': f.android, '../../window/nativeMirror': desktop,
+    './android': { ...f.android, async discoverAndroid() {
+      const snapshot = await f.android.discoverAndroid()
+      f.state.androidReady?.()
+      return snapshot
+    } },
+    '../../window/nativeMirror': desktop,
     '../../window/screencast': { closeSession: () => false, listSessions: () => [] },
   }, { setInterval: () => ({ unref() {} }) })
   const history = new Map()
@@ -817,7 +822,7 @@ async function usbWaitWithWireless(t) {
     endpoint, peer, video, wifi, automation, lease, session }
 }
 
-test('USB wait keeps a new wireless window independent across an interrupted USB return and stale leases', async t => {
+for (const stage of ['adb', 'workspace']) test('USB wait keeps a new wireless window independent during a late ' + stage + ' read', async t => {
   const { f, handlers, devices, mirrors, windows, context, paint, send, original, oldDisplay,
     endpoint, peer, video, wifi, automation, lease, session } = await usbWaitWithWireless(t)
 
@@ -831,10 +836,15 @@ test('USB wait keeps a new wireless window independent across an interrupted USB
   // The older full list is already being read when the wireless click
   // discovers the break. It cannot count towards either confirmation.
   const reading = Promise.withResolvers(), resume = Promise.withResolvers()
-  f.state.onList = async () => {
-    f.state.onList = undefined
-    reading.resolve()
-    await resume.promise
+  if (stage === 'workspace') {
+    f.state.harmonyRead = () => resume.promise.then(() => [])
+    f.state.androidReady = reading.resolve
+  } else {
+    f.state.onList = async () => {
+      f.state.onList = undefined
+      reading.resolve()
+      await resume.promise
+    }
   }
   const stale = handlers.getDevices()
   await reading.promise
@@ -845,6 +855,7 @@ test('USB wait keeps a new wireless window independent across an interrupted USB
   await send(independent, wirelessDisplay, 'waiting')
   resume.resolve()
   assert.deepEqual(Array.from((await stale).targets, t => t.key), ['android:b'])
+  assert.equal(mirrors.list()[0].state, 'waiting')
   f.state.local = [returning, sibling, endpoint]
   const [fresh] = (await handlers.getDevices()).targets
   assert.notEqual(fresh.androidAttachment, candidate.androidAttachment)

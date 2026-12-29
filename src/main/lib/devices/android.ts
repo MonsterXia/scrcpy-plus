@@ -399,6 +399,7 @@ export async function discoverAndroid() {
     }
   })
   const interrupted = new Set<string>()
+  const adbUsbIds = new Map<string, number>()
   for (const target of [...targets, ...wireless]) {
     const source = evidence(target.key)
     if (!source || target.state !== 'ready' || target.ambiguousIdentity) continue
@@ -409,14 +410,21 @@ export async function discoverAndroid() {
     const current = attachments.get(target.key) ?? { ...source, id: ++nextAttachment }
     attachments.set(target.key, current)
     target.androidAttachment = current.id
+    if (!source.wireless && source.transportId !== undefined) adbUsbIds.set(target.key, current.id)
     if (target.platform === 'android' && target.transport === 'usb' && !usbFailed && !localFailed)
       target.androidUsbSource = current.transportId === undefined ? 'direct' : 'adb'
   }
+  // Other platforms may still be enumerating. At inventory publication
+  // neither a revoked ready row nor its absence can confirm a USB return.
+  const ownsTarget = (key: string) => {
+    const id = adbUsbIds.get(key)
+    return !interrupted.has(key) && (id === undefined || attachments.get(key)?.id === id)
+  }
   return {
-    targets: targets.filter(target => !interrupted.has(target.key)), wireless,
+    targets: targets.filter(target => ownsTarget(target.key)), wireless, ownsTarget,
     partial: usbFailed || localFailed,
     canConfirmAbsence(key: string) {
-      if (interrupted.has(key)) return false
+      if (!ownsTarget(key)) return false
       const source = connections.get(key)?.source
       if (source) return source === 'usb' ? !usbFailed : !localFailed
       return !unconfirmed.has(key)
