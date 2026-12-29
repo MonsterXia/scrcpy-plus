@@ -12,6 +12,7 @@ const { pathToFileURL } = require('node:url')
 
 const mergedVideo = require('../../../test/fixtures/automation-electron/merged-video.cjs')
 const comparison = require('../../../test/fixtures/automation-electron/comparison.cjs')
+const inspection = require('../../../test/fixtures/layout-inspection.cjs')
 const root = path.resolve(__dirname, '../../..')
 const pkg = require('../../../package.json')
 const readJSON = async file => JSON.parse(await fs.readFile(file, 'utf8'))
@@ -55,6 +56,7 @@ function boot() {
   }
   if (feature === 'merged-video') Object.assign(handlers, mergedVideo.simulate(audit))
   if (feature === 'comparison') Object.assign(handlers, comparison.simulate(audit))
+  if (feature === 'overview') Object.assign(handlers, inspection.simulate(audit))
   if (['mirrors', 'profiles', 'groups'].includes(feature)) {
     globalThis.mirrorInventory = inventory
     handlers.openIosMirror = (_, key, generation, mode) => {
@@ -584,6 +586,7 @@ async function overview({ page, disk, act, capture, audit }) {
   await confirm(targets[1], 'iOS 26', 'ios-refreshed')
   await act(picker, 'selectOption', targets[0].key)
   await confirm(targets[0], 'Android 16', 'android-again')
+  await inspection.drive({ page, disk, act, capture, audit, waitFor })
 }
 
 async function mirrors(context) {

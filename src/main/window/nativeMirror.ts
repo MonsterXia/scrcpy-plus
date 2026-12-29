@@ -704,12 +704,12 @@ class NativeMirrors {
     try { await entry.backend.close() } catch { throw new WdaAllocationUnknown() }
     if (this.snapshots.get(key) === entry) this.snapshots.delete(key)
   }
-  async iosWorkspaceSnapshot(target: ITarget, panel: IosWdaPanel, signal: AbortSignal): Promise<IosWdaSnapshot> {
+  async iosWorkspaceSnapshot(target: ITarget, panel: IosWdaPanel, signal: AbortSignal, verifyLayout = false): Promise<IosWdaSnapshot> {
     signal.throwIfAborted()
     if (this.disposed || target.platform !== 'ios' || target.transport !== 'usb' || target.state !== 'ready') throw Error('iOS USB device unavailable')
     if (this.snapshots.has(target.key)) {
       await waitForSetup(this.finishSnapshot(target.key), signal)
-      return this.iosWorkspaceSnapshot(target, panel, signal)
+      return this.iosWorkspaceSnapshot(target, panel, signal, verifyLayout)
     }
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === target.key)
     if (session) {
@@ -718,10 +718,10 @@ class NativeMirrors {
       }
       if (session.starting) await waitForSetup(session.starting, signal)
       if (!inUse(session) || session.info.state !== 'running' || !(session.backend instanceof IosMirror)) throw Error('iOS mirror unavailable')
-      return session.backend.workspaceSnapshot(panel, signal)
+      return session.backend.workspaceSnapshot(panel, signal, verifyLayout)
     }
     const backend = new IosMirror(target)
-    const capture = backend.workspaceSnapshot(panel, signal).finally(async () => {
+    const capture = backend.workspaceSnapshot(panel, signal, verifyLayout).finally(async () => {
       await backend.close()
       this.snapshots.delete(target.key)
     })

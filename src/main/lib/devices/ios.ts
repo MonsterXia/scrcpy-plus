@@ -76,13 +76,13 @@ export class IosMirror {
   }
   // A one-shot workspace capture uses the same atomic allocation and cleanup
   // as a mirror, without starting frame polling or ReplayKit.
-  async workspaceSnapshot(panel: IosWdaPanel, caller: AbortSignal): Promise<IosWdaSnapshot> {
+  async workspaceSnapshot(panel: IosWdaPanel, caller: AbortSignal, verifyLayout = false): Promise<IosWdaSnapshot> {
     const signal = AbortSignal.any([caller, this.lifetime.signal])
     this.check(signal)
     if (!this.startWork) this.startWork = this.openSession(signal)
     await this.startWork
     this.check(signal)
-    const { data, size, geometry, elements } = await this.readSnapshot(panel === 'layout', signal)
+    const { data, size, geometry, elements } = await this.readSnapshot(panel === 'layout', signal, verifyLayout)
     return { png: data.toString('base64'), ...size, rotation: geometry.rotation, screenWidth: geometry.width, screenHeight: geometry.height, elements }
   }
   private async openSession(signal: AbortSignal) {
@@ -139,7 +139,7 @@ export class IosMirror {
     if (this.geometry && !same(oriented(this.geometry.rotation), this.geometry)) this.invalidateInputGeometry()
     return oriented(await this.readRotation(signal))
   }
-  private async readSnapshot(withLayout: boolean, signal: AbortSignal) {
+  private async readSnapshot(withLayout: boolean, signal: AbortSignal, verifyLayout = false) {
     const geometry = await this.readGeometry(signal)
     const encoded = (await this.client.request('GET', this.path('/screenshot'), undefined, signal)).value
     if (typeof encoded !== 'string' || encoded.length > 44 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) throw new Error('Invalid WDA screenshot')
@@ -149,6 +149,11 @@ export class IosMirror {
     const elements = withLayout
       ? parseIosLayout((await this.client.request('GET', this.path('/source?format=json'), undefined, signal, 30000)).value)
       : undefined
+    // Only the desktop layout inspector overlays the tree on this PNG.
+    // Keep read-only automation dumps independent of animations on screen.
+    if (withLayout && verifyLayout &&
+        (await this.client.request('GET', this.path('/screenshot'), undefined, signal)).value !== encoded)
+      throw new CaptureGeometryChanged('iOS screen changed during capture')
     const rotation = await this.readRotation(signal)
     if (rotation !== geometry.rotation || mismatched) {
       throw new CaptureGeometryChanged('iOS screen changed during capture')

@@ -28,6 +28,7 @@ Preconditions:
 - **重新检测设备**　点击 `[data-action="refresh-devices"]`，等待 `Device list updated` 或「设备列表已更新」。对比 `ios-copied` 与 `ios-detected`，`audit.discoveries` 应增加，设备选择及资料应保持一致。
 - **刷新资料**　点击当前面板中名称为 `Refresh` 或「刷新」的可见按钮。对比 `ios-detected` 和 `ios-refreshed`，`audit.details` 应新增该 iPhone 的读取，资料和选中设备仍相同。
 - **切回**　执行 `selectOption('android:pixel')`。`android-again` 应恢复 `Pixel fixture` 和 `Android 16`，最新持久化选择回到 `android:pixel`，面板仍是 `overview`。
+- **检查布局**　在模拟 Android 上用英文浅色核对 `layout-inspect-en` 的六类提示，切换框选、人工确认越界并忽略重叠。Tab 留在对话框内，Esc 返回入口。`layout-located-en` 验证树节点和画面联动。中文深色的 `layout-inspect-zh` 保留原判断及标记，刷新后重置。`layout-changed-zh` 用不同截图验证拒绝混用。仅使用合成画面，布局阶段拦截 Chromium 外部请求并核对配置中无样例内容。
 
 ## Gotchas
 

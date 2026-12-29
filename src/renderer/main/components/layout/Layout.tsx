@@ -7,6 +7,7 @@ import type { ITarget } from 'common/types'
 import Style from './Layout.module.scss'
 import Tree from './Tree'
 import Detail from './Detail'
+import { useInspection } from './Inspection'
 import LayoutPreview, { type LayoutImage } from './LayoutPreview'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import store from '../../store'
@@ -56,7 +57,7 @@ function layoutDevice(target: ITarget | null | undefined) {
 
 function readyLayoutDevice(target: ITarget | null | undefined) {
   return target && (!target.state || target.state === 'ready')
-    ? JSON.stringify([layoutDevice(target), target.connectionGeneration])
+    ? JSON.stringify([layoutDevice(target), target.connectionGeneration, target.androidAttachment, target.connectionId])
     : undefined
 }
 
@@ -203,6 +204,11 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
   }
   const reload = () => { void refresh() }
   const layoutDocument = hierarchy ?? undefined
+  const inspection = useInspection(
+    layoutDocument && !isLoading && !error && store.toolDevice
+      ? { doc: layoutDocument, image, platform: store.toolDevice.platform }
+      : undefined, select,
+  )
   function copyLayoutText(text: string, valid = () => true) {
     const visit = clipboardSession.current
     const current = session.current
@@ -327,6 +333,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
               {t('layoutProperties')}
             </button>
           )}
+          {inspection.button}
           <span className={Style.imageSize}>{image.url && `${image.width}×${image.height}`}</span>
         </div>
         {error && (
@@ -354,6 +361,7 @@ const LayoutPanel = observer(function LayoutPanel({ identity, targetKey: key, la
           )}
         </div>
       </div>
+      {panel === 'layout' && inspection.dialog}
       {drawerOpen && (
         <Dialog
           size="drawer"

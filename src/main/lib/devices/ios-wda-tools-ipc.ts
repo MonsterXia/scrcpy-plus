@@ -54,7 +54,7 @@ export function initIosWdaTools(find: (key: string) => ITarget | undefined) {
         controller.signal.throwIfAborted()
       }
       if (generation !== undefined) await checkConnection(generation)
-      const snapshot = await nativeMirrors.iosWorkspaceSnapshot(target, panel, controller.signal)
+      const snapshot = await nativeMirrors.iosWorkspaceSnapshot(target, panel, controller.signal, panel === 'layout')
       if (generation !== undefined) await checkConnection(generation)
       return snapshot
     } finally {
