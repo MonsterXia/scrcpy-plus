@@ -31,7 +31,8 @@ export function androidDumpLayout(key: AndroidTarget, maxBytes = 16 * 1024 * 102
     // Some OEM builds emit launcher/theme stack traces even on successful dumps.
     // Return only the captured XML and clean up on normal exit or interruption.
     const command = `trap 'rm -f ${file}' EXIT; uiautomator dump ${file} >/dev/null 2>&1 && cat ${file}`
-    const xml = (await readAndroidShellOutput(adb, command, maxBytes, 30000, signal)).toString('utf8').trim()
+    const raw = await readAndroidShellOutput(adb, command, maxBytes, 30000, signal)
+    const xml = new TextDecoder('utf-8', { fatal: true }).decode(raw).trim()
     // During an activity transition dump can exit successfully without writing its file.
     if (xml === `cat: ${file}: No such file or directory`) {
       throw new AndroidHierarchyFileMissing('Android did not return a UI Automator hierarchy')

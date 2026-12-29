@@ -7,7 +7,7 @@ const util = require('./helpers/load-automation.cjs')('src/common/util.ts')
 const { WorkflowSteps } = load('src/renderer/main/components/devices/WorkflowSteps.tsx', { 'common/util': util })
 const { reason } = load('src/common/automation/workflowLabels.ts', { 'common/util': util })
 
-test('wait editor requires a mapping, validates timeouts and preserves platform and delay on edit', async t => {
+function editor(t) {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   t.after(() => React.act(async () => root.unmount()))
@@ -23,6 +23,11 @@ test('wait editor requires a mapping, validates timeouts and preserves platform 
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), 'value').set.call(node, value)
     node.dispatchEvent(new window.Event('change', { bubbles: true }))
   })
+  return { host, render, field, button, click, set, steps: () => steps }
+}
+
+test('wait editor requires a mapping, validates timeouts and preserves platform and delay on edit', async t => {
+  const { host, render, field, button, click, set, steps } = editor(t)
   await render([])
   await set('action', 'wait_clickable')
   assert.ok(button('add').disabled)
@@ -35,13 +40,13 @@ test('wait editor requires a mapping, validates timeouts and preserves platform 
   await set('wait-timeout', '60001')
   await click('save-wait')
   assert.equal(host.querySelector('[role="alert"]').textContent, util.t('flowWaitInvalid'))
-  assert.deepEqual(steps, [])
+  assert.deepEqual(steps(), [])
   await set('wait-timeout', '1500')
   await click('save-wait')
-  assert.deepEqual(steps, [{ action: 'wait_clickable', control: 'confirm', timeoutMs: 1500 }])
+  assert.deepEqual(steps(), [{ action: 'wait_clickable', control: 'confirm', timeoutMs: 1500 }])
   await render(controls)
   await set('step-platform', 'ios')
-  steps[0].delayMs = 10
+  steps()[0].delayMs = 10
   await render(controls)
   await click('edit-wait')
   assert.equal(field('wait-control').value, 'confirm')
@@ -49,9 +54,45 @@ test('wait editor requires a mapping, validates timeouts and preserves platform 
   await set('wait-control', 'first')
   await set('wait-timeout', '700')
   await click('save-wait')
-  assert.deepEqual(steps, [{ action: 'wait_clickable', control: 'first', timeoutMs: 700, platform: 'ios', delayMs: 10 }])
+  assert.deepEqual(steps(), [{ action: 'wait_clickable', control: 'first', timeoutMs: 700, platform: 'ios', delayMs: 10 }])
   await render(controls)
   assert.ok(host.textContent.includes(util.t('flowWaitSummary', { control: 'first', ms: 700 })))
+})
+
+test('wait for disappearance works without mappings and edits keep exactly one target', async t => {
+  const { host, render, field, button, click, set, steps } = editor(t)
+  await render([])
+  await set('action', 'wait_gone')
+  await click('add')
+  assert.equal(field('wait-target').value, 'text')
+  assert.equal(field('wait-timeout').value, '15000')
+  await set('wait-text', '   ')
+  assert.ok(button('save-wait').disabled)
+  await set('wait-target', 'control')
+  assert.ok(button('save-wait').disabled)
+  assert.ok(host.textContent.includes(util.t('flowWaitNeedsControl')))
+  await set('wait-target', 'text')
+  await set('wait-text', ' Loading ')
+  await click('save-wait')
+  assert.deepEqual(steps(), [{ action: 'wait_gone', text: 'Loading', timeoutMs: 15000 }])
+  await render(['mask'])
+  assert.ok(host.textContent.includes(util.t('flowWaitTextSummary', { text: 'Loading', ms: 15000 })))
+  await set('step-platform', 'android')
+  await render(['mask'])
+  await click('edit-wait')
+  assert.equal(field('wait-text').value, 'Loading')
+  await set('wait-target', 'control')
+  await set('wait-timeout', '2200')
+  await click('save-wait')
+  assert.deepEqual(steps(), [{ action: 'wait_gone', control: 'mask', timeoutMs: 2200, platform: 'android' }])
+  await render(['mask'])
+  assert.ok(host.textContent.includes(util.t('flowWaitSummary', { control: 'mask', ms: 2200 })))
+  await click('edit-wait')
+  assert.equal(field('wait-control').value, 'mask')
+  await set('wait-target', 'text')
+  await set('wait-text', 'Processing')
+  await click('save-wait')
+  assert.deepEqual(steps(), [{ action: 'wait_gone', text: 'Processing', timeoutMs: 2200, platform: 'android' }])
 })
 
 test('reports distinguish the last observed wait conditions in both languages', () => {
@@ -59,6 +100,8 @@ test('reports distinguish the last observed wait conditions in both languages', 
     util.i18n.locale(locale)
     const messages = ['disabled', 'obscured', 'ambiguous', 'incomplete', 'read-failed'].map(waitReason =>
       reason({ action: 'wait_clickable', ok: false, code: 'TIMEOUT', waitReason }))
+    for (const waitReason of ['empty', 'present'])
+      messages.push(reason({ action: 'wait_gone', ok: false, code: 'TIMEOUT', waitReason }))
     assert.equal(new Set(messages).size, messages.length)
     for (const message of messages) assert.match(message, locale === 'zh-CN' ? /等待超时/ : /Timed out/)
   }

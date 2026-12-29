@@ -5,17 +5,12 @@ import { t } from 'common/util'
 import type { WorkflowCommand } from 'common/automation/desktopWorkflow'
 import type { Workflow } from 'common/automation/workflow'
 import { historyLimits, historyView, outcomes } from 'common/automation/workflowHistory'
-import type { HistoryAttempts, HistoryEntry, HistoryLimit, WorkflowHistory } from 'common/automation/workflowHistory'
+import type { HistoryAttempts, HistoryLimit, WorkflowHistory } from 'common/automation/workflowHistory'
+import { entryTitle } from 'common/automation/workflowLabels'
+import { VersionComparison } from './VersionComparison'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
 import Style from './WorkflowHistory.module.scss'
-
-function entryTitle(entry: HistoryEntry) {
-  if (entry.retryOf === undefined) return t('historyInitialEntry', { id: entry.id })
-  return entry.retryOf === null
-    ? t('historyUnlinked', { id: entry.id })
-    : t('historyRetried', { id: entry.id, source: entry.retryOf })
-}
 
 const Trends = observer(function Trends({ history, current }: { history: WorkflowHistory; current?: string }) {
   const [version, setVersion] = useState('')
@@ -99,6 +94,7 @@ export const WorkflowHistoryDialog = observer(function WorkflowHistoryDialog({
 }: { script: Workflow; close: () => void }) {
   const [history, setHistory] = useState<WorkflowHistory>()
   const [current, setCurrent] = useState<string>()
+  const [compare, setCompare] = useState(false)
   const [pending, setPending] = useState(true)
   const [error, setError] = useState(false)
   const [confirm, setConfirm] = useState<'clear' | HistoryLimit>()
@@ -127,7 +123,8 @@ export const WorkflowHistoryDialog = observer(function WorkflowHistoryDialog({
     footer={<DialogFooter>
       <button type="button" data-action="history-close" onClick={close} disabled={pending}>{t('close')}</button>
     </DialogFooter>}>
-    <fieldset className={Style.content} disabled={pending} data-flow="history">
+    {compare && history && <VersionComparison entries={history.entries} back={() => setCompare(false)} />}
+    <fieldset className={Style.content} disabled={pending} data-flow="history" hidden={compare}>
       <p>{t('historyPrivacy')}</p>
       {error && <div role="alert">{t('historyError')} <button type="button" onClick={() => void read()}>{t('retry')}</button></div>}
       <div className={Style.settings}>
@@ -138,6 +135,8 @@ export const WorkflowHistoryDialog = observer(function WorkflowHistoryDialog({
             </option>)}
           </select>
         </label>}
+        {history && <button type="button" data-action="history-compare"
+          onClick={() => setCompare(true)}>{t('versionCompare')}</button>}
         {(!!history?.entries.length || (!history && error)) &&
           <button type="button" data-action="history-clear" onClick={() => setConfirm('clear')}>{t('historyClear')}</button>}
       </div>

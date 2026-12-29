@@ -12,6 +12,11 @@ export function toHierarchyXml(value: unknown) {
     if(!value||typeof value!=='object'||!value.attributes||typeof value.attributes!=='object'||Array.isArray(value.attributes)||seen.has(value)||depth>128||++nodes>20000)throw new Error('Invalid or excessive device layout')
     seen.add(value)
     const {type,...attributes}=value.attributes,tag=typeof type==='string'&&name.test(type)?type:'Layout'
+    // Some dumps flag a partial subtree on the node itself. Preserve a
+    // warning from either location, even if the other explicitly says false.
+    for (const key of ['truncated', 'incomplete']) {
+      if (Object.hasOwn(value, key) && !/^(?:false|0)$/i.test(String(value[key]))) attributes[key] = true
+    }
     push(`<${tag}`)
     for(const [key,item] of Object.entries(attributes)){
       if(!name.test(key)||Array.from(String(item)).some(char=>char.charCodeAt(0)<32 && ![9,10,13].includes(char.charCodeAt(0))))throw new Error('Invalid device layout attribute')

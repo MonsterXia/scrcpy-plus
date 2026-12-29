@@ -27,6 +27,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
   let frame = 0
   const resourceRuns = new Set<string>()
   const translatedDevices = new Set<string>()
+  const loading = new Set<string>()
   const size = { width: 1080, height: 2400 }
   function screen(first: number) {
     const image = new PNG({ ...size })
@@ -116,12 +117,14 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
       audit.commands.push([op, key])
       switch (op) {
         case 'sessions.start':
+          if (platform === 'ios') loading.add(key)
           return { deviceKey: key, platform, sessionId: key, leaseId: key }
         case 'sessions.wait':
         case 'sessions.get':
           return { state: 'running' }
         case 'sessions.release':
           resourceRuns.delete(key)
+          loading.delete(key)
           return {}
         case 'apps.top':
           resourceRuns.add(key)
@@ -134,16 +137,24 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
         case 'layout.dump': {
           logTime = Date.now()
           const ios = platform === 'ios'
+          // Every iOS session starts with transient text. It is gone on the next read.
+          const progress = loading.delete(key) ? [{
+            type: 'StaticText', label: 'Loading profile', visible: true, enabled: true,
+            rect: { x: 10, y: 100, width: 300, height: 50 },
+          }] : []
           // Both buttons moved up by 200 px. The recorded point now hits Cancel.
           const source = ios
             ? JSON.stringify({
                 screenWidth: 1080,
                 screenHeight: 2400,
                 elements: [
-                  { type: 'StaticText', label: 'Ready iOS', rect: { x: 10, y: 20, width: 200, height: 50 } },
+                  ...progress,
+                  { type: 'StaticText', label: 'Ready iOS', visible: true, enabled: true,
+                    rect: { x: 10, y: 20, width: 200, height: 50 } },
                   { type: 'Button', label: 'Continue', visible: true, enabled: true,
                     rect: { x: 140, y: 1550, width: 800, height: 100 } },
-                  { type: 'Button', label: 'Cancel', rect: { x: 140, y: 1750, width: 800, height: 100 } },
+                  { type: 'Button', label: 'Cancel', visible: true, enabled: true,
+                    rect: { x: 140, y: 1750, width: 800, height: 100 } },
                 ],
               })
             : `<hierarchy rotation="0">

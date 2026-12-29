@@ -4,6 +4,14 @@ import { defaultWaitMs, type PlatformSkip, type StepReport, type WorkflowStep } 
 import type { PhonePlatform } from './phone'
 import { isAssertion, type workflowVerdict } from './workflowVerdict'
 import type { AppVersion, SmokeEvidence } from './smoke'
+import type { HistoryEntry } from './workflowHistory'
+
+export function entryTitle(entry: HistoryEntry) {
+  if (entry.retryOf === undefined) return t('historyInitialEntry', { id: entry.id })
+  return entry.retryOf === null
+    ? t('historyUnlinked', { id: entry.id })
+    : t('historyRetried', { id: entry.id, source: entry.retryOf })
+}
 
 export function smokeNotes({ platform, target, installed, reason, slot }: SmokeEvidence, tested = true) {
   const format = (value?: AppVersion) => t('smokeBuild', {
@@ -30,6 +38,7 @@ export function actionNames(): Record<WorkflowStep['action'], string> {
     assert_app: t('flowTop'),
     wait: t('flowWait'),
     wait_clickable: t('flowWaitClickable'),
+    wait_gone: t('flowWaitGone'),
     tap: t('flowTap'),
     swipe: t('flowSwipe'),
     type: t('flowType'),
@@ -43,10 +52,12 @@ export function actionNames(): Record<WorkflowStep['action'], string> {
   }
 }
 
-export function mappedStepSummary(step: Extract<WorkflowStep, { control: string }>) {
-  if (step.action === 'wait_clickable')
-    return t('flowWaitSummary', { control: step.control, ms: step.timeoutMs ?? defaultWaitMs })
-  return t('flowProjectControl', { control: step.control })
+export function targetSummary(step: Extract<WorkflowStep, { control: string } | { action: 'wait_gone' }>) {
+  if (step.action === 'tap') return t('flowProjectControl', { control: step.control })
+  const ms = step.timeoutMs ?? defaultWaitMs
+  return 'text' in step
+    ? t('flowWaitTextSummary', { text: step.text, ms })
+    : t('flowWaitSummary', { control: step.control, ms })
 }
 
 export function verdictLabel(verdict: ReturnType<typeof workflowVerdict>) {
@@ -75,6 +86,8 @@ export function reason(step: StepReport | PlatformSkip) {
   if (step.waitReason) {
     return {
       missing: t('flowWaitMissing'),
+      present: t('flowWaitPresent'),
+      empty: t('flowWaitEmpty'),
       ambiguous: t('flowWaitAmbiguous'),
       disabled: t('flowWaitDisabled'),
       hidden: t('flowWaitHidden'),

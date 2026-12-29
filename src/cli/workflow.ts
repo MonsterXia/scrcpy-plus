@@ -36,6 +36,8 @@ export function workflowHelp() {
     'Tap by exact label, screen fractions or full Android resourceId (com.example.app:id/confirm).',
     'For platform-specific taps, use a control alias with project.controls. Each selector must be unique.',
     'wait_clickable checks a control alias without tapping. timeoutMs is 1..60000 (default 15000).',
+    'wait_gone waits for text or a control alias to disappear from a complete, nonempty hierarchy.',
+    'Use either text or control, plus optional timeoutMs (1..60000, default 15000).',
     'Set platform on a step to android, harmony or ios. Omit it for all. No applicable steps exit 1.',
     'Read variables as a JSON object from stdin. Never place sensitive values in command-line arguments.',
     'Exit 0 if all devices pass, 1 for a failed run or report write, 2 for invalid arguments, 130 for cancellation.',

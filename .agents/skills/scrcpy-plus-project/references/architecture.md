@@ -324,6 +324,8 @@ Android 和鸿蒙只在前台投屏时请求保持亮屏。`devices/android.ts` 
 
 部署结束后，`DeploymentDialog` 只预选 `smokeEvidence` 核实的设备。主窗口确认 `phoneWorkflow` 的 `run.deploymentId` 后，`ProjectDeployment.takeSmoke` 一次性移交原计划。`deploymentSmoke.ts` 复用工作流执行器，按原连接、系统用户、标识、版本和构建号逐台复查，`WorkflowRetry` 只为当前失败重跑保留同一计划。选择开启历史时，`workflowHistory.ts` 另投影部署序号、平台、版本、应用摘要和逐步状态，排除应用标识、设备标识和输入值。
 
+`WorkflowHistory.tsx` 的「比较应用版本」将已读取的历史交给 `VersionComparison.tsx`。`common/automation/versionComparison.ts` 按完整脚本摘要和应用摘要筛选，要求显式确认同平台的设备或场景配对，按步骤保留两次原结论。部署序号只在单次部署内有效，缺测不推断为通过或失败。比较与复制不发设备命令、不写历史。
+
 `src/main/automation/profile.ts` 在主入口最先配置产品名和显式 profile，必须早于 store 和单实例锁。`src/main/index.ts` 在 ready 阶段建立 `runtime.ts`/`service.ts`，向 `lifecycle.ts` 注册 `server.ts` 的启动回调，然后绑定工作区设备事件，`lifecycle.ts` 负责启动中退出和正常关闭。GUI IPC 仍保持既有校验，自动化只通过已注册 schema 调用；已开放状态、发现、会话 lease、截图和输入。`controller.ts`/`sessions.ts` 共享 GUI 与自动化 owner；窗口通过注入的 hooks 保留 sender 检查，GUI 关窗若有 lease 则隐藏；实际销毁才释放。`frameBridge.ts` 仅向已注册当前 mainFrame 请求画布截图，renderer `AutomationFrameSource.ts` 记录真实呈现序号/时间，`frames.ts` 保留已导出引用与动作后屏障。Android/Harmony 输入进入同设备门禁，Harmony trusted API 绑定真实捕获 lease；不伪造 IPC event。`wire.ts` 的有界二进制响应由 CLI 原子落盘。`src/common/automation/` 为机器契约及能力，`src/automation/{discovery,client,phoneClient}.ts` 负责服务发现、鉴权请求和手机操作请求。`src/cli/` 与 `src/mcp/` 通过这些模块访问服务，不加载设备库。`script/build-cli.mjs` 生成独立客户端包，`script/build.mjs` 纳入该步骤。当前范围与定位见 [维护记录](../../../../docs/maintenance/agent-automation.md)。
 
 设备工作区命令按发现记录中的平台和 transport 分派。`automation/adapters/androidTools.ts` 复用 Android GUI 后端，USB iOS 的 `automation/adapters/iosTools.ts` 通过 `devices/ios-workspace-operations.ts` 复用桌面的设备助手、应用写入锁和 IPA 暂存登记。自动化运行时在成功发现设备断连时取消该设备的工作区请求，退出时等待助手结束并清理本机暂存的安装包。概览使用 lockdown。WDA 截屏和布局复用 nativeMirrors 的会话协调。`screen.snapshot` 导出设备原图，`screen.capture` 生成会话 frameId。`mirrors.*` 复用主窗口的布局与聚焦函数。
@@ -363,6 +365,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 `common/automation/workflow.ts` 负责版本 1 脚本和每一步的白名单、变量与权限校验。`mcp/workflowTools.ts` 维护每个 stdio 连接的多机观察、录制和并发占用。`phone_draft` 和 `phone_record` 的 `submit` 只通过已鉴权的内部 `workflow.draft` 投递。录制 ID 限当前连接一次提交，`source: 'recording'` 只作界面提示。主进程 `workflowDraft.ts` 按连接暂存并复核权限，主窗口 `WorkflowDrafts.tsx` 经 `phoneWorkflow` 的 `drafts`、`reject-draft` 和 `save-draft` 复核、拒绝或另存。桌面 `desktopWorkflow.ts` 保留重跑身份复核、进度和检查点读取，`cli/workflow.ts` 负责文件输入、JUnit 和退出码。三者调用 `src/automation/workflowRunner.ts` 的 `runWorkflow`，每台设备有独立脚本控制器。执行器在取消和超时后停止排队步骤，按请求顺序返回结果，统一限制每次运行的画面总量为 32 MiB，并在诊断结束后释放本次租约。`phone_parallel` 通过 `runParallelStep` 借用交互控制器，脚本结束不会释放既有交互租约。
 
 `WorkflowWait.tsx` 编辑[等待控件可点击](../../../../docs/scrcpy-plus/automation/workflows.md#等待控件可点击)。`phone.ts` 按原租约所属平台取得映射，`phoneWait.ts` 限时串行读取并在每轮后复核连接。`phoneWaitLayout` 拒绝不完整的层级，`mappedRegions` 和 `projectedTap` 与点击定位共用匹配和落点检查。结果中的 `waitReason` 仅为固定分类，等待不计入断言。
+
+[等待加载遮罩消失](../../../../docs/scrcpy-plus/automation/workflows.md#等待加载遮罩消失)（`wait_gone`）与 `wait_clickable` 共用编辑器、串行轮询和连接复核。`phoneLayout.ts` 从原始可见节点匹配文字、静态指示器或控件别名，拒绝空页和不完整读数。`ios-layout.ts` 和 `layoutXml.ts` 分别在展平 XCTest 树和序列化鸿蒙 XML 时保留子树缺失标记。`androidInspection.ts` 严格解码层级，按资源 ID 确认消失还需层级中有该包的可见内容。纯文字模式无需项目映射，`workflowRunner.ts` 仍将它绑定到开始时的连接。
 
 步骤的可选 `platform` 来自 `common/automation/phone.ts` 的枚举。先校验整份脚本的权限和变量，再按已授权设备清单确定平台，执行前与实际租约复核。跳过记录 `platformSkips` 和执行记录 `steps` 均保留原编号。`workflowVerdict.ts` 合并展示顺序，桌面和 HTML 按适用断言判定结果。检查点的 `platform` 状态没有图像。无适用步骤时 `noApplicableSteps` 对应未执行设备，不能发起失败重跑。
 

@@ -410,7 +410,78 @@ test('the tap stops if a loading indicator returns after a successful wait', asy
   checkTaps(f, [])
 })
 
+const loading = {
+  android: { resourceId: orderBundle + ':id/progress' },
+  harmony: { role: 'Text', label: '请稍候' },
+  ios: { role: 'ActivityIndicator' },
+}
+const loadingProject = { apps: {}, controls: { loading, confirm } }
+const gone = { action: 'wait_gone', control: 'loading', timeoutMs: 1400 }
+
+function loadingPage(stuck) {
+  return orderPage({
+    android(xml, read) {
+      // A transient empty read must not authorize a tap on the next, still busy page.
+      if (stuck && read === 1) return ''
+      const ready = '<node class="android.widget.TextView" package="org.example.orders" enabled="true" ' +
+        'visible-to-user="true" text="Ready" bounds="[10,10][100,50]"/>'
+      const mask = '<node class="android.widget.ProgressBar" package="org.example.orders" enabled="true" ' +
+        'visible-to-user="true" clickable="false" resource-id="org.example.orders:id/progress" bounds="[10,200][80,240]"/>'
+      return ready + xml.replace('clickable=', 'visible-to-user="true" clickable=') + (stuck || read === 1 ? mask : '')
+    },
+    harmony(_, read) {
+      const text = (label, y) =>
+        `<Text visible="true" enabled="true" clickable="false" text="${label}" bounds="[10,${y}][320,${y + 40}]"/>`
+      const submit = '<Button enabled="true" visible="true" clickable="true" text="确认" bounds="[120,210][280,270]"/>'
+      return submit + text('Ready', 10) + (read === 1 ? text('请稍候', 300) : '') +
+        (stuck ? text('Still LOADING records', 400) : '')
+    },
+    ios: ([button], read) => [
+      { ...button, visible: true, enabled: true },
+      { type: 'XCUIElementTypeStaticText', label: 'Ready', visible: true, enabled: true,
+        rect: { x: 10, y: 10, width: 100, height: 40 } },
+      ...(read === 1 ? [{ type: 'XCUIElementTypeActivityIndicator', visible: true, enabled: true,
+        rect: { x: 10, y: 200, width: 40, height: 40 } }] : []),
+    ],
+  })
+}
+
+test('view-only MCP waits for non-interactive loading controls to leave each hierarchy', async t => {
+  const f = fixture(t, { page: loadingPage(false), allow: ['view'] })
+  for (const device of f.inventory)
+    device.enabled = new Set(['sessions.start', 'layout.dump', 'apps.top'])
+  const report = await f.run('phone_test', { version: 1, project: loadingProject, steps: [gone] })
+  assert.equal(report.succeeded, 3, JSON.stringify(report))
+  for (const device of devices)
+    assert.equal(f.requests('layout.dump').filter(p => p.device === device).length, 2)
+  checkTaps(f, [])
+})
+
 for (const entry of ['desktop', 'CLI', 'phone_replay', 'phone_test']) {
+  test(entry + ' rejects empty reads and lingering loading text before submitting an order', async t => {
+    const f = fixture(t, { page: loadingPage(true) })
+    const script = {
+      version: 1, project: loadingProject,
+      steps: [gone, { action: 'wait_gone', text: 'Loading', platform: 'harmony', timeoutMs: 1400 },
+        ...orderScript.steps.slice(1)],
+    }
+    const report = await f.run(entry, script)
+    assert.equal(report.succeeded, 1, JSON.stringify(report))
+    const [returned, lingering, clear] = report.results
+    for (const [row, index] of [[returned, 1], [lingering, 2]]) {
+      const failure = row.steps.at(-1)
+      assert.deepEqual([failure.index, failure.action, failure.code, failure.waitReason],
+        [index, 'wait_gone', 'TIMEOUT', 'present'])
+      assert.equal(row.skipped, script.steps.length - index)
+    }
+    assert.ok(lingering.steps[0].ok)
+    assert.deepEqual(clear.steps.map(s => [s.index, s.action, s.ok]), [
+      [1, 'wait_gone', true], [3, 'tap', true], [4, 'assert_text', true],
+    ])
+    assert.deepEqual(clear.platformSkips.map(s => s.index), [2])
+    checkTaps(f, [centers[2]])
+  })
+
   test(entry + ' waits for a mapped button, then taps its new center only on the ready device', async t => {
     const script = {
       ...orderScript,

@@ -104,6 +104,9 @@ async function executeBatch(
   } = run
   const { deadline, signal, checkpoint, timeline } = options
   const scoped = steps.some(step => step.platform)
+  // A text-only absence check has no project preflight. Pin its original
+  // attachment too, including when phone_parallel borrows an existing lease.
+  const pinTarget = scoped || steps.some(step => step.action === 'wait_gone')
   const results: Result[] = new Array(devices.length)
   let next = 0
   let bytesLeft = MAX_IMAGE_BYTES
@@ -175,7 +178,7 @@ async function executeBatch(
             checkContext({ clientId: '', deadline, signal })
             phone = controller(device)
             // Keep the initial attachment through acquisition. An excluded device takes no lease.
-            if (scoped) {
+            if (pinTarget) {
               target ??= await phone.workflowTarget(device, deadline, signal)
               result.platform = target.platform
               while (last >= 0 && !appliesTo(steps[last], result.platform)) last--

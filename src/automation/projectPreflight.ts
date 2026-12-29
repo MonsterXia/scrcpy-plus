@@ -18,7 +18,8 @@ function supported({ script, image }: WorkflowRun, platform: PhonePlatform, capa
       if (platform !== 'ios') operations.add('apps.info')
     }
     if (step.action === 'assert_app') operations.add('apps.top')
-    if (step.action === 'wait' || step.action === 'assert_text' || step.action === 'assert_not_text')
+    if (step.action === 'wait' || step.action === 'wait_gone' ||
+        step.action === 'assert_text' || step.action === 'assert_not_text')
       operations.add('layout.dump')
     if (step.action === 'observe' || step.action === 'wait' || step.action === 'wait_clickable')
       operations.add('screen.capture')

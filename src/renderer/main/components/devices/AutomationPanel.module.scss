@@ -295,7 +295,8 @@
   li + li {
     border-top: 1px solid var(--workspace-line);
   }
-  li[data-step='wait_clickable'] {
+  li[data-step='wait_clickable'],
+  li[data-step='wait_gone'] {
     flex-wrap: wrap;
   }
   strong {

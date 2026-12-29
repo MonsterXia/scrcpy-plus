@@ -223,7 +223,8 @@ export class PhoneController {
         case 'wait':
           return this.wait(lease, { ...p, text: step.text }, childContext(c, step.timeoutMs ?? defaultWaitMs))
         case 'wait_clickable':
-          return this.waitClickable(lease, step.control, options, childContext(c, step.timeoutMs ?? defaultWaitMs))
+        case 'wait_gone':
+          return this.waitForCondition(lease, step, options, childContext(c, step.timeoutMs ?? defaultWaitMs))
         case 'pause':
           await pause(step.ms, c)
           return returnScreen ? this.observe(lease, p, c) : undefined
@@ -425,37 +426,50 @@ export class PhoneController {
     }
   }
 
-  private async waitClickable(lease: PhoneLease, control: string, options: StepOptions, context: AutomationContext) {
-    const selector = mappedControl(options.project, control, lease.platform)
+  private async waitForCondition(
+    lease: PhoneLease,
+    step: Extract<WorkflowStep, { action: 'wait_clickable' | 'wait_gone' }>,
+    options: StepOptions,
+    context: AutomationContext,
+  ) {
+    const selector = 'control' in step
+      ? mappedControl(options.project, step.control, lease.platform)
+      : step.text.replace(/\s+/g, ' ').trim().toLowerCase()
     if (!selector) throw new WaitFailure('unmapped')
-    const resource = 'resourceId' in selector ? selector.resourceId : undefined
+    const resource = typeof selector !== 'string' && 'resourceId' in selector ? selector.resourceId : undefined
     const { device } = lease
-    return waitForPage(context, async c => {
+    const sample = async (c: AutomationContext) => {
       if (resource) {
-        try {
-          await this.requireResourceApp(lease, resource, c)
-        } catch (error) {
-          if (error instanceof StepFailure) return 'wrong-app'
-          throw error
-        }
+        await this.requireResourceApp(lease, resource, c)
         checkContext(c)
       }
       const data = await this.call('layout.dump', { device, withDisplay: true }, c)
       checkContext(c)
-      const layout = phoneWaitLayout(lease.platform, data, resource)
-      if (!layout) return 'incomplete'
-      const index = clickableIndex(layout, selector)
-      if (typeof index === 'string') return index
-      const frame = await this.capture({ session: lease.session }, c)
-      checkContext(c)
-      const tap = projectedTap(layout, frame, index)
-      if (tap === 'ambiguous') return 'obscured'
-      if (tap === 'unreachable') return tap
+      const layout = phoneWaitLayout(lease.platform, data, resource, step.action === 'wait_gone' ? selector : undefined)
+      if (typeof layout === 'string') return layout
+      let frame
+      if (step.action === 'wait_clickable' && typeof selector !== 'string') {
+        const index = clickableIndex(layout, selector)
+        if (typeof index === 'string') return index
+        frame = await this.capture({ session: lease.session }, c)
+        checkContext(c)
+        const tap = projectedTap(layout, frame, index)
+        if (tap === 'ambiguous') return 'obscured' as const
+        if (tap === 'unreachable') return tap
+      } else if (resource) {
+        // A different foreground app may also lack the requested resource.
+        checkContext(c)
+        await this.requireResourceApp(lease, resource, c)
+      }
       if (!options.returnScreen) return {}
       const screen = await this.observe(lease, { image: options.image }, c, undefined, layout, frame)
-      this.latest = undefined
+      if (this.session.identity.clientRole === 'workflow') this.latest = undefined
       return { screen }
-    }, async c => {
+    }
+    return waitForPage(context, c => sample(c).catch(error => {
+      if (error instanceof StepFailure) return 'wrong-app' as const
+      throw error
+    }), async c => {
       // The session and the discovery snapshot must still be the original
       // ones after every sample, including the one that would end the wait.
       try {
@@ -464,6 +478,9 @@ export class PhoneController {
         if (error instanceof AutomationFault && error.code === 'UNAVAILABLE') throw new WaitFailure('disconnected')
         throw error
       }
+    }).catch(error => {
+      this.latest = undefined
+      throw error
     })
   }
 
