@@ -490,6 +490,13 @@ async function sampleContrast({ page, dialog, refresh, enter, act, dismiss, lang
   await act(x, 'fill', '102')
   assert.equal(await uncertain.count(), 0)
   await act(x, 'fill', '120')
+  // Chromium must not turn a pasted alpha color into an opaque correction.
+  await act(fg, 'fill', '#CCCCCC00')
+  assert.equal(await fg.inputValue(), '#CCCCCC00')
+  assert.equal(await fg.getAttribute('aria-invalid'), 'true')
+  assert.equal(await adjusted.count(), 0)
+  assert.ok(await review.isDisabled())
+  assert.match(await ratio.innerText(), /3\.72:1/)
   await act(fg, 'fill', '#CCCCCC')
   assert.match(await adjusted.innerText(), /8\.22:1/)
   assert.match(await ratio.innerText(), /3\.72:1/)

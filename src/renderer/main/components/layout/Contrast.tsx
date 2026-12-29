@@ -26,7 +26,7 @@ const sources: Source[] = ['fg', 'bg']
 function read(image: HTMLImageElement, pick: Pick) {
   const { naturalWidth: width, naturalHeight: height } = image
   const x = Number(pick.x), y = Number(pick.y)
-  if (!/^\d+$/.test(pick.x) || !/^\d+$/.test(pick.y) || x >= width || y >= height) return
+  if (!/^\d{1,6}$/.test(pick.x) || !/^\d{1,6}$/.test(pick.y) || x >= width || y >= height) return
   const left = Math.max(x - 2, 0), top = Math.max(y - 2, 0)
   const canvas = document.createElement('canvas')
   const w = canvas.width = Math.min(width, x + 3) - left
@@ -133,7 +133,7 @@ export const Contrast = observer(function Contrast({ image, review = initial, ch
           <div className={Style.row} role="group" aria-label={t('contrastPosition')}>
             {(['x', 'y'] as const).map(axis => (
               <label key={axis}>{axis.toUpperCase()}
-                <input value={current[axis]} inputMode="numeric" maxLength={6} autoComplete="off"
+                <input value={current[axis]} inputMode="numeric" maxLength={32} autoComplete="off"
                   data-contrast-x={axis === 'x' ? '' : undefined} data-contrast-y={axis === 'y' ? '' : undefined}
                   onChange={event => update(active, { ...current, [axis]: event.currentTarget.value, correction: '' })} />
               </label>
@@ -162,7 +162,7 @@ export const Contrast = observer(function Contrast({ image, review = initial, ch
               </div>
               <input data-contrast-color={key} aria-label={label} title={label} autoComplete="off"
                 aria-invalid={!!correction && !isHexColor(correction)} placeholder={t('contrastFormat')} value={correction}
-                maxLength={7} disabled={!sample} spellCheck={false}
+                maxLength={32} disabled={!sample} spellCheck={false}
                 onChange={e => update(key, { ...review[key], correction: e.currentTarget.value })} />
             </div>
           })}
