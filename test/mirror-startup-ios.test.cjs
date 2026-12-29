@@ -2,9 +2,99 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const native = require('./helpers/native-mirror-window.cjs')
+const load = require('./helpers/load-automation.cjs')
 
 const phone = { key: 'ios:ab123456', connectionId: 'ab123456', connectionGeneration: 1,
   platform: 'ios', name: 'Phone', transport: 'usb', state: 'ready' }
+
+// Exercise the actual WDA client, mirror and capture cleanup. Replace only
+// USB discovery and the HTTP exchange below the generation checks.
+function transport() {
+  const state = { runner: 'runner-0001', session: null, generation: 1, calls: [], capture: null }
+  const usb = { currentIosGeneration: async key => {
+    assert.equal(key, phone.key)
+    return state.generation
+  } }
+  const wda = load('src/main/lib/devices/ios-wda.ts', { './ios-usbmux': usb })
+  const png = require('node:fs').readFileSync(require('node:path').join(__dirname, 'fixtures/ios-screen.png'))
+  wda.WdaClient.prototype.exchange = async function (method, path, _body, signal, _timeout, _dispatch, generation) {
+    signal?.throwIfAborted()
+    if (generation !== state.generation) throw Error('USB connection changed')
+    state.calls.push([generation, method, path])
+    if (path === '/status') return { sessionId: state.session,
+      value: { ready: true, scrcpyPlusProtocolVersion: 1, scrcpyPlusRunnerId: state.runner } }
+    if (path === '/session') {
+      state.session = 'owned'
+      if (state.loseReply) throw Error('lost reply')
+      return { value: { sessionId: state.session } }
+    }
+    if (path.endsWith('/rotation')) return { value: { z: 0 } }
+    if (path.endsWith('/wda/screen')) return { value: { screenSize: { width: 390, height: 844 }, scale: 3 } }
+    if (path.endsWith('/screenshot')) return { value: png.toString('base64') }
+    if (path === '/mobilerun/screencapture/7') return { value: state.capture }
+    if (method === 'DELETE') state.session = null
+    return { value: null }
+  }
+  const mocks = { './ios-wda': wda, './ios-usbmux': usb }
+  const { IosMirror } = load('src/main/lib/devices/ios.ts', mocks)
+  const { IosVideo } = load('src/main/lib/devices/ios-video.ts', mocks)
+  const mirror = new IosMirror(phone, true)
+  const start = () => mirror.start(() => {}, () => {})
+  const addCapture = () => {
+    const video = new IosVideo(mirror.client, 'owned', {}, () => {}, () => {}, 'runner-0001')
+    video.captureId = 7
+    mirror.video = video
+  }
+  return { mirror, state, start, addCapture }
+}
+
+test('unplugged startup cleanup can retry on a unique generation without migrating its live WDA client', async () => {
+  const { start, mirror, addCapture, state } = transport()
+  await start()
+  addCapture()
+  state.generation = undefined
+  await assert.rejects(mirror.close(), /connection unavailable/)
+  state.generation = 2
+  state.calls.length = 0
+  await mirror.close()
+  assert.deepEqual(state.calls, [
+    [2, 'GET', '/status'], [2, 'POST', '/session/owned/mobilerun/screencapture/7/stop'],
+    [2, 'GET', '/status'], [2, 'DELETE', '/session/owned'],
+  ])
+  assert.equal(mirror.client.startupGeneration, 1)
+  await assert.rejects(mirror.client.request('GET', '/status'), /connection changed/)
+})
+
+test('a different Runner or session cannot inherit a cleanup write for a startup mirror or capture', async () => {
+  for (const differentRunner of [true, false]) {
+    const { start, mirror, addCapture, state } = transport()
+    await start()
+    addCapture()
+    state.generation = 2
+    state.calls.length = 0
+    if (differentRunner) state.runner = 'runner-0002'
+    else {
+      state.session = 'another'
+      state.capture = { id: 7 }
+      await assert.rejects(mirror.close(), /Capture owner changed/)
+      state.capture = null
+    }
+    await mirror.close()
+    assert.ok(state.calls.length > 0 && state.calls.every(([gen, method]) => gen === 2 && method === 'GET'))
+  }
+})
+
+test('an unknown startup allocation still needs a different ready Runner to prove cleanup', async () => {
+  const { start, mirror, state } = transport()
+  state.loseReply = true
+  await assert.rejects(start(), /lost reply/)
+  state.calls.length = 0
+  state.generation = 2
+  await assert.rejects(mirror.close(), error => error.code === 'IOS_WDA_ALLOCATION_UNKNOWN')
+  state.runner = 'runner-0002'
+  await mirror.close()
+  assert.ok(state.calls.every(([, method]) => method === 'GET'))
+})
 
 function fixture(t) {
   const calls = []

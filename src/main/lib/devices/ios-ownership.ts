@@ -18,12 +18,28 @@ export function ownershipRunner(status: { value?: Record<string, unknown> }): st
     !/^[a-zA-Z0-9-]{8,100}$/.test(value.scrcpyPlusRunnerId)) throw new WdaUpdateRequired()
   return value.scrcpyPlusRunnerId
 }
+
+// A reconnect can outlive our window and its USB generation. A separate
+// connection may release only the original Runner's exact session. An absent
+// session does not prove a video capture on the same Runner is gone.
+export async function cleanupOwner(client: WdaClient, runner: string, session?: string) {
+  if (client.startupGeneration === undefined) return { client, owned: true, replaced: false }
+  const cleanup = await client.cleanupConnection()
+  if (cleanup === client) return { client, owned: true, replaced: false }
+  const status = await cleanup.request('GET', '/status', undefined, undefined, 5000)
+  if (status.value?.ready !== true) throw Error('Runner unavailable for cleanup')
+  const replaced = ownershipRunner(status) !== runner
+  if (status.sessionId != null && (typeof status.sessionId !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(status.sessionId)))
+    throw Error('Invalid cleanup session')
+  return { client: cleanup, owned: !replaced && !!session && status.sessionId === session, replaced }
+}
 // An allocation may have succeeded even when its response was lost. Without an
 // ID we cannot delete it or claim cleanup succeeded. The pinned Runner binds
 // creation to this process identity; only a different ready process proves the
 // unknown allocation is gone. Never adopt or delete a guessed remote resource.
 export class WdaAllocation {
   private unknownRunner?: string
+  get pending() { return !!this.unknownRunner }
   begin(runner: string) {
     if (typeof runner !== 'string' || !/^[a-zA-Z0-9-]{8,100}$/.test(runner)) throw new WdaUpdateRequired()
     this.unknownRunner = runner

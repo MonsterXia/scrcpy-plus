@@ -202,7 +202,7 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 `PanePresets.tsx` 在原组合内管理可选的 `presets`。预设只含名称、完整成员标识的排列和横排、竖排或网格。`replacePanePresets` 先按原始行校验旧数据，最后一项删除时移除该字段。旧组合不必迁移，原组合成员顺序和自动化引用保持不变。`getMergedArrangement` 只读取当前合并窗口实际次序和排列。`restoreMirrorGroup` 经可用成员复核后按 `paneLayout` 排列通过检查的窗口，按稳定标识而非设备名称、发现顺序或分栏序号匹配。
 
-`devices/MirrorStartup.tsx` 通过主文档限定的 `mirrorStartup` IPC 预览、保存、停用或删除一条本机规则。`main/window/mirrorStartup.ts` 在应用 ready 时读取独立的 `data/mirror-startup.json`，只保存开关、成员的持久身份、原布局和可选的组合 UUID。旧组合在明确关联时才补 UUID。桌面 `getDevices` 发现回调传入清单，后台工具读取不触发。`common/mirrorStartup.ts` 交叉检查稳定身份、平台发现错误、连接代次或已授权 ADB USB 连接。iOS 保存与启动都通过 `verifyStartupIos` 复核 USB 代次、配对和 WDA 状态。`nativeMirror.ts` 的 `existingWdaOnly` 启动路径不准备或安装 Runner。存储读取错误在编辑器里重试，不补触发已错过的启动。跳过手动打开过和已占用的会话，剩余成员全部就绪后在创建窗口前标记本轮已尝试。复用 `restoreGroup` 的逐成员复核，仅按原会话合并本轮成功的新窗口。投屏关闭、失败、再次发现或渲染进程重载均不重置本轮标记。
+`devices/MirrorStartup.tsx` 通过主文档限定的 `mirrorStartup` IPC 预览、保存、停用或删除一条本机规则。`main/window/mirrorStartup.ts` 在应用 ready 时读取独立的 `data/mirror-startup.json`，只保存开关、成员的持久身份、原布局和可选的组合 UUID。旧组合在明确关联时才补 UUID。桌面 `getDevices` 发现回调传入清单，后台工具读取不触发。`common/mirrorStartup.ts` 交叉检查稳定身份、平台发现错误、连接代次或已授权 ADB USB 连接。iOS 保存与启动都通过 `verifyStartupIos` 复核 USB 代次、配对和 WDA 状态。`nativeMirror.ts` 的 `existingWdaOnly` 启动路径不准备或安装 Runner，默认以截图模式启动。活动中的 `WdaClient` 绑定本次 USB 代次。插拔后仅关闭路径可用同一 UDID 的唯一新代次复核 Runner 和精确会话后清理原资源。存储读取错误在编辑器里重试，不补触发已错过的启动。跳过手动打开过和已占用的会话，剩余成员全部就绪后在创建窗口前标记本轮已尝试。复用 `restoreGroup` 的逐成员复核，仅按原会话合并本轮成功的新窗口。投屏关闭、失败、再次发现或渲染进程重载均不重置本轮标记。
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
 
