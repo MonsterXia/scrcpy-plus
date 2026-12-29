@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: MIT
+.preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+  p { margin: 0; color: var(--workspace-secondary); }
+  img {
+    width: 100%;
+    max-height: 38vh;
+    object-fit: contain;
+    border-radius: 8px;
+    background: var(--workspace-bg);
+  }
+}

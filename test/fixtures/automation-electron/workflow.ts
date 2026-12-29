@@ -12,6 +12,7 @@ import JsonFileStore from '../../../src/main/lib/JsonFileStore'
 import { saveWorkflowReport } from '../../../src/main/automation/saveWorkflowReport'
 import { mirrorRecording } from '../../../src/main/automation/mirrorRecording'
 import { deviceCapabilities } from '../../../src/common/automation/capabilities'
+import { workflowConnection } from '../../../src/common/automation/workflowRetry'
 import type { ITarget, NativeMirrorInput } from '../../../src/common/types'
 
 export function simulate(inventory: ITarget[], audit: { commands: string[][]; taps?: number[][] }, scratch: string) {
@@ -62,7 +63,22 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
       (capture, time, layout) => capture.native(input, time, layout),
     )
   })
+  // Only one simulated mirror opts in. Test the workflow's result handling
+  // without acquiring any real mirror, clock or device video stream.
+  let rewind: 'off' | 'shown' | 'expired' | 'outside' = 'off'
   const runner = new DesktopWorkflow({
+    pinRewind: device => {
+      if (!pages || device !== devices[0].key || rewind === 'off') return
+      const match = workflowConnection(devices, device)
+      if (!match) return
+      return {
+        connection: match.connection,
+        async show(at, signal) {
+          if (!Number.isSafeInteger(at) || signal.aborted) throw Error('Unexpected frame request')
+          return rewind === 'shown' ? { status: 'shown', delta: -26 } : { status: rewind }
+        },
+      }
+    },
     reviewPlatforms: () => ['android', 'ios'],
     logs: {
       async read(target, purpose) {
@@ -220,6 +236,7 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][]; ta
   const analyst = 'phone.workflow.' + randomUUID()
   const analysisNonce = randomUUID()
   Object.assign(globalThis, {
+    simulatedRewind(value: typeof rewind) { rewind = value },
     simulatedAnalysis(params: Record<string, unknown>) {
       return runner.analyses.client({ ...params, nonce: analysisNonce, platforms: '["android","ios"]' }, analyst)
     },

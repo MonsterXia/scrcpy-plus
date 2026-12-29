@@ -19,6 +19,7 @@ import { LayoutComparison } from './layoutComparison'
 import type { MirrorRecording } from './mirrorRecording'
 import { RecordingLayouts, type RecordingSource } from './recordingLayout'
 import { WorkflowRetry } from './workflowRetry'
+import { RunRewinds, type PinRewind } from './runRewinds'
 import { parseSelections, WorkflowPerformance, type WorkflowSampler } from './workflowPerformance'
 import { WorkflowRepair } from './workflowRepair'
 import { CheckpointReview } from './checkpointReview'
@@ -40,6 +41,7 @@ interface Dependencies {
   createSampler?: () => WorkflowSampler
   reviewPlatforms?: () => readonly PhonePlatform[]
   logs?: WorkflowLogSource
+  pinRewind?: PinRewind
   draftAccess?: () => readonly McpAccess[]
   historyStore?: HistoryStore
   baselineDirectory?: string
@@ -66,6 +68,7 @@ export class DesktopWorkflow {
   private visuals?: VisualReports
   private drafts: WorkflowDrafts
   private exports = new WorkflowExport()
+  private rewind?: RunRewinds
   private retries = new WorkflowRetry()
   private repairs: WorkflowRepair
   private running?: { status: RunStatus; abort: AbortController }
@@ -95,6 +98,8 @@ export class DesktopWorkflow {
     this.drafts.clear()
     this.checkpoints = undefined
     this.exports.clear()
+    this.rewind?.clear()
+    this.rewind = undefined
     this.exports = new WorkflowExport()
     this.retries.clear()
     this.repairs.clear()
@@ -237,6 +242,11 @@ export class DesktopWorkflow {
           if (!this.history) throw new AutomationFault('UNAVAILABLE', 'History unavailable')
           return { history: clear ? this.history.clear() : this.history.configure(value.limit) }
         }
+        case 'show-run-rewind':
+        case 'close-run-rewind':
+          fields(value, 'runId', 'row', 'index')
+          if (!this.rewind) return { rewindFrame: { status: 'expired' } }
+          return { rewindFrame: await this.rewind.request(value) }
         case 'run-logs':
           fields(value, 'runId', 'row', 'index')
           return await this.exports.eventLogs(value)
@@ -287,6 +297,8 @@ export class DesktopWorkflow {
           this.analyses.discard()
           this.checkpoints = undefined
           this.exports.clear()
+          this.rewind?.clear()
+          this.rewind = undefined
           const source = this.deps.recordingSource
           const layouts = source && new RecordingLayouts(device, source, value.suggestAssertions === true)
           recorder.start(device, capacity, layouts)
@@ -335,6 +347,9 @@ export class DesktopWorkflow {
           this.analyses.discard()
           this.checkpoints = undefined
           output.clear()
+          this.rewind?.clear()
+          const rewind = new RunRewinds(attempt.id, run.devices, this.deps.pinRewind)
+          this.rewind = rewind
           const checkpoints = indices.length
             ? new RunCheckpoints(attempt.id, run, indices, value.checkpoint !== undefined) : undefined
           const status = {
@@ -388,8 +403,10 @@ export class DesktopWorkflow {
               : await runWorkflow(run, options)
             const timing = {
               runId: attempt.id, start: startedAt, end: Date.now(),
+              ...(indices.length && { checkpoints: indices }),
               rows: report.results.map(row => timings.get(row.device) ?? null),
             }
+            if (rewind === this.rewind) rewind.finish(report, timing, attempt.rewindConnections)
             const runInfo = {
               ...attempt.finish(report, abort.signal.aborted),
               ...(run.script.reproduction && { issueId: run.script.reproduction.issueId }),

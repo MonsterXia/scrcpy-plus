@@ -3,15 +3,18 @@ import { observer } from 'mobx-react-lite'
 import { useMemo, useState } from 'react'
 import { t } from 'common/util'
 import type { WorkflowReport, WorkflowStep } from 'common/automation/workflow'
-import type { RunTiming, WorkflowRunInfo } from 'common/automation/desktopWorkflow'
+import type { FailureImage, RunTiming, WorkflowCheckpoint, WorkflowRunInfo } from 'common/automation/desktopWorkflow'
 import { actionNames, reason, verdictLabel } from 'common/automation/workflowLabels'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { isWait, runAxis, type RunEvent, type TimeSpan } from './runAxis'
 import { RunLogs } from './RunLogs'
+import { RunFrames } from './RunFrames'
 import Style from './RunTimeline.module.scss'
 
 interface Props {
   timing?: RunTiming
+  groups?: WorkflowCheckpoint[]
+  images?: FailureImage[]
   report: WorkflowReport
   steps: WorkflowStep[]
   run: WorkflowRunInfo
@@ -54,7 +57,9 @@ function initial(rows: RunEvent[][]) {
   return { row: 0, index: Math.max(0, rows[0]?.findIndex(item => item.step) ?? 0) }
 }
 
-const TimelineDialog = observer(function TimelineDialog({ report, steps, run, name, timing, close }: Props & { close: () => void }) {
+const TimelineDialog = observer(function TimelineDialog({
+  report, steps, run, name, timing, groups, images, close,
+}: Props & { close: () => void }) {
   const { rows, axis } = useMemo(() => runAxis(report, steps, run.id, timing), [report, steps, run.id, timing])
   const [{ row, index }, choose] = useState(() => initial(rows))
   const events = rows[row]
@@ -120,7 +125,10 @@ const TimelineDialog = observer(function TimelineDialog({ report, steps, run, na
             <span>{t(isWait(selected.step.action) ? 'runTimeWait' : 'runTimeAction')} · {interval(axis, selected.action)}</span>
           )}
         </div>
-        {selected.step && !('reason' in selected.step) && <div>
+        {selected.step && !('reason' in selected.step) && <div className={Style.actions}>
+          <RunFrames key={'frames/' + row + '/' + index} runId={run.id} row={row} index={selected.step.index}
+            device={result.device} name={identify(row)} groups={groups} images={images} end={selected.action?.end}
+            requested={timing?.runId === run.id && !!timing.checkpoints?.includes(selected.step.index)} />
           {result.platform === 'ios' || result.device.startsWith('ios:') ? <small>{t('runLogIOS')}</small> :
           selected.action ? <RunLogs key={row + '/' + index} runId={run.id} row={row}
             index={selected.step.index} device={identify(row)} /> : <small>{t('runLogUntimed')}</small>}

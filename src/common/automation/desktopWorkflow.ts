@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { AutomationContext, ErrorCode } from './protocol'
 import type { ComparisonFrame, FrameMetadata } from './frames'
+import type { RewindFrameResult } from '../runRewind'
 import type { Point, Workflow, WorkflowReport } from './workflow'
 import type { LayoutCommand, LayoutPage } from './layoutComparison'
 import type { PhonePlatform } from './phone'
@@ -101,6 +102,7 @@ export type WorkflowCommand =
   | { command: 'clear-history' }
   | { command: 'issue-logs'; runId: number; row: number }
   | { command: 'run-logs'; runId: number; row: number; index: number }
+  | { command: 'show-run-rewind' | 'close-run-rewind'; runId: number; row: number; index: number }
   | { command: 'check-run-logs'; runId: number; row: number; index: number; token: string }
   | {
       command: 'preview-issue' | 'save-issue'
@@ -183,6 +185,7 @@ export interface DeviceTiming {
 }
 export interface RunTiming {
   runId: number
+  checkpoints?: number[]
   start: number
   end: number
   rows: (DeviceTiming | null)[]
@@ -213,6 +216,7 @@ export interface WorkflowResponse {
   issueLogs?: (ReportLogs & { start: number; end: number; application?: FailureApp }) | 'unavailable' | 'tooLarge'
   runLogs?: WorkflowResponse['issueLogs']
   logsCurrent?: boolean
+  rewindFrame?: RewindFrameResult
   preview?: ReportPreview
   exportStatus?: 'saved' | 'cancelled' | 'failed'
   runInfo?: WorkflowRunInfo

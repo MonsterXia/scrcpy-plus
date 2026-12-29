@@ -20,6 +20,7 @@ export function startRewind(capture: () => HTMLCanvasElement | undefined, failed
     if (busy) return
     busy = true
     try {
+      const host = Date.now()
       const image = capture()
       if (!image?.width || !image.height) throw Error('Mirror frame unavailable')
       const scale = Math.min(columnWidth / image.width, columnHeight / image.height)
@@ -29,7 +30,7 @@ export function startRewind(capture: () => HTMLCanvasElement | undefined, failed
       const packet = await encodeKeyFrame(surface)
       if (!stopped) {
         buffer.prune(performance.now())
-        buffer.append(now, packet)
+        buffer.append(now, packet, host)
       }
     } catch {
       if (!stopped) {
@@ -51,6 +52,7 @@ export function startRewind(capture: () => HTMLCanvasElement | undefined, failed
   void sample()
   return {
     stop,
+    at: (host: number) => buffer.at(host, performance.now()),
     freeze() {
       if (stopped) return
       const clip = buffer.freeze(performance.now())

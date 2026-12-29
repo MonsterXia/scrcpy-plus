@@ -20,6 +20,7 @@ import { DesktopWorkflow } from './desktopWorkflow'
 import { desktopDeployment } from '../lib/deployment/desktop'
 import { saveWorkflowReport } from './saveWorkflowReport'
 import { workflowLogSource } from '../window/reportLogs'
+import { pinRunRewind } from '../window/runRewind'
 import { workflowFiles } from './workflowFiles'
 import { mirrorRecording } from './mirrorRecording'
 import { MirrorComparison } from './comparison'
@@ -130,6 +131,7 @@ export function initMcpDesktop(
     },
     ready,
     logs: workflowLogSource(contents),
+    pinRewind: pinRunRewind,
     draftAccess: () => {
       const preferences = current()
       return preferences.mode === 'automation' ? policyFor(preferences).allow : []
