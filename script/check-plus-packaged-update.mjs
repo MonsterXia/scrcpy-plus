@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -193,6 +193,32 @@ export async function closeInstalledDesktop(application, executable, {
   }
 }
 
+// The update action destroys its window. On macOS Playwright can lose the
+// target between dispatching a real click and receiving its acknowledgement.
+export async function clickClosingButton(page, name) {
+  const button = page.getByRole('button', { name, exact: true })
+  let trustedClicks = 0
+  let crashed = false
+  page.once('crash', () => { crashed = true })
+  // Report at capture time. An exposed Playwright binding can lose its
+  // asynchronous reply when Electron destroys the renderer in the same turn.
+  const token = randomUUID()
+  page.on('console', message => { if (message.text() === token) trustedClicks++ })
+  await button.evaluate((element, token) => {
+    window.addEventListener('click', event => {
+      if (event.isTrusted && event.composedPath().includes(element)) console.debug(token)
+    }, { capture: true })
+  }, token)
+  await Promise.all([
+    page.waitForEvent('close', { timeout: 10_000 }),
+    button.click().catch(error => {
+      if (!/^locator\.click: Target page, context or browser has been closed(?:\r?\n|$)/.test(error.message)) throw error
+    }),
+  ])
+  assert.ok(!crashed, 'Update window crashed')
+  assert.equal(trustedClicks, 1, 'Expected one trusted click on ' + name)
+}
+
 export async function probe(executable, version, profile, expectations, report, output, stage, expectedBeta,
   checkCandidateDownload = true) {
   console.log(stage, 'start desktop', version)
@@ -311,8 +337,7 @@ export async function probe(executable, version, profile, expectations, report, 
         assert.equal(actual.latestVersion, latest, 'Unexpected release metadata version')
       }
       await page.screenshot({ path: path.join(output, stage + '-' + name + '.png') })
-      const closed = page.waitForEvent('close', { timeout: 10_000 })
-      await Promise.all([closed, page.getByRole('button', { name: available ? 'Open release page' : 'OK', exact: true }).click()])
+      await clickClosingButton(page, available ? 'Open release page' : 'OK')
       const network = await application.evaluate(() => {
         const { requested, completed, handoffs, blocked } = globalThis.plusUpdateAcceptance
         return { requested, completed, handoffs, blocked }
@@ -339,10 +364,7 @@ export async function probe(executable, version, profile, expectations, report, 
         await new Promise(resolve => setTimeout(resolve, 50))
       }
       assert.ok(await application.evaluate(() => globalThis.plusUpdateAcceptance.pending.length > 0), 'No update request was held')
-      await Promise.all([
-        cancelled.waitForEvent('close', { timeout: 10_000 }),
-        cancelled.getByRole('button', { name: 'Cancel', exact: true }).click(),
-      ])
+      await clickClosingButton(cancelled, 'Cancel')
     } finally {
       await application.evaluate(() => {
         const state = globalThis.plusUpdateAcceptance
@@ -390,10 +412,7 @@ export async function probe(executable, version, profile, expectations, report, 
           assert.equal(requests, attempt)
           await retry.waitFor({ timeout: 15_000 })
         }
-        await Promise.all([
-          page.waitForEvent('close', { timeout: 10_000 }),
-          page.getByRole('button', { name: 'Open release page', exact: true }).click(),
-        ])
+        await clickClosingButton(page, 'Open release page')
         const handoffs = await application.evaluate(() => globalThis.plusUpdateAcceptance.handoffs)
         assert.deepEqual(handoffs, [fixture.releasePage])
         assert.equal(updateWindows, 6)

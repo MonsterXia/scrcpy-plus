@@ -138,3 +138,53 @@ test('failed preflight logs preserve partial progress and cleanup without networ
   assert.doesNotMatch(JSON.stringify(summary), /private|sensitive/)
   assert.deepEqual(preflightSummary({ passed: false }).stages, [])
 })
+
+test('only a trusted click on the chosen update button may race the window closing', async () => {
+  const { clickClosingButton } = await import('../script/check-plus-packaged-update.mjs')
+  const closed = new Error('locator.click: Target page, context or browser has been closed\nCall log:')
+  async function run({ clicks = [true], failure, crash, missingClose, wrongButton } = {}) {
+    let listener, onCrash, record
+    const button = {
+      evaluate: (fn, token) => require('node:vm').runInNewContext('(' + fn + ')', {
+        console: { debug: value => record({ text: () => value }) },
+        window: {
+          addEventListener(type, handler, options) {
+            assert.equal(type, 'click')
+            assert.equal(options.capture, true)
+            listener = handler
+          },
+        },
+      })(button, token),
+      async click() {
+        record({ text: () => 'unrelated log' })
+        for (const isTrusted of clicks) listener({ isTrusted, composedPath: () => wrongButton ? [{}] : [{}, button] })
+        if (crash) onCrash()
+        if (failure) throw failure
+      },
+    }
+    await clickClosingButton({
+      on(name, fn) { assert.equal(name, 'console'); record = fn },
+      once(name, fn) { assert.equal(name, 'crash'); onCrash = fn },
+      getByRole(role, options) {
+        assert.equal(role, 'button')
+        assert.deepEqual(options, { name: 'OK', exact: true })
+        return button
+      },
+      async waitForEvent(event, options) {
+        assert.equal(event, 'close')
+        assert.equal(options.timeout, 10_000)
+        if (missingClose) throw new Error('Close timeout')
+      },
+    }, 'OK')
+  }
+  await run()
+  await run({ failure: closed })
+  for (const clicks of [[], [false], [true, true]]) {
+    await assert.rejects(run({ clicks, failure: closed }), /trusted click/)
+  }
+  await assert.rejects(run({ wrongButton: true, failure: closed }), /trusted click/)
+  await assert.rejects(run({ clicks: [] }), /trusted click/)
+  await assert.rejects(run({ crash: true, failure: closed }), /crashed/)
+  await assert.rejects(run({ missingClose: true, failure: closed }), /Close timeout/)
+  await assert.rejects(run({ failure: new Error('locator.click: Timeout') }), /locator.click: Timeout/)
+})
