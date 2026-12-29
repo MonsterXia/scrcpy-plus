@@ -119,8 +119,8 @@ export function regressionPlan(
   return saved.map((script, index) => {
     const version = versions[index]
     const current = version ? rows.filter(row => row.version === version) : []
-    const previous = version ? rows.filter(row => row.version !== version && row.successor === version) : []
     const duplicate = !!version && versions.indexOf(version) !== versions.lastIndexOf(version)
+    const previous = version && !duplicate ? rows.filter(row => row.version !== version && row.successor === version) : []
     const matches = evidence(script, terms)
     const priority = (current.some(failed) ? 4 : 0) + (matches.length ? 2 : 0) + (previous.some(failed) ? 1 : 0)
     return { priority, item: { index, recommended: priority > 0, matches, current, previous, duplicate } }

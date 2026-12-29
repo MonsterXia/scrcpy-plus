@@ -288,12 +288,16 @@ export class DesktopWorkflow {
         case 'save':
         case 'delete':
         case 'delete-folder': {
-          const previous = this.history && value.command === 'save' && value.replace === true
+          // Creating a script (including offline draft review) never needs
+          // to access history. Only an overwrite or removal can end a link.
+          const previous = this.history && (value.command !== 'save' || value.replace === true)
             ? workflowLibrary(this.deps.store, { command: 'list' }).saved : undefined
           const library = workflowLibrary(this.deps.store, value)
           // The library write has committed. Losing an optional suggestion
           // must not make a successful save look as if it should be repeated.
-          try { this.history?.libraryChanged(library.saved, previous) } catch { /* Keep the original history. */ }
+          if (previous && previous.length >= library.saved.length) {
+            try { this.history?.libraryChanged(library.saved, previous) } catch { /* Keep the original history. */ }
+          }
           return library
         }
         case 'list':

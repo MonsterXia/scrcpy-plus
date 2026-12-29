@@ -107,6 +107,16 @@ test('neither duplicate content nor a new script at an old name can claim an ove
   assert.deepEqual(state.history, original)
 })
 
+test('creating a duplicate leaves history intact and deleting either copy drops an ambiguous successor', async () => {
+  const { handle, state } = profile()
+  await handle(replace(second))
+  assert.equal(state.history.entries[0].successor, scriptVersion(second))
+  await handle({ command: 'save', name: 'Copy', script: second })
+  assert.equal(state.writes.at(-1), 'scripts')
+  await handle({ command: 'delete', name: item.name })
+  assert.deepEqual(state.history, original)
+})
+
 test('disabled history stays private and unchanged, absent or damaged history still permits manual selection', async () => {
   const { handle, state, open } = profile()
   await handle({ command: 'set-history-limit', limit: 0 })

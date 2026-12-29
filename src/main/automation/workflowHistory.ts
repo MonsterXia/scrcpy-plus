@@ -128,14 +128,14 @@ export class LocalWorkflowHistory {
   // Keep only a digest in the opt-in history. Never infer an overwrite from
   // a name, move, deletion or a matching number of steps. The library keeps
   // the replaced entry at the same position and appends new scripts.
-  libraryChanged(saved: SavedWorkflow[], previous?: SavedWorkflow[]) {
+  libraryChanged(saved: SavedWorkflow[], previous: SavedWorkflow[]) {
     const history = this.read()
     if (!history.limit || !history.entries.length) return
     const versions = saved.map(item => scriptVersion(item.script))
     const unique = new Set(versions.filter(version => versions.indexOf(version) === versions.lastIndexOf(version)))
     let replacement: { from: string; to: string } | undefined
-    if (previous && previous.length === saved.length) {
-      const before = previous.map(item => scriptVersion(item.script))
+    const before = previous.map(item => scriptVersion(item.script))
+    if (before.length === saved.length) {
       const index = before.findIndex((version, i) => version !== versions[i])
       // If the original script is still present in a different slot, its
       // history could belong to that copy. Do not transfer the association.
@@ -148,7 +148,8 @@ export class LocalWorkflowHistory {
       const current = entry.successor ?? entry.version
       if (replacement && current === replacement.from && entry.version !== replacement.to)
         entry.successor = replacement.to
-      else if (entry.successor && !unique.has(entry.successor)) delete entry.successor
+      else if (entry.successor && (!unique.has(entry.successor) ||
+        before.indexOf(entry.successor) !== before.lastIndexOf(entry.successor))) delete entry.successor
       else continue
       changed = true
     }

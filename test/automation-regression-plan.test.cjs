@@ -81,6 +81,9 @@ test('duplicate script versions retain the ambiguity and ties follow the library
     [1, true, true], [2, true, true], [0, false, false], [3, false, false],
   ])
   assert.deepEqual(items[0].current, items[1].current)
+  const replaced = { limit: 20, entries: [entry(1, changed, { ...failed, successor: old })] }
+  const ambiguous = regressionPlan(saved, [changed, old, old, other], replaced, '', 0, 'all')
+  assert.ok(ambiguous.filter(item => item.duplicate).every(item => !item.previous.length && !item.recommended))
   assert.deepEqual(saved.map(x => x.name), ['Unused', 'One', 'Two', 'Three'])
 })
 
