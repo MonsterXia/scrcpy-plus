@@ -51,6 +51,16 @@ function order(locale) {
   </hierarchy>`
 }
 
+const theme = `<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][720,1280]" backgroundColor="#303030">
+    <node class="android.widget.TextView" text="Theme preview" textColor="#eeeeee" bounds="[80,80][640,150]"/>
+    <node class="android.widget.TextView" text="H" textColor="#888888" bounds="[100,240][260,400]"/>
+    <node class="android.widget.TextView" text="Sample heading" textColor="#888888" bounds="[100,430][600,490]"/>
+    <node class="android.widget.TextView" text="Gradient" textColor="#eeeeee" bounds="[80,620][640,680]"/>
+    <node class="android.widget.ImageView" resource-id="demo:id/gradient" bounds="[80,700][640,1060]"/>
+  </node>
+</hierarchy>`
+
 // Draw the same XML into a detached canvas in an isolated world. No host pixels.
 function screenshots(source) {
   const doc = new DOMParser().parseFromString(source, 'application/xml')
@@ -67,7 +77,19 @@ function screenshots(source) {
     const text = node.getAttribute('text')
     const button = node.getAttribute('clickable') === 'true'
     ctx.save()
-    if (node.getAttribute('class') === 'android.widget.ImageView') {
+    if (node.hasAttribute('backgroundColor')) {
+      ctx.fillStyle = node.getAttribute('backgroundColor')
+      ctx.fillRect(x, y, w, h)
+    }
+    if (node.getAttribute('resource-id') === 'demo:id/gradient') {
+      const tint = ctx.createLinearGradient(x, y, right, y)
+      tint.addColorStop(0, '#495b9e')
+      tint.addColorStop(0.45, '#10162a')
+      tint.addColorStop(0.55, '#dbeeff')
+      tint.addColorStop(1, '#719ac8')
+      ctx.fillStyle = tint
+      ctx.fillRect(x, y, w, h)
+    } else if (node.getAttribute('class') === 'android.widget.ImageView') {
       const tint = ctx.createLinearGradient(x, y, right, bottom)
       tint.addColorStop(0, '#c5ddef')
       tint.addColorStop(1, '#a0d3c6')
@@ -89,9 +111,15 @@ function screenshots(source) {
       ctx.textAlign = 'center'
       const icon = node.getAttribute('content-desc') === 'Menu' ? '☰' : node.hasAttribute('text') ? '+' : '−'
       ctx.fillText(icon, x + w / 2, y + h / 2)
+    } else if (text === 'H') {
+      // Fixed stems keep the sampled glyph independent of installed fonts.
+      ctx.fillStyle = node.getAttribute('textColor')
+      ctx.fillRect(x, y, w / 4, h)
+      ctx.fillRect(x + 3 * w / 4, y, w / 4, h)
+      ctx.fillRect(x, y + 3 * h / 8, w, h / 4)
     } else if (text) {
       const label = button || node.parentElement.getAttribute('clickable') === 'true'
-      ctx.fillStyle = label ? '#fff' : '#1a2741'
+      ctx.fillStyle = node.getAttribute('textColor') || (label ? '#fff' : '#1a2741')
       ctx.font = label ? 'bold 30px sans-serif' : '28px sans-serif'
       ctx.textAlign = label ? 'center' : 'left'
       const lines = text.split('\n')
@@ -110,7 +138,7 @@ function screenshots(source) {
 }
 
 function simulate(audit) {
-  const pages = [xml, xml, xml, order('zh'), order('en')]
+  const pages = [xml, xml, xml, order('zh'), order('en'), theme]
   const images = new Map()
   let reads = 0
   const source = () => pages[Math.floor(reads / 2)]
@@ -313,6 +341,14 @@ async function drive({ page, act, capture, audit, disk, waitFor }) {
   assert.equal(final.externalRequests, 0)
   assert.doesNotMatch(JSON.stringify([await disk('main'), await disk('settings')]),
     /org\.example\.store|Place your order|提交订单|data:image/)
+
+  await sampleContrast({ page, dialog, refresh, enter, act, dismiss, language, capture })
+  const contrast = await audit()
+  assert.deepEqual(contrast.commands.slice(final.commands.length),
+    [['screen', pixel], ['hierarchy', pixel], ['screen', pixel]])
+  assert.equal(contrast.externalRequests, 0)
+  assert.doesNotMatch(JSON.stringify([await disk('main'), await disk('settings')]),
+    /Theme preview|demo:id\/gradient|#CCCCCC|data:image/i)
 }
 
 async function compareLanguages({ layout, dialog, refresh, enter, act, dismiss, language, capture }) {
@@ -396,6 +432,104 @@ async function compareLanguages({ layout, dialog, refresh, enter, act, dismiss, 
   await act(dialog.locator('[data-local-clear]'))
   await pin.waitFor()
   assert.equal(await result.count(), 0)
+  await dismiss()
+}
+
+async function sampleContrast({ page, dialog, refresh, enter, act, dismiss, language, capture }) {
+  const tab = dialog.locator('[data-inspect-contrast]')
+  const image = dialog.locator('svg[data-contrast-image]')
+  const source = side => dialog.locator('[data-contrast-source="' + side + '"]')
+  const x = dialog.locator('[data-contrast-x]')
+  const y = dialog.locator('[data-contrast-y]')
+  const fg = dialog.locator('[data-contrast-color="fg"]')
+  const bg = dialog.locator('[data-contrast-color="bg"]')
+  const ratio = dialog.locator('[data-contrast-ratio]')
+  const adjusted = dialog.locator('[data-contrast-adjusted]')
+  const uncertain = dialog.locator('[data-contrast-uncertain]')
+  const complex = dialog.locator('[data-contrast-complex]')
+  const review = dialog.locator('[data-contrast-decision]')
+  async function pick(side, px, py) {
+    await act(source(side))
+    const { width, height } = await image.boundingBox()
+    const scale = Math.min(width / 720, height / 1280)
+    const position = {
+      x: (width - 720 * scale) / 2 + (px + 0.5) * scale,
+      y: (height - 1280 * scale) / 2 + (py + 0.5) * scale,
+    }
+    await image.click({ position })
+    assert.ok(await image.evaluate(el => document.activeElement === el))
+    const point = [Number(await x.inputValue()), Number(await y.inputValue())]
+    // Playwright rounds the click to a CSS pixel. Arrow keys, in contrast,
+    // must move by exactly one pixel of the full-size capture.
+    assert.ok(Math.abs(point[0] - px) * scale <= 1.5)
+    assert.ok(Math.abs(point[1] - py) * scale <= 1.5)
+    await page.keyboard.press('ArrowRight')
+    assert.equal(Number(await x.inputValue()), point[0] + 1)
+    assert.equal(Number(await y.inputValue()), point[1])
+    await act(x, 'fill', String(px))
+    await act(y, 'fill', String(py))
+    return point
+  }
+  await act(refresh)
+  await act(enter)
+  await act(tab)
+  assert.equal(await tab.innerText(), 'Text contrast')
+  const textPoint = await pick('fg', 120, 320)
+  const backgroundPoint = await pick('bg', 520, 320)
+  assert.match(await dialog.locator('[data-contrast-estimate="fg"]').innerText(), /#888888/)
+  assert.match(await dialog.locator('[data-contrast-estimate="bg"]').innerText(), /#303030/)
+  assert.match(await ratio.innerText(), /3\.72:1/)
+  assert.match(await dialog.innerText(), /4\.5:1/)
+  assert.equal(await uncertain.count(), 0)
+  await act(source('fg'))
+  // The stem starts at x=100. Only x=101 includes the dark pixel at x=99
+  // within the 5 × 5 patch. Both centers remain the same gray.
+  await act(x, 'fill', '101')
+  assert.match(await uncertain.innerText(), /5 × 5/)
+  assert.match(await ratio.innerText(), /3\.72:1/)
+  await act(x, 'fill', '102')
+  assert.equal(await uncertain.count(), 0)
+  await act(x, 'fill', '120')
+  // Chromium must not turn a pasted alpha color into an opaque correction.
+  await act(fg, 'fill', '#CCCCCC00')
+  assert.equal(await fg.inputValue(), '#CCCCCC00')
+  assert.equal(await fg.getAttribute('aria-invalid'), 'true')
+  assert.equal(await adjusted.count(), 0)
+  assert.ok(await review.isDisabled())
+  assert.match(await ratio.innerText(), /3\.72:1/)
+  await act(fg, 'fill', '#CCCCCC')
+  assert.match(await adjusted.innerText(), /8\.22:1/)
+  assert.match(await ratio.innerText(), /3\.72:1/)
+  await act(complex, 'check')
+  assert.match(await dialog.innerText(), /Marked for manual inspection/)
+  await act(review, 'selectOption', 'reviewed')
+  await capture('layout-contrast-en', { textPoint, backgroundPoint })
+  await dismiss()
+
+  await language('zh-CN', 'dark')
+  await act(enter)
+  assert.equal(await tab.innerText(), '文字对比度')
+  assert.equal(await review.inputValue(), 'reviewed')
+  assert.ok(await complex.isChecked())
+  assert.equal(await fg.inputValue(), '#CCCCCC')
+  assert.match(await adjusted.innerText(), /8\.22:1/)
+  await act(complex)
+  await act(source('bg'))
+  await act(x, 'fill', '360')
+  await act(y, 'fill', '880')
+  assert.equal(await review.inputValue(), 'pending')
+  assert.match(await uncertain.innerText(), /不确定.*5 × 5/)
+  const original = await ratio.innerText()
+  await act(bg, 'fill', '#303030')
+  await act(review, 'selectOption', 'ignored')
+  assert.equal(await ratio.innerText(), original)
+  assert.match(await adjusted.innerText(), /8\.22:1/)
+  assert.match(await uncertain.innerText(), /不确定/)
+  await capture('layout-contrast-zh', { original })
+  await act(y, 'fill', '881')
+  assert.equal(await review.inputValue(), 'pending')
+  assert.equal(await bg.inputValue(), '')
+  assert.equal(await fg.inputValue(), '#CCCCCC')
   await dismiss()
 }
 
