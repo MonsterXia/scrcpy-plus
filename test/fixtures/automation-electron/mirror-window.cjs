@@ -37,6 +37,12 @@ module.exports = async function checkMirror({ mirror, page, capture, app }, lang
   }
   await mirror.keyboard.press('Shift+Tab')
   assert.ok(await button.evaluate(el => el === document.activeElement))
+  await capture('mirror-focus-' + language + '-' + theme, { language, theme }, mirror)
+  assert.ok(await button.evaluate(el => {
+    const style = getComputedStyle(el)
+    return el.matches(':focus-visible') && style.outlineStyle === 'solid' &&
+      Number.parseFloat(style.outlineWidth) >= 2 && Number.parseFloat(style.outlineOffset) > 0
+  }), 'The primary action needs a visible focus ring outside its fill')
   await input.focus()
   await capture('mirror-' + language + '-' + theme, { language, theme }, mirror)
 }
