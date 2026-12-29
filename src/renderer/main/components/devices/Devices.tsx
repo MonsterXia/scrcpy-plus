@@ -15,6 +15,7 @@ import ProfileEditor from './ProfileEditor'
 import AutomationPanel from './AutomationPanel'
 import CompareScreens from './CompareScreens'
 import ComparisonDemo from './ComparisonDemo'
+import PackageAnalysis from '../packages/PackageAnalysis'
 import MergedVideoDialog from './MergedVideoDialog'
 import { TapGroupDialog } from './TapGroupDialog'
 
@@ -55,6 +56,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
   const [sync, setSync] = useState<{ key: string }>()
   const [video, setVideo] = useState(false)
   const [demo, setDemo] = useState(false)
+  const [analysis, setAnalysis] = useState(false)
   useEffect(() => { if (primary) setSync(previous => previous || primary) }, [primary])
   const [editor, setEditor] = useState<{ visible: boolean; initial: string[] }>()
   const automation = !!editor?.visible
@@ -120,7 +122,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     setSelected(previous => previous.filter(key => keys.includes(key)))
   }, [selectionScope])
   useEffect(() => {
-    if (!activePanel) { setSync(undefined); setDemo(false); return }
+    if (!activePanel) { setSync(undefined); setDemo(false); setAnalysis(false); return }
     let cancelled = false, timer: ReturnType<typeof setTimeout>
     const poll = async () => {
       if (!operation.current) {
@@ -225,6 +227,9 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     <header className={Style.heading}>
       <div><h1>{t(automation ? 'flowHeading' : 'plusDevices')}</h1><p>{t(automation ? 'flowHint' : 'plusDevicesHint')}</p></div>
       <div className={Style.rowActions}>
+      {!automation && <button type="button" data-action="package-analysis" onClick={() => setAnalysis(true)}>
+        {t('pkgTitle')}
+      </button>}
       <button type="button" data-action="automation" aria-pressed={automation} disabled={!!busy || workflowBusy}
         onClick={() => setEditor(editor?.visible ? { ...editor, visible: false } : { visible: true, initial: selection })}>
         {t(automation ? 'flowDevices' : 'flowTitle')}
@@ -240,6 +245,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     {error && <p className={Style.notice} role="alert">{errorMessages[error]}</p>}
     {video && <MergedVideoDialog sessions={sessions} close={() => setVideo(false)} />}
     {activePanel && demo && <ComparisonDemo close={() => setDemo(false)} />}
+    {activePanel && analysis && <PackageAnalysis close={() => setAnalysis(false)} />}
     {activePanel && sync && layout === 'merged' && <TapGroupDialog sessions={sessions}
       initial={sync.key} close={() => setSync(undefined)} />}
     {editor && <div hidden={!automation}>

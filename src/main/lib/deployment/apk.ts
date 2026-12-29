@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: MIT
 import { readPackageEntry } from './packageEntry'
 
-const noIndex = 0xffffffff
-const androidNamespace = 'http://schemas.android.com/apk/res/android'
+export const noIndex = 0xffffffff
+export const androidNamespace = 'http://schemas.android.com/apk/res/android'
 const stringType = 0x03
 
 function check(valid: boolean): asserts valid {
   if (!valid) throw new Error('Invalid or unsupported APK manifest')
 }
 
-// Android ResStringPool_header. Resolve only the strings used by the root
-// element, without decoding arbitrary application resources or labels.
-function stringPool(pool: Buffer) {
+// Android ResStringPool_header. Resolve only the requested strings.
+export function stringPool(pool: Buffer) {
   const header = pool.readUInt16LE(2)
   const count = pool.readUInt32LE(8)
   const styles = pool.readUInt32LE(12)
@@ -41,31 +40,36 @@ function stringPool(pool: Buffer) {
   }
 }
 
-function rootMetadata(root: Buffer, stringAt: (index: number) => string) {
+export function* manifestAttributes(root: Buffer, stringAt: (index: number) => string) {
   // ResXMLTree_attrExt followed by ResXMLTree_attribute records.
-  check(root.readUInt32LE(0) === noIndex && stringAt(root.readUInt32LE(4)) === 'manifest')
   const start = root.readUInt16LE(8)
   const stride = root.readUInt16LE(10)
   const count = root.readUInt16LE(12)
   check(start >= 20 && stride === 20 && count <= 256 && start + count * stride <= root.length)
+  for (let i = 0; i < count; i++) {
+    const pos = start + i * stride
+    yield {
+      namespace: root.readUInt32LE(pos), name: stringAt(root.readUInt32LE(pos + 4)),
+      raw: root.readUInt32LE(pos + 8), size: root.readUInt16LE(pos + 12),
+      type: root.readUInt8(pos + 15), data: root.readUInt32LE(pos + 16),
+    }
+  }
+}
+
+function rootMetadata(root: Buffer, stringAt: (index: number) => string) {
+  check(root.readUInt32LE(0) === noIndex && stringAt(root.readUInt32LE(4)) === 'manifest')
   let identifier = ''
   let version = ''
   let code: number | undefined
   let major = 0
   const seen = new Set<string>()
-  for (let i = 0; i < count; i++) {
-    const pos = start + i * stride
-    const namespace = root.readUInt32LE(pos)
-    const name = stringAt(root.readUInt32LE(pos + 4))
+  for (const { namespace, name, raw, size, type, data } of manifestAttributes(root, stringAt)) {
     if (!['package', 'versionName', 'versionCode', 'versionCodeMajor'].includes(name)) continue
-    check(!seen.has(name) && root.readUInt16LE(pos + 12) === 8)
+    check(!seen.has(name) && size === 8)
     seen.add(name)
-    const type = root.readUInt8(pos + 15)
-    const data = root.readUInt32LE(pos + 16)
     if (name === 'package') {
       check(namespace === noIndex && type === stringType)
       identifier = stringAt(data)
-      const raw = root.readUInt32LE(pos + 8)
       check(raw === noIndex || stringAt(raw) === identifier)
     } else {
       check(stringAt(namespace) === androidNamespace)
@@ -83,15 +87,16 @@ function rootMetadata(root: Buffer, stringAt: (index: number) => string) {
   check(identifier.length <= 255 && /^[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)+$/.test(identifier))
   check(!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(version) && version.trim() === version)
   if (code === undefined) {
-    check(!!version && !major)
+    check(!major)
     return { identifier, version }
   }
   const versionCode = ((BigInt(major) << 32n) | BigInt(code)).toString()
   return { identifier, version, versionCode }
 }
 
-export async function readApkMetadata(file: string) {
-  const xml = await readPackageEntry(file, name => name === 'AndroidManifest.xml')
+type Visit = (element: Buffer, stringAt: (index: number) => string, depth: number, closing: boolean) => void
+
+export function parseManifest(xml: Buffer, visit?: Visit) {
   check(xml.readUInt16LE(0) === 3 && xml.readUInt16LE(2) === 8 && xml.readUInt32LE(4) === xml.length)
   let stringAt: ReturnType<typeof stringPool> | undefined
   let metadata: ReturnType<typeof rootMetadata> | undefined
@@ -110,14 +115,23 @@ export async function readApkMetadata(file: string) {
         check(!metadata)
         metadata = rootMetadata(xml.subarray(pos + header, pos + size), stringAt)
       }
+      visit?.(xml.subarray(pos + header, pos + size), stringAt, depth, false)
       depth++
     } else if (type === 0x103) { // RES_XML_END_ELEMENT_TYPE
       check(header >= 16 && size >= header + 8 && depth > 0 && !!stringAt)
       depth--
       if (!depth) check(stringAt(xml.readUInt32LE(pos + header + 4)) === 'manifest')
+      visit?.(xml.subarray(pos + header, pos + size), stringAt, depth, true)
     }
     pos += size
   }
   check(depth === 0 && !!metadata)
+  return metadata
+}
+
+export async function readApkMetadata(file: string) {
+  const xml = await readPackageEntry(file, name => name === 'AndroidManifest.xml')
+  const metadata = parseManifest(xml)
+  check(!!metadata.version || !!metadata.versionCode)
   return metadata
 }

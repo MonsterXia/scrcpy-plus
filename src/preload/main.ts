@@ -11,6 +11,7 @@ import type { IpcSyncTap } from 'common/automation/tapGroup'
 import type { IpcMergedVideo } from 'common/mergedVideo'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
 import type { IpcProjectDeployment } from 'common/automation/deployment'
+import type { AnalyzePackage } from 'common/packageAnalysis'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
 import type { CompareMirror, FrameResponse, FrameState } from 'common/automation/frames'
 import type { IpcIosSetup } from 'common/iosProvisioning'
@@ -43,6 +44,15 @@ const named = bindNamed({
   testMcp: invoke<IpcMcpTest>,
   phoneWorkflow: invoke<IpcPhoneWorkflow>,
   projectDeployment: invoke<IpcProjectDeployment>,
+  analyzePackage: (channel: string): AnalyzePackage => {
+    const send = invoke<AnalyzePackage<string>>(channel)
+    return async (id, file) => {
+      let path: string
+      try { path = webUtils.getPathForFile(file) } catch { return { error: 'invalid' } }
+      return path ? send(id, path) : { error: 'invalid' }
+    }
+  },
+  cancelPackageAnalysis: invoke<(id: string) => Promise<void>>,
   setSettingsStore: invoke<IpcSetStore>,
   getScreencastStore: invoke<IpcGetStore>,
   harmonyQuality: invoke<Desktop.IpcHarmonyQuality>,

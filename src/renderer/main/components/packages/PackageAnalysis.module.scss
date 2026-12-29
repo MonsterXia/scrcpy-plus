@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  p, h3, ul, dl, dd { margin: 0; }
+  p, small, dt { color: var(--workspace-secondary); }
+  [role='alert'] { color: var(--workspace-danger); }
+}
+
+.drop, .pager, .filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.drop {
+  border: 1px dashed var(--workspace-line);
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--workspace-bg);
+  &[data-dragging='true'] { border-color: var(--workspace-accent); background: var(--workspace-hover); }
+  div { flex: 1 1 240px; }
+}
+
+.report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  section, li { display: grid; gap: 8px; min-width: 0; }
+  h3 { font-size: 15px; }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+    gap: 12px;
+    background: var(--workspace-hover);
+    padding: 12px;
+    border-radius: 10px;
+  }
+  dd { font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th, td { padding: 6px 0; text-align: right; border-bottom: 1px solid var(--workspace-line); }
+  th:first-child { text-align: left; }
+  ul { list-style: none; padding: 0; min-width: 0; }
+  li { padding-block: 8px; border-bottom: 1px solid var(--workspace-line); gap: 2px; }
+  small { font-size: 12px; }
+  strong { color: var(--workspace-accent); }
+}
+
+.filters {
+  select, input { min-width: 0; flex: 1 1 180px; }
+}

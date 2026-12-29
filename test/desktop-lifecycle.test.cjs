@@ -188,6 +188,11 @@ function load(cleanup = {}, windowAvailable = true) {
         return cleanup['dispose OCR']?.()
       }
     } }),
+    './lib/packageAnalysis/ipc': () => ({ initPackageAnalysis(sender) {
+      assert.equal(sender, contents)
+      events.push('package analysis')
+      return emit('dispose package analysis')
+    } }),
     './lib/menu': () => ({ init: emit('menu') }),
   }
   runInNewContext(code, {
@@ -210,7 +215,7 @@ function load(cleanup = {}, windowAvailable = true) {
 
 const shutdownOrder = [
   'stop GUI workspace', 'dispose Android tools', 'dispose device files', 'dispose USB ports', 'dispose automation workspace',
-  'dispose OCR',
+  'dispose OCR', 'dispose package analysis',
 ]
 
 test('desktop entry consumes the profile before shared imports and wires startup on ready', async () => {
@@ -228,7 +233,7 @@ test('desktop entry consumes the profile before shared imports and wires startup
     'updater', 'terminal', 'HDC', 'create UUID', 'create automation runtime',
     'attach automation lifecycle', 'prepare screencast', 'show window', 'sampleHarmonyProcess',
     'openWirelessMirror', 'shortcuts', 'GUI workspace',
-    'Android and Harmony files', 'WDA tools', 'screenshot OCR', 'devices', 'Android tools', 'menu',
+    'Android and Harmony files', 'WDA tools', 'screenshot OCR', 'package analysis', 'devices', 'Android tools', 'menu',
   ])
   assert.equal(await desktop.start(), desktop.server)
   desktop.report('AUTOMATION_START_FAILED')
