@@ -101,17 +101,20 @@ function fixture() {
     const window = makeWindow(),
       webContents = Object.assign(new EventEmitter(), {
         mainFrame: {},
+        getZoomFactor: () => 1,
         isDestroyed: () => false,
         isFocused() { return !!this.focused },
         focus() { this.focused = true },
-        send(_event, value, inset) {
+        send(_event, value, inset, _height, position, count, revision) {
           if (_event === 'mirrorFrameChanged') { this.frame = value; return }
+          if (_event === 'mergedMirrorLabel') Object.assign(this, { position, count, revision })
           this.label = value
           this.toolInset = inset
         },
       })
     const view = {
       webContents,
+      getBounds() { return this.rect },
       setBounds(rect) {
         this.rect = rect
       },
@@ -136,6 +139,11 @@ function fixture() {
   }
   return {
     ...api,
+    pane(s, request, senderFrame) {
+      const sender = s.view.webContents
+      return api.requestMergedPane({ sender, senderFrame: senderFrame ?? sender.mainFrame },
+        { revision: sender.revision, ...request })
+    },
     source,
     screen,
     frame(s, action, extra, senderFrame) {
@@ -392,6 +400,78 @@ test('merge moves each original interactive document, preserves separate same-pl
     assert.equal(s.window.visible, true)
     assert.equal(s.window.syncedTitlebar, true)
   }
+})
+
+test('drag and keyboard move only original views, preserving focus, video and input ownership', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const f = fixture()
+  const [a, b, h, i] = ['android', 'android', 'harmony', 'ios'].map(f.source)
+  const sources = [a, b, h, i]
+  for (const s of sources) {
+    s.heading.name = 'Twins'
+    s.claimGui = () => assert.fail('must not claim GUI or automation permissions')
+  }
+  f.showMergedMirrors(() => sources)
+  const video = [a, i, b].map(s => f.pinMergedTile(s.deviceKey, 'video'))
+  const input = f.pinMergedTile(h.deviceKey)
+  function check(...order) {
+    assert.deepEqual(f.mergedTapChoices().map(row => row.key), order.map(s => s.deviceKey))
+    order.forEach(({ view, deviceKey }, index) => {
+      assert.equal(view.parent, f.host.contentView)
+      assert.equal(f.mergedDeviceKey(view.webContents), deviceKey)
+      assert.equal(view.webContents.position, index + 1)
+      assert.equal(view.webContents.count, order.length)
+      if (index) assert.ok(order[index - 1].view.rect.x < view.rect.x)
+    })
+  }
+  check(a, b, h, i)
+  const rect = f.host.getBounds()
+  f.pane(a, { action: 'drop', x: h.view.rect.x + 10, y: 27 })
+  check(b, h, a, i)
+  assert.equal(a.view.webContents.focused, true)
+  assert.deepEqual(f.host.getBounds(), rect)
+  f.pane(a, { action: 'move', delta: -1 })
+  check(b, a, h, i)
+  a.window.mirrorRatio = 1.9
+  t.mock.timers.tick(250)
+  check(b, a, h, i)
+  assert.equal(input(), true)
+  assert.deepEqual(video.map(current => current()), [true, true, true])
+  sources.splice(sources.indexOf(a), 1)
+  t.mock.timers.tick(250)
+  check(b, h, i)
+  assert.deepEqual(video.map(current => current()), [false, true, true])
+  assert.equal(input(), true)
+  assert.equal(a.view.parent, a.window.contentView)
+  sources.push(a)
+  t.mock.timers.tick(250)
+  check(b, h, i, a)
+  assert.equal(video[0](), false)
+  f.closeMergedMirrors()
+  f.showMergedMirrors(() => sources)
+  check(b, a, h, i)
+  f.closeMergedMirrors()
+})
+
+test('stale documents, fullscreen, invalid moves, gaps and outdated drops cannot reorder', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const f = fixture()
+  const [a, h, i] = ['android', 'harmony', 'ios'].map(f.source)
+  f.showMergedMirrors(() => [a, h, i])
+  const next = { action: 'move', delta: 1 }
+  const revision = a.view.webContents.revision
+  f.pane(a, next, {})
+  f.pane(f.source('android'), { ...next, revision })
+  for (const delta of [-1, 0, 2, '1', NaN]) f.pane(a, { action: 'move', delta })
+  for (const x of [NaN, Infinity, -5, h.view.rect.x - 1, 99999]) f.pane(a, { action: 'drop', x, y: 30 })
+  a.view.webContents.emit('enter-html-full-screen')
+  f.pane(a, next)
+  a.view.webContents.emit('leave-html-full-screen')
+  assert.equal(a.view.webContents.position, 1)
+  f.pane(a, next)
+  f.pane(a, { ...next, revision })
+  assert.equal(a.view.webContents.position, 2)
+  f.closeMergedMirrors()
 })
 
 for (const mode of ['display', 'control']) for (const change of ['reload', 'split', 'replace']) {

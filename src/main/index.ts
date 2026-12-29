@@ -2,7 +2,7 @@
 import './automation/profile'
 import 'share/main'
 import { randomUUID } from 'node:crypto'
-import { app } from 'electron'
+import { app, ipcMain } from 'electron'
 import log from 'share/common/log'
 import { getUserDataPath } from 'share/main/lib/util'
 import { getWin, setDefaultOptions } from 'share/main/lib/window'
@@ -29,6 +29,7 @@ import { initMirrorPin } from './window/mirrorPin'
 import { registerWorkspaceShortcuts } from './window/workspaceShortcuts'
 import { initMirrorOpacity } from './window/mirrorOpacity'
 import { initMirrorFrame } from './window/mirrorFrame'
+import { requestMergedPane } from './window/mergedMirrors'
 import { initAndroidPlaybackPreferences } from './window/androidPlaybackPreferences'
 import { initMirrorPreferences, readMirrorPreference } from './window/mirrorPreferences'
 import { showWin } from './window/main'
@@ -63,6 +64,7 @@ app.on('ready', () => {
   initMirrorPin()
   initMirrorOpacity()
   initMirrorFrame()
+  ipcMain.handle('mergedPane', requestMergedPane)
   initAndroidPlaybackPreferences(devices.getCurrentDevice)
   showWin()
   const webContents = getWin('main')?.webContents

@@ -32,6 +32,22 @@ html[data-mirror-label] {
     display: flex; flex-direction: column; justify-content: center;
     margin: 0; text-align: center; color: var(--color-text);
     font-size: 15px; line-height: 19px; font-weight: 600;
+    box-sizing: border-box; padding: 0 6px 0 28px;
+    border-radius: 6px; cursor: grab; user-select: none; touch-action: none;
+    -webkit-app-region: no-drag;
+    &:hover, &:focus-visible { background: var(--color-fill-secondary); }
+    &:focus { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+    &:active { cursor: grabbing; }
+    &::before {
+      content: attr(data-position); position: absolute; left: 4px;
+      min-width: 20px; line-height: 20px; font-size: 12px; font-variant-numeric: tabular-nums;
+      border-radius: 5px; background: var(--color-fill-secondary);
+    }
+    @media (max-width: 130px) {
+      padding: 0; align-items: center;
+      &::before { position: static; }
+      > * { display: none; }
+    }
     > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     small { font-size: 12px; line-height: 16px; font-weight: 400; opacity: .78; }
     z-index: 1;
@@ -51,7 +67,7 @@ html[data-mirror-borderless] {
     inset: 0 calc(64px + var(--frame-restore-width)) auto 56px;
     height: var(--frame-strip-height);
     font-size: 13px;
-    pointer-events: none;
+    z-index: 100001;
     small { display: none; }
   }
 }

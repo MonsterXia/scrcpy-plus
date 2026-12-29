@@ -1700,6 +1700,7 @@
   "compareTimeout": "No new frame within 5 seconds.",
   "compareGone": "Mirror closed or disconnected.",
   "compareFailed": "Frame unavailable. Check the mirror and retry.",
+  "mergedPaneMove": "Pane {{position}} of {{count}}. Drag the heading or press Alt + Left or Right to reorder. Recording order stays fixed.",
   "tapChoosePrimary": "Set up synchronized taps from this mirror",
   "tapGroupTitle": "Sync taps",
   "tapGroupLead": "Primary",

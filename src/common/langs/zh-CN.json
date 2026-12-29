@@ -1700,6 +1700,7 @@
   "compareTimeout": "5 秒内未收到新画面。",
   "compareGone": "投屏已关闭或断开。",
   "compareFailed": "画面不可用，请检查投屏后重试。",
+  "mergedPaneMove": "第 {{position}} 栏，共 {{count}} 栏。拖动栏头或按 Alt + 左右方向键调整顺序。已确认的录制顺序不变。",
   "tapChoosePrimary": "以这台投屏为主设备设置同步点击",
   "tapGroupTitle": "同步点击",
   "tapGroupLead": "主设备",

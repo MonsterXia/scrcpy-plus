@@ -1,5 +1,6 @@
 import { screen } from 'electron'
-import type { WebContents, WebContentsView } from 'electron'
+import type { IpcMainInvokeEvent, WebContents, WebContentsView } from 'electron'
+import type { MergedPaneRequest } from 'common/mergedPane'
 import type { MirrorHeading, MirrorPlatform } from 'common/types'
 import { minimumFrameTileWidth, mirrorTileGap as gap } from 'common/mirrorFrame'
 import * as windows from 'share/main/lib/window'
@@ -38,6 +39,8 @@ let layoutKey = ''
 let fullscreenTile: Tile | undefined
 let requestedFocus: Tile | undefined
 const tiles = new Map<number, Tile>()
+let manualOrder: Tile[] | undefined
+let revision = 0
 
 function attach(source: MirrorSource, parent: windows.MirrorWindow) {
   const child = source.window,
@@ -51,8 +54,11 @@ function attach(source: MirrorSource, parent: windows.MirrorWindow) {
     visible: !child.isMinimized(),
     restorePlacement: child.holdMirrorPlacement?.(),
     hide: () => child.hide(),
-    label: () =>
-      view.webContents.send('mergedMirrorLabel', source.heading, toolInset, header),
+    label: () => {
+      if (!tile.contents.isDestroyed())
+        tile.contents.send('mergedMirrorLabel', source.heading, toolInset, header,
+          sortedTiles().indexOf(tile) + 1, tiles.size, revision)
+    },
     enterFullscreen: () => {
       fullscreenTile = tile
       position()
@@ -63,6 +69,7 @@ function attach(source: MirrorSource, parent: windows.MirrorWindow) {
     },
   }
   tiles.set(child.id, tile)
+  manualOrder?.push(tile)
   child.mirrorHost = parent
   child.focusMirrorTile = async () => {
     requestedFocus = tile
@@ -84,7 +91,6 @@ function attach(source: MirrorSource, parent: windows.MirrorWindow) {
   child.contentView.removeChildView(view)
   parent.contentView.addChildView(view)
   child.hide()
-  tile.label()
   child.syncMirrorPin?.()
   child.syncMirrorFrame?.()
 }
@@ -92,6 +98,7 @@ function attach(source: MirrorSource, parent: windows.MirrorWindow) {
 function release(tile: Tile) {
   const { window: child } = tile.source
   tiles.delete(tile.id)
+  if (manualOrder) manualOrder = manualOrder.filter(member => member !== tile)
   if (fullscreenTile === tile) fullscreenTile = undefined
   if (requestedFocus === tile) requestedFocus = undefined
   child.removeListener('show', tile.hide)
@@ -117,11 +124,45 @@ function release(tile: Tile) {
 }
 
 function sortedTiles() {
-  return [...tiles.values()].sort(
+  return manualOrder ?? [...tiles.values()].sort(
     (a, b) =>
       order.indexOf(a.source.platform) - order.indexOf(b.source.platform),
   )
 }
+
+// Reorder views only. Keep the WebContents, input leases, confirmed video
+// columns and current synchronization group bound to their original owners.
+export function requestMergedPane(event: IpcMainInvokeEvent, request: MergedPaneRequest) {
+  if (!host || host.isDestroyed() || fullscreenTile || !request || event.sender.isDestroyed() ||
+      !event.senderFrame || event.senderFrame !== event.sender.mainFrame) return
+  sync()
+  if (!host || request.revision !== revision) return
+  const ordered = sortedTiles().slice()
+  const from = ordered.findIndex(t => t.contents === event.sender)
+  if (from < 0) return
+  const tile = ordered[from]
+  let to: number
+  if (request.action === 'move' && (request.delta === -1 || request.delta === 1)) {
+    to = from + request.delta
+  } else if (request.action === 'drop' && Number.isFinite(request.x) && Number.isFinite(request.y)) {
+    const origin = tile.view.getBounds()
+    const zoom = tile.contents.getZoomFactor()
+    const x = origin.x + request.x * zoom
+    const y = origin.y + request.y * zoom
+    if (x < 0 || y < 0) return
+    to = ordered.findIndex(other => {
+      const r = other.view.getBounds()
+      return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
+    })
+  } else return
+  if (to === from || to < 0 || to >= ordered.length) return
+  ordered.splice(from, 1)
+  ordered.splice(to, 0, tile)
+  manualOrder = ordered
+  sync(false, true)
+  if (tiles.get(tile.id) === tile && !tile.contents.isDestroyed()) tile.contents.focus()
+}
+
 function ratio(tile: Tile) {
   return tile.source.window.mirrorRatio || 9 / 19.5
 }
@@ -159,7 +200,7 @@ function position() {
   })
 }
 
-function sync(initial = false) {
+function sync(initial = false, keepBounds = false) {
   if (!host || host.isDestroyed()) return
   const active = sources().filter(
     (s) => !s.window.isDestroyed() && s.window.mirrorView,
@@ -182,7 +223,9 @@ function sync(initial = false) {
     .join(',')
   if (key === layoutKey) return
   layoutKey = key
-  if (!host.presentation && !host.isFullScreen() && !host.isMaximized()) {
+  revision++
+  for (const tile of sorted) tile.label()
+  if (!keepBounds && !host.presentation && !host.isFullScreen() && !host.isMaximized()) {
     const frame = host.getBounds(),
       content = host.getContentBounds()
     const area = screen.getDisplayMatching(frame).workArea
@@ -253,6 +296,7 @@ function detachAll(parent: windows.MirrorWindow) {
   clearInterval(interval)
   host = undefined
   for (const tile of tiles.values()) release(tile)
+  manualOrder = undefined
   layoutKey = ''
 }
 

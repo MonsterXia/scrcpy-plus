@@ -79,9 +79,13 @@ function load(cleanup = {}, windowAvailable = true) {
     './window/workspaceShortcuts': () => ({ registerWorkspaceShortcuts: emit('shortcuts') }),
     './window/mirrorOpacity': () => ({ initMirrorOpacity() {} }),
     './window/mirrorFrame': () => ({ initMirrorFrame() {} }),
+    './window/mergedMirrors': () => ({ requestMergedPane: dispatch }),
     './window/androidPlaybackPreferences': () => ({ initAndroidPlaybackPreferences() {} }),
     './window/mirrorPreferences': () => ({ initMirrorPreferences(find) { assert.equal(find, devices.getMirrorPreferenceDevice) } }),
-    electron: () => ({ app }),
+    electron: () => ({ app, ipcMain: { handle(name, handler) {
+      assert.equal(name, 'mergedPane')
+      assert.equal(handler, dispatch)
+    } } }),
     'node:crypto': () => ({ randomUUID() {
       events.push('create UUID')
       return instanceId
