@@ -7,6 +7,7 @@ import { t } from 'common/util'
 import { inspectLayout, type Finding } from '../../lib/layoutInspection'
 import { inspectAccessibility, type AccessFinding } from '../../lib/layoutAccessibility'
 import type { LayoutImage } from './LayoutPreview'
+import { Localization, type PairReview, type Pinned } from './Localization'
 import Style from './Inspection.module.scss'
 
 export interface InspectionPage {
@@ -17,19 +18,23 @@ export interface InspectionPage {
 type Decision = 'pending' | 'confirmed' | 'ignored' | 'reviewed' | 'exception'
 type Result = ReturnType<typeof inspectLayout>
 type Selection = { selected: number; decisions: Record<number, Decision> }
-type Section = 'geometry' | 'access'
+type Section = 'geometry' | 'access' | 'localization'
 type Review = {
   doc: Document
   report: Result
   section: Section
   geometry: Selection
   access: Selection
+  pair?: PairReview
   density: string
 }
 
 export function useInspection(page: InspectionPage | undefined, locate: (element: Element) => void) {
   const [open, setOpen] = useState(false)
   const [review, setReview] = useState<Review>()
+  // The device + connection keyed parent owns this capture. Only an explicit
+  // pin survives a refresh, never a match, selection or review decision.
+  const [pinned, pin] = useState<Pinned>()
   // Reopening a capture preserves the user's judgements separately from the
   // findings. Never carry either across a new tree, even on the same device.
   if (review && review.doc !== page?.doc) {
@@ -39,7 +44,7 @@ export function useInspection(page: InspectionPage | undefined, locate: (element
   const show = () => {
     if (!page) return
     if (!review) setReview({
-      doc: page.doc, report: inspectLayout(page.doc, page.image), section: 'geometry', density: '',
+      doc: page.doc, report: inspectLayout(page.doc, page.image), section: pinned ? 'localization' : 'geometry', density: '',
       geometry: { selected: 0, decisions: {} }, access: { selected: 0, decisions: {} },
     })
     setOpen(true)
@@ -48,7 +53,8 @@ export function useInspection(page: InspectionPage | undefined, locate: (element
     button: <button type="button" data-layout-inspect="" aria-haspopup="dialog" aria-expanded={open}
       disabled={!page} onClick={show}>{t('inspectTitle')}</button>,
     dialog: open && page && review && page.doc === review.doc && (
-      <InspectionDialog page={page} review={review} change={setReview} close={() => setOpen(false)} locate={locate} />
+      <InspectionDialog page={page} review={review} change={setReview} close={() => setOpen(false)}
+        locate={locate} pinned={pinned} pin={pin} />
     ),
   }
 }
@@ -83,15 +89,17 @@ function evidence(kind: Hint['kind']) {
   }[kind]
 }
 
-const InspectionDialog = observer(function InspectionDialog({ page, review, change, close, locate }: {
+const InspectionDialog = observer(function InspectionDialog({ page, review, change, close, locate, pinned, pin }: {
   page: InspectionPage
   review: Review
   change: (next: Review) => void
   close: () => void
   locate: (element: Element) => void
+  pinned?: Pinned
+  pin: (next?: Pinned) => void
 }) {
-  const { section, density } = review
-  const { selected, decisions } = review[section]
+  const { section, density, pair } = review
+  const { selected, decisions } = section === 'access' ? review.access : review.geometry
   const select = (selected: number, values = decisions) =>
     change({ ...review, [section]: { selected, decisions: values } })
   const { doc, image, platform } = page
@@ -101,25 +109,34 @@ const InspectionDialog = observer(function InspectionDialog({ page, review, chan
     : undefined, [doc, image, platform, manual, section])
   const { findings, issue } = access ?? review.report
   const active = findings[selected]
+  const target = section === 'localization'
+    ? pair && pair.matches.get(pair.index) === pair.candidate && pair.second[pair.candidate]?.element
+    : active?.element
   const { width, height, url } = image
   const count = Object.values(decisions).filter(d => d !== 'pending').length
   return (
     <Dialog size="wide" title={t('inspectTitle')} onDismiss={close} closeLabel={t('close')}
-      footer={active && (
+      footer={target && (
         <DialogFooter>
           <button type="button" data-tone="primary" data-inspect-locate="" onClick={() => {
             close()
-            locate(active.element)
+            locate(target)
           }}>{t('inspectLocate')}</button>
         </DialogFooter>
       )}>
       <div data-inspection="" className={Style.content}>
         <div className={Style.sections}>
-          <button type="button" data-inspect-geometry="" aria-pressed={!access}
+          <button type="button" data-inspect-geometry="" aria-pressed={section === 'geometry'}
             onClick={() => change({ ...review, section: 'geometry' })}>{t('inspectGeometry')}</button>
           <button type="button" data-inspect-access="" aria-pressed={!!access}
             onClick={() => change({ ...review, section: 'access' })}>{t('inspectAccess')}</button>
+          <button type="button" data-inspect-localization="" aria-pressed={section === 'localization'}
+            onClick={() => change({ ...review, section: 'localization' })}>{t('localCompare')}</button>
         </div>
+        {section === 'localization' ? (
+          <Localization page={page} pinned={pinned} pin={pin} pair={pair} issue={issue}
+            change={pair => change({ ...review, pair })} findingLabel={findingLabel} issueLabel={inspectionIssue} />
+        ) : <>
         {access ? (
           <AccessBasis platform={platform} report={access} density={density}
             update={value => change({ ...review, density: value, access: { selected: 0, decisions: {} } })} />
@@ -174,6 +191,7 @@ const InspectionDialog = observer(function InspectionDialog({ page, review, chan
             </section>
           </div>
         )}
+        </>}
       </div>
     </Dialog>
   )

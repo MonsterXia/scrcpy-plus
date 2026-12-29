@@ -30,6 +30,7 @@ Preconditions:
 - **切回**　执行 `selectOption('android:pixel')`。`android-again` 应恢复 `Pixel fixture` 和 `Android 16`，最新持久化选择回到 `android:pixel`，面板仍是 `overview`。
 - **检查布局**　在模拟 Android 上用英文浅色核对 `layout-inspect-en` 的六类提示，切换框选、人工确认越界并忽略重叠。Tab 留在对话框内，Esc 返回入口。`layout-located-en` 验证树节点和画面联动。中文深色的 `layout-inspect-zh` 保留原判断及标记，刷新后重置。`layout-changed-zh` 用不同截图验证拒绝混用。仅使用合成画面，布局阶段拦截 Chromium 外部请求并核对配置中无样例内容。
 - **触点与名称**　`layout-access-unknown-en` 检查未上报密度时的六个交互目标。填 320 dpi 后 `layout-access-reviewed-en` 检查 30 × 30 dp 的菜单、显式空名与名称未知，分别标为已核对和预期例外。`layout-access-located-en` 选中原树节点，`layout-access-zh` 验证中文深色和标记。改为 160 dpi 后只剩两项名称提示，原文字与遮挡判断保持。
+- **中英文对照**　合成同一订单页的两次采集。`layout-local-zh` 确认中文多行越界，`layout-local-en` 检查英文按钮截断、移动及重叠。验证普通长译文、无标识手选、忽略、定位、清除配对和配置无残留。
 
 ## Gotchas
 
