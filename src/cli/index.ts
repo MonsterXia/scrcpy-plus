@@ -9,6 +9,7 @@ import { callAutomation, resolveClientId } from '../automation/client'
 import { formatResult } from './output'
 import { startService } from '../automation/start'
 import { workflowCommand, workflowHelp } from './workflow'
+import { visualArgs, visualFlags } from './visualWorkflow'
 
 export interface CliIo { stdin?: AsyncIterable<Uint8Array | string>; stdout(data: string | Uint8Array): void; stderr(text: string): void; signal: AbortSignal }
 const artifactCommands = new Set(['mirrors.capture', 'screen.snapshot', 'logs.capture', 'layout.dump', 'webviews.dom'])
@@ -32,7 +33,7 @@ function help(operation?: string) {
 function parseArgs(argv: string[]) {
   const flags: Record<string, string | boolean> = Object.create(null), appArgs: string[] = [], words: string[] = []
   const devices: string[] = []
-  const booleans = new Set(['require-assertions','variables-stdin','json','help','overwrite','text-stdin','command-stdin', ...Object.values(operations).flatMap(op => Object.entries(op.parameters).filter(([,rule]) => rule.type === 'boolean').map(([key]) => key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())))])
+  const booleans = new Set(['require-visual','require-assertions','variables-stdin','json','help','overwrite','text-stdin','command-stdin', ...Object.values(operations).flatMap(op => Object.entries(op.parameters).filter(([,rule]) => rule.type === 'boolean').map(([key]) => key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())))])
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (!arg.startsWith('--')) { words.push(arg); continue }
@@ -68,6 +69,7 @@ function parseArgs(argv: string[]) {
       allowed.add('variables-stdin')
       allowed.add('junit')
       allowed.add('require-assertions')
+      for (const key of visualFlags) allowed.add(key)
     }
   }
   if (operation === 'service.start') { allowed.add('app'); allowed.add('app-arg') }
@@ -98,6 +100,7 @@ function parseArgs(argv: string[]) {
     devices, file: String(flags.file ?? ''), bindings: flags['variables-stdin'] === true,
     junit: typeof flags.junit === 'string' ? flags.junit : undefined,
     requireAssertions: flags['require-assertions'] === true,
+    visual: visualArgs(flags),
     parallelism: flags.parallelism === undefined ? undefined : Number(flags.parallelism),
   } : undefined
   return { help: Boolean(flags.help), batch, operation, params, timeoutMs, profilePath, client: String(flags.client ?? 'default'), app: typeof flags.app === 'string' ? flags.app : undefined, appArgs, output: flags.output as string | undefined, overwrite: flags.overwrite === true, textFile: flags[operation === 'shell.run' ? 'command-file' : 'text-file'] as string | undefined, textStdin: flags[operation === 'shell.run' ? 'command-stdin' : 'text-stdin'] === true }

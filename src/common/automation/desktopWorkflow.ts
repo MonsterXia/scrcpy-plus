@@ -234,9 +234,12 @@ export interface WorkflowResponse {
   checkpoint?: WorkflowCheckpoint
   checkpoints?: WorkflowCheckpoint[]
 }
+export type CheckpointGuard = (frame: FrameMetadata) => boolean | Promise<boolean>
 export interface ReadCheckpoint {
   (id: string, context: AutomationContext): Promise<{ metadata: FrameMetadata; png: Uint8Array }>
-  pin?: (id: string, context: AutomationContext) => ((frame: FrameMetadata) => boolean) | undefined
+  pin?: (id: string, context: AutomationContext, target: {
+    device: string; platform: PhonePlatform; checkAttachment?: (inventory: unknown) => void
+  }) => CheckpointGuard | undefined | Promise<CheckpointGuard | undefined>
 }
 export interface WorkflowCheckpoint {
   identity: string

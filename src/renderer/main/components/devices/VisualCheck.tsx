@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
-import type { BaselineImage } from 'common/automation/checkpointBaseline'
+import { validThreshold, type BaselineImage } from 'common/automation/checkpointBaseline'
 import type { ControlAnchors } from 'common/automation/checkpointAnchors'
 import {
   mapSide, validVersion, versionLimit, visualHistoryLimit, type ColorTolerance, type VisualCounts,
@@ -22,6 +22,22 @@ interface Pair {
 
 const exact = { red: '0', green: '0', blue: '0' }
 const channels = ['red', 'green', 'blue'] as const
+
+export const VisualCli = observer(function VisualCli({ saved, threshold, tolerance }: {
+  saved: BaselineImage; threshold: string; tolerance?: ColorTolerance
+}) {
+  if (!validThreshold(threshold) || !tolerance) return null
+  const rgb = channels.map(key => tolerance[key]).join(',')
+  const value = `--visual-checkpoint ${saved.info.index} --visual-baseline ${saved.id} ` +
+    `--visual-revision ${saved.revision} --visual-limit ${threshold} --visual-tolerance ${rgb}`
+  return <details data-flow="visual-cli-detail">
+    <summary>{t('visualCli')}</summary>
+    <label>{t('visualCliArgs')}
+      <input data-flow="visual-cli" readOnly dir="ltr" value={value} onFocus={e => e.currentTarget.select()} />
+    </label>
+    <small>{t('visualCliHint')}</small>
+  </details>
+})
 
 function validChannel(text: string) {
   return /^\d{1,3}$/.test(text) && Number(text) <= 255
@@ -148,6 +164,7 @@ export const VisualCheck = observer(function VisualCheck({ saved, current, ancho
     {summary?.local.map((area, i) => <p key={i} data-region-verdict={area.status}
       data-control={saved.info.critical?.[i].control} data-anchor-issue={area.issue}>{area.text}</p>)}
     {fresh && retained && <small role="status">{t('visualRetained')}</small>}
+    <VisualCli saved={saved} threshold={threshold} tolerance={tolerance} />
     {review && canApprove && summary && counts && result?.changes &&
       <ApprovalReview saved={saved} current={current} changes={result.changes} device={device}
         capturedAt={capturedAt} counts={counts} summary={summary} threshold={threshold}

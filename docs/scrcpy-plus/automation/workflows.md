@@ -595,11 +595,30 @@ device-check:
 
 每台设备对应一个测试用例，按 `--device` 顺序命名为 `Device 1`、`Device 2` 等。耗时单位为秒。XML 通过 `system-out` 列出平台跳过的编号、动作和所需平台，无适用步骤的设备记为 `skipped`（`NO_APPLICABLE_STEPS`）。若动作执行成功但所有断言都因平台跳过，JSON 仍表示执行成功，JUnit 记为 `skipped`（`NO_APPLICABLE_ASSERTIONS`）。失败时记录首个失败步骤的序号、动作、错误码和已知执行状态，省略设备键、变量、截图及自由文本。断言未满足计为 `failure`，执行异常、取消（`CANCELLED`）和单独的清理失败（`CLEANUP_FAILED`）计为 `error`。步骤和清理同时失败时，保留步骤分类并在消息中追加清理失败，同一设备只计一次。
 
+## 在 CI 中检查指定基准
+
+在桌面「检查点基准图」中选中本机基准，展开「在 CI 中使用此基准」。按 Tab 进入参数框即可全选，复制到同一配置目录下的 `workflow run` 命令。参数包含原脚本中的步骤编号（从 1 开始）、基准 UUID、修订摘要、全图上限和 RGB 容差。比较时使用界面当前的有效数值，单独查看基准时使用默认值。修改基准、区域或批准变化后，请重新复制参数。请勿把含原图的本机配置目录上传为 CI 产物。
+
+```sh
+scrcpy-plus workflow run --file sp-check.json --device "$DEVICE_KEY" \
+  --visual-checkpoint 2 --visual-baseline "$BASELINE_ID" --visual-revision "$BASELINE_REVISION" \
+  --visual-limit 0.1 --visual-tolerance 0,0,0 --require-visual --require-assertions \
+  --junit "reports/$CI_JOB_ID.xml" --json
+```
+
+每次选择一个检查点，同一条规则分别用于每个目标。在所选步骤成功后、下一步之前，从原会话等待一幅新画面。命令只读本机指定修订，核对完整脚本、步骤、平台、尺寸和方向。全图上限为 0 到 100 的百分比，最多两位小数，默认 0.1。RGB 容差为三个 0 到 255 的整数，默认为零。任一通道绝对差大于对应容差或透明度变化，均计入变化。忽略区、关键区域及各自上限随基准复用，忽略像素不进分母。控件区域还要核对前后层级并对齐位置。CLI 用 PNG 的 8 位通道值模拟画布透明度舍入，不做 ICC 色彩转换。
+
+- 不提供视觉参数时，命令保持原有报告、设备字段和退出行为。选择视觉检查后，默认只报告结果。加上 `--require-visual` 后，超限、无有效像素、缺图、控件无法定位、基准不符或运行中换版均返回 1。强制检查在启动前发现本机修订或脚本不匹配时，整批跳过操作。参数不完整或步骤越界返回 2，取消返回 130。业务断言要求仍由 `--require-assertions` 控制。
+- 视觉模式下，JSON 的 `data.workflowPassed` 表示原脚本结果，`data.visual.passed` 表示全部视觉检查通过，`data.passed` 含本次要求的检查。每台设备按传入顺序编号，`operations`、`assertions`、`visual` 分列。全图 `global` 和按基准顺序编号的 `regions` 给出原始变化数、容差生效后变化数、有效像素数、比例和上限。报告省略图片、设备键、路径、步骤内容、区域名称与诊断原文。命令行及 CI 自身的回显仍可能泄露参数，请关闭敏感命令回显。
+- JUnit 为每台设备生成三个用例。超限和断言不满足计为 `failure`，无法比较及执行异常计为 `error`，未执行或不适用的操作、断言计为 `skipped`。即使省略 `--require-visual`，JUnit 仍记录实际视觉失败，按 XML 判定的 CI 可能因此失败。
+
+见 [#631](https://github.com/MonsterXia/scrcpy-plus/issues/631) 的[退出码与报告用例](../../../test/automation-visual-cli.test.cjs)、[本机修订读取](../../../test/automation-visual-cli-baseline.test.cjs)、[新帧与控件采集](../../../test/automation-visual-cli-capture.test.cjs)和[像素比较](../../../test/automation-visual-cli-pixels.test.cjs)。
+
 ## 如何判断成功
 
 桌面结果中，「已执行，未验证」表示所有适用步骤得到回执，该设备没有适用断言。即使屏幕尺寸不变，按钮移动后也可能误点。请在操作后添加文字或前台应用断言，检查预期页面。等待、观察和暂停不算断言。只有整次执行成功且该设备的适用断言全部满足，设备才显示「断言已通过」。未执行的断言和清理失败会单独提示。
 
-MCP 和 CLI 的 `ok` 表示请求是否产生了有效报告，`data.passed` 表示脚本执行成功（包括其中的断言）。无断言的脚本也可能返回 `passed: true`。每台设备有独立的 `passed`、`steps`、`skipped` 和 `elapsedMs`，步骤从 1 编号。CLI 全部执行成功时退出码为 0，产生未通过报告时为 1，参数错误时为 2，取消时为 130。
+MCP 和 CLI 的 `ok` 表示请求是否产生了有效报告。未选择视觉检查时，`data.passed` 表示脚本执行成功（包括其中的断言）。无断言的脚本也可能返回 `passed: true`。每台设备有独立的 `passed`、`steps`、`skipped` 和 `elapsedMs`，步骤从 1 编号。视觉模式使用上节的匿名报告。CLI 全部执行成功时退出码为 0，产生未通过报告时为 1，参数错误时为 2，取消时为 130。
 
 - 一台设备断线、断言失败或超时只停止该设备的后续步骤。其他设备可以继续。取消整次运行会阻止队列中的后续动作。
 - 脚本占用期间，另一脚本在同一台设备上会收到 `BUSY`。在投屏窗口尝试手动接管会中断该设备的后续自动操作。若当前手势尚未结束，请等它释放后再手动操作。若服务连接中断、收到 `outcome:"unknown"` 或 `outcome:"completed"`，先查看手机，不要直接重跑有副作用的步骤。

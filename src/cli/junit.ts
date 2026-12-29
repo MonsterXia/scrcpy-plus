@@ -5,6 +5,7 @@ import { DOMImplementation, XMLSerializer } from '@xmldom/xmldom'
 import { invalid } from '../common/automation/protocol'
 import type { WorkflowReport } from '../common/automation/workflow'
 import { isAssertion } from '../common/automation/workflowVerdict'
+import type { VisualWorkflowReport } from './visualWorkflow'
 
 // Reject common destination mistakes before sending any input to a device.
 // The final publish independently enforces no replacement in case of a race.
@@ -28,7 +29,8 @@ function seconds(milliseconds: number) {
   return (Math.max(0, milliseconds) / 1000).toFixed(3)
 }
 
-export function workflowJUnit(report: WorkflowReport) {
+export function workflowJUnit(report: WorkflowReport | VisualWorkflowReport) {
+  if ('visual' in report) return visualJUnit(report)
   const doc = new DOMImplementation().createDocument(null, 'testsuite')
   const suite = doc.documentElement!
   suite.setAttribute('name', 'Scrcpy Plus workflow')
@@ -83,5 +85,43 @@ export function workflowJUnit(report: WorkflowReport) {
   suite.setAttribute('failures', String(failures))
   suite.setAttribute('errors', String(errors))
   suite.setAttribute('skipped', String(skipped))
+  return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(doc) + '\n'
+}
+
+// These rows have already been anonymized. Even an advisory visual failure
+// stays visible to CI consumers that use JUnit independently of the exit code.
+function visualJUnit(report: VisualWorkflowReport) {
+  const doc = new DOMImplementation().createDocument(null, 'testsuite')
+  const suite = doc.documentElement!
+  suite.setAttribute('name', 'Scrcpy Plus workflow')
+  suite.setAttribute('time', seconds(report.elapsedMs))
+  const counts = { failure: 0, error: 0, skipped: 0 }
+  for (const row of report.results) {
+    for (const category of ['operations', 'assertions', 'visual'] as const) {
+      const result = row[category]
+      const test = doc.createElement('testcase')
+      test.setAttribute('classname', 'ScrcpyPlus.' + category)
+      test.setAttribute('name', `Device ${row.ordinal} ${category}`)
+      test.setAttribute('time', seconds(result.elapsedMs))
+      suite.appendChild(test)
+      if (result.status !== 'passed') {
+        const kind = result.status === 'failed' ? 'failure' : result.status
+        counts[kind]++
+        const problem = doc.createElement(kind)
+        const reason = result.reason ?? 'INTERNAL'
+        if (kind !== 'skipped') problem.setAttribute('type', reason)
+        problem.setAttribute('message', reason)
+        test.appendChild(problem)
+      }
+      const info = doc.createElement('system-out')
+      info.appendChild(doc.createTextNode(JSON.stringify(category === 'visual'
+        ? { ...report.visual, passed: result.status === 'passed', ...result } : result)))
+      test.appendChild(info)
+    }
+  }
+  suite.setAttribute('tests', String(suite.childNodes.length))
+  suite.setAttribute('failures', String(counts.failure))
+  suite.setAttribute('errors', String(counts.error))
+  suite.setAttribute('skipped', String(counts.skipped))
   return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(doc) + '\n'
 }

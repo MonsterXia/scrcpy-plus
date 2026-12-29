@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from 'node:crypto'
 import type { AnchorIssue, ControlAnchors } from '../common/automation/checkpointAnchors'
-import type { ReadCheckpoint } from '../common/automation/desktopWorkflow'
+import type { CheckpointGuard, ReadCheckpoint } from '../common/automation/desktopWorkflow'
 import type { FrameMetadata } from '../common/automation/frames'
 import { checkContext, isRecord, type AutomationContext } from '../common/automation/protocol'
 import type { ControlSelector, WorkflowProject } from '../common/automation/workflowProject'
@@ -111,9 +111,9 @@ export async function captureCheckpoint(
 ) {
   const aliases = Object.entries(controls ?? {}).map(([key, mapping]) => [key, mapping[lease.platform]] as const)
   const selectors = aliases.flatMap(([, selector]) => selector ? [selector] : [])
-  let pin: ((frame: FrameMetadata) => boolean) | undefined
+  let pin: CheckpointGuard | undefined
   if (selectors.length) {
-    try { pin = read.pin?.(lease.session, context) } catch { pin = undefined }
+    try { pin = await read.pin?.(lease.session, context, lease) } catch { pin = undefined }
   }
   const before = pin && await sample(call, lease, context, selectors, true)
   checkContext(context)
@@ -135,7 +135,7 @@ export async function captureCheckpoint(
           before.layout.width !== after.layout.width || before.layout.height !== after.layout.height)
         source = 'unstable'
     }
-    try { if (!pin(metadata)) source = 'generation' } catch { source = 'generation' }
+    try { if (!(await pin(metadata))) source = 'generation' } catch { source = 'generation' }
   }
   const anchors: ControlAnchors = {}
   for (const [key, selector] of aliases)
