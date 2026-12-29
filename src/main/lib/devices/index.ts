@@ -3,7 +3,7 @@ import { app } from 'electron'
 import type { DeviceDiscovery, HarmonyTarget, ITarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { deviceEvents, diagnoseHdc, getHarmonyTargetSnapshot, getHarmonyOverview } from '../hdc'
-import { diagnoseAndroid, discoverAndroid, getAndroidOverview, isCurrentWirelessAndroid } from './android'
+import { diagnoseAndroid, discoverAndroid, getAndroidOverview, isCurrentWirelessAndroid, setAndroidConflictHandler } from './android'
 import { diagnoseIos, discoverIos, getIosOverview, isCurrentIos } from './ios-usbmux'
 import { nativeMirrors } from '../../window/nativeMirror'
 import * as screencast from '../../window/screencast'
@@ -47,6 +47,16 @@ export function initIdentityHistory(store: { get(key: string): unknown; set(key:
     if (typeof key === 'string') conflicts.add(key)
   }
   history = store
+  // A short-lived duplicate seen between workspace polls is still a
+  // permanent identity conflict, even if neither device was selected.
+  setAndroidConflictHandler(keys => {
+    for (const key of keys) {
+      rememberConflict('android', key)
+      const target = current.get(key)
+      if (target?.platform === 'android') target.ambiguousIdentity = true
+    }
+    saveConflicts()
+  })
 }
 
 function rememberConflict(platform: string, key: string) {
