@@ -2,6 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { setup, load, React } = require('./helpers/workspace-renderer.cjs')
 const createRoot = setup(), { act } = React
+const settleComposition = () => new Promise(resolve => window.setTimeout(resolve, 20))
 async function fixture(t, platform = 'android', transport, extraGlobals = {}, initialSession) {
   const listeners = new Map(), inputs = [], acks = [], decoded = [], outputs = [], fits = []
   const frameStates = [], decoderErrors = [], decoderResets = [], videos = [], opens = []
@@ -658,9 +659,11 @@ for (const platform of ['android', 'ios']) test(`${platform} commits each compos
       key('Enter', { keyCode: 229 })
       input(text)
       compose('compositionend', text)
+      await settleComposition()
     })
     assert.equal(f.inputs.length, count + 1)
     assert.equal(f.inputs.at(-1).text, text)
+    assert.equal(f.inputs.at(-1).composition, true)
     assert.equal(area.value, '')
   }
   await act(async () => {
@@ -702,8 +705,45 @@ test('native IME discards candidates across panes, tools, window blur and rapid 
   await act(async () => {
     next.compose('compositionstart')
     next.compose('compositionend', 'new')
+    await settleComposition()
   })
   assert.deepEqual(b.inputs.map(i => i.text), ['new'])
+})
+
+for (const platform of ['android', 'ios']) test(`${platform} ignores Chromium's implicit composition end before blur or replacement`, async t => {
+  const f = await fixture(t, platform, 'usb')
+  const state = value => f.listeners.get('nativeMirrorState')({ id: 'owned-session', state: value })
+  for (const interrupt of [
+    () => window.dispatchEvent(new window.Event('blur')),
+    () => document.querySelector(`[aria-controls="${platform}-mirror-tools"]`).focus(),
+    () => { state('disconnected'); state('running') },
+  ]) {
+    const editor = keyboard(f)
+    await act(async () => {
+      editor.compose('compositionstart')
+      editor.input('tou', true)
+      editor.compose('compositionend', 'tou')
+      editor.key('Alt')
+      editor.key('Meta')
+      interrupt()
+      keyboard(f)
+      await settleComposition()
+    })
+    assert.deepEqual(f.inputs, [])
+  }
+  const editor = keyboard(f)
+  await act(async () => {
+    for (const text of ['投', '屏']) {
+      editor.compose('compositionstart')
+      editor.compose('compositionend', text)
+    }
+    editor.key('A')
+    editor.compose('compositionstart')
+    editor.compose('compositionend', '测')
+    paste(editor.area, '试')
+    await settleComposition()
+  })
+  assert.deepEqual(f.inputs.map(i => i.text), ['投', '屏', 'A', '测', '试'])
 })
 
 for (const reset of ['decode failure', 'backpressure reset']) test('Android resumes automation capture on a new keyframe after same-stream ' + reset, async t => {

@@ -1556,6 +1556,26 @@ test('late authorization prepares the bound Runner before retrying retained clea
  await f.nativeMirrors.dispose()
 })
 
+for (const phone of [target(), usbIphone('01234567')]) test(`${phone.platform} drops late IME commits from an unfocused view`, async t => {
+  const f = fixture()
+  t.after(() => f.nativeMirrors.dispose())
+  await f.nativeMirrors.start(phone)
+  const win = f.windows[0], sender = win.mirrorView.webContents
+  await f.invoke('nativeMirrorOpen', win)
+  const backend = f.backends[0]
+  if (phone.platform === 'ios') {
+    backend.frame({ format: 'png', data: Uint8Array.of(137), timestamp: 1, rotation: 0 })
+    await f.invoke('nativeMirrorAck', win, 1, 'png')
+  }
+  const input = { type: 'text', composition: true, display: androidDisplay }
+  sender.isFocused = () => false
+  await f.invoke('nativeMirrorInput', win, { ...input, text: 'tou' })
+  sender.isFocused = () => true
+  await f.invoke('nativeMirrorInput', win, { ...input, text: '投' })
+  assert.deepEqual(backend.inputs.map(item => item.text), ['投'])
+  await assert.rejects(f.invoke('nativeMirrorInput', win, { ...input, text: 'a', paste: true }), /Invalid composition/)
+})
+
 for (const phone of [target(), usbIphone('01234567')]) test(`${phone.platform} paste expires before dispatch and only records a confirmed placeholder`, async t => {
   const f = fixture()
   t.after(() => f.nativeMirrors.dispose())

@@ -36,6 +36,10 @@ Windows，Node 22.22.2，Electron 45。验证期间未接入真实 ADB、手机�
 node --test --test-concurrency=1 test/android-local-server.test.cjs test/plus-devices.test.cjs test/android-wireless-mirror.test.cjs test/wireless-android-workspace.test.cjs test/plus-native-renderer.test.cjs
 ```
 
+## Android 16 模拟器补充验证
+
+通过私有回环服务和测试清单标签，在中英文独立窗口验证了真实模拟器画面、触控、断开后拒绝旧代次、重选与单独停止。连接边界、首帧观察值和 Android 控件回读见[模拟器验收记录](android-avd-checks.md)。
+
 ## 待授权无线真机验证
 
 工单保持开放。后续须在获授权且已连接的无线手机上分别记录桌面系统、Android 版本、连接方式、首帧、触控和按键结果。再核验同机 USB 并存时断开无线不会向 USB 派发输入，重新选择后恢复投屏，单独停止后原有 ADB 连接和其他会话保留。证据中遮盖实际设备标识、地址和屏幕隐私信息。

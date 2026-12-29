@@ -30,20 +30,34 @@ interface Props {
 export default observer(function NativeKeyboard({ ref, ios, send, focusTools, cancelPaste }: Props) {
   const editor = useRef<HTMLTextAreaElement>(null)
   const composing = useRef(false)
+  const pending = useRef<{ text: string; timer: number } | null>(null)
   const epoch = useRef(0)
   const focused = () => editor.current && document.activeElement === editor.current && document.hasFocus()
+  function takeCommit() {
+    const commit = pending.current
+    if (!commit) return
+    window.clearTimeout(commit.timer)
+    pending.current = null
+    return commit.text
+  }
+  function flushCommit() {
+    const text = takeCommit()
+    if (text && focused()) send({ type: 'text', text, composition: true })
+  }
   function clear() {
     composing.current = false
     if (editor.current) editor.current.value = ''
   }
   function cancel() {
     epoch.current++
+    takeCommit()
     clear()
     cancelPaste()
   }
   useLayoutEffect(() => cancel, [])
   function paste(text: string) {
     if (!focused()) return
+    flushCommit()
     clear()
     if (!text || text.includes('\0')) return notify(t('nativePastePlainText'), { icon: 'error' })
     if (text.length > 16384) return notify(t('nativePasteTooLong'), { icon: 'error' })
@@ -87,14 +101,18 @@ export default observer(function NativeKeyboard({ ref, ios, send, focusTools, ca
       event.preventDefault()
       if (focused()) paste(event.clipboardData.getData('text/plain'))
     }}
-    onCompositionStart={event => {
-      composing.current = document.activeElement === event.currentTarget
+    onCompositionStart={() => {
+      flushCommit()
+      composing.current = !!focused()
     }}
     onCompositionEnd={event => {
-      const commit = composing.current && document.activeElement === event.currentTarget
+      const commit = composing.current && focused()
       const text = event.nativeEvent.data
       clear()
-      if (commit && text) send({ type: 'text', text })
+      // Chromium can finish a candidate a task before sending blur. Allow
+      // one nominal frame for focus transfer without waiting for a repaint
+      // in an occluded tile. Subsequent input flushes the text in order.
+      if (commit && text) pending.current = { text, timer: window.setTimeout(flushCommit, 16) }
     }}
     onInput={event => {
       if (!composing.current) event.currentTarget.value = ''
@@ -111,9 +129,11 @@ export default observer(function NativeKeyboard({ ref, ios, send, focusTools, ca
       if (ios && ['Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
       if (Object.hasOwn(keys, event.key)) {
         event.preventDefault()
+        flushCommit()
         send({ type: 'key', keyCode: keys[event.key] })
       } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
         event.preventDefault()
+        flushCommit()
         send({ type: 'text', text: event.key })
       }
     }} />

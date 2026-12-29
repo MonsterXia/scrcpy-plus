@@ -158,7 +158,7 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
   const [sampling, setSampling] = useState<{ id: string; target: IosPerformanceTarget }>()
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(true)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<{ cause: string; sampling?: boolean }>()
   const device = applications && targets.find(item => item.key === deviceKey)
   const connection = device ? connectionKey(device) : undefined
   const filter = useAppFilter(connection)
@@ -172,13 +172,14 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
   useEffect(() => {
     let active = true
     setBusy(true)
-    setError('')
+    setError(undefined)
     setApps([])
     setProcesses([])
     setSampling(undefined)
     const read = applications ? run({ op: 'apps' }).then(list => { if (active) setApps(list.sort((a,b) => a.name.localeCompare(b.name))) }) :
       run({ op: 'processes', sampling: true }).then(list => { if (active) setProcesses(list.sort((a,b) => a.pid - b.pid)) })
-    void read.catch(cause => { if (active) setError(String(cause)) }).finally(() => { if (active) setBusy(false) })
+    void read.catch(cause => { if (active) setError({ cause: String(cause), sampling: !applications }) })
+      .finally(() => { if (active) setBusy(false) })
     return () => { active = false }
   }, [run, applications, revision])
   async function apply(request: Mutation, favorite = false) {
@@ -186,7 +187,7 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
     setSampling(undefined)
     setBusy(true)
     setNotice('')
-    setError('')
+    setError(undefined)
     try {
       if (favorite && request.op === 'launch') {
         // useDeviceRequests cancels this read on disconnect or navigation.
@@ -201,10 +202,10 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
       await run(request)
       setNotice(t('iosToolsDone'))
       setRevision(n => n + 1)
-    } catch (cause) { setError(String(cause)) }
+    } catch (cause) { setError({ cause: String(cause) }) }
     finally { setBusy(false) }
   }
-  const alert = error && deviceErrorText(error)
+  const alert = error && (error.sampling ? samplingError(error.cause) : deviceErrorText(error.cause))
   const match = filter.query.trim().toLowerCase()
   const selectedApps = apps.filter(app => filter.matches(app.bundleId, app.name))
   const selectedProcesses = processes.filter(p => (p.pid + ' ' + p.name + ' ' + (p.bundleId || '')).toLowerCase().includes(match))

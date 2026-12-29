@@ -1847,6 +1847,119 @@ const androidButton = (id, text, y) =>
     y + 40
   }]"/>`
 
+function desktopWorkflow(f) {
+  const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
+  const { MirrorRecording } = load('src/main/automation/mirrorRecording.ts')
+  const { phoneClient } = load('src/automation/phoneClient.ts')
+  return new DesktopWorkflow({
+    store: new Map(),
+    recorder: new MirrorRecording(),
+    ready: async () => true,
+    call: phoneClient(f.profilePath),
+  })
+}
+
+async function spCheckBatch(t, wrong) {
+  const apps = require('./device-apps/apps.json')
+  const { deviceCapabilities } = load('src/common/automation/capabilities.ts')
+  const enabled = new Set([
+    'sessions.start', 'apps.list', 'apps.info', 'apps.start', 'apps.top', 'screen.capture', 'layout.dump',
+  ])
+  const inventory = [android, harmony, iphone].map((target) => ({
+    ...target, connectionId: target.key.split(':').at(-1), connectionGeneration: 1,
+    ...(target === android && { androidAttachment: 1 }),
+    capabilities: deviceCapabilities(target, enabled),
+  }))
+  const devices = inventory.map(({ key }) => key)
+  const batch = { devices, parallelism: 3 }
+  const polls = new Map()
+  const f = await fixture(t, {
+    mode: 'automation', flags: ['--allow', 'view,launch'], devices: inventory,
+    custom({ operation, params }, _context, done) {
+      const device = params.device
+      const target = inventory.find(({ key }) => key === device)
+      if (!target) return
+      const { bundle, title } = apps[target.platform]
+      switch (operation) {
+        case 'apps.list':
+          return done(params.withAndroidUser ? { bundles: [bundle], androidUserId: 10 } : [bundle])
+        case 'apps.top':
+          polls.set(device, 0)
+          return done({ name: device === wrong ? bundle + '.other' : bundle })
+        case 'layout.dump': {
+          // The launch observation and the first poll after assert_app both see the loading page.
+          if (polls.has(device)) polls.set(device, polls.get(device) + 1)
+          const text = polls.get(device) >= 2 ? title : 'Loading'
+          if (target.platform === 'android') return done(layout(xml(text)))
+          if (target.platform === 'harmony') {
+            return done(layout(hierarchy(`<Text text="${text}" bounds="[10,30][210,70]"/>`)))
+          }
+          const rect = { x: 10, y: 30, width: 200, height: 40 }
+          return done(layout(JSON.stringify({
+            screenWidth: 240, screenHeight: 400, elements: [{ type: 'StaticText', label: text, rect }],
+          }), 'application/json', 240, 400))
+        }
+      }
+    },
+  })
+  const file = path.resolve('docs/scrcpy-plus/automation/sp-check-project.json')
+  const script = JSON.parse(await fs.readFile(file, 'utf8'))
+  assert.equal(script.steps[2].text, 'SPProof')
+  const desktop = desktopWorkflow(f)
+  await desktop.handle({ command: 'save', name: 'SP Check', script })
+  const [saved] = (await desktop.handle({ command: 'list' })).saved
+  assert.deepEqual(saved.script, script)
+  const clients = {
+    desktop: async () => (await desktop.handle({ command: 'run', ...batch, script: saved.script })).report,
+    CLI: async () => {
+      const args = devices.flatMap((key) => ['--device', key])
+      const { code, body } = await workflowCli(f)(['run', '--file', file, '--parallelism', '3', ...args])
+      assert.equal(body.ok, true, JSON.stringify(body.error))
+      assert.equal(code, wrong ? 1 : 0)
+      return body.data
+    },
+    phone_test: async () => data(await f.call('phone_test', { ...batch, project: script.project, steps: script.steps })),
+    phone_replay: async () => data(await f.call('phone_replay', { ...batch, recording: script })),
+  }
+  for (const [entry, execute] of Object.entries(clients)) {
+    await t.test(entry, async () => {
+      polls.clear()
+      f.calls.length = 0
+      const report = await execute()
+      assert.equal(report.succeeded, wrong ? 2 : 3, JSON.stringify(report))
+      assert.equal(report.passed, !wrong)
+      assert.deepEqual(report.results.map((row) => row.device), devices)
+      assert.equal(writes(f).length, 3)
+      for (const [index, { key, platform }] of inventory.entries()) {
+        const row = report.results[index]
+        const failed = key === wrong
+        assert.equal(row.passed, !failed)
+        assert.equal(row.skipped, failed ? 1 : 0)
+        assert.ok(!row.cleanupFailed)
+        const expected = [
+          [1, 'open_app', true, undefined],
+          [2, 'assert_app', !failed, failed ? 'ASSERTION_FAILED' : undefined],
+        ]
+        if (!failed) expected.push([3, 'wait', true, undefined])
+        assert.deepEqual(row.steps.map((s) => [s.index, s.action, s.ok, s.code]), expected)
+        const appsCalls = f.calls.filter(({ operation, params }) =>
+          params.device === key && ['apps.start', 'apps.top'].includes(operation))
+        assert.deepEqual(appsCalls.map(({ operation }) => operation), ['apps.start', 'apps.top'])
+        assert.equal(appsCalls[0].params.bundle, apps[platform].bundle)
+        assert.equal(polls.get(key), failed ? 0 : 2)
+      }
+      assert.deepEqual(
+        only(f, 'sessions.release').map(({ params }) => params.lease).sort(),
+        devices.map((key) => 'l:' + key).sort(),
+      )
+    })
+  }
+}
+
+test('desktop, packaged CLI and MCP run one SP Check project on three simulated phones', (t) => spCheckBatch(t))
+test('desktop, packaged CLI and MCP skip the SP Check wait only on the device with the wrong foreground app', (t) =>
+  spCheckBatch(t, harmony.key))
+
 test('desktop, CLI and MCP reject a projected tap outside its control before dispatch', async (t) => {
   const wide = hierarchy(androidButton('confirm', 'Confirm', 300))
   let page = wide.replace('[40,260][440,340]', '[41,260][42,340]')
@@ -1856,15 +1969,7 @@ test('desktop, CLI and MCP reject a projected tap outside its control before dis
       if (r.operation === 'layout.dump') return done(layout(page))
     },
   })
-  const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
-  const { MirrorRecording } = load('src/main/automation/mirrorRecording.ts')
-  const { phoneClient } = load('src/automation/phoneClient.ts')
-  const desktop = new DesktopWorkflow({
-    store: new Map(),
-    recorder: new MirrorRecording(),
-    ready: async () => true,
-    call: phoneClient(f.profilePath),
-  })
+  const desktop = desktopWorkflow(f)
   const devices = [android.key]
   const label = { action: 'tap', label: 'Confirm', role: 'Button' }
   const script = { version: 1, steps: [label] }
