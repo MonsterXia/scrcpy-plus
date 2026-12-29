@@ -169,6 +169,98 @@ test('clamps a released pointer to the last valid device pixel', async () => {
   ])
 })
 
+test('Harmony crop maps drags to the physical grid and cancels when the frame or selection changes', async () => {
+  const f = await fixture({ width: 300, height: 600 })
+  f.canvas.dataset = {}
+  f.canvas.getBoundingClientRect = () => ({ x: 10, y: 20, width: 200, height: 200 })
+  f.context.testImage = { naturalWidth: 100, naturalHeight: 200 }
+  await f.draw()
+  assert.equal(f.canvas.dataset.cropDisplay, '300x600')
+  const crop = '100,200,20,60,60,30'
+  f.canvas.dataset.crop = crop
+  f.pointer('pointerdown', 110, 69)
+  f.pointer('pointerup', 110, 120)
+  f.pointer('pointerdown', 110, 120)
+  f.pointer('pointermove', 40, 10)
+  f.pointer('pointerup', 230, 210)
+  assert.deepEqual(f.calls.splice(0), [
+    ['down', 'device', 150, 225], ['move', 'device', 87, 180],
+    ['move', 'device', 239, 269], ['up', 'device', 239, 269],
+  ])
+  for (const change of ['reset', 'edit', 'frame']) {
+    f.canvas.dataset.crop = crop
+    f.pointer('pointerdown', 110, 120)
+    if (change === 'reset') delete f.canvas.dataset.crop
+    if (change === 'edit') f.canvas.dataset.cropEditing = ''
+    if (change === 'frame') {
+      f.context.testImage = { naturalWidth: 50, naturalHeight: 100 }
+      await f.draw()
+      assert.equal(f.calls.at(-1)[0], 'cancel')
+    }
+    f.pointer('pointermove', 210, 180)
+    f.pointer('pointerup', 210, 180)
+    delete f.canvas.dataset.cropEditing
+    assert.deepEqual(f.calls.splice(0), [['down', 'device', 150, 225], ['cancel', 'device', 150, 225]])
+  }
+})
+
+test('a changed frame stops crop input before a slow, rejected or invalid display query', async () => {
+  const f = await fixture({ width: 300, height: 600 })
+  f.canvas.dataset = {}
+  f.canvas.getBoundingClientRect = () => ({ x: 0, y: 0, width: 200, height: 200 })
+  f.context.testImage = { naturalWidth: 100, naturalHeight: 200 }
+  await f.draw()
+  f.canvas.dataset.crop = '100,200,20,60,60,30'
+  f.pointer('pointerdown', 100, 100)
+  const pending = Promise.withResolvers()
+  const errors = []
+  f.context.console = { error: error => errors.push(error.message) }
+  f.context.main.getDisplaySize = () => pending.promise
+  f.context.testImage = { naturalWidth: 200, naturalHeight: 100 }
+  await f.draw()
+  assert.equal(f.canvas.dataset.cropDisplay, '')
+  assert.equal(f.canvas.dataset.crop, '')
+  assert.deepEqual(f.calls.splice(0), [['down', 'device', 150, 225], ['cancel', 'device', 150, 225]])
+  delete f.canvas.dataset.crop // the observer has restored the last image
+  const blocked = () => {
+    f.pointer('pointerdown', 100, 100)
+    f.pointer('pointermove', 105, 105)
+    f.pointer('pointerup', 105, 105)
+    assert.deepEqual(f.calls, [])
+    assert.equal(f.client.reportFrame(), undefined)
+  }
+  blocked()
+  pending.reject(new Error('display offline'))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(errors, ['display offline'])
+  blocked()
+  f.context.main.getDisplaySize = async () => ({ width: 0, height: 300 })
+  await f.draw()
+  blocked()
+  f.context.main.getDisplaySize = async () => ({ width: 600, height: 300 })
+  await f.draw()
+  assert.equal(f.canvas.dataset.cropDisplay, '600x300')
+  assert.equal(f.client.reportFrame(), f.canvas)
+  f.pointer('pointerdown', 100, 100)
+  assert.deepEqual(f.calls, [['down', 'device', 300, 150]])
+})
+
+test('a Harmony touch resolution change retires a crop even when the stream dimensions match', async () => {
+  const f = await fixture({ width: 300, height: 600 })
+  f.canvas.dataset = {}
+  f.context.testImage = { naturalWidth: 100, naturalHeight: 200 }
+  await f.draw()
+  f.canvas.dataset.crop = '100,200,20,60,60,30'
+  await f.client.start()
+  f.context.main.getDisplaySize = async () => ({ width: 200, height: 400 })
+  await f.draw()
+  assert.equal(f.canvas.dataset.cropDisplay, '200x400')
+  assert.equal(f.canvas.dataset.crop, '')
+  f.pointer('pointerdown')
+  f.pointer('pointerup')
+  assert.deepEqual(f.calls, [])
+})
+
 test('only the painted Harmony frame can start a drag in a mixed-orientation pane', async () => {
   const f = await fixture({ width: 1080, height: 2160 })
   f.canvas.getBoundingClientRect = () => ({ x: 10, y: 20, width: 200, height: 200 })

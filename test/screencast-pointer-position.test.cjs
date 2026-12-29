@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const load = require('./helpers/load-automation.cjs')
 
-const { pointerPosition } = load('src/renderer/screencast/lib/pointerPosition.ts')
+const { framePoint, frameRect, pointerPosition } = load('src/renderer/screencast/lib/pointerPosition.ts')
 
 function canvas(width, height, x, y, boxWidth, boxHeight) {
   return {
@@ -11,6 +11,53 @@ function canvas(width, height, x, y, boxWidth, boxHeight) {
     getBoundingClientRect: () => ({ x, y, width: boxWidth, height: boxHeight }),
   }
 }
+
+test('fits the selected pixels, then maps only their visible area back to the original frame', () => {
+  const frame = canvas(100, 200, 10, 20, 200, 200)
+  assert.deepEqual(frameRect(frame), { left: 60, top: 20, width: 100, height: 200 })
+  frame.dataset = { crop: '100,200,20,60,60,30' }
+  assert.deepEqual(frameRect(frame), { left: 10, top: 70, width: 200, height: 100 })
+  const at = (clientX, clientY, clamp) => framePoint(frame, { clientX, clientY }, clamp)
+  assert.deepEqual(at(110, 120), { x: .5, y: .375 })
+  assert.deepEqual(at(10, 70), { x: .2, y: .3 })
+  for (const [x, y] of [[9, 70], [10, 69], [110, 170], [210, 70]]) assert.equal(at(x, y), null)
+  assert.deepEqual(at(209.99, 169.99), { x: .79, y: .445 })
+  assert.deepEqual(at(300, 220, true), { x: .79, y: .445 })
+  assert.deepEqual(at(-10, -20, true), { x: .2, y: .3 })
+  frame.dataset.crop = '100,200,3,4,1,1'
+  assert.deepEqual(at(140, 199), { x: .03, y: .02 })
+})
+
+test('cropped Harmony edges use the actual display pixel grid, including fractional scale', () => {
+  const frame = canvas(100, 200, 10, 20, 200, 200)
+  frame.dataset = { crop: '100,200,20,60,60,30' }
+  const at = (clientX, clientY, width, height) => pointerPosition(frame, { width, height }, { clientX, clientY })
+  assert.deepEqual(at(110, 120, 300, 600), { pointerX: 150, pointerY: 225 })
+  assert.deepEqual(at(240, 177, 300, 600), { pointerX: 239, pointerY: 269 })
+  assert.deepEqual(at(-20, 5, 301, 601), { pointerX: 61, pointerY: 181 })
+  assert.deepEqual(at(240, 177, 301, 601), { pointerX: 240, pointerY: 270 })
+  frame.dataset.crop = '100,200,3,4,1,1'
+  assert.equal(at(110, 120, 10, 20), null)
+})
+
+test('malformed or stale crops and active editing block even captured input', () => {
+  const frame = canvas(100, 200, 10, 20, 200, 200)
+  const event = { clientX: 110, clientY: 120 }
+  for (const crop of ['', '100,200,20,60,60', '100,200,20,60,60,30,7', '100,200,-1,60,60,30',
+    '100,200,20.5,60,60,30', '100,200,20,60,0,30', '100,200,20,60,81,30', '100,200,20,60,60,141',
+    '100,201,20,60,60,30', '101,200,20,60,60,30', '100,200,20,60,60,3e1']) {
+    frame.dataset = { crop }
+    assert.equal(frameRect(frame), null)
+    assert.equal(framePoint(frame, event, true), null)
+    assert.equal(pointerPosition(frame, frame, event), null)
+  }
+  for (const crop of [undefined, '100,200,20,60,60,30']) {
+    frame.dataset = { crop, cropEditing: '' }
+    assert.ok(frameRect(frame))
+    assert.equal(framePoint(frame, event, true), null)
+    assert.equal(pointerPosition(frame, frame, event), null)
+  }
+})
 
 test('centers a portrait frame between side bars in a fractional CSS box', () => {
   const frame = canvas(100, 200, 10.25, -9.5, 150.5, 201)

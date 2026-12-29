@@ -38,15 +38,20 @@ module.exports = function devices(report) {
     owners.set(doc, tile)
     return tile
   }
-  function present(tile, landscape = false) {
-    const [width, height] = landscape ? [320, 180] : [180, 320]
+  function present(tile, landscape = false, { size, rotation, marker } = {}) {
+    const [width, height] = size ?? (landscape ? [320, 180] : [180, 320])
     const [r, g, b] = tile.rgb
     const pixels = Buffer.alloc(width * height * 4, Buffer.from([b, g, r, 255]))
+    if (marker) {
+      const [red, green, blue] = marker
+      const fill = Buffer.from([blue, green, red, 255])
+      for (let y = 72; y < 112; y++) pixels.fill(fill, (y * width + 112) * 4, (y * width + 160) * 4)
+    }
     const frame = nativeImage.createFromBitmap(pixels, { width, height })
     if (tile.platform === 'harmony')
       tile.doc.send('captureScreen', tile.deviceKey, tile.generation, frame.toJPEG(95))
     else tile.doc.send('nativeMirrorFrame', {
-      sessionId: tile.deviceKey, format: 'png', timestamp: 1, rotation: landscape ? 90 : 0,
+      sessionId: tile.deviceKey, format: 'png', timestamp: 1, rotation: rotation ?? (landscape ? 90 : 0),
       geometryEpoch: ++tile.sequence, sequence: tile.sequence, data: frame.toPNG(),
     })
   }
@@ -98,6 +103,7 @@ module.exports = function devices(report) {
     handle(channel, () => {})
   handle('nativeMirrorInput', (tile, input) => {
     report.inputs.push(input.type === 'key' ? [tile.deviceKey, input.type, input.keyCode]
+      : input.type === 'scroll' ? [tile.deviceKey, input.type, input.dy, input.x, input.y]
       : [tile.deviceKey, input.type, input.action, input.x, input.y])
   })
   for (const channel of ['touchDown', 'touchMove', 'touchUp', 'screencastInput', 'screencastKey', 'inputKey']) {

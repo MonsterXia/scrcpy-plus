@@ -6,6 +6,7 @@ import UiToolbar, { UiToolbarSpace } from '@scrcpy-plus/ui-toolbar/react'
 import Style from './Toolbar.module.scss'
 import MirrorOpacityControl from './MirrorOpacityControl'
 import MirrorFrameControl from './MirrorFrameControl'
+import MirrorCrop from './MirrorCrop'
 
 interface Props {
   id: string
@@ -26,6 +27,7 @@ export default function MirrorToolsPanel({ id, expanded, children, footer, onCol
           <UiToolbarSpace />
           <div className={Style.details}>{footer}</div>
         </>}
+        <MirrorCrop onCollapse={onCollapse} />
         <MirrorOpacityControl />
         <MirrorFrameControl onCollapse={onCollapse} />
       </UiToolbar>
@@ -40,6 +42,9 @@ const MergedPaneLayout = observer(function MergedPaneLayout({ onCollapse }: { on
     if (!heading) return
     const read = () => {
       const { layout, revision, count, live, role } = heading.dataset
+      // A hidden pane can retain hover/focus and never start its auto-hide
+      // timer. Do not resurrect those controls when restoring the layout.
+      if (role === 'thumbnail') onCollapse()
       setState(layout ? { layout, revision: Number(revision),
         canEnlarge: Number(count) > 1 && live !== 'false' && !role } : undefined)
     }

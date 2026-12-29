@@ -850,6 +850,7 @@ test('native Android canvas maps content coordinates and ignores another pointer
   const wheel = new window.Event('wheel', { bubbles: true, cancelable: true })
   Object.assign(wheel, { clientX: 50, clientY: 100, deltaX: 0, deltaY: 10 })
   await act(async () => canvas.dispatchEvent(wheel))
+  assert.equal(wheel.defaultPrevented, true)
   assert.equal(f.inputs.at(-1).display.geometryEpoch, 5)
   await act(async () => f.outputs[1]({ displayWidth: 800, displayHeight: 480, close() {} }))
   await act(async () => canvas.dispatchEvent(wheel))
@@ -861,6 +862,62 @@ test('native Android canvas maps content coordinates and ignores another pointer
   await act(async () => window.dispatchEvent(new window.Event('blur')))
   assert.equal(f.inputs.at(-1).action, 'cancel')
 })
+for (const platform of ['android', 'ios']) test(`${platform} crop maps full-frame inputs and cancels before a rotation or reset`, async t => {
+  const f = await fixture(t, platform, 'usb')
+  const canvas = f.host.querySelector('canvas')
+  canvas.getContext = () => ({ drawImage() {} })
+  canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 200, height: 200 })
+  canvas.setPointerCapture = () => {}
+  const paint = async (rotation, width = 100) => {
+    await act(async () => f.listeners.get('nativeMirrorFrame')({
+      sessionId: 'owned-session', timestamp: 1, data: Uint8Array.of(1), geometryEpoch: 1, rotation,
+    }))
+    await act(async () => f.outputs.at(-1)({ displayWidth: width, displayHeight: 200, close() {} }))
+    assert.equal(canvas.dataset.cropRotation, String(rotation))
+  }
+  await paint(0)
+  const crop = '100,200,20,60,60,30'
+  canvas.dataset.crop = crop
+  const press = (type, x = 110, y = 120) => act(async () => pointer(canvas, type, x, y))
+  const wheel = clientY => act(async () => canvas.dispatchEvent(new window.WheelEvent('wheel',
+    { clientX: 110, clientY, bubbles: true, cancelable: true, deltaY: 30 })))
+  const menu = clientY => act(async () => canvas.dispatchEvent(new window.MouseEvent('contextmenu',
+    { clientX: 110, clientY, button: 2, bubbles: true, cancelable: true })))
+  await press('pointerdown', 110, 69)
+  await press('pointerup')
+  await wheel(170)
+  await menu(69)
+  assert.equal(f.inputs.length + f.menus.length, 0)
+  await menu(120)
+  assert.equal(f.menus.length, 1)
+  await wheel(120)
+  await press('pointerdown')
+  await paint(0)
+  await press('pointermove', 211, 171)
+  await press('pointerup', 211, 171)
+  assert.deepEqual(f.inputs.splice(0).map(i => [i.action ?? i.type, i.x, i.y]), [
+    ['scroll', .5, .375], ['down', .5, .375], ['move', .79, .445], ['up', .79, .445],
+  ])
+  for (const change of ['rotation', 'reset', 'editing', 'size']) {
+    canvas.dataset.crop = crop
+    await press('pointerdown')
+    if (change === 'rotation' || change === 'size') {
+      await paint(180, change === 'size' ? 101 : 100)
+      assert.equal(f.inputs.at(-1).action, 'cancel')
+      assert.equal(canvas.dataset.crop, '')
+      await press('pointerdown')
+      await wheel(120)
+    } else if (change === 'reset') delete canvas.dataset.crop
+    else canvas.dataset.cropEditing = ''
+    await press('pointermove', 80, 140)
+    await press('pointerup', 80, 140)
+    delete canvas.dataset.cropEditing
+    assert.deepEqual(f.inputs.splice(0).map(i => [i.action, i.x, i.y]), [
+      ['down', .5, .375], ['cancel', .5, .375],
+    ])
+  }
+})
+
 for (const platform of ['android', 'ios']) test(`${platform} bars never focus the phone keyboard, open a paste menu, tap or scroll`, async t => {
   const f = await fixture(t, platform, 'usb')
   const canvas = f.host.querySelector('canvas')

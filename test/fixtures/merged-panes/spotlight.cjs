@@ -140,6 +140,8 @@ module.exports = async function spotlight({ report, host, api, active, pins, a, 
     await click(a, thumbnail)
     await until(() => i.read('document.querySelector("h1").dataset.role === "thumbnail"'), 'previous primary became a thumbnail')
     assert.equal((await i.read('(' + controls + ')()')).panel, 'hidden')
+    await until(() => i.read(`document.querySelector('${tools}').getAttribute('aria-expanded') === 'false'`),
+      'thumbnail retired the expanded panel')
   })
   await transition(a, { action: 'cycle', delta: 1 }, 'next', h, () => press(a, 'Down', ['alt']))
   await transition(h, { action: 'cycle', delta: -1 }, 'previous', a, () => press(h, 'Up', ['alt']))
