@@ -105,7 +105,7 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
         await select(others[0]?.id ?? '')
       } else if (checkpoint && ready) {
         const { baseline } = await main.phoneWorkflow({ command: 'baseline-save', frame: Number(frame), note,
-          runId: checkpoint.runId, ...(action === 'replace' && { replace: selected }) })
+          runId: checkpoint.runId, checkpointIndex: checkpoint.index, ...(action === 'replace' && { replace: selected }) })
         if (!baseline) throw Error()
         setEntries([{ id: baseline.id, info: baseline.info }, ...(action === 'replace' ? others : entries)])
         setSelected(baseline.id)

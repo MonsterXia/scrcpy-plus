@@ -318,3 +318,49 @@ test('checkpoint comparisons treat bare android and ios keys as HarmonyOS device
   const platforms = await checkpointPlatforms(t, ['android', 'ios'])
   assert.deepEqual(platforms, ['harmony', 'harmony'])
 })
+
+test('checkpoint comparisons keep the selected devices in run order when switching steps', async t => {
+  const keys = ['android:first', 'ios:second', 'third', 'android:fourth']
+  const groups = [1, 3].map(index => ({
+    runId: 17, index, frames: keys.map((device, i) => ({
+      device, shot: { status: (index === 1 ? ['missed', 'failed', 'timeout', 'platform'] :
+        ['timeout', 'platform', 'cancelled', 'unavailable'])[i] },
+    })),
+  }))
+  let result
+  const { CheckpointResults } = load('src/renderer/main/components/devices/CheckpointResults.tsx', {
+    'common/util': { t: key => key },
+    './CompareScreens': { Results: ({ selected, checkpoint }) => {
+      result = {
+        step: checkpoint.index,
+        devices: Array.from(selected, column => column.deviceKey),
+        states: Array.from(checkpoint.shots, shot => shot.status),
+      }
+      return null
+    } },
+  })
+  function Harness() {
+    const [index, choose] = React.useState(1)
+    return React.createElement(CheckpointResults, {
+      result: groups.find(group => group.index === index), navigation: { groups, choose },
+      targets: [], discard: assert.fail,
+    })
+  }
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  t.after(async () => { await act(async () => root.unmount()) })
+  await act(async () => root.render(React.createElement(Harness)))
+  const inputs = container.querySelectorAll('input[type="checkbox"]')
+  assert.ok(inputs[3].disabled)
+  await act(async () => inputs[1].click())
+  await act(async () => inputs[3].click())
+  await act(async () => container.querySelector('[data-action="flow-compare"]').click())
+  const devices = [keys[0], keys[2], keys[3]]
+  assert.deepEqual(result, { step: 1, devices, states: ['missed', 'timeout', 'platform'] })
+  const picker = container.querySelector('[data-flow="checkpoint-group"]')
+  await act(async () => {
+    picker.value = '3'
+    picker.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  assert.deepEqual(result, { step: 3, devices, states: ['timeout', 'cancelled', 'unavailable'] })
+})

@@ -46,7 +46,7 @@ async function setup(t, count = 3) {
   })
   let saved
   const desktop = new DesktopWorkflow({
-    deployment, ready: async () => true, recorder: {},
+    deployment, ready: async () => true, recorder: {}, readCheckpoint: assert.fail,
     historyStore: { getForUpdate: () => structuredClone(saved), set: (_, next) => { saved = structuredClone(next) } },
     async call(op, params) {
       const key = params.device ?? params.session
@@ -83,6 +83,23 @@ async function setup(t, count = 3) {
     desktop.handle({ command: 'run', script, devices, deploymentId, ...options })
   return { keys, phones, state, deploy, reads, leases, writes, desktop, run, entries: () => saved.entries }
 }
+
+test('checkpoint selections cannot consume a pending deployment or its eligible smoke retry', async t => {
+  const { keys, state, deploy, run, leases } = await setup(t)
+  const { id } = await deploy()
+  for (const request of [{ checkpoint: 1 }, { checkpoints: [1, 2] }])
+    assert.equal((await run(id, keys, request)).error, 'INVALID_ARGUMENT')
+  assert.deepEqual(leases, [])
+  state[0].top = 'org.other'
+  const { runInfo } = await run(id)
+  assert.deepEqual(runInfo.eligible.map(row => row.device), [keys[0]])
+  const retry = fields => run(undefined, [keys[0]], { retryOf: runInfo.id, ...fields })
+  assert.equal((await retry({ checkpoints: [1, 2] })).error, 'INVALID_ARGUMENT')
+  assert.deepEqual(leases, keys)
+  state[0].top = identifier
+  assert.equal((await retry({})).report.succeeded, 1)
+  assert.deepEqual(leases, [...keys, keys[0]])
+})
 
 test('only verified upgrades execute, despite identical success text on an old build', async t => {
   const { keys, state, deploy, reads, leases, run, desktop, entries } = await setup(t)

@@ -14,6 +14,7 @@ type Params = Record<string, unknown>
 interface Preview {
   pair: ReviewPair
   runId: number
+  checkpointIndex: number
   id: string
   checks: string[]
   frames: ReviewFrame[]
@@ -73,14 +74,15 @@ export class CheckpointReview {
     if (this.current?.pair === pair) this.current = undefined
   })
   private current?: Preview
-  private rendering = false
+  private rendering?: number
   private epoch = 0
 
   constructor(private allowed: () => readonly PhonePlatform[] = () => []) {}
 
   // Starting another run or discarding a checkpoint revokes an approved
   // transfer immediately, including an in-flight preview.
-  discard() {
+  discard(checkpointIndex?: number) {
+    if (checkpointIndex !== undefined && checkpointIndex !== (this.rendering ?? this.current?.checkpointIndex)) return
     this.epoch++
     if (this.current) this.pairs.remove(this.current.pair)
   }
@@ -121,7 +123,7 @@ export class CheckpointReview {
     if (new Set(items).size !== items.length) invalid()
     const epoch = this.epoch
     this.current = undefined
-    this.rendering = true
+    this.rendering = checkpoint.index
     try {
       const images: ReviewFrame[] = []
       let total = 0
@@ -137,11 +139,12 @@ export class CheckpointReview {
       }
       const id = randomUUID()
       this.current = {
-        id, runId: checkpoint.runId, pair, checks: items, frames: images, read: new Set(), shared: false,
+        id, runId: checkpoint.runId, checkpointIndex: checkpoint.index, pair, checks: items,
+        frames: images, read: new Set(), shared: false,
       }
       return { review: { id, expiresAt: pair.expiresAt, checks: items, frames: images } }
     } finally {
-      this.rendering = false
+      this.rendering = undefined
     }
   }
 

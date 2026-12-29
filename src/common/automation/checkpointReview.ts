@@ -33,6 +33,7 @@ export type ReviewCommand =
   | {
       command: 'review-preview'
       runId: number
+      checkpointIndex?: number
       code: string
       checks: string[]
       frames: { row: number; masks: ReviewRect[] }[]

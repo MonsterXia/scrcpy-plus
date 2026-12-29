@@ -18,6 +18,10 @@ export class WorkflowRetry {
     this.sequence++
   }
 
+  isSmokeRetry(retryOf: unknown) {
+    return !!this.previous?.smoke && this.previous.info.id === retryOf
+  }
+
   begin(run: WorkflowRun, retryOf: unknown, call: PhoneRequest, groupConnections?: unknown, variableTargets?: unknown,
     deployment?: SmokePlan) {
     const selected = new Map<string, string>()

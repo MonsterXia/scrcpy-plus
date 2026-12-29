@@ -20,7 +20,8 @@ import { isAssertion } from 'common/automation/workflowVerdict'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
 import { CheckpointResults } from './CheckpointResults'
 import { CheckpointBaselines } from './CheckpointBaselines'
-import { actionNames, platformName } from 'common/automation/workflowLabels'
+import { CheckpointPicker } from './CheckpointPicker'
+import { platformName } from 'common/automation/workflowLabels'
 import { WorkflowSteps } from './WorkflowSteps'
 import { WorkflowRunButton } from './WorkflowRunButton'
 import { WorkflowExample } from './WorkflowExample'
@@ -114,21 +115,30 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [platforms, setPlatforms] = useState(new Map<string, ITarget['platform']>())
   const [captureFailures, setCaptureFailures] = useState(false)
   const [images, setImages] = useState<FailureImage[]>()
-  const [checkpoint, setCheckpoint] = useState(0)
+  const [checkpoints, setCheckpoints] = useState<number[]>([])
   const [captured, setCaptured] = useState<{
-    result: WorkflowCheckpoint
+    groups: WorkflowCheckpoint[]
+    index: number
     targets: Pick<ITarget, 'key' | 'name' | 'platform'>[]
   }>()
+  const current = captured?.groups.find(group => group.index === captured.index)
+  const captureRun = current?.runId
   const keepCheckpoint = useRef(false)
   const [showBaselines, setShowBaselines] = useState(false)
-  useEffect(() => {
-    const runId = captured?.result.runId
-    return () => {
-      if (runId !== undefined) releaseCheckpoint(runId)
-    }
-  }, [captured])
+  useEffect(() => () => { keepCheckpoint.current = false }, [])
+  useEffect(() => () => {
+    if (captureRun !== undefined) releaseCheckpoint(captureRun)
+  }, [captureRun])
+  const discardCurrent = () => {
+    if (!current || !captured) return
+    const groups = captured.groups.filter(group => group !== current)
+    if (!groups.length) return setCaptured(undefined)
+    releaseCheckpoint(current.runId, current.index)
+    const next = groups.find(group => group.index > current.index) ?? groups[groups.length - 1]
+    setCaptured({ ...captured, groups, index: next.index })
+  }
   const clearCheckpoint = () => {
-    setCheckpoint(0)
+    setCheckpoints([])
     setCaptured(undefined)
     keepCheckpoint.current = false
   }
@@ -248,7 +258,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     reset()
     clearResults()
     captureRequested.current = !smoke && captureFailures
-    keepCheckpoint.current = !smoke && !!checkpoint
+    keepCheckpoint.current = !smoke && checkpoints.length > 0
     const participants = targets.filter(t => selected.includes(t.key)).map(({ key, platform }) =>
       ({ key, platform, name: name(key) }))
     setRunNames(new Map(deploymentId && deployment
@@ -280,7 +290,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         requireAssertions,
         captureFailures: !smoke && captureFailures,
         ...(!smoke && performance.length && { performance }),
-        ...(!smoke && checkpoint ? { checkpoint } : {}),
+        ...(!smoke && checkpoints.length > 0 &&
+          (checkpoints.length === 1 ? { checkpoint: checkpoints[0] } : { checkpoints })),
       })
       if (result.error === 'NOT_FOUND' && group.connections && retryOf === undefined) {
         group.invalidate()
@@ -291,8 +302,11 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         setRunInfo(result.runInfo)
         setTimelines(result.performance?.filter(row => row.runId === result.runInfo?.id) ?? [])
         if (captureRequested.current) setImages(result.failureImages)
-        if (keepCheckpoint.current && result.checkpoint) setCaptured({ result: result.checkpoint, targets: participants })
-        else if (result.checkpoint) releaseCheckpoint(result.checkpoint.runId)
+        const groups = result.checkpoints ?? (result.checkpoint && [result.checkpoint])
+        if (groups?.length) {
+          if (keepCheckpoint.current) setCaptured({ groups, index: groups[0].index, targets: participants })
+          else releaseCheckpoint(groups[0].runId)
+        }
       }
     } catch {
       setError('uncertain')
@@ -641,16 +655,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               ))}
             </select>
           </label>
-          {!running && !!steps.length && (
-            <label className={Style.capture}>
-              {t('checkpointAfter')}
-              <select data-flow="checkpoint" disabled={busy || editing} value={checkpoint}
-                onChange={e => setCheckpoint(Number(e.target.value))}>
-                <option value={0}>{t('checkpointOff')}</option>
-                {steps.map((step, i) => <option key={i} value={i + 1}>{i + 1} · {actionNames()[step.action]}</option>)}
-              </select>
-            </label>
-          )}
+          {active && !running && !!steps.length && <CheckpointPicker steps={steps} selected={checkpoints}
+            disabled={busy || editing} change={setCheckpoints} />}
           {!running && steps.some(isAssertion) && (
             <label className={Style.capture}>
               <input
@@ -703,13 +709,14 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           </section>
         )}
         {active && !editing && !busy && <div className={Style.bar}>
-          {captured && <CheckpointResults key={captured.result.runId} result={captured.result}
-            targets={captured.targets} discard={() => setCaptured(undefined)} />}
+          {captured && current && <CheckpointResults key={current.runId} result={current}
+            navigation={{ groups: captured.groups, choose: index => setCaptured({ ...captured, index }) }}
+            targets={captured.targets} discard={discardCurrent} />}
           <button type="button" data-action="flow-baselines" aria-haspopup="dialog"
             onClick={() => setShowBaselines(true)}>{t('baselineTitle')}</button>
         </div>}
-        {active && showBaselines && <CheckpointBaselines checkpoint={captured?.result} names={runNames}
-          close={() => { setShowBaselines(false); setCaptured(undefined) }} />}
+        {active && showBaselines && <CheckpointBaselines checkpoint={current} names={runNames}
+          close={() => { setShowBaselines(false); discardCurrent() }} />}
         {report && !editing && (
           <>
             <WorkflowResults report={report} script={script} images={images} name={runName} runInfo={runInfo}
@@ -744,6 +751,6 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   )
 })
 
-function releaseCheckpoint(runId: number) {
-  void main.phoneWorkflow({ command: 'checkpoint-discard', runId }).catch(() => {})
+function releaseCheckpoint(runId: number, checkpointIndex?: number) {
+  void main.phoneWorkflow({ command: 'checkpoint-discard', runId, checkpointIndex }).catch(() => {})
 }

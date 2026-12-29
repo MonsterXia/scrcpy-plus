@@ -15,8 +15,9 @@ function checkpointPlatform(key: string): ITarget['platform'] {
   return 'harmony'
 }
 
-export const CheckpointResults = observer(function CheckpointResults({ result, targets, discard }: {
+export const CheckpointResults = observer(function CheckpointResults({ result, navigation, targets, discard }: {
   result: WorkflowCheckpoint
+  navigation?: { groups: WorkflowCheckpoint[]; choose: (index: number) => void }
   targets: Pick<ITarget, 'key' | 'name' | 'platform'>[]
   discard: () => void
 }) {
@@ -28,15 +29,23 @@ export const CheckpointResults = observer(function CheckpointResults({ result, t
     const platform = target?.platform ?? checkpointPlatform(device)
     return { id: device, deviceKey: device, name: target?.name ?? device, platform }
   })
-  return <section data-flow="checkpoint-result" className={Style.results}>
+  const summary = (group: WorkflowCheckpoint) => t('checkpointSummary', { index: group.index,
+    count: group.frames.filter(row => row.shot.status === 'captured').length, total: group.frames.length })
+  const groups = navigation?.groups ?? [result]
+  const picker = navigation && groups.length > 1 && <label>
+    {t('checkpointView')}
+    <select data-flow="checkpoint-group" value={result.index} onChange={e => navigation.choose(Number(e.target.value))}>
+      {groups.map(group => <option key={group.index} value={group.index}>{summary(group)}</option>)}
+    </select>
+  </label>
+  return <section data-flow="checkpoint-result" data-checkpoint-index={result.index} className={Style.results}>
     <div className={Style.bar}>
-      <strong>{t('checkpointSummary', { index: result.index,
-        count: result.frames.filter(row => row.shot.status === 'captured').length, total: result.frames.length })}</strong>
+      {picker || <strong>{summary(result)}</strong>}
       <button type="button" data-action="flow-compare" disabled={!frames.length}
         onClick={() => setOpen(true)}>{t('comparePages')}</button>
-      <CheckpointReview checkpoint={result} names={result.frames.map(({ device }) =>
-        targets.find(item => item.key === device)?.name ?? device)} />
-      <button type="button" onClick={discard}>{t('checkpointDiscard')}</button>
+      {groups.map(group => <CheckpointReview key={group.index} checkpoint={group} active={group === result}
+        names={group.frames.map(({ device }) => targets.find(item => item.key === device)?.name ?? device)} />)}
+      <button type="button" data-action="checkpoint-discard" onClick={discard}>{t('checkpointDiscard')}</button>
     </div>
     {result.frames.length > 3 && <div className={Style.bar}>
       <span>{t('checkpointSelect')}</span>
@@ -49,7 +58,7 @@ export const CheckpointResults = observer(function CheckpointResults({ result, t
         </label>
       })}
     </div>}
-    {open && <Results selected={sessions} checkpoint={{ index: result.index, shots: frames.map(row => row.shot) }}
-      close={discard} />}
+    {open && <Results selected={sessions} checkpoint={{ index: result.index, shots: frames.map(row => row.shot), picker }}
+      close={() => { setOpen(false); discard() }} />}
   </section>
 })
