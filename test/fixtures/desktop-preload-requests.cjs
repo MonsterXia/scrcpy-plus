@@ -35,6 +35,7 @@ const args = {
   compareMirror: [{ command: 'capture', requestId: 'test', mirrorId: 'mirror', deviceKey: key }],
   applyMirrorLayout: [{ layout: 'side-by-side', deviceKeys: [key] }], showMergedMirrors: [],
   setReportRecording: [false], setReportRewind: [false], reportLogs: [], replyReportLogs: ['request', 'unavailable'],
+  replyRunRewind: ['request', { status: 'shown', delta: -26 }],
   reportDetails: [], saveProblemReport: [{ text: 'Sample report' }],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start', true],
   resetMirrorPreference: [], harmonyQuality: [1, 0.5],

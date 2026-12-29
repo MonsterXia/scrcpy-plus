@@ -7,6 +7,7 @@ import type { MirrorSession } from 'common/types'
 import { t } from 'common/util'
 import { ComparisonGallery } from './ComparisonViewport'
 import { ComparisonExport } from './ComparisonExport'
+import { missingShot } from './missingShot'
 import Style from './CompareScreens.module.scss'
 
 type Stored = WorkflowCheckpoint['frames'][number]['shot']
@@ -80,15 +81,7 @@ const Comparison = observer(function Comparison({ selected, checkpoint }: Compar
         <Reader key={attempt} session={session} update={shot => change(i, shot)} />
         {t('comparePending')}
       </> : shot.status !== 'captured' && <div>
-        <p>{t(shot.status === 'timeout' ? 'compareTimeout' :
-          shot.status === 'disconnected' ? 'compareGone' :
-          shot.status === 'failed' ? 'checkpointFailed' :
-          shot.status === 'cancelled' ? 'flowCancelled' :
-          shot.status === 'missed' ? 'checkpointMissed' :
-          shot.status === 'platform' ? 'checkpointPlatform' :
-          'reason' in shot && shot.reason === 'limit' ? 'checkpointLimit' :
-          'reason' in shot && shot.reason === 'generation' ? 'anchorGeneration' :
-          checkpoint ? 'checkpointUnavailable' : 'compareFailed')}</p>
+        <p>{missingShot(shot, !!checkpoint)}</p>
         {!checkpoint && <button type="button" onClick={() => change(i, { status: 'pending' })}>{t('plusRetry')}</button>}
       </div>,
     }))} />

@@ -11,6 +11,7 @@ import type { ITarget } from 'common/types'
 import { androidEnvironment, iosEnvironment, harmonyEnvironment } from '../lib/reportEnvironment'
 import { reportActions } from '../automation/reportActions'
 import { logsCurrent, registerReportLogs } from './reportLogs'
+import { offerRunRewind, registerRunRewind } from './runRewind'
 import { t } from 'common/util'
 import { reportDocument } from '../lib/reportDocument'
 
@@ -33,6 +34,7 @@ async function environment({ target, backend }: ReportSource, signal: AbortSigna
 
 export function registerProblemReports() {
   registerReportLogs(source)
+  registerRunRewind()
   ipcMain.handle('setReportRecording', (event, enable: boolean) => {
     const origin = source(event)
     if (enable === true) return reportActions.start(event.sender, origin.connected)
@@ -43,9 +45,11 @@ export function registerProblemReports() {
     const { sender, senderFrame } = event
     if (!senderFrame || sender.mainFrame !== senderFrame || !mirrorOwner(sender)) throw Error('Invalid report sender')
     const origin = source(event)
-    return reportActions.setRewind(sender, enable === true
+    const token = reportActions.setRewind(sender, enable === true
       ? () => !sender.isDestroyed() && sender.mainFrame === senderFrame && origin.connected()
       : undefined)
+    if (token) offerRunRewind(sender, origin.target, token, reportActions.rewindFor(sender, token))
+    return token
   })
   ipcMain.handle('reportDetails', async (event): Promise<ReportDetails> => {
     const origin = source(event)

@@ -60,6 +60,7 @@ export class WorkflowRetry {
     const id = this.sequence
     const identities = new Map<string, string>()
     const logTargets = new Map<string, WorkflowLogTarget>()
+    const rewindConnections = new Map<string, string>()
     const platforms = new Map<string, PhonePlatform>()
     const bindings = new Map<string, NonNullable<ReturnType<typeof bindWorkflowTarget>>>()
     // Compare the whole selection before leasing any device. Both project
@@ -84,6 +85,7 @@ export class WorkflowRetry {
       const revoke = () => {
         identities.delete(device)
         logTargets.delete(device)
+        rewindConnections.delete(device)
       }
       const changed = (): never => {
         revoke()
@@ -107,6 +109,7 @@ export class WorkflowRetry {
         revoke()
         const target = check(await call('devices.list', {}, context))
         if (target?.logTarget) logTargets.set(device, target.logTarget)
+        if (target && target.status !== 'conflict') rewindConnections.set(device, target.connection)
         if (target?.status === 'stable') identities.set(device, target.connection)
       }
       return async (operation, params, context) => {
@@ -122,6 +125,7 @@ export class WorkflowRetry {
           else if (isRecord(error) && error.code === 'NOT_FOUND') {
             if (writing) identities.delete(device)
             logTargets.delete(device)
+            rewindConnections.delete(device)
           }
           throw error
         })
@@ -163,6 +167,6 @@ export class WorkflowRetry {
       if (id === this.sequence) this.previous = { info, script, group, smoke }
       return info
     }
-    return { id, requestFor, finish, logTargets, platforms, checkGroup, smoke }
+    return { id, requestFor, finish, logTargets, rewindConnections, platforms, checkGroup, smoke }
   }
 }

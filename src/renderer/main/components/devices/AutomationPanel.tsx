@@ -774,7 +774,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           <>
             <WorkflowResults report={report} script={script} images={images} name={runName} runInfo={runInfo}
               timeline={active && runInfo && report.results.length > 0 &&
-                <RunTimeline key={runInfo.id} report={report} steps={steps} timing={timing} run={runInfo} name={runName} />}
+                <RunTimeline key={runInfo.id} report={report} steps={steps} timing={timing} run={runInfo}
+                  name={runName} groups={captured?.groups} images={images} />}
               platforms={platforms}
               onRepair={active && !panel && !busy ? () => {
                 // Leave the original in the editor. No device or binding is

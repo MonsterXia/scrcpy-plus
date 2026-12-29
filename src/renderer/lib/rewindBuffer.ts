@@ -12,6 +12,50 @@ const packetLimit = 8 * 1024 * 1024 - 256
 interface Frame { ms: number; vp8: Uint8Array }
 export interface RewindClip { frames: Frame[]; duration: number }
 
+export interface RewindStill {
+  vp8: Uint8Array
+  delta: number
+  signal: AbortSignal
+}
+
+// Associate host capture instants with the existing packets. A freeze rebases
+// the playback clock, but never moves wall time or exports it with the clip.
+const instants = new WeakMap<Frame, number>()
+const previews = new WeakMap<Frame, AbortController>()
+
+export function nearestRewind(clip: RewindClip, at: number): RewindStill | 'empty' | 'unknown' | 'outside' {
+  const { frames } = clip
+  if (!frames.length) return 'empty'
+  if (!Number.isSafeInteger(at) || at < 0) return 'unknown'
+  const first = instants.get(frames[0])
+  const tail = clip.duration - frames[frames.length - 1].ms
+  if (first === undefined || !Number.isSafeInteger(tail) || tail <= 0) return 'unknown'
+  let last = -1
+  let best = frames[0]
+  let delta = Infinity
+  for (const frame of frames) {
+    const host = instants.get(frame)
+    if (host === undefined || !Number.isSafeInteger(host) || host < 0 || host < last) return 'unknown'
+    // A clock correction is not a gap in the recording.
+    if (Math.abs((host - first) - (frame.ms - frames[0].ms)) > frameInterval) return 'unknown'
+    if (Math.abs(host - at) < Math.abs(delta)) {
+      best = frame
+      delta = host - at
+    }
+    last = host
+  }
+  if (at < first || at >= last + Math.min(frameInterval, tail)) return 'outside'
+  const lifetime = previews.get(best) ?? new AbortController()
+  previews.set(best, lifetime)
+  return { vp8: best.vp8, delta, signal: lifetime.signal }
+}
+
+export function releaseRewindFrame(frame: Frame) {
+  previews.get(frame)?.abort()
+  instants.delete(frame)
+  frame.vp8.fill(0)
+}
+
 function clock(value: number) {
   if (!Number.isFinite(value) || value < 0 || value >= Number.MAX_SAFE_INTEGER)
     throw Error('Invalid rewind time')
@@ -24,9 +68,9 @@ export class RewindBuffer {
   private earliest = 0
 
   private evict() {
-    const { vp8 } = this.frames.shift()!
-    this.bytes -= vp8.byteLength
-    vp8.fill(0)
+    const frame = this.frames.shift()!
+    this.bytes -= frame.vp8.byteLength
+    releaseRewindFrame(frame)
   }
 
   clear() {
@@ -40,7 +84,13 @@ export class RewindBuffer {
     while (this.frames.length && this.frames[0].ms < this.earliest) this.evict()
   }
 
-  append(timestampMs: number, vp8: Uint8Array) {
+  at(host: number, nowMs: number) {
+    this.prune(nowMs)
+    const duration = Math.max((this.frames.at(-1)?.ms ?? 0) + 1, Math.floor(nowMs))
+    return nearestRewind({ frames: this.frames, duration }, host)
+  }
+
+  append(timestampMs: number, vp8: Uint8Array, host?: number) {
     const ms = clock(timestampMs)
     if (!(vp8 instanceof Uint8Array) || !vp8.byteLength || vp8.byteLength > packetLimit)
       throw Error('Invalid rewind packet')
@@ -50,7 +100,9 @@ export class RewindBuffer {
     while (this.frames.length >= frameLimit || this.bytes + vp8.byteLength > byteLimit) this.evict()
     // Copy only the view. A packet could otherwise retain a large backing
     // allocation, including bytes unrelated to the selected device.
-    this.frames.push({ ms, vp8: new Uint8Array(vp8) })
+    const frame = { ms, vp8: new Uint8Array(vp8) }
+    if (host !== undefined) instants.set(frame, host)
+    this.frames.push(frame)
     this.bytes += vp8.byteLength
   }
 

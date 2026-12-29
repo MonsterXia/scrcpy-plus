@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 const assert = require('node:assert/strict')
 
-module.exports = async function multiCheckpoint({ page, act, capture, targets, audit, isolatedCopy }) {
+module.exports = async function multiCheckpoint({ app, page, act, capture, targets, audit, isolatedCopy }) {
   const keys = targets.map(t => t.key)
   const panel = page.locator('#panel-devices[aria-hidden="false"]')
   const flow = panel.locator('[data-automation]')
@@ -14,6 +14,43 @@ module.exports = async function multiCheckpoint({ page, act, capture, targets, a
   const discards = async () => (await audit()).commands.filter(([op]) => op === 'discard')
   const check = { action: 'assert_app', name: 'com.example.app' }
   const copy = await isolatedCopy(page, act)
+  const rewind = state => app.evaluate((_, value) => globalThis.simulatedRewind(value), state)
+  async function inspectFrame(step, device, expected, stored, name) {
+    const before = (await audit()).commands
+    await act(button('timeline'))
+    const track = page.locator('[data-run-timeline]')
+    await act(track.locator('[data-track="' + device + '"] > button'))
+    await act(track.locator('[data-event="' + step + '"]'))
+    const open = track.locator('[data-action="run-frames"]')
+    await act(open)
+    const panel = page.locator('[data-run-frame]')
+    await panel.waitFor()
+    assert.match(await panel.innerText(), new RegExp(targets[device].name))
+    if (stored) {
+      const picture = panel.locator('img')
+      await picture.waitFor()
+      assert.equal(await picture.evaluate(async (image, wanted) => {
+        await image.decode()
+        const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+        context.drawImage(image, 160, 375 + 600 * (wanted - 1), 1, 1, 0, 0, 1, 1)
+        return context.getImageData(0, 0, 1, 1).data[0]
+      }, step), 0x24)
+      assert.match(await panel.innerText(), /相对步骤结束时间|Frame time minus step end/)
+    } else {
+      assert.equal(await panel.locator('img').count(), 0)
+      assert.match(await panel.innerText(), /画面已释放|No checkpoint|checkpoint was released/)
+    }
+    await act(page.locator('[data-action="run-frame-seek"]'))
+    await panel.locator('[data-rewind-state="' + expected + '"]').waitFor()
+    if (expected === 'shown') assert.match(await panel.innerText(), /-26/)
+    if (name) await capture(name)
+    await page.keyboard.press('Escape')
+    await panel.waitFor({ state: 'detached' })
+    assert.ok(await open.evaluate(el => el === document.activeElement))
+    await page.keyboard.press('Escape')
+    await track.waitFor({ state: 'detached' })
+    assert.deepEqual((await audit()).commands, before)
+  }
   async function load(steps) {
     await act(button('json'))
     await act(field('json'), 'fill', JSON.stringify({ version: 1, steps }))
@@ -66,10 +103,13 @@ module.exports = async function multiCheckpoint({ page, act, capture, targets, a
   await dialog.waitFor({ state: 'detached' })
   assert.equal(await field('checkpoint').inputValue(), '2')
   await choose([3, 1], 'zh')
+  await rewind('shown')
   assert.deepEqual(await reads(), [])
   await run()
   assert.equal((await reads()).length, 9)
   assert.doesNotMatch(await copy(button('report')), /checkpoint|png|capturedAt/i)
+  await inspectFrame(1, 0, 'shown', true, 'timeline-frame-zh')
+  await inspectFrame(2, 1, 'off', true)
   await act(button('compare'))
   assert.deepEqual(await group.locator('option').evaluateAll(items => items.map(i => i.value)), ['1', '2', '3'])
   await pageImages(1)
@@ -81,6 +121,10 @@ module.exports = async function multiCheckpoint({ page, act, capture, targets, a
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   assert.equal(await result.getAttribute('data-checkpoint-index'), '3')
+  await rewind('outside')
+  await inspectFrame(2, 0, 'outside', false, 'timeline-discarded-zh')
+  await rewind('expired')
+  await inspectFrame(3, 0, 'expired', true)
   assert.deepEqual(await field('checkpoint-group').locator('option').evaluateAll(items => items.map(i => i.value)), ['1', '3'])
   await act(field('checkpoint-group'), 'selectOption', '1')
   await act(button('baselines'))
@@ -105,7 +149,9 @@ module.exports = async function multiCheckpoint({ page, act, capture, targets, a
 
   await load([{ ...check, platform: 'android' }, check, check])
   await choose([2, 1], 'en')
+  await rewind('off')
   await run()
+  await inspectFrame(1, 0, 'off', true, 'timeline-frame-en')
   await act(button('compare'))
   await dialog.locator('[data-result="platform"]').nth(1).waitFor()
   await act(group, 'selectOption', '2')
@@ -123,6 +169,7 @@ module.exports = async function multiCheckpoint({ page, act, capture, targets, a
   await act(button('run'))
   await field('report').locator('[data-result="pass"]').nth(2).waitFor()
   assert.equal(await releases(), 9)
+  await inspectFrame(2, 0, 'off', false, 'timeline-rerun-en')
   assert.equal(await result.count(), 0)
   assert.deepEqual((await discards()).map(row => row[2]), ['2', '1', 'all', '2', 'all'])
   assert.equal((await reads()).length, 13)

@@ -5,7 +5,8 @@ import { observer } from 'mobx-react-lite'
 import ToolbarIcon from 'share/renderer/components/ToolbarIcon'
 import { t } from 'common/util'
 import { startRewind } from '../lib/rewindCapture'
-import type { RewindClip } from '../lib/rewindBuffer'
+import { releaseRewindFrame, type RewindClip } from '../lib/rewindBuffer'
+import RunRewind from './RunRewind'
 import ProblemReport from './ProblemReport'
 import ReportRecording from './ReportRecording'
 
@@ -36,7 +37,7 @@ export default observer(function ReportTools({ source, capture, collapse, restor
     active.current = null
     if (reason !== 'manual' && previous?.clip) setExpired(true)
     previous?.sampler?.stop()
-    previous?.clip?.frames.forEach(frame => frame.vp8.fill(0))
+    previous?.clip?.frames.forEach(releaseRewindFrame)
     setRewind(undefined)
     setState('idle')
     if (previous && reason !== 'remote') void main.setReportRewind(false).catch(() => {})
@@ -98,6 +99,7 @@ export default observer(function ReportTools({ source, capture, collapse, restor
   }
 
   return <>
+    {createPortal(<RunRewind active={active} source={source} />, document.body)}
     <ReportRecording rewinding={recording} />
     <ToolbarIcon icon={recording ? 'square' : 'reset'} title={t(recording ? 'rewindStop' : 'rewindStart')}
       disabled={!source || state === 'starting'} pressed={recording} onClick={toggle} />
