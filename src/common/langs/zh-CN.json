@@ -647,6 +647,8 @@
   "flowRowDeviceError": "请为每台已选的在线设备分配且只分配一行。",
   "flowRowValueError": "请填完每行的必填项，或设置公共默认值。",
   "flowParallel": "并行数",
+  "flowRequireAssertions": "每台设备都须执行断言",
+  "flowMissingAssertion": "{{device}} 缺少适用于该平台的文字或前台应用断言。",
   "flowRun": "运行 / 回放",
   "flowCancel": "停止运行",
   "flowCancelling": "正在停止…",
