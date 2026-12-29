@@ -4,7 +4,7 @@ import type { DeviceReport, WorkflowReport, WorkflowRun } from '../../common/aut
 import type { SmokeEvidence } from '../../common/automation/smoke'
 import type { ProjectDeployment } from '../lib/deployment/deployment'
 import { AutomationFault, isRecord } from '../../common/automation/protocol'
-import { mappedApp } from '../../common/automation/workflowProject'
+import { mappedApp, workflowRequirements } from '../../common/automation/workflowProject'
 
 export type SmokePlan = ReturnType<ProjectDeployment['takeSmoke']>
 
@@ -19,8 +19,16 @@ export async function runSmoke(
     device, smoke, platform: smoke.platform, passed: false, steps: [], skipped: run.script.steps.length, elapsedMs: 0,
   })
 
+  // Strict coverage is a batch requirement, even though phones are then
+  // checked individually against their immutable deployment connections.
+  const preflight = run.devices.flatMap(device => workflowRequirements(run.script, device,
+    plan.rows.find(row => row.key === device)!.evidence.platform, run.requireAssertions))
   for (const [index, device] of run.devices.entries()) {
     const { evidence: original, user } = plan.rows.find(row => row.key === device)!
+    if (preflight.length) {
+      results.push(untested(device, { ...original, reason: 'preflight' }))
+      continue
+    }
     if (options.signal.aborted || Date.now() >= options.deadline) {
       results.push(untested(device, { ...original, reason: 'cancelled' }))
       continue
@@ -97,5 +105,6 @@ export async function runSmoke(
     }
   }
   const succeeded = results.filter(row => row.passed).length
-  return { passed: succeeded === results.length, total: results.length, succeeded, results, elapsedMs: Date.now() - start }
+  return { passed: succeeded === results.length, total: results.length, succeeded, results, elapsedMs: Date.now() - start,
+    ...(preflight.length && { preflight }) }
 }

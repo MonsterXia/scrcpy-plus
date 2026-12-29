@@ -10,7 +10,7 @@ export function reportSteps(row: Pick<DeviceReport, 'steps' | 'platformSkips'>) 
   return [...row.steps, ...(row.platformSkips ?? [])].sort((a, b) => a.index - b.index)
 }
 
-export function hasApplicableChecks(row: DeviceReport, steps: WorkflowStep[]) {
+export function hasApplicableChecks(row: Pick<DeviceReport, 'platform'>, steps: WorkflowStep[]) {
   return steps.some(step => isAssertion(step) && appliesTo(step, row.platform))
 }
 

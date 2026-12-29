@@ -1,15 +1,43 @@
 // SPDX-License-Identifier: MIT
 import { t } from 'common/util'
-import { mapSide, visualVerdict, type VisualRecord } from './visualHistory'
+import type { CriticalRegion } from './checkpointBaseline'
+import { mapSide, visualVerdict, type PixelCounts, type VisualCounts, type VisualRecord } from './visualHistory'
 
-export function visualLabels(row: VisualRecord) {
-  const { script, index, revision, platform, width, height, rotation, regions, changed, total, threshold } = row
-  const verdict = visualVerdict(row, threshold)!
+function measure(counts: PixelCounts, threshold: string) {
+  const verdict = visualVerdict(counts, threshold)
+  const { changed, total } = counts
+  return {
+    status: !verdict ? 'unavailable' : verdict.passed ? 'pass' : 'fail',
+    text: verdict ? t(verdict.passed ? 'visualPass' : 'visualFail', { changed, total, threshold, percent: verdict.percent })
+      : t(total ? 'visualInvalidLimit' : 'visualAllIgnored'),
+  }
+}
+
+export function visualSummary(counts: VisualCounts, threshold: string, critical: CriticalRegion[] = [],
+  showNames = true, showLocations = true) {
+  const global = measure(counts, threshold)
+  const local = critical.map(({ name, x, y, width, height, threshold }, i) => {
+    const result = measure(counts.local![i], threshold)
+    const label = showNames ? name : t('regionName', { number: i + 1 })
+    const location = showLocations ? t('regionPosition', { x, y, width, height }) : ''
+    return { status: result.status, text: [label, location, result.text].filter(Boolean).join(' · ') }
+  })
+  const statuses = [global, ...local].map(entry => entry.status)
+  const status = statuses.includes('fail') ? 'fail' : statuses.includes('unavailable') ? 'unavailable' : 'pass'
+  return {
+    global, local, status, complete: !statuses.includes('unavailable'),
+    result: !local.length ? global.text : t(status === 'pass' ? 'visualOverallPass' :
+      status === 'fail' ? 'visualOverallFail' : 'visualOverallUnknown'),
+  }
+}
+
+export function visualLabels(row: VisualRecord, showNames = true, showLocations = true) {
+  const { script, index, revision, platform, width, height, rotation, regions } = row
   return {
     identity: t('visualIdentifiers', { script: script.slice(0, 12), index, revision: revision.slice(0, 12) }),
     conditions: t('visualConditions', { platform: platform === 'ios' ? 'iOS' : platform === 'android' ? 'Android' : 'HarmonyOS',
       width, height, rotation, regions: regions.length }),
-    result: t(verdict.passed ? 'visualPass' : 'visualFail', { changed, total, threshold, percent: verdict.percent }),
+    ...visualSummary(row, row.threshold, row.critical, showNames, showLocations),
   }
 }
 

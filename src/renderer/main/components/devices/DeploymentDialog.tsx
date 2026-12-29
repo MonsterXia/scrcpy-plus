@@ -7,6 +7,9 @@ import type { DeploymentPreview, DeploymentRow, Platform } from 'common/automati
 import { variableNames, type Workflow } from 'common/automation/workflow'
 import { smokeEvidence, smokeMatches } from 'common/automation/smoke'
 import { smokeNotes } from 'common/automation/workflowLabels'
+import { workflowRequirements } from 'common/automation/workflowProject'
+import { WorkflowRunButton, type TapReview } from './WorkflowRunButton'
+import { ProjectIssues } from './WorkflowProject'
 import { useWorkflowBindings, WorkflowVariables, type WorkflowBindings } from './WorkflowVariables'
 import { phonePlatforms } from 'common/automation/phone'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
@@ -14,6 +17,8 @@ import Style from './DeploymentDialog.module.scss'
 
 interface Props {
   script: Workflow
+  review: TapReview
+  requireAssertions: boolean
   smoke(id: string, selected: string[], data: WorkflowBindings): void
   project: NonNullable<Workflow['project']>
   targets: ITarget[]
@@ -40,7 +45,7 @@ const messages: Record<DeploymentRow['status'], () => string> = {
   success: () => t('deploySuccess'),
 }
 
-export default observer(function DeploymentDialog({ project, targets, script, smoke, close }: Props) {
+export default observer(function DeploymentDialog({ project, targets, script, review, requireAssertions, smoke, close }: Props) {
   const apps = Object.keys(project.apps)
   const [app, setApp] = useState(apps[0])
   const [preview, setPreview] = useState<DeploymentPreview>()
@@ -54,6 +59,8 @@ export default observer(function DeploymentDialog({ project, targets, script, sm
   const names = variableNames(script?.steps ?? [])
   const bindings = useWorkflowBindings(targets, selected, names)
   const conflict = preview?.rows.some(row => selected.includes(row.key) && !smokeMatches(script, app, row))
+  const issues = targets.filter(target => selected.includes(target.key)).flatMap(target =>
+    workflowRequirements(script, target.key, target.platform, requireAssertions))
 
   function discard() {
     if (id.current) void main.projectDeployment({ command: 'discard', id: id.current }).catch(() => {})
@@ -128,13 +135,13 @@ export default observer(function DeploymentDialog({ project, targets, script, sm
           disabled={!!busy || !ready} onClick={() => void confirm()}>
           {t('deployConfirm', { count: ready })}
         </button>}
-        {finished && <button type="button" data-tone="primary" data-action="deploy-smoke"
-          disabled={!!busy || !selected.length || conflict || !bindings.ready} onClick={() => {
+        {finished && review && <WorkflowRunButton smoke review={review} devices={selected}
+          disabled={!!busy || !selected.length || !!conflict || !!issues.length || !bindings.ready} run={() => {
             const token = id.current
             if (!token) return
             id.current = undefined
             smoke(token, selected, bindings.data)
-          }}>{t('smokeConfirm', { count: selected.length })}</button>}
+          }} />}
         <button type="button" disabled={!!busy} onClick={close}>{t('close')}</button>
       </>}
     </DialogFooter>}>
@@ -162,6 +169,7 @@ export default observer(function DeploymentDialog({ project, targets, script, sm
     {failed && <p role="alert">{t('deployFailed')}</p>}
     {finished && <p>{t('smokeHint')}</p>}
     {conflict && <p role="alert">{t('smokeConflict')}</p>}
+    {!!issues.length && <ProjectIssues issues={issues} name={review.name} />}
     <ol>
       {rows.map(row => {
         const { key, platform, expected, status, file, metadata, user, cleanupFailed } = row

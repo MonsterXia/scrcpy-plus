@@ -18,6 +18,7 @@ export interface WorkflowArgs {
   file: string
   devices: string[]
   parallelism?: number
+  requireAssertions?: boolean
   bindings: boolean
   junit?: string
 }
@@ -26,7 +27,9 @@ export function workflowHelp() {
     'workflow validate --file <script.json|-> [--json]',
     'workflow run --file <script.json|-> --device <key> [--device <key> ...]',
     '  [--parallelism <1..4>] [--variables-stdin] [--profile <absolute-path>] [--timeout-ms <1..600000>]',
-    '  [--junit <new-file.xml>] [--json]',
+    '  [--require-assertions] [--junit <new-file.xml>] [--json]',
+    'With --require-assertions, every selected device needs an applicable text or foreground app assertion.',
+    'A missing assertion blocks the whole batch before the first step and exits 1.',
     'JUnit writes one anonymized test case per device to a new file in an existing directory.',
     'Use a version 1 recording. Validate works offline. Run requires a running desktop service.',
     'Use app keys in open_app and assert_app with project.apps mappings for android, harmony and ios.',
@@ -68,7 +71,9 @@ export async function workflowCommand(
     }
   }
   const variables = args.bindings ? await readJson('-', options) : {}
-  const run = parseRun(script, { devices: args.devices, parallelism: args.parallelism, variables })
+  const run = parseRun(script, {
+    devices: args.devices, parallelism: args.parallelism, requireAssertions: args.requireAssertions, variables,
+  })
   if (args.junit !== undefined) await checkJUnitPath(args.junit)
   const call = phoneClient(options.profilePath)
   const report = await runWorkflow(run, {

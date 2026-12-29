@@ -9,7 +9,7 @@ import type {
 } from '../../common/automation/desktopWorkflow'
 import { AutomationFault, invalid, isRecord } from '../../common/automation/protocol'
 import type { McpAccess } from '../../common/automation/mcp'
-import { maxSteps, parseDevices, parseRun, parseWorkflow } from '../../common/automation/workflow'
+import { maxSteps, parseDevices, parseRun, parseWorkflow, type Point } from '../../common/automation/workflow'
 import type { PhoneRequest } from '../../automation/phoneSession'
 import { runWorkflow } from '../../automation/workflowRunner'
 import { runSmoke } from './deploymentSmoke'
@@ -46,6 +46,7 @@ interface Dependencies {
   readCheckpoint?: ReadCheckpoint
   ready(): Promise<boolean>
   canRecord(device: string): boolean
+  orientation?(device: string): Point['orientation']
   recordingSource?(device: string): RecordingSource | undefined
   recorder: MirrorRecording
   store: LibraryStore
@@ -108,6 +109,9 @@ export class DesktopWorkflow {
     try {
       if (!isRecord(value)) invalid()
       switch (value.command) {
+        case 'tap-orientations':
+          fields(value, 'devices')
+          return { orientations: parseDevices(value.devices).map(key => this.deps.orientation?.(key) ?? null) }
         case 'analysis-preview':
           fields(value, 'runId', 'row', 'steps', 'logs', 'code')
           return this.analyses.preview(value, this.exports.analysisEvidence(value))
@@ -175,9 +179,9 @@ export class DesktopWorkflow {
           if (!this.baselines) invalid()
           return { baseline: await this.baselines.read(value.id) }
         case 'baseline-regions':
-          fields(value, 'id', 'revision', 'regions')
+          fields(value, 'id', 'revision', 'regions', 'critical')
           if (!this.baselines) invalid()
-          return { baseline: await this.baselines.updateRegions(value.id, value.revision, value.regions) }
+          return { baseline: await this.baselines.updateRegions(value.id, value.revision, value.regions, value.critical) }
         case 'baseline-delete':
           fields(value, 'id')
           if (!this.baselines) invalid()
@@ -296,7 +300,7 @@ export class DesktopWorkflow {
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets',
+          fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets', 'requireAssertions',
             'parallelism', 'captureFailures', 'checkpoint', 'retryOf', 'groupConnections', 'performance', 'deploymentId')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status || this.comparison.busy) throw new AutomationFault('BUSY', 'Busy')

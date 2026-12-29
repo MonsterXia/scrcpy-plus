@@ -4,6 +4,7 @@ const assert = require('node:assert/strict')
 const load = require('./helpers/load-automation.cjs')
 const { highlightChanges, visualVerdict, renderDifference, maxVisualPixels } =
   load('src/renderer/main/components/devices/visualDiff.ts')
+const { visualSummary } = load('src/common/automation/visualLabels.ts')
 
 function pixels(width, height) {
   return { width, height, data: new Uint8ClampedArray(width * height * 4) }
@@ -41,12 +42,47 @@ test('overlapping clock masks exclude each pixel once, leaving the changed butto
   ]
   after.data[0] = 255
   after.data[4 * 16] = 255
-  const counts = highlightChanges(before, after, regions)
+  const counts = highlightChanges(before, after, { regions })
   assert.deepEqual(counts, { changed: 1, total: 10 })
   assert.deepEqual(visualVerdict(counts, '9.99'), { percent: 10, passed: false })
   assert.deepEqual([...after.data.slice(0, 4)], [48, 122, 214, 255])
   assert.deepEqual([...after.data.slice(64, 68)], [235, 40, 90, 255])
   assert.ok(before.data.every(value => value === 0))
+})
+
+test('a missing 48 px icon fails the required region while the full 1080 × 2400 image passes', () => {
+  const before = pixels(1080, 2400)
+  const after = structuredClone(before)
+  const icon = { x: 432, y: 960, width: 48, height: 48, name: 'Icon', threshold: '0.1' }
+  for (let y = icon.y; y < icon.y + icon.height; y++) {
+    const start = 4 * (y * before.width + icon.x)
+    before.data.fill(255, start, start + icon.width * 4)
+  }
+  const critical = [icon, { ...icon, x: 456, name: 'Right', threshold: '50' }]
+  const counts = highlightChanges(before, after, { critical })
+  assert.deepEqual(counts, { changed: 2304, total: 2592000,
+    local: [{ changed: 2304, total: 2304 }, { changed: 1152, total: 2304 }] })
+  const summary = visualSummary(counts, '0.1', critical)
+  assert.equal(summary.global.status, 'pass')
+  assert.deepEqual(summary.local.map(r => r.status), ['fail', 'pass'])
+  assert.match(summary.local[0].text, /Icon.*432.*960.*100%/)
+  assert.equal(summary.status, 'fail')
+  assert.equal(summary.complete, true)
+})
+
+test('overlapping masks remove pixels once from every denominator and a hidden region prevents passing', () => {
+  const regions = [{ x: 0, y: 0, width: 2, height: 2 }, { x: 1, y: 0, width: 2, height: 2 }]
+  const critical = [{ ...regions[0], name: 'Hidden', threshold: '100' },
+    { ...regions[1], width: 3, name: 'Right', threshold: '50' }]
+  const after = pixels(4, 2)
+  after.data.fill(255, 0, 16)
+  const counts = highlightChanges(pixels(4, 2), after, { regions, critical })
+  assert.deepEqual(counts, { changed: 1, total: 2, local: [{ changed: 0, total: 0 }, { changed: 1, total: 2 }] })
+  const summary = visualSummary(counts, '50', critical)
+  assert.deepEqual(summary.local.map(r => r.status), ['unavailable', 'pass'])
+  assert.equal(summary.status, 'unavailable')
+  assert.equal(summary.complete, false)
+  assert.equal(visualSummary(counts, '49', critical).status, 'fail')
 })
 
 test('visual history maps changed pixels across partial strips and omits ignored changes', () => {
@@ -55,7 +91,7 @@ test('visual history maps changed pixels across partial strips and omits ignored
   after.data[0] = 1
   after.data[4 * 65] = 1
   after.data[4 * 129] = 1
-  const counts = highlightChanges(pixels(65, 2), after, [{ x: 0, y: 64, width: 1, height: 1 }], 63, cells, 65)
+  const counts = highlightChanges(pixels(65, 2), after, { regions: [{ x: 0, y: 64, width: 1, height: 1 }] }, 63, cells, 65)
   assert.deepEqual(counts, { changed: 2, total: 129 })
   assert.equal(cells[62 * 64], 1)
   assert.equal(cells[4095], 1)
@@ -63,9 +99,9 @@ test('visual history maps changed pixels across partial strips and omits ignored
 })
 
 test('ignoring every pixel has no visual verdict even at the maximum threshold', () => {
-  const counts = highlightChanges(pixels(3, 2), pixels(3, 2), [
+  const counts = highlightChanges(pixels(3, 2), pixels(3, 2), { regions: [
     { x: 0, y: 0, width: 3, height: 1 }, { x: 0, y: 1, width: 3, height: 1 },
-  ])
+  ] })
   assert.deepEqual(counts, { changed: 0, total: 0 })
   assert.equal(visualVerdict(counts, '100'), undefined)
 })
@@ -161,8 +197,9 @@ test('strips include the last partial row and cancellation stops subsequent writ
   assert.deepEqual(writes, [[0, 512, 0], [512, 1, 235]])
   assert.deepEqual(closed.sort(), [1, 2])
   const masked = await renderDifference(canvas, [1], [2], width, height, controller.signal,
-    [{ x: 0, y: 511, width: 2, height: 2 }])
-  assert.deepEqual(masked, { changed: 0, total: width * height - 4 })
+    { regions: [{ x: 0, y: 511, width: 2, height: 2 }],
+      critical: [{ name: 'Edge', threshold: '0', x: 1, y: 510, width: 3, height: 3 }] })
+  assert.deepEqual(masked, { changed: 0, total: width * height - 4, local: [{ changed: 0, total: 7 }] })
   assert.deepEqual(writes.at(-1), [512, 1, 48])
   closed.length = 0
   canvas.putImageData = () => {

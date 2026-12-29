@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { AutomationContext, ErrorCode } from './protocol'
 import type { ComparisonFrame, FrameMetadata } from './frames'
-import type { Workflow, WorkflowReport } from './workflow'
+import type { Point, Workflow, WorkflowReport } from './workflow'
 import type { LayoutCommand, LayoutPage } from './layoutComparison'
 import type { PhonePlatform } from './phone'
 import type { BaselineCommand, BaselineEntry, BaselineImage } from './checkpointBaseline'
@@ -111,6 +111,7 @@ export type WorkflowCommand =
   | { command: 'preview-report' | 'save-report'; runId: number }
   | { command: 'status' | 'list' | 'finish' | 'discard' | 'cancel' }
   | { command: 'record'; device: string; capacity?: number }
+  | { command: 'tap-orientations'; devices: string[] }
   | ({ command: 'save'; replace?: boolean } & SavedWorkflow)
   | { command: 'delete'; name: string; folder?: string }
   | { command: 'edit-script'; name: string; folder: string; newName: string; destination: string }
@@ -124,6 +125,7 @@ export type WorkflowCommand =
       groupConnections?: string[]
       script: Workflow
       parallelism: number
+      requireAssertions?: boolean
       captureFailures?: boolean
       performance?: WorkflowSelection[]
       checkpoint?: number
@@ -154,6 +156,7 @@ export interface TapSuggestion {
   role: string
 }
 export interface WorkflowResponse {
+  orientations?: (NonNullable<Point['orientation']> | null)[]
   comparison?: LayoutPage[]
   performance?: WorkflowTimeline[]
   review?: ReviewPreview

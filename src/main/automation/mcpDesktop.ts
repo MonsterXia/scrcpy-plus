@@ -138,6 +138,7 @@ export function initMcpDesktop(
     recorder: mirrorRecording,
     readCheckpoint: (id, context) => controller.checkpoint(id, context),
     recordingSource,
+    orientation: device => controller.mirrorOrientation(device),
     canRecord: (device) => controller.sessions.canRecord(device),
     store: new JsonFileStore(getUserDataPath('data/phone-workflows.json')),
     historyStore: new JsonFileStore(getUserDataPath('data/phone-workflow-history.json')),

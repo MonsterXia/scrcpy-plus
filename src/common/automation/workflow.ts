@@ -48,6 +48,7 @@ export interface WorkflowRun {
   variables: Record<string, string>
   variablesByDevice?: ReadonlyMap<string, Record<string, string>>
   parallelism: number
+  requireAssertions?: boolean
   image: boolean
 }
 export interface StepReport {
@@ -268,7 +269,8 @@ export function parseRun(
 ): WorkflowRun {
   const parsed = parseWorkflow(script, allow)
   const devices = parseDevices(params.devices)
-  const { parallelism = maxParallel, image = false, variables = {} } = params
+  const { parallelism = maxParallel, image = false, variables = {}, requireAssertions = false } = params
+  if (typeof requireAssertions !== 'boolean') invalid('Expected a boolean for requireAssertions')
   const names = variableNames(parsed.steps)
   const bindings = variableBindings(names, devices, variables, params.variableRows)
   if (
@@ -284,6 +286,7 @@ export function parseRun(
     devices,
     parallelism,
     image,
+    ...(requireAssertions && { requireAssertions }),
     ...bindings,
   }
 }

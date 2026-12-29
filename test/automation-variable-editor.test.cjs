@@ -68,6 +68,41 @@ const row = '[data-variable-row="0"] [data-row-variable="query"]'
 const rows = '[data-action="flow-rows"]'
 const run = '[data-action="flow-run"]'
 
+test('a coordinate preflight cannot outlive a connection or bypass retry confirmation', async t => {
+  const { render, devices, find, click, fill, calls, writes } = await editor(t)
+  const keep = '[data-action="flow-risk-run"]'
+  await click('[data-action="flow-json"]')
+  await fill('[data-flow="json"]', JSON.stringify({ version: 1, steps: [
+    { action: 'type', variable: 'query' },
+    { action: 'assert_app', name: 'org.example' },
+    { action: 'tap', orientation: 'landscape', x: 0.2, y: 0.3 },
+  ] }))
+  await click('[data-action="flow-apply"]')
+  await fill(shared, 'first')
+  await click(run)
+  assert.ok(find('[data-tap-risk="3"] p'))
+  assert.equal(find('[data-risk-conflict]'), null)
+  await render(true, [{ ...devices[0], androidAttachment: 2 }, devices[1]])
+  await render(true)
+  assert.equal(find(keep), null)
+  assert.deepEqual(calls, [])
+  await fill(shared, 'second')
+  await click(run)
+  assert.deepEqual(writes, [])
+  await click(keep)
+  assert.equal(writes.length, 2)
+  await click('[data-retry-device="android:first"]')
+  await fill('[data-bindings="retry"] [data-variable="query"]', 'third')
+  await click('[data-flow="confirm-retry"]')
+  const retry = '[data-action="flow-retry"]'
+  await click(retry)
+  await click('[data-action="flow-risk-cancel"]')
+  assert.equal(writes.length, 2)
+  await click(retry)
+  await click(keep)
+  assert.deepEqual(writes.slice(2), [[keys[0], 'third']])
+})
+
 test('a fresh single group may precede the first selection but cannot follow a device change', async t => {
   const { find, click, fill, calls, writes } = await editor(t)
   await click('[data-action="flow-select"]')

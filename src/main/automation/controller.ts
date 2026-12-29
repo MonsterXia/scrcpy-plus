@@ -8,6 +8,7 @@ import { DisplayChangedBeforeInput } from '../lib/devices/media'
 import { AutomationSessions } from './sessions'
 import { clientRole, type ClientIdentity } from '../../automation/clientIdentity'
 import { mirrorRecording } from './mirrorRecording'
+import { orientationOf } from '../../common/automation/recording'
 import { FrameLedger } from './frames'
 import type { CaptureOptions } from './frames'
 import { AutomationFrameBridge } from './frameBridge'
@@ -307,16 +308,28 @@ export class AutomationController {
       return { metadata, png: png! }
     }
   }
+  private paintedMirror(key: string) {
+    const id = this.sessions.forDevice(key)
+    if (!id || !this.sessions.canRecord(key)) return
+    const source = this.sources.get(id)
+    const display = this.frames.display(id)
+    if (!source || source.window.isDestroyed() || !display ||
+        this.sessions.get(id).state !== 'running' || !currentDisplay(source, display)) return
+    return { source, display, id }
+  }
+  // Only consult the existing GUI frame ledger. Never open or capture a device.
+  mirrorOrientation(key: string) {
+    const mirror = this.paintedMirror(key)
+    if (mirror) return orientationOf(mirror.display.width, mirror.display.height)
+  }
   // Pin the running GUI document, transport and painted geometry. A reconnect
   // or a rotation that returns to the original dimensions still changes identity.
   recordingDisplay(key: string) {
-    const id = this.sessions.forDevice(key)
-    if (!id || !this.sessions.canRecord(key) || this.queue.busy(key)) return
-    const source = this.sources.get(id)
-    const display = this.frames.display(id)
-    if (!source || !display || this.sessions.get(id).state !== 'running') return
+    const mirror = this.paintedMirror(key)
+    if (!mirror || this.queue.busy(key)) return
+    const { source, display, id } = mirror
     const presentation = this.presentations.get(id)
-    if ((source.target.platform !== 'harmony' && source.target.platform !== 'android') || !currentDisplay(source, display)) return
+    if (source.target.platform !== 'harmony' && source.target.platform !== 'android') return
     return {
       target: source.target,
       width: display.width, height: display.height, rotation: display.rotation, geometryEpoch: display.geometryEpoch,

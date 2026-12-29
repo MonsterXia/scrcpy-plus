@@ -161,13 +161,16 @@ export const CheckpointBaselines = observer(function CheckpointBaselines({ check
         </section>}
       </div>
       {match === 'compatible' ? saved && current && checkpoint && <div inert={writing} data-baseline-match={match} title={t('baselineCompatible')}>
-        <VisualCheck saved={saved} current={current.png} runId={checkpoint.runId} frame={Number(frame)} />
+        <VisualCheck key={[checkpoint.runId, checkpoint.index, frame, saved.id].join(':')}
+          saved={saved} current={current.png} runId={checkpoint.runId} frame={Number(frame)} />
       </div> : match && row?.shot.status !== 'platform' && <p role="status" data-visual-verdict="unavailable"
         data-baseline-match={match}>{reasons[match]()}</p>}
       {full && <p>{t('baselineLimit', { count: baselineLimit })}</p>}
       <div className={Style.actions}>
         {saved && <button type="button" data-action="baseline-regions" disabled={pending}
-          onClick={() => setEditing(true)}>{t('regionTitle', { count: saved.info.regions?.length ?? 0 })}</button>}
+          onClick={() => setEditing(true)}>{t('regionTitle', {
+            ignored: saved.info.regions?.length ?? 0, critical: saved.info.critical?.length ?? 0,
+          })}</button>}
         {current && <>
           <label>{t('baselineNote')}
             <input data-flow="baseline-note" disabled={pending} maxLength={noteLimit} value={note}

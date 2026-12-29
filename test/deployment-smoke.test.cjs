@@ -181,6 +181,14 @@ test('text in an unrelated foreground application cannot pass the smoke test', a
   assert.equal(report.results[0].smoke.reason, 'foreground')
 })
 
+test('strict mode blocks uncovered smoke targets before the first lease', async t => {
+  const { keys, deploy, run, leases } = await setup(t, 2)
+  const { id } = await deploy()
+  const { report } = await run(id, keys, { requireAssertions: true, script: { ...script, steps: [script.steps[2]] } })
+  assert.deepEqual(report.preflight.map(item => item.reason), ['missing-assertion', 'missing-assertion'])
+  assert.deepEqual(leases, [])
+})
+
 test('all platform exclusions stay not applicable, missing builds and uncertain installs never authorize a run', async t => {
   const { keys, state, deploy, run, entries, leases } = await setup(t)
   delete state[1].installed.versionCode

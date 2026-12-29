@@ -98,3 +98,49 @@ test('changing project app discards its APK confirmation and finished rows canno
   ])
   assert.deepEqual(project, original)
 })
+
+test('smoke confirmation respects strict coverage and coordinate review before handoff', async t => {
+  const createRoot = setup()
+  const metadata = { identifier: 'org.example.test', version: '2', versionCode: '20' }
+  const project = { apps: { demo: { android: metadata.identifier } } }
+  const targets = [{ key: 'android:one', name: 'Test', state: 'ready', platform: 'android' }]
+  const steps = [{ action: 'tap', x: 0.5, y: 0.5 }]
+  const calls = []
+  const main = {
+    async projectDeployment({ command }) {
+      const finished = command === 'confirm'
+      return { preview: { id: 'plan', state: finished ? 'finished' : 'preview', rows: [{
+        key: targets[0].key, platform: 'android', user: '0', expected: metadata.identifier, metadata,
+        installed: metadata, status: finished ? 'success' : 'ready',
+      }] } }
+    },
+    async phoneWorkflow({ command }) {
+      assert.equal(command, 'tap-orientations')
+      return { orientations: ['portrait'] }
+    },
+  }
+  const Dialog = load('src/renderer/main/components/devices/DeploymentDialog.tsx', {
+    'common/util': { t: key => key },
+  }, { main, getComputedStyle }).default
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  t.after(() => React.act(async () => root.unmount()))
+  const render = requireAssertions => React.act(async () => root.render(React.createElement(Dialog, {
+    project, targets, script: { version: 1, steps, project }, close() {}, requireAssertions,
+    review: { active: true, targets, steps, name: key => key, suggestions: new WeakMap() },
+    smoke: (id, devices) => calls.push([id, ...devices]),
+  })))
+  const click = selector => React.act(async () => document.querySelector(selector).click())
+  await render(true)
+  await click('[data-choose="android"]')
+  await click('[data-action="deploy-confirm"]')
+  const confirm = '[data-action="deploy-smoke"]'
+  assert.ok(document.querySelector(confirm).disabled)
+  await render(false)
+  await click(confirm)
+  assert.deepEqual(calls, [])
+  await click('[data-action="flow-risk-cancel"]')
+  assert.deepEqual(calls, [])
+  await click(confirm)
+  await click('[data-action="flow-risk-run"]')
+  assert.deepEqual(calls, [['plan', 'android:one']])
+})

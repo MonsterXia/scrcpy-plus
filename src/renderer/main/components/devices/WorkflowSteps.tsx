@@ -23,7 +23,7 @@ function keyNames() {
 function point(x: number, y: number) {
   return Math.round(x * 1000) / 10 + '%, ' + Math.round(y * 1000) / 10 + '%'
 }
-function summary(step: WorkflowStep) {
+export function stepSummary(step: WorkflowStep) {
   if ('control' in step) return t('flowProjectControl', { control: step.control })
   if ('resourceId' in step) return step.resourceId
   if ('text' in step) return step.text
@@ -205,7 +205,7 @@ export const WorkflowSteps = observer(function WorkflowSteps({
               <span className={Style.index}>{index + 1}</span>
               <strong>{labels[step.action]}</strong>
               <span className={Style.value}>
-                {summary(step)}
+                {stepSummary(step)}
                 {step.action === 'tap' && 'x' in step && (
                   <small className={Style.tapHint}>
                     {t(suggestions.has(step) ? 'flowHasSuggestion' : 'flowReviewPoint')}

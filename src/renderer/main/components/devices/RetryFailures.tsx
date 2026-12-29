@@ -9,8 +9,10 @@ import { workflowIdentity } from 'common/automation/workflowRetry'
 import { reason } from 'common/automation/workflowLabels'
 import { useWorkflowBindings, WorkflowVariables, type WorkflowBindings } from './WorkflowVariables'
 import Style from './AutomationPanel.module.scss'
+import { WorkflowRunButton, type TapReview } from './WorkflowRunButton'
 
 interface Props {
+  review: TapReview
   report: WorkflowReport
   runInfo: WorkflowRunInfo
   targets: ITarget[]
@@ -20,6 +22,7 @@ interface Props {
 }
 
 export const RetryFailures = observer(function RetryFailures({
+  review,
   report,
   runInfo,
   targets,
@@ -85,14 +88,9 @@ export const RetryFailures = observer(function RetryFailures({
             />
             {t('flowRetryConfirmed')}
           </label>
-          <button
-            type="button"
-            data-action="flow-retry"
+          <WorkflowRunButton retry review={review} devices={chosen}
             disabled={!chosen.length || !bindings.ready || !confirmed}
-            onClick={() => retry(chosen, bindings.data)}
-          >
-            {t('flowRetrySelected', { count: chosen.length })}
-          </button>
+            run={() => retry(chosen, bindings.data)} />
         </>
       )}
     </fieldset>

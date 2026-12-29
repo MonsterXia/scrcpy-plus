@@ -318,6 +318,8 @@ Android 和鸿蒙只在前台投屏时请求保持亮屏。`devices/android.ts` 
 
 ## Agent 自动化服务与 CLI
 
+桌面 `phoneWorkflow` 的 `run`、MCP 的 `phone_test` 和 `phone_replay` 可在运行参数传 `requireAssertions`，CLI 对应 `workflow run --require-assertions`。这是可选的整批预检，不写入脚本。`common/automation/workflowProject.ts` 的 `workflowRequirements` 供编辑器和 `automation/projectPreflight.ts` 复用，按平台检查映射与业务断言。主进程或独立客户端使用本轮设备清单核对全部目标，缺少适用断言时返回 `missing-assertion`，不申请会话。见[严格断言](../../../../docs/scrcpy-plus/automation/workflows.md#要求每台设备都执行断言)。
+
 桌面「安装项目应用」从 `AutomationPanel.tsx` 冻结所选目标，`DeploymentDialog.tsx` 通过 preload 的 `projectDeployment` 调用 `mcpDesktop.ts` 注册的主窗口 IPC。`src/main/lib/deployment/` 使用 `parseProject`、`mappedApp`、原生选包、受限 ZIP 元数据和一次性预览 ID。Android 上传及安装前复核连接与当前用户。鸿蒙 HAP 在 HDC 安装派发前复核连接代次，并在同一连接回读应用和版本。iPhone 接收用户已签名的 IPA，借助配套的 `native/ios-device/workspace.py` 对指定 Bundle ID 做配对查询，在连接应用服务、AFC 上传及安装派发前核对 USB 连接编号。安装路径和逐台结果只在本次会话使用。详见[项目部署](../../../../docs/scrcpy-plus/automation/deployment.md)。
 
 部署结束后，`DeploymentDialog` 只预选 `smokeEvidence` 核实的设备。主窗口确认 `phoneWorkflow` 的 `run.deploymentId` 后，`ProjectDeployment.takeSmoke` 一次性移交原计划。`deploymentSmoke.ts` 复用工作流执行器，按原连接、系统用户、标识、版本和构建号逐台复查，`WorkflowRetry` 只为当前失败重跑保留同一计划。选择开启历史时，`workflowHistory.ts` 另投影部署序号、平台、版本、应用摘要和逐步状态，排除应用标识、设备标识和输入值。
@@ -372,11 +374,13 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 [步骤性能](../../../../docs/scrcpy-plus/automation/workflows.md#对齐步骤和性能曲线)仅在桌面启用。`WorkflowPerformancePicker` 通过 `androidLab` 预览前台应用并释放预览引用。`phoneWorkflow` 的 `run.performance` 接受用户勾选的设备、连接和进程身份。`desktopWorkflow.ts` 为每次运行创建独立的 `AndroidLab`，由 `workflowPerformance.ts` 按 `workflowRunner.ts` 的步骤起止事件异步采样。`WorkflowPerformance.tsx` 使用响应中的 `performance` 对齐本轮曲线，不通过可复制报告、历史、CLI 或 MCP 传递进程读数。
 
-`checkpointBaselines.ts` 在主进程按脚本内容和步骤编号计算检查点身份，平台来自取图租约。`baseline-save` 只按运行编号和帧序号选取本轮已采集图像，配合 `baseline-list`、`baseline-read`、`baseline-delete` 管理当前配置下的 `data/checkpoint-baselines/`。`checkpoint-discard` 按运行编号释放临时图，重置窗口或开始下一次运行也会清除引用。`baseline-regions` 只接受所选基准的编号、修订标识和最多 16 个原始像素矩形。主进程核对修订标识和边界后连同原图原子写回，更换基准时清空旧规则。渲染进程只对匹配画面排除矩形并集，不改变断言结果或导出内容。`visual-keep` 用本轮检查点和基准修订核对显式留存的视觉结果，`visual-list` 和 `visual-delete` 管理 `data/checkpoint-baselines/visual-history/`。`preview-visual-report` 按所选记录及各自的区域图、说明开关生成离线 HTML，`save-visual-report` 只接受这份预览的临时标识。历史不保留原始截图。
+`checkpointBaselines.ts` 在主进程按脚本内容和步骤编号计算检查点身份，平台来自取图租约。`baseline-save` 只按运行编号和帧序号选取本轮已采集图像，配合 `baseline-list`、`baseline-read`、`baseline-delete` 管理当前配置下的 `data/checkpoint-baselines/`。`checkpoint-discard` 按运行编号释放临时图，重置窗口或开始下一次运行也会清除引用。`baseline-regions` 接受基准编号、修订标识、忽略矩形 `regions` 和可选的必检矩形 `critical`，每类最多 16 个，原图坐标。每个必检矩形另有名称和百分比上限。主进程核对修订、规则和边界后连同原图原子写回，更换基准时清空旧规则。`visualDiff.ts` 只对匹配画面按条带排除忽略矩形并集，分别统计全图和各必检区，不改变运行断言。`visual-keep` 按本轮检查点和基准修订取回规则，校验同序 `local` 计数和有效面积。历史和预览共用 `visualLabels.ts`，离线报告仅随说明导出区域名称、随差异图导出位置。`visual-list` 和 `visual-delete` 管理 `data/checkpoint-baselines/visual-history/`。`preview-visual-report` 按所选记录及各自的区域图、说明开关生成离线 HTML，`save-visual-report` 只接受这份预览的临时标识。历史不保留原始截图。
 
 同一 IPC 的 `history`、`set-history-limit` 和 `clear-history` 由主进程 [workflowHistory.ts](../../../../src/main/automation/workflowHistory.ts) 处理。用户开启后，桌面执行结束时由主进程从本次报告生成摘要，写入独立的 `data/phone-workflow-history.json`。历史编号与运行会话编号分开，只在内存中关联本次可重跑的来源。历史记录不能授权重跑或取图。
 
 USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runtime.ts` 和 `window/nativeMirror.ts` 进入 `lib/devices/ios.ts`。WDA 队列等待和 USB 建连后，发送前同步核对原租约、画面代际及显示版本。已派发的输入在转屏后继续等待回执，只有后续观察可以重试。
+
+桌面回放与失败重跑共用 `WorkflowRunButton.tsx`，按所选平台检查坐标点击。`phoneWorkflow` 的 `tap-orientations` 只接收设备键，由 `AutomationController.mirrorOrientation` 从当前 GUI 投屏帧记录按序返回方向或空值，不发起发现、采集或输入。风险列表用原步骤对象查录制建议，经 `WorkflowTap` 保存后回到可撤销的编辑器。预检结果不授予执行权限，回放仍由 `phoneSteps.ts` 重新校验方向和唯一控件。
 
 自动化坐标校验延伸到派发点：AndroidMirror.input 的内部 expectedGeometry 由 nativeMirrors.inputBackend 绑定原截图尺寸，设备队列执行时再核对，释放不受新几何阻断；Harmony adapter 接受缩放但检查图像方向/比例，并在非释放触摸前有界读取实际尺寸。Android GUI 用已呈现帧的尺寸和几何代际防止旋转时的错位，已开始手势的释放仍能送达。自动化不伪造 GUI sender。
 
