@@ -1,5 +1,6 @@
 .report {
   line-height: 1.5;
+  &[data-reading='true'] { min-block-size: min(400px, 62vh); }
   overflow-wrap: anywhere;
   label { display: flex; align-items: center; gap: 12px; }
   select { padding: 6px 10px; color: inherit; background: var(--workspace-bg); border: 1px solid var(--workspace-line); border-radius: 6px; }
@@ -17,4 +18,17 @@
   dt { font-weight: 600; }
   dd { margin: 0; }
   dd button { margin-top: 6px; white-space: normal; }
+}
+
+.guide {
+  line-height: 1.5;
+  &:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 2px; }
+  p { margin: 6px 0; }
+  ol { padding-inline-start: 22px; margin: 12px 0; }
+  li + li { margin-top: 8px; }
+  [data-privacy] {
+    color: var(--workspace-secondary);
+    padding-top: 12px;
+    border-top: 1px solid var(--workspace-line);
+  }
 }
