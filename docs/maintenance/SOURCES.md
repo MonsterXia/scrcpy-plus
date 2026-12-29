@@ -1,5 +1,23 @@
 # 维护来源记录
 
+## 部署回归、录制与视觉检查
+
+2026-12-30，以下十张工单和一项模拟窗口修复已合入主干。独立审查列用提交前八位链接至对应的审查记录。CI 列列出该提交的应用测试通过数和跳过数，各行不能累加。整合验证及未测范围见[维护记录](../../RUNBOOK.md#部署回归录制与视觉检查2026-12-30)。
+
+| 工单 | 验证入口 | PR | 独立审查 | CI 通过 / 跳过 |
+| --- | --- | --- | --- | --- |
+| [#618](https://github.com/MonsterXia/scrcpy-plus/issues/618) | [部署后复核版本和连接，再执行冒烟测试](../../test/deployment-smoke.test.cjs) | [#693](https://github.com/MonsterXia/scrcpy-plus/pull/693) | [`5ea3a7fd`](https://github.com/MonsterXia/scrcpy-plus/pull/693#issuecomment-8191608780) | [4,385 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52557889042/job/162618931390) |
+| [#619](https://github.com/MonsterXia/scrcpy-plus/issues/619) | [按步骤比较两个已核实版本的运行结果](../../test/automation-version-comparison.test.cjs) | [#698](https://github.com/MonsterXia/scrcpy-plus/pull/698) | [`a3bb68cc`](https://github.com/MonsterXia/scrcpy-plus/pull/698#issuecomment-8192179778) | [4,409 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52561748745/job/162630641579) |
+| [#620](https://github.com/MonsterXia/scrcpy-plus/issues/620) | [严格模式按设备预检业务断言](../../test/automation-workflow-platform.test.cjs) | [#692](https://github.com/MonsterXia/scrcpy-plus/pull/692) | [`f9786ef6`](https://github.com/MonsterXia/scrcpy-plus/pull/692#issuecomment-8191054975) | [4,369 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52554723605/job/162606757961) |
+| [#621](https://github.com/MonsterXia/scrcpy-plus/issues/621) | [回放前检查坐标点击风险](../../test/fixtures/automation-electron/coordinate-risk.cjs) | [#689](https://github.com/MonsterXia/scrcpy-plus/pull/689) | [`6e031954`](https://github.com/MonsterXia/scrcpy-plus/pull/689#issuecomment-8190806220) | [4,362 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52552988431/job/162600090317) |
+| [#622](https://github.com/MonsterXia/scrcpy-plus/issues/622) | [录制结束后预览、改写和拒绝下一页断言建议](../../test/fixtures/automation-electron/assertion-suggestions.cjs) | [#695](https://github.com/MonsterXia/scrcpy-plus/pull/695) | [`0e5de042`](https://github.com/MonsterXia/scrcpy-plus/pull/695#issuecomment-8192613452) | [4,445 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52564665321/job/162642065991) |
+| [#623](https://github.com/MonsterXia/scrcpy-plus/issues/623) | [等待唯一的可点击控件](../../test/automation-wait-clickable-format.test.cjs) | [#690](https://github.com/MonsterXia/scrcpy-plus/pull/690) | [`b4ad10b8`](https://github.com/MonsterXia/scrcpy-plus/pull/690#issuecomment-8191458465) | [4,388 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52556869866/job/162613681434) |
+| [#624](https://github.com/MonsterXia/scrcpy-plus/issues/624) | [确认加载文字或遮罩已消失](../../test/automation-wait-safety.test.cjs) | [#697](https://github.com/MonsterXia/scrcpy-plus/pull/697) | [`63fb994b`](https://github.com/MonsterXia/scrcpy-plus/pull/697#issuecomment-8192185727) | [4,420 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52561536720/job/162631169739) |
+| [#625](https://github.com/MonsterXia/scrcpy-plus/issues/625) | [一次回放逐步取图和切换检查点](../../test/fixtures/automation-electron/multi-checkpoint.cjs) | [#696](https://github.com/MonsterXia/scrcpy-plus/pull/696) | [`0b2996aa`](https://github.com/MonsterXia/scrcpy-plus/pull/696#issuecomment-8192242603) | [4,415 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52560897894/job/162627706378) |
+| [#626](https://github.com/MonsterXia/scrcpy-plus/issues/626) | [单独检查关键区域的像素变化](../../test/automation-visual-diff.test.cjs) | [#691](https://github.com/MonsterXia/scrcpy-plus/pull/691) | [`079ac04d`](https://github.com/MonsterXia/scrcpy-plus/pull/691#issuecomment-8190892517) | [4,363 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52553594085/job/162602181085) |
+| [#627](https://github.com/MonsterXia/scrcpy-plus/issues/627) | [按 RGB 容差比较并保留原始计数](../../test/automation-visual-history.test.cjs) | [#694](https://github.com/MonsterXia/scrcpy-plus/pull/694) | [`14c7e260`](https://github.com/MonsterXia/scrcpy-plus/pull/694#issuecomment-8191519207) | [4,377 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52556291679/job/162611680054) |
+| 窗口样式 | [模拟投屏、键盘焦点与双语检查](../../test/fixtures/automation-electron/mirror-window.cjs) | [#699](https://github.com/MonsterXia/scrcpy-plus/pull/699) | [`2d1fb83e`](https://github.com/MonsterXia/scrcpy-plus/pull/699#issuecomment-8193032276) | [4,445 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52566861502/job/162650151396) |
+
 ## 投屏断连、输入与安装版升级验收
 
 2026-12-29，以下 8 个 PR 已合入主干。独立审查列显示送审提交的前 8 位，链接指向复核结论。CI 列列出对应 PR 的应用测试通过数和跳过数。各次检查针对不同提交，不能累加。文档 PR #613 只运行文档检查。主干回归和仍待真机或发行环境验收的项目见[维护记录](../../RUNBOOK.md#投屏断连输入与安装版升级验收2026-12-29)。
