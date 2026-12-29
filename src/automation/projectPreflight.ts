@@ -3,7 +3,7 @@ import { appliesTo, iosKeyCodes, type PhonePlatform } from '../common/automation
 import { checkContext, isRecord, type AutomationContext } from '../common/automation/protocol'
 import type { WorkflowRun } from '../common/automation/workflow'
 import { bindWorkflowTarget } from '../common/automation/workflowRetry'
-import { mappedControl, missingMappings, type ProjectIssue } from '../common/automation/workflowProject'
+import { mappedControl, workflowRequirements, type ProjectIssue } from '../common/automation/workflowProject'
 import { malformed, type PhoneRequest, type WorkflowTarget } from './phoneSession'
 
 function supported({ script, image }: WorkflowRun, platform: PhonePlatform, capabilities: unknown) {
@@ -70,8 +70,7 @@ export async function preflightProject(
       issues.push({ device, reason: 'unsupported' })
       continue
     }
-    for (const key of missingMappings(run.script, platform))
-      issues.push({ device, reason: 'missing-app', key })
+    issues.push(...workflowRequirements(run.script, device, platform, run.requireAssertions))
     targets.set(device, { platform, binding })
   }
   return { targets, issues }

@@ -640,6 +640,8 @@
   "flowRowDeviceError": "Assign each connected device to exactly one row.",
   "flowRowValueError": "Fill in every required cell or set a shared default.",
   "flowParallel": "Parallel devices",
+  "flowRequireAssertions": "Require an assertion on every device",
+  "flowMissingAssertion": "{{device}} needs a text or foreground app assertion that applies to its platform.",
   "flowRun": "Run / Replay",
   "flowCancel": "Stop run",
   "flowCancelling": "Stopping…",

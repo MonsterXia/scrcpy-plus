@@ -293,7 +293,7 @@ export class DesktopWorkflow {
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets',
+          fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets', 'requireAssertions',
             'parallelism', 'captureFailures', 'checkpoint', 'retryOf', 'groupConnections', 'performance')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status || this.comparison.busy) throw new AutomationFault('BUSY', 'Busy')

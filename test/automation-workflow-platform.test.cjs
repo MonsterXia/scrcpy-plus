@@ -7,7 +7,8 @@ const path = require('node:path')
 const load = require('./helpers/load-automation.cjs')
 const fixture = require('./helpers/workflow-fixture.cjs')
 const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
-const { PhoneAutomation } = load('src/mcp/workflowTools.ts')
+const { PhoneAutomation, automationTools } = load('src/mcp/workflowTools.ts')
+const { deviceCapabilities } = load('src/common/automation/capabilities.ts')
 const { parseWorkflow, stepSchema } = load('src/common/automation/workflow.ts')
 const { workflowVerdict, skippedAssertions } = load('src/common/automation/workflowVerdict.ts')
 
@@ -29,6 +30,8 @@ function setup(t, allow = ['view'], onRequest) {
     key, name: key, platform: platforms[i], state: 'ready', transport: 'usb',
     connectionId: key.split(':').at(-1), androidAttachment: 1, connectionGeneration: 1,
   }))
+  const enabled = new Set(['sessions.start', 'layout.dump', 'apps.top', 'input.key', 'screen.capture'])
+  for (const item of inventory) item.capabilities = deviceCapabilities(item, enabled)
   let failing = harmony
   const call = async (op, params) => {
     const key = params.device ?? params.session ?? params.lease
@@ -74,7 +77,7 @@ function setup(t, allow = ['view'], onRequest) {
     observe: device => connection.run('phone_observe', { device, image: false }, 60000, signal),
     preview: runId => desktop.handle({ command: 'preview-report', runId }),
     mcp: (name, fields) => connection.run(name, { devices, parallelism: 1, ...fields }, 60000, signal),
-    async cli(keys, content, output) {
+    async cli(keys, content, output, flags = []) {
       const { runCli } = load('src/cli/index.ts', { '../automation/phoneClient': { phoneClient: () => call } })
       const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'plus-platform-'))
       t.after(() => fs.rm(dir, { recursive: true, force: true }))
@@ -82,7 +85,7 @@ function setup(t, allow = ['view'], onRequest) {
       let stdout = ''
       const code = await runCli([
         'workflow', 'run', '--file', '-', '--json', '--junit', file, '--parallelism', '1',
-        ...keys.flatMap(key => ['--device', key]),
+        ...keys.flatMap(key => ['--device', key]), ...flags,
       ], { signal, stdin: [JSON.stringify(content)], stdout: s => { stdout += s }, stderr: assert.fail })
       assert.equal(code, output)
       return { report: JSON.parse(stdout).data, xml: await fs.readFile(file, 'utf8') }
@@ -189,6 +192,109 @@ test('no applicable steps are distinct from a pass or a failed assertion, and ne
   assert.match(failedCleanup, /errors="1"/)
   assert.match(failedCleanup, /CLEANUP_FAILED/)
   assert.doesNotMatch(failedCleanup, /<skipped/)
+})
+
+test('requiring assertions blocks the entire selection before any input or lease, including queued devices', async t => {
+  const f = setup(t, ['view', 'input'])
+  const selected = [android, ios]
+  const input = { action: 'home', platform: 'android' }
+  const content = { version: 1, steps: [input, steps[0], steps[1]] }
+  const options = { devices: selected, requireAssertions: true }
+  const desk = await f.desktop({ ...options, script: content })
+  const { report, xml } = await f.cli(selected, content, 1, ['--require-assertions'])
+  for (const result of [
+    desk.report, report,
+    await f.mcp('phone_test', { ...options, steps: content.steps }),
+    await f.mcp('phone_replay', { ...options, recording: content }),
+  ]) {
+    assert.deepEqual(result.preflight, [{ device: ios, reason: 'missing-assertion' }])
+    assert.equal(result.passed, false)
+    assert.equal(result.succeeded, 0)
+    assert.deepEqual(result.results.map(r => [r.device, r.passed, r.skipped, r.steps]),
+      selected.map(key => [key, false, 3, []]))
+  }
+  assert.deepEqual(desk.runInfo.eligible, [])
+  assert.equal(f.history().entries[0].unrun, 2)
+  assert.deepEqual(f.calls.map(([op]) => op), Array(4).fill('devices.list'))
+  assert.match(xml, /errors="2"/)
+  assert.match(xml, /name="Device 1"[^>]*><error type="PREFLIGHT_FAILED"/)
+  assert.match(xml, /name="Device 2"[^>]*><error type="NO_APPLICABLE_ASSERTIONS"/)
+  assert.doesNotMatch(xml, /private|0123456789abcdef|org\.|<skipped|<failure/)
+})
+
+test('strict coverage is platform-specific, excludes waits and observations, and lists every unchecked target', async t => {
+  const f = setup(t)
+  for (const list of [
+    [steps[0]], [steps[0], { action: 'wait', text: 'OK' }, { action: 'observe' }],
+    [steps[0], { action: 'assert_not_text', text: 'Error', platform: 'android' }],
+  ]) {
+    const report = await f.mcp('phone_test', { steps: list, requireAssertions: true })
+    assert.deepEqual(report.preflight, [harmony, ios].map(device => ({ device, reason: 'missing-assertion' })))
+  }
+  const pause = { version: 1, steps: [steps[1]] }
+  const rejected = await f.cli(devices, pause, 1, ['--require-assertions'])
+  assert.deepEqual(rejected.report.preflight.map(issue => issue.device), devices)
+  assert.ok(f.calls.every(([op]) => op === 'devices.list'))
+  assert.equal((await f.desktop({ script: pause, requireAssertions: false })).report.passed, true)
+  assert.equal((await f.cli(devices, pause, 0)).report.passed, true)
+})
+
+test('strict runs still execute applicable assertions and preserve failures on each client', async t => {
+  const f = setup(t)
+  const options = { requireAssertions: true }
+  mixed((await f.desktop(options)).report)
+  mixed(await f.mcp('phone_test', { ...options, steps }))
+  const failed = await f.cli(devices, script, 1, ['--require-assertions'])
+  mixed(failed.report)
+  assert.match(failed.xml, /<failure type="ASSERTION_FAILED"/)
+  f.fix()
+  const green = await f.cli(devices, script, 0, ['--require-assertions'])
+  assert.match(green.xml, /failures="0" errors="0" skipped="0"/)
+  for (const result of [
+    green.report, (await f.desktop(options)).report,
+    await f.mcp('phone_replay', { ...options, recording: { version: 1, steps: [check] } }),
+  ]) {
+    assert.equal(result.passed, true)
+    assert.equal(result.succeeded, 3)
+    assert.ok(result.results.every(row => row.steps.some(s => s.action === 'assert_app' && s.ok)))
+  }
+})
+
+test('strict mode is an explicit boolean for runs only and never alters the script', async t => {
+  const f = setup(t)
+  const tools = automationTools({ allow: ['view'], platforms })
+  for (const name of ['phone_test', 'phone_replay'])
+    assert.equal(tools[name].parameters.requireAssertions.type, 'boolean')
+  assert.equal(tools.phone_parallel.parameters.requireAssertions, undefined)
+  await assert.rejects(f.mcp('phone_parallel', { step: check, requireAssertions: true }), { code: 'INVALID_ARGUMENT' })
+  for (const requireAssertions of [1, 'false', null]) {
+    assert.equal((await f.desktop({ requireAssertions })).error, 'INVALID_ARGUMENT')
+    await assert.rejects(f.mcp('phone_test', { steps, requireAssertions }), { code: 'INVALID_ARGUMENT' })
+  }
+  assert.throws(() => parseWorkflow({ ...script, requireAssertions: true }), { code: 'INVALID_ARGUMENT' })
+  assert.deepEqual(f.calls, [])
+})
+
+test('strict checks still enforce supported operations, project mappings and the preflight attachment', async t => {
+  const f = setup(t)
+  f.inventory[2].capabilities['apps.top'].available = false
+  const projection = { project: { apps: { demo: { android: 'org.private' } } },
+    steps: [{ action: 'assert_app', app: 'demo' }], requireAssertions: true }
+  const blocked = await f.mcp('phone_test', projection)
+  assert.deepEqual(blocked.preflight, [
+    { device: harmony, reason: 'missing-app', key: 'demo' }, { device: ios, reason: 'unsupported' },
+  ])
+  assert.ok(f.calls.every(([op]) => op === 'devices.list'))
+  let reads = 0
+  const changed = setup(t, ['view', 'input'], (op, inventory) => {
+    if (op === 'devices.list' && ++reads === 2) inventory[0].androidAttachment++
+  })
+  const report = await changed.mcp('phone_test', {
+    devices: [android], steps: [{ action: 'home' }, check], requireAssertions: true,
+  })
+  assert.equal(report.passed, false)
+  assert.equal(report.results[0].steps[0].code, 'NOT_FOUND')
+  assert.ok(changed.calls.every(([op]) => op === 'devices.list'))
 })
 
 test('an unauthorized target is a permission error even when the first step targets another platform', async t => {

@@ -11,10 +11,12 @@ import { DesktopWorkflow } from '../../../src/main/automation/desktopWorkflow'
 import JsonFileStore from '../../../src/main/lib/JsonFileStore'
 import { saveWorkflowReport } from '../../../src/main/automation/saveWorkflowReport'
 import { mirrorRecording } from '../../../src/main/automation/mirrorRecording'
+import { deviceCapabilities } from '../../../src/common/automation/capabilities'
 import type { ITarget, NativeMirrorInput } from '../../../src/common/types'
 
 export function simulate(inventory: ITarget[], audit: { commands: string[][] }, scratch: string) {
   const devices = inventory.filter((d) => d.state === 'ready')
+  const enabled = new Set(['sessions.start', 'layout.dump', 'screen.capture', 'apps.top', 'input.tap', 'input.text'])
   for (const device of devices) {
     device.connectionId = device.key.slice(device.key.indexOf(':') + 1)
     if (device.platform === 'android') device.androidAttachment = 1
@@ -95,7 +97,9 @@ export function simulate(inventory: ITarget[], audit: { commands: string[][] }, 
     store: new JsonFileStore(path.join(scratch, 'profile', 'data', 'phone-workflows.json')),
     call: async (op, params, c) => {
       c.signal.throwIfAborted()
-      if (op === 'devices.list') return { devices, errors: [] }
+      if (op === 'devices.list') return {
+        devices: devices.map(d => ({ ...d, capabilities: deviceCapabilities(d, enabled) })), errors: [],
+      }
       const device = devices.find((d) => d.key === (params.device ?? params.session ?? params.lease))
       if (!device) throw Error('Unexpected device')
       const { key, platform } = device

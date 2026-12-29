@@ -144,6 +144,23 @@ Windows x64 上四个入口均使用同一份 [SP Check 项目](sp-check-project
 
 报告中的 `steps` 保留实际尝试的步骤，`platformSkips` 按原编号列出因平台跳过的步骤、所需平台和原因 `platform-mismatch`。`skipped` 包括平台跳过和失败后未执行的步骤。设备没有适用步骤时，报告返回 `noApplicableSteps: true` 和 `passed: false`，不创建投屏会话，不能作为失败设备重跑，CLI 退出码为 1。
 
+## 要求每台设备都执行断言
+
+在自动化面板勾选「每台设备都须执行断言」。桌面会列出缺少适用断言的设备，补齐检查或移除对应设备后才能运行。此选项默认关闭，只控制本次面板中的运行和重跑，不写入脚本。
+
+CLI 在 `workflow run` 加上 `--require-assertions`。MCP 的 `phone_test` 和 `phone_replay` 在工具参数顶层传 `"requireAssertions": true`。三种入口均用最新设备清单在申请会话前检查整批设备。只有适用于该平台的 `assert_text`、`assert_not_text` 和 `assert_app` 算业务断言。暂停、等待、观察和输入均不算。
+
+例如，同时选择 Android 和 iPhone 运行下面的脚本。iPhone 仅适用暂停步骤，因此严格模式下两台都不会开始。添加一条适用于 iOS 的断言，或将原断言改为两端都适用的检查，即可让两台进入执行阶段。实际断言失败仍按设备独立报告。
+
+```json
+{"version":1,"steps":[
+  {"action":"pause","ms":200},
+  {"action":"assert_text","text":"Ready Android","platform":"android"}
+]}
+```
+
+缺少适用断言时，报告的 `preflight` 列出相应设备和 `missing-assertion`，整批 `passed` 为 `false`，CLI 退出码为 1。JUnit 将缺少断言的用例记为 `NO_APPLICABLE_ASSERTIONS` 错误，其余被阻止的用例记为 `PREFLIGHT_FAILED` 错误。关闭该选项时，仍按原规则记录已执行但未验证的设备。离线 `workflow validate` 不读取设备。
+
 ## 导入和导出脚本文件
 
 需要共享多份脚本、单独选择项目映射，或在 Git 中审阅变更时，请用脚本库的[分享项目](project-files.md)。
