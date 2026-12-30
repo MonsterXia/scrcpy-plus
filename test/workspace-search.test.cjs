@@ -75,6 +75,15 @@ test('Ctrl/Cmd+K, empty workspace, keyboard selection and restoration', async t 
   assert.deepEqual(f.calls, ['settings'])
 })
 
+test('test projects are searchable offline without opening a script or loading a phone', async t => {
+  const f = await fixture(t, [], 'zh-CN')
+  await f.key('k', { ctrlKey: true })
+  await f.type(f.names.workspaceProjects)
+  await f.key('ArrowDown')
+  await f.key('Enter')
+  assert.deepEqual(f.calls, ['projects'])
+})
+
 test('the device tools hub is searchable in both locales even without a connected phone', async t => {
   for (const language of ['en-US', 'zh-CN']) {
     const f = await fixture(t, [], language)

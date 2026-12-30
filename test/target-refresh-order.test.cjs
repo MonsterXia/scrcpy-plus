@@ -81,6 +81,17 @@ test('legacy, invalid and unreadable Home settings preserve a saved tool without
   }
 })
 
+test('project and legacy mirror preferences restore independently and do not lease Android tools', async () => {
+  const { isToolPage } = load('src/renderer/main/workspace.ts', {})
+  for (const panel of ['projects', 'devices']) {
+    const f = await fixture({ saved: { panel } })
+    assert.equal(f.store.panel, panel)
+    assert.equal(isToolPage(panel), false)
+    f.store.selectPanel(panel === 'projects' ? 'devices' : 'projects')
+    assert.deepEqual(f.writes, [['main', 'panel', panel === 'projects' ? 'devices' : 'projects']])
+  }
+})
+
 test('startup applies the chosen page once and keeps the home layout independent of later navigation', async () => {
   for (const [start, expected] of [['home', 'home'], ['devices', 'devices'], ['last', 'application']]) {
     const homePreferences = { layout: 'testing', start }

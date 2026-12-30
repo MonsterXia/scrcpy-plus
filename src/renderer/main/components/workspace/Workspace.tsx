@@ -124,6 +124,17 @@ export default observer(function Workspace({
             </svg>
             <span className={Style.navLabel}>{label('home')}</span>
           </button>
+          <button type="button" className={Style.navItem} data-navigation="projects"
+            aria-current={panel === 'projects' ? 'page' : undefined} aria-controls="panel-projects"
+            aria-label={label('projects')} title={label('projects')} onClick={() => store.selectPanel('projects')}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="4" y="4" width="16" height="17" rx="2" />
+              <rect x="8" y="2" width="8" height="5" rx="1" fill="var(--workspace-bg)" />
+              <path d="m8 14 3 3 5-6" />
+            </svg>
+            <span className={Style.navLabel}>{label('projects')}</span>
+          </button>
           <div className={Style.toolEntry} data-active={!!group}>
             <button type="button" className={Style.navItem} data-navigation="tools"
               aria-current={panel === 'tools' ? 'page' : undefined} aria-controls="panel-tools"

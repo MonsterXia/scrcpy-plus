@@ -18,7 +18,7 @@ const script = {
 const dev = { android: 'com.demo.dev.android', harmony: 'com.demo.dev.harmony', ios: 'com.demo.dev.ios' }
 const test = { android: 'com.demo.test.android', harmony: 'com.demo.test.harmony' }
 
-module.exports = async function projectEnvironments({ app, page, targets, act, capture, disk, audit, isolatedCopy }) {
+module.exports = async function projectEnvironments({ app, page, targets, act, capture, disk, audit, isolatedCopy, waitFor }) {
   const panel = page.locator('#panel-devices[aria-hidden="false"]')
   const flow = panel.locator('[data-automation]')
   const button = name => flow.locator('[data-action="flow-' + name + '"]')
@@ -44,6 +44,51 @@ module.exports = async function projectEnvironments({ app, page, targets, act, c
     await act(settings.getByRole('combobox', { name: /^(Theme|主题)$/ }), 'selectOption', theme)
     await page.locator('[data-workspace][data-theme="' + theme + '"]').waitFor()
     await act(page.locator('[data-navigation="devices"]'))
+  }
+
+  async function visitProjects(locale, draft) {
+    const projects = page.locator('#panel-projects[aria-hidden="false"]')
+    const entry = page.locator('[data-navigation="projects"]')
+    const title = locale === 'en' ? 'Test projects' : '测试项目'
+    const input = flow.locator('[data-flow="json"]')
+    const checked = () => page.locator('[data-flow-device]:checked').evaluateAll(rows => rows.map(row => row.dataset.flowDevice))
+    const before = await commands()
+    const devices = await checked()
+    await act(input, 'fill', draft)
+    // Keep the original DOM reference. Recreating the editor could discard an unapplied draft.
+    const original = await input.elementHandle()
+    async function verifyEditor(container, name) {
+      const current = container.locator('[data-flow="json"]')
+      await current.waitFor()
+      assert.equal(await page.locator('[data-automation]').count(), 1)
+      assert.ok(await current.evaluate((node, previous) => node === previous, original))
+      assert.equal(await current.inputValue(), draft)
+      assert.deepEqual(await checked(), devices)
+      await waitFor(async () => (await disk('main')).panel === name, 'saved ' + name + ' panel')
+    }
+    assert.equal(await entry.getAttribute('aria-label'), title)
+    await act(entry, 'press', 'Enter')
+    const heading = projects.getByRole('heading', { name: title, exact: true, level: 1 })
+    await heading.waitFor()
+    await heading.scrollIntoViewIfNeeded()
+    assert.equal(await entry.getAttribute('aria-current'), 'page')
+    await verifyEditor(projects, 'projects')
+    const nav = projects.locator('[data-project-nav]')
+    await nav.scrollIntoViewIfNeeded()
+    assert.ok(await nav.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    assert.deepEqual(await nav.locator('[data-project-link]').evaluateAll(links =>
+      links.map(link => link.dataset.projectLink).sort()), ['data', 'deploy', 'history', 'library', 'project'])
+    assert.equal(await nav.locator('[data-project-link]:enabled').count(), 1)
+    assert.ok(await nav.locator('[data-project-link="history"]').isEnabled())
+    await capture('projects-' + locale)
+    await act(page.locator('[data-navigation="devices"]'), 'press', 'Space')
+    await panel.locator('[data-action="automation"][aria-pressed="true"]').waitFor()
+    await verifyEditor(panel, 'devices')
+    await original.dispose()
+    assert.equal(await panel.locator('[data-project-nav]').count(), 0)
+    assert.deepEqual(await commands(), before)
+    await input.scrollIntoViewIfNeeded()
+    await capture('projects-draft-' + locale)
   }
 
   async function frame() {
@@ -113,8 +158,9 @@ module.exports = async function projectEnvironments({ app, page, targets, act, c
   await (await app.browserWindow(page)).evaluate(win => win.setSize(760, 640))
   await appearance('en-US', 'light')
   await act(panel.locator('[data-action="automation"]'))
+  await act(selected(targets.find(t => t.platform === 'android')), 'check')
   await act(button('json'))
-  await act(flow.locator('[data-flow="json"]'), 'fill', JSON.stringify(script))
+  await visitProjects('en', JSON.stringify(script))
   await act(button('apply'))
   const first = await create('Development', dev, script.project.apps.check, 'en')
   assert.ok(await button('json').isDisabled())
@@ -163,7 +209,12 @@ module.exports = async function projectEnvironments({ app, page, targets, act, c
   await act(apply)
   await dialog.waitFor({ state: 'detached' })
   await act(button('json'))
-  assert.deepEqual(JSON.parse(await flow.locator('[data-flow="json"]').inputValue()), script)
+  const original = await flow.locator('[data-flow="json"]').inputValue()
+  assert.deepEqual(JSON.parse(original), script)
   assert.deepEqual(await commands(), afterTest)
   await capture('environment-base-zh')
+  await visitProjects('zh', JSON.stringify({ ...script, steps: script.steps.slice(0, 2) }))
+  await act(flow.locator('[data-flow="json"]'), 'fill', original)
+  assert.deepEqual(await inventory(), saved)
+  assert.deepEqual(await commands(), afterTest)
 }
