@@ -357,6 +357,97 @@ test('same-name emulators show the instance and open only the selected attachmen
   assert.ok(row(avds[0]))
 })
 
+function emulator(port, attachment) {
+  const connectionId = 'emulator-' + port
+  const key = 'android:emulator:' + connectionId
+  return { ...usb, transport: 'emulator', transientIdentity: true, key, connectionId, androidAttachment: attachment,
+    workflowKey: key + '@' + require('node:crypto').randomUUID() }
+}
+
+test('workflow selection binds local emulators individually, clearing disconnected aliases and their data', async t => {
+  const a = emulator(5554, 1), b = emulator(5556, 2)
+  const phone = { ...usb, key: 'android:usb2', connectionId: 'usb2', androidAttachment: 3 }
+  const { main, query, click, row, calls, store, language } = await render(t, [usb, phone], [
+    a, b, { ...wireless(5555, 4), workflowKey: 'forbidden' },
+    { ...emulator(5558, 5), workflowKey: undefined }, { ...emulator(5560, 6), ambiguousIdentity: true },
+    { ...emulator(5562, 7), state: 'offline' }, emulator(5564, 0), { ...emulator(5566, 9), workflowKey: a.workflowKey },
+  ])
+  const toggle = () => click(query('[data-action=automation]'))
+  const checkbox = device => query('[data-flow-emulator="' + device.connectionId + '"]')
+  const run = () => query('[data-action=flow-run]')
+  const input = () => query('[data-variable=query]')
+  assert.equal(row(a).querySelector('input'), null)
+  await toggle()
+  assert.equal(query('[data-flow=emulators]').querySelectorAll('input').length, 2)
+  assert.equal(query('[data-flow-device^="android:emulator:"]'), null)
+  await click(query('[data-action=flow-select]'))
+  assert.ok(!checkbox(a).checked && !checkbox(b).checked)
+  await click(query('[data-action=flow-select]'))
+  await click(checkbox(a))
+  assert.equal(query('[data-action=flow-record]').disabled, true)
+  await click(query('[data-action=flow-select]'))
+  assert.ok(checkbox(a).checked && !checkbox(b).checked)
+  await click(query('[data-action=flow-select]'))
+  assert.ok(checkbox(a).checked && !checkbox(b).checked)
+  await click(checkbox(b))
+  await click(query('[data-flow-device="android:usb2"]'))
+  await click(query('[data-action=flow-json]'))
+  const script = { version: 1, steps: [{ action: 'type', variable: 'query' }] }
+  await act(async () => {
+    const el = query('[data-flow=json]')
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(el, JSON.stringify(script))
+    el.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  await click(query('[data-action=flow-apply]'))
+  await fill(input(), 'discard on disconnect')
+  assert.equal(run().disabled, false)
+  const fresh = emulator(5554, 8)
+  await act(async () => runInAction(() => store.temporaryAndroid.replace([fresh, b])))
+  assert.equal(checkbox(fresh).checked, false)
+  assert.equal(checkbox(b).checked, true)
+  assert.equal(input().value, '')
+  assert.equal(run().disabled, true)
+  await click(checkbox(fresh))
+  await fill(input(), 'new selection')
+  const requests = []
+  main.phoneWorkflow = async request => {
+    requests.push(request)
+    const results = request.devices.map(device => ({
+      device, source: device === phone.key ? 'device' : 'emulator', platform: 'android',
+      passed: true, elapsedMs: 7, skipped: 0, steps: [{ index: 1, action: 'type', ok: true, elapsedMs: 7 }],
+    }))
+    return { report: { results, passed: true, total: 3, succeeded: 3, elapsedMs: 9 } }
+  }
+  await click(run())
+  assert.equal(requests.length, 1)
+  const keys = [b.workflowKey, phone.key, fresh.workflowKey]
+  assert.deepEqual([...requests[0].devices], keys)
+  assert.deepEqual(Array.from(requests[0].variableTargets, item => JSON.parse(item)[0]), keys)
+  for (const locale of ['zh-CN', 'en-US']) {
+    await act(async () => language.i18n.locale(locale))
+    for (const [source, label] of [['device', 'flowPhysicalDevice'], ['emulator', 'plusEmulator']]) {
+      assert.ok(query('[data-flow=source-preview]').textContent.includes(language.t(label)))
+      assert.ok(query('[data-source=' + source + '] summary').textContent.includes(language.t(label)))
+    }
+    const report = query('[data-flow=report]')
+    assert.match(report.textContent, /emulator-5556/)
+    assert.doesNotMatch(report.textContent, /@/)
+    assert.equal(report.querySelector('[title*="@"]'), null)
+  }
+  let copied
+  Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: {
+    writeText: async value => { copied = value },
+  } })
+  t.after(() => { delete window.navigator.clipboard })
+  await click(query('[data-action=flow-report]'))
+  assert.deepEqual(JSON.parse(copied).results.map(row => row.source), ['emulator', 'device', 'emulator'])
+  assert.doesNotMatch(copied, /android:|emulator-\d+|@|new selection/)
+  await toggle()
+  await toggle()
+  assert.ok(!checkbox(fresh).checked && !checkbox(b).checked)
+  assert.deepEqual(calls, [])
+})
+
 test('wireless rows distinguish ports and transport states in both languages and never enter batch selection', async t => {
   const a = wireless(5555, 1), b = wireless(5556, 2)
   const offline = { ...wireless(5557), state: 'offline' }

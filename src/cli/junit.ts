@@ -42,7 +42,7 @@ export function workflowJUnit(report: WorkflowReport | VisualWorkflowReport) {
   for (const [i, result] of report.results.entries()) {
     const test = doc.createElement('testcase')
     test.setAttribute('classname', 'ScrcpyPlus.workflow')
-    test.setAttribute('name', `Device ${i + 1}`)
+    test.setAttribute('name', `${result.source === 'emulator' ? 'Emulator' : 'Device'} ${i + 1}`)
     test.setAttribute('time', seconds(result.elapsedMs))
     suite.appendChild(test)
     // A successful action alone does not verify a platform whose checks were all skipped.
@@ -101,7 +101,7 @@ function visualJUnit(report: VisualWorkflowReport) {
       const result = row[category]
       const test = doc.createElement('testcase')
       test.setAttribute('classname', 'ScrcpyPlus.' + category)
-      test.setAttribute('name', `Device ${row.ordinal} ${category}`)
+      test.setAttribute('name', `${row.source === 'emulator' ? 'Emulator' : 'Device'} ${row.ordinal} ${category}`)
       test.setAttribute('time', seconds(result.elapsedMs))
       suite.appendChild(test)
       if (result.status !== 'passed') {

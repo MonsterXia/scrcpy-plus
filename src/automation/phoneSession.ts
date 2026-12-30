@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { PhonePlatform } from '../common/automation/phone'
 import { bindWorkflowTarget } from '../common/automation/workflowRetry'
+import { isWorkflowEmulator, workflowEmulatorSerial } from '../common/automation/workflowEmulator'
 import { createPhoneIdentity, type PhoneRole } from './clientIdentity'
 import { AutomationFault, checkContext, invalid, isRecord } from '../common/automation/protocol'
 import type { AutomationContext } from '../common/automation/protocol'
@@ -46,6 +47,8 @@ export class PhoneSession {
       if (!isRecord(item) || typeof item.key !== 'string' || !item.key) malformed()
       const platform = item.platform as PhonePlatform
       if (!this.platforms.includes(platform) || (platform === 'ios' && item.transport !== 'usb')) return []
+      if ((item.transport === 'emulator' || workflowEmulatorSerial(item.key)) &&
+          (this.identity.clientRole !== 'workflow' || !isWorkflowEmulator(item))) return []
       return [
         {
           device: item.key,
@@ -60,11 +63,27 @@ export class PhoneSession {
           .filter((e) => isRecord(e) && this.platforms.includes(e.platform as PhonePlatform))
           .map((e) => e.platform)
       : []
-    return { inventory: result.devices, list: { devices, ...(errors.length ? { discoveryFailed: errors } : {}) } }
+    return {
+      inventory: result.devices,
+      workflowEmulators: result.workflowEmulators,
+      list: { devices, ...(errors.length ? { discoveryFailed: errors } : {}) },
+    }
   }
 
-  async list(c: AutomationContext) {
-    return (await this.discover(c)).list
+  async list(c: AutomationContext, workflowPreview = false) {
+    const { list, workflowEmulators } = await this.discover(c)
+    // Preview only in multi-device mode. Never add these keys to the
+    // interactive list from which a single connected phone can be inferred.
+    if (!workflowPreview || !this.platforms.includes('android') || !Array.isArray(workflowEmulators)) return list
+    const rows = workflowEmulators.filter(isWorkflowEmulator).map(item => ({
+      device: item.key,
+      serial: item.connectionId,
+      source: 'emulator',
+      name: String(item.name || item.model || item.connectionId),
+      platform: item.platform,
+      state: item.state,
+    }))
+    return rows.length ? { ...list, workflowEmulators: rows } : list
   }
 
   async workflowTarget(device: string, c: AutomationContext): Promise<WorkflowTarget> {
@@ -128,7 +147,7 @@ export class PhoneSession {
         'UNAVAILABLE',
         'No phone available. Open Scrcpy Plus, connect and authorize a phone.',
       )
-    if (!selected && (devices.length > 1 || discoveryFailed))
+    if (!selected && (devices.length > 1 || discoveryFailed || workflowEmulatorSerial(devices[0].device)))
       invalid('Call phone_list and pass an explicit device key to phone_observe')
     const target = selected ? devices.find((item) => item.device === selected) : devices[0]
     if (!target)

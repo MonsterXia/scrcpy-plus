@@ -35,6 +35,7 @@ function redact(report: WorkflowReport, script: WorkflowStep[], info: WorkflowRu
       (row, index) =>
         ({
           issueId: info.issueId ?? randomUUID(),
+          source: row.source === 'emulator' || row.source === 'device' ? row.source : undefined,
           missing: info.missingImages?.[index],
           verdict: workflowVerdict(row, script),
           smoke: row.smoke,
@@ -68,7 +69,10 @@ function preview(data: ReturnType<typeof redact>): ReportPreview {
       ...(data.issueId ? [t('reproIssue', { id: data.issueId })] : []),
     ].join(' · '),
     devices: devices.map((row, i) => ({
-      name: t('flowAnonymousDevice', { number: i + 1 }),
+      name: [
+        t('flowAnonymousDevice', { number: i + 1 }),
+        ...(row.source ? [t(row.source === 'emulator' ? 'plusEmulator' : 'flowPhysicalDevice')] : []),
+      ].join(' · '),
       verdict: verdictLabel(row.verdict),
       time: time(row.elapsedMs),
       steps: reportSteps(row).map((step) => ({

@@ -1,3 +1,4 @@
+import { isWorkflowEmulator, selectWorkflowEmulator } from '../../common/automation/workflowEmulator'
 import { temporaryAndroidKey } from '../lib/devices/androidTarget'
 import { iosSetup, inspectContendedIos, offerStalledIos, prepareManagedIos, recoverManagedIos, setIosProvisioningBusy } from '../lib/ios-provisioning'
 import { waitForSetup } from '../lib/ios-provisioning/manager'
@@ -114,8 +115,12 @@ class NativeMirrors {
   constructor() { setIosProvisioningBusy(udid => this.snapshots.has(`ios:${udid}`) || [...this.sessions.values()].some(s => s.target.connectionId === udid && !!s.backend && !['error','disconnected','stopping'].includes(s.info.state))) }
   setAutomationHooks(hooks: AutomationWindowHooks) { this.automationHooks = hooks }
   private attachAutomation(session: Session) {
-    if (session.info.temporaryAndroid || !this.automationHooks) return
-    const { window: win, contents, target, gui, info: { id } } = session
+    if (!this.automationHooks) return
+    // The GUI owns the console row. Only the pinned alias is visible to
+    // workflow sessions. Other temporary targets have no automation hook.
+    const target = session.info.temporaryAndroid ? selectWorkflowEmulator(session.target) : session.target
+    if (!target) return
+    const { window: win, contents, gui, info: { id } } = session
     let cleanupFrame: Electron.WebFrameMain | undefined
     const observer: AutomationWindowObserver = this.automationHooks({
       target, mirrorId: id, window: win, contents, gui,
@@ -336,9 +341,11 @@ class NativeMirrors {
     if (target.platform !== 'android' && !(target.platform === 'ios' && target.transport === 'usb')) {
       throw new Error('Unsupported mirror transport')
     }
+    const workflow = !gui && isWorkflowEmulator(target) ? target : undefined
+    if (workflow) target = { ...workflow, key: temporaryAndroidKey(true, workflow.connectionId) }
     const key = target.key
     const temporaryAndroid = target.platform === 'android' && (target.transport === 'network' || target.transport === 'emulator')
-    if (temporaryAndroid && (!gui || target.state !== 'ready' || target.ambiguousIdentity || !target.connectionId ||
+    if (temporaryAndroid && ((!gui && !workflow) || target.state !== 'ready' || target.ambiguousIdentity || !target.connectionId ||
         key !== temporaryAndroidKey(target.transport === 'emulator', target.connectionId) || !Number.isSafeInteger(target.androidAttachment) ||
         !target.androidAttachment || target.androidAttachment < 0)) throw Error('Temporary Android connection unavailable')
     const existing = [...this.sessions.values()].find(session => session.info.deviceKey === key)
@@ -732,8 +739,9 @@ class NativeMirrors {
     return session.stopping
   }
   inputBackend(key: string, geometry: MirrorDisplay | undefined) {
-    const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)
-    if (!session || session.info.temporaryAndroid || !session.ready || !inUse(session) || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
+    const session = [...this.sessions.values()].find(session => session.info.temporaryAndroid
+      ? selectWorkflowEmulator(session.target)?.key === key : session.info.deviceKey === key)
+    if (!session || !session.ready || !inUse(session) || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
     const backend = session.backend
     return (input: NativeMirrorInput, signal: AbortSignal, onDispatch?: () => void) => {
       validateNativeInput(input)
