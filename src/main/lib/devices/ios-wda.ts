@@ -4,6 +4,7 @@ import { connectIos, currentIosGeneration } from './ios-usbmux'
 
 const MAX_RESPONSE = 48 * 1024 * 1024
 export interface WdaResponse { value: any; sessionId?: string | null }
+export type WdaInputRead = (route: '/element/active' | '/wda/activeAppInfo' | '/rotation', signal: AbortSignal) => Promise<WdaResponse>
 export class WdaRejected extends Error {}
 export class WdaLinkRejected extends Error {}
 export class WdaClient {
@@ -16,8 +17,11 @@ export class WdaClient {
     return generation === this.startupGeneration ? this : new WdaClient(this.udid, generation)
   }
   // One USB socket per request. Neither HTTP redirects nor failed writes are retried.
-  async request(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal, timeoutMs = 10000, onDispatch?: () => void, generation?: number): Promise<WdaResponse> {
+  async request(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal, timeoutMs = 10000,
+    onDispatch?: () => void, generation?: number, preflight?: (read: WdaInputRead) => Promise<void>): Promise<WdaResponse> {
     if (!/^\/[a-zA-Z0-9_/?=.-]*$/.test(path)) throw new Error('Invalid WDA route')
+    const session = preflight && /^\/session\/[a-zA-Z0-9-]+(?=\/)/.exec(path)?.[0]
+    if (preflight && !session) throw new Error('Invalid WDA input session')
     if (this.startupGeneration !== undefined) {
       if (generation !== undefined && generation !== this.startupGeneration) throw new Error('USB connection changed')
       generation = this.startupGeneration
@@ -27,15 +31,20 @@ export class WdaClient {
     // when this command can run, so a slow hierarchy does not disconnect a mirror.
     const work = this.sessionCommands.then(() => {
       signal?.throwIfAborted()
+      // Keep the last input checks and the write in one queue slot. A slow
+      // hierarchy read must not slip in between them or hold up a checked tap.
+      const inspect = preflight && session ? () => preflight((route, caller) =>
+        this.exchange('GET', session + route, undefined, caller, 2000, undefined, generation)) : undefined
       // Once XCTest starts snapshotting, closing its socket does not cancel the
       // device-side work. Let it drain while its caller can leave immediately.
       const hierarchy = method === 'GET' && path.endsWith('/source?format=json')
-      return this.exchange(method, path, body, hierarchy ? undefined : signal, timeoutMs, onDispatch, generation)
+      return this.exchange(method, path, body, hierarchy ? undefined : signal, timeoutMs, onDispatch, generation, inspect)
     })
     this.sessionCommands = work.catch(() => {})
     return waitForSetup(work, signal)
   }
-  private async exchange(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, signal: AbortSignal | undefined, timeoutMs: number, onDispatch?: () => void, generation?: number): Promise<WdaResponse> {
+  private async exchange(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, signal: AbortSignal | undefined,
+    timeoutMs: number, onDispatch?: () => void, generation?: number, inspect?: () => Promise<void>): Promise<WdaResponse> {
     const controller = new AbortController()
     const abort = () => controller.abort(new Error('WDA request cancelled'))
     signal?.addEventListener('abort', abort, { once: true })
@@ -46,6 +55,16 @@ export class WdaClient {
     try {
       socket = await connectIos(this.udid, 8100, controller.signal, generation)
       controller.signal.throwIfAborted()
+      // A switch during USB setup must be visible to the final foreground
+      // check. Until http.request owns this socket, handle disconnects here.
+      if (inspect) {
+        socket.once('error', abort)
+        try {
+          await inspect()
+          controller.signal.throwIfAborted()
+          if (!socket.writable) throw new Error('WDA input disconnected')
+        } finally { socket.off('error', abort) }
+      }
       const connected = socket
       agent.createConnection = () => connected
       const bytes = body === undefined ? undefined : Buffer.from(JSON.stringify(body))
@@ -68,6 +87,20 @@ export class WdaClient {
             try {
               const result = JSON.parse(Buffer.concat(chunks).toString('utf8'))
               if (!result || typeof result !== 'object' || !Object.hasOwn(result, 'value')) throw new Error('Invalid WDA response')
+              // Never keep an element or process arguments in the session
+              // queue. Only the Runner's exact no-match proves no editor.
+              const probe = method === 'GET' && /^\/session\/([a-zA-Z0-9-]+)\/(element\/active|wda\/activeAppInfo)$/.exec(path)
+              if (probe) {
+                if (result.sessionId !== probe[1]) throw new Error('WDA session changed')
+                if (probe[2] === 'element/active') {
+                  if (res.statusCode === 404 && result.value?.error === 'no such element') return resolve({ value: false })
+                  if (res.statusCode === 200) return resolve({ value: true })
+                } else if (res.statusCode === 200 && !result.value?.error) {
+                  const { bundleId, pid } = result.value ?? {}
+                  if (typeof bundleId !== 'string' || typeof pid !== 'number') throw new Error('Invalid WDA active application')
+                  return resolve({ value: { bundleId, pid } })
+                }
+              }
               // FBResponseWithUnknownError has no traceback. Runner exceptions
               // use the same HTTP status and error code but include a traceback.
               if (method === 'POST' && /^\/session\/[\w-]+\/url$/.test(path) &&

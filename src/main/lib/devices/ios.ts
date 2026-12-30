@@ -4,7 +4,7 @@ import { AutomationFault } from '../../../common/automation/protocol'
 import { iosKeyCodes } from '../../../common/automation/phone'
 import { UnsafeInputFault, type InputAction } from '../../automation/input'
 import type { NativeFrame } from './media'
-import { WdaClient, WdaRejected, pngSize } from './ios-wda'
+import { WdaClient, WdaRejected, pngSize, type WdaInputRead } from './ios-wda'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
 import { parseIosLayout } from './ios-layout'
 import type { LinkRequest } from 'common/appLinks'
@@ -13,7 +13,8 @@ import { IosVideo } from './ios-video'
 import { cleanupOwner, ownershipRunner, WdaAllocation, WdaSessionBusy } from './ios-ownership'
 
 export interface IosGeometry { width: number; height: number; rotation: number }
-interface Gesture { geometry: IosGeometry; points: Array<{ x: number; y: number; at: number }> }
+interface MappedInput { app: { name: string; id: string }; signal: AbortSignal; elapsedMs?: number }
+interface Gesture { geometry: IosGeometry; points: Array<{ x: number; y: number; at: number }>; mapped?: MappedInput }
 const same = (a: IosGeometry, b: IosGeometry) => a.width === b.width && a.height === b.height && a.rotation === b.rotation
 const MIN_SWIPE_DURATION_MS = 120
 class CaptureGeometryChanged extends Error {}
@@ -37,6 +38,7 @@ function digitizerPoint({ width, height, rotation }: IosGeometry, point: { x: nu
 
 export class IosMirror {
   readonly client: WdaClient
+  private readonly connectionGeneration?: number
   private readonly fixedPhoneDisplay: boolean
   private sessionId?: string
   private runnerId?: string
@@ -63,9 +65,10 @@ export class IosMirror {
   private state?: (state: string) => void
   constructor(target: ITarget, startup = false) {
     if (target.transport !== 'usb' || !target.connectionId || target.key !== `ios:${target.connectionId}`) throw new Error('Invalid iOS USB target')
-    if (startup && (!Number.isSafeInteger(target.connectionGeneration) || (target.connectionGeneration ?? 0) <= 0))
-      throw new Error('Missing iOS startup connection')
-    this.client = new WdaClient(target.connectionId, startup ? target.connectionGeneration : undefined)
+    const generation = target.connectionGeneration
+    if (Number.isSafeInteger(generation) && (generation ?? 0) > 0) this.connectionGeneration = generation
+    if (startup && !this.connectionGeneration) throw new Error('Missing iOS startup connection')
+    this.client = new WdaClient(target.connectionId, startup ? this.connectionGeneration : undefined)
     this.fixedPhoneDisplay = /^iPhone\d+,\d+$/.test(target.model ?? '')
   }
   start(frame: (frame: NativeFrame) => void, state: (state: string) => void) {
@@ -149,8 +152,8 @@ export class IosMirror {
     if (!this.sessionId) throw new Error('WDA session unavailable')
     return `/session/${this.sessionId}${route}`
   }
-  private async readRotation(signal = this.lifetime.signal): Promise<number> {
-    const rotation = (await this.client.request('GET', this.path('/rotation'), undefined, signal)).value?.z
+  private async readRotation(signal = this.lifetime.signal, read?: WdaInputRead): Promise<number> {
+    const rotation = (await (read ? read('/rotation', signal) : this.client.request('GET', this.path('/rotation'), undefined, signal))).value?.z
     if (![0,90,180,270].includes(rotation)) throw new Error('Invalid iOS screen rotation')
     // A release or the first capture read can see the turn before the PNG.
     // Do not leave earlier keyboard or pointer commands eligible to send.
@@ -337,6 +340,7 @@ export class IosMirror {
   }
   // The shared device queue can hold a command before it reaches this mirror.
   get inputRevision() { return this.inputEpoch }
+  get busyForMapping() { return !!this.gesture || !!this.pending }
   private invalidateInputGeometry() {
     this.gesture = undefined
     this.inputEpoch = undefined
@@ -347,6 +351,31 @@ export class IosMirror {
     const epoch = this.inputEpoch
     return () => {
       if (!epoch || epoch !== this.inputEpoch) throw new StaleIosInput()
+    }
+  }
+  async mappedForeground(signal: AbortSignal): Promise<MappedInput['app']> {
+    return this.readMappedApp(signal, (route, caller) =>
+      this.client.request('GET', this.path(route), undefined, caller, 2000, undefined, this.connectionGeneration))
+  }
+  private async readMappedApp(caller: AbortSignal, read: WdaInputRead, rotation?: number) {
+    const signal = AbortSignal.any([caller, this.lifetime.signal, this.inputLifetime.signal, AbortSignal.timeout(2000)])
+    const guard = this.inputGuard()
+    try {
+      this.check(signal)
+      guard()
+      if (!this.geometry || !this.sessionId || this.unsafe || !this.connectionGeneration) throw new StaleIosInput()
+      if ((await read('/element/active', signal)).value !== false) throw new StaleIosInput()
+      if (rotation !== undefined && await this.readRotation(signal, read) !== rotation) throw new StaleIosInput()
+      const { value } = await read('/wda/activeAppInfo', signal)
+      this.check(signal)
+      guard()
+      const name: unknown = value?.bundleId
+      if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,254}$/i.test(name) ||
+          !Number.isSafeInteger(value.pid) || value.pid < 1) throw new StaleIosInput()
+      return { name, id: String(value.pid) }
+    } catch {
+      // WDA responses may include process arguments, UI data, or error details.
+      throw new Error('iOS foreground unavailable')
     }
   }
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {
@@ -382,22 +411,36 @@ export class IosMirror {
       throw new Error('iOS display changed; capture again')
     }
   }
-  private async write(route: string, body: unknown, signal?: AbortSignal, beforeDispatch?: () => void, generation?: number) {
+  private async write(route: string, body: unknown, signal?: AbortSignal, beforeDispatch?: () => void, generation?: number,
+    preflight?: { signal: AbortSignal; inspect(read: WdaInputRead): Promise<void> }) {
     this.check(signal)
     const duration = route.startsWith('/mobilerun/actions') && Array.isArray(body) ? body.reduce((sum, action) => sum + (Number(action.duration) || 0), 0) : 0
     let dispatched = false
+    let cancel: (() => void) | undefined
     try {
-      await this.client.request('POST', this.path(route), body, signal ? AbortSignal.any([signal, this.lifetime.signal]) : this.lifetime.signal,
+      let requestSignal = signal ? AbortSignal.any([signal, this.lifetime.signal]) : this.lifetime.signal
+      if (preflight) {
+        // Leave the queue immediately on blur, but never cancel a dispatched
+        // write just because its key mapping was stopped during the hold.
+        const waiting = new AbortController()
+        preflight.signal.throwIfAborted()
+        cancel = () => { if (!dispatched) waiting.abort() }
+        preflight.signal.addEventListener('abort', cancel, { once: true })
+        requestSignal = AbortSignal.any([requestSignal, waiting.signal])
+      }
+      await this.client.request('POST', this.path(route), body, requestSignal,
         10000 + Math.min(10000, duration), () => {
           // The WDA queue and USB setup can outlive the original presentation.
           // Once req.end runs, a renderer reset must not discard the reply.
           beforeDispatch?.()
           dispatched = true
-        }, generation)
+        }, generation, preflight?.inspect)
     } catch (error) {
       if (!dispatched || error instanceof WdaRejected) throw error
       this.unsafe = true
       throw new UnsafeInputFault()
+    } finally {
+      if (cancel) preflight?.signal.removeEventListener('abort', cancel)
     }
   }
   private actions(geometry: IosGeometry, points: Array<{ x: number; y: number; at: number }>, releasedAt?: number) {
@@ -425,11 +468,22 @@ export class IosMirror {
     result.push({ type: 'pointerUp' })
     return result
   }
-  input(input: NativeMirrorInput, expected?: { width: number; height: number; rotation?: number }, accepted?: () => void, pasteCurrent?: () => boolean) {
+  input(input: NativeMirrorInput, expected?: { width: number; height: number; rotation?: number }, accepted?: () => void,
+    current?: () => boolean, mapped?: MappedInput) {
     const receivedAt = Date.now(), signal = this.inputLifetime.signal
-    const guard = this.inputGuard()
+    const checkDisplay = this.inputGuard()
+    const guard = () => {
+      checkDisplay()
+      if (mapped && (!this.connectionGeneration || mapped.signal.aborted || !current?.())) throw new StaleIosInput()
+    }
     return this.enqueue(async () => {
-      if (input.type === 'touch' && input.action === 'cancel') { this.gesture = undefined; return }
+      // A late release must not complete another key or a mouse gesture.
+      if (this.gesture?.mapped?.signal.aborted) this.gesture = undefined
+      if (input.type === 'touch' && input.action !== 'down') {
+        if (mapped?.signal !== this.gesture?.mapped?.signal) return
+        if (input.action === 'cancel') { this.gesture = undefined; return }
+      }
+      if (mapped && (input.type !== 'touch' || input.action === 'move')) return
       this.check(signal)
       guard()
       const geometry = this.geometry
@@ -439,17 +493,41 @@ export class IosMirror {
         if (![input.x,input.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1)) throw new Error('Invalid iOS input position')
         if (input.action === 'down') {
           if (this.gesture) throw new Error('iOS gesture already active')
-          this.gesture = { geometry: { ...geometry }, points: [{ x: input.x, y: input.y, at: receivedAt }] }; accepted?.(); return
+          this.gesture = { geometry: { ...geometry }, points: [{ x: input.x, y: input.y, at: receivedAt }],
+            mapped: mapped && { app: { ...mapped.app }, signal: mapped.signal } }
+          accepted?.(); return
         }
         const gesture = this.gesture
         if (!gesture) return
         if (receivedAt - gesture.points[0].at > 10000 || gesture.points.length >= 640) { this.gesture = undefined; throw new Error('iOS gesture too long') }
         const previous = gesture.points[gesture.points.length - 1]
+        let releasedAt = receivedAt
+        if (mapped) {
+          this.validateDisplay(expected, gesture.geometry)
+          if (input.x !== previous.x || input.y !== previous.y || mapped.app.name !== gesture.mapped?.app.name ||
+              mapped.app.id !== gesture.mapped.app.id) throw new StaleIosInput()
+          // Exclude the time spent waiting for the key-up foreground check.
+          if (mapped.elapsedMs !== undefined) {
+            if (!Number.isInteger(mapped.elapsedMs) || mapped.elapsedMs < 1 || mapped.elapsedMs > 9000) throw new StaleIosInput()
+            releasedAt = previous.at + mapped.elapsedMs
+          }
+        }
         if (previous.x !== input.x || previous.y !== input.y) gesture.points.push({ x: input.x, y: input.y, at: receivedAt })
         if (input.action !== 'up') { accepted?.(); return }
         this.gesture = undefined
-        await this.validateTouchGeometry(gesture.geometry, signal, guard)
-        await this.write('/mobilerun/actions?scale=1', this.actions(gesture.geometry, gesture.points, receivedAt), signal, guard)
+        const binding = gesture.mapped
+        const validation = binding ? AbortSignal.any([signal, binding.signal]) : signal
+        await this.validateTouchGeometry(gesture.geometry, validation, guard)
+        await this.write('/mobilerun/actions?scale=1', this.actions(gesture.geometry, gesture.points, releasedAt), signal, guard,
+          binding ? this.connectionGeneration : undefined, binding && {
+            signal: binding.signal,
+            inspect: async read => {
+              guard()
+              const app = await this.readMappedApp(binding.signal, read, gesture.geometry.rotation)
+              if (app.name !== binding.app.name || app.id !== binding.app.id) throw new StaleIosInput()
+              guard()
+            },
+          })
         this.refreshAfterGesture(signal)
       } else if (input.type === 'scroll') {
         await this.validateGeometry(geometry, signal, guard)
@@ -458,13 +536,17 @@ export class IosMirror {
         this.refreshAfterGesture(signal)
       } else if (input.type === 'text') await this.text(input.text, signal, () => {
         guard()
-        if (pasteCurrent && !pasteCurrent()) throw new StaleIosInput()
+        if (current && !current()) throw new StaleIosInput()
       })
       else await this.key(input.keyCode, signal, guard)
       accepted?.()
     }).catch(error => {
       // No GUI pointer was sent. Complete the local release so the shared
       // queue stays usable. A lost acknowledgement must still quarantine it.
+      if (mapped && !(error instanceof UnsafeInputFault)) {
+        if (this.gesture?.mapped?.signal === mapped.signal) this.gesture = undefined
+        return
+      }
       if (!(error instanceof StaleIosInput)) throw error
     })
   }

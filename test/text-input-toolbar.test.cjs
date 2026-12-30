@@ -77,6 +77,7 @@ async function fixture(
     'src/renderer/screencast/components/Toolbar.tsx',
     {
       '../store': store,
+      './MappedKeys': () => null,
       '../../components/ReportTools': () => null,
       '../../components/MirrorPin': load('src/renderer/components/MirrorPin.tsx', {
         'common/util': { t: key => key },

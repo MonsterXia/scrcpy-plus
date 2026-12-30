@@ -80,6 +80,8 @@ export default observer(function App() {
   }, [canType])
   const display = useRef<NativeMirrorInput['display']>(undefined)
   const reportFrame = () => display.current ? canvas.current ?? undefined : undefined
+  const mappingDisplay = () => display.current
+  const pointing = () => touching.current
   const title = info?.target.mirrorTitle || t('screencast')
   useEffect(() => preload.setTitle(title), [title])
   useEffect(() => {
@@ -474,9 +476,11 @@ export default observer(function App() {
       {temporaryAndroid ? <span>{t(info?.temporaryAndroid?.transport === 'emulator' ? 'plusEmulatorReselect' : 'plusWirelessReselect')}</span> : <button className={StatusStyle.retryButton} type="button" onClick={() => void reconnect(true)}>{t('plusReconnectControl')}</button>}
     </div>}
     {android && <Toolbar temporaryAndroid={temporaryAndroid} capture={reportFrame} quality={quality} qualityReset={qualityReset} paints={paints} toggle={toolsToggle}
+      mappingDisplay={mappingDisplay} pointing={pointing}
       preferenceStatus={preferenceStatus} resetting={resetting} resetPreference={resetPreference}
       connected={status === 'running'} onKey={keyCode => send({ type: 'key', keyCode })} />}
     {iosUsb && <Toolbar capture={reportFrame} toggle={toolsToggle} mode={videoMode} busy={videoBusy || resetting}
+      mappingDisplay={mappingDisplay} pointing={pointing}
       preferenceStatus={preferenceStatus} resetting={resetting} resetPreference={resetPreference}
       connected={status === 'running'} onVideo={enabled => {
         setVideoBusy(true)

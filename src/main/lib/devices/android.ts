@@ -909,6 +909,16 @@ export class AndroidMirror {
     return this.lease.adb
   }
   get busyForQuality() { return !!this.activeTouch || !!this.installs.size || !!this.pendingInput }
+  get touching() { return !!this.activeTouch }
+  async mappedAdb(signal: AbortSignal) {
+    const lease = this.lease
+    if (!lease?.verifyAttachment || this.closed || this.usbDisconnected || this.target.ambiguousIdentity)
+      throw new AndroidConnectionChanged()
+    await waitForAndroidOperation(AbortSignal.any([signal, this.lifetime.signal]), lease.verifyAttachment)
+    lease.assertCurrent()
+    if (this.lease !== lease || this.closed || this.usbDisconnected) throw new AndroidConnectionChanged()
+    return lease.adb
+  }
   hasPaintedDisplay(display: MirrorDisplay | undefined) {
     return !!display?.geometryEpoch && display.geometryEpoch === this.lastPainted &&
       this.lastPainted === this.geometryEpoch && display.width === this.width && display.height === this.height &&
@@ -1060,7 +1070,7 @@ export class AndroidMirror {
     return install.finally(() => this.installs.delete(install))
   }
   input(message: NativeMirrorInput, expectedGeometry: MirrorDisplay | undefined,
-    signal?: AbortSignal, onDispatch?: () => void) {
+    signal?: AbortSignal, onDispatch?: () => void, mappedDown?: () => Promise<void>) {
     if (this.closed || !this.client?.controller) return Promise.reject(new Error('Android control unavailable'))
     if (this.temporary && !this.lease?.current()) return Promise.reject(new AndroidConnectionChanged())
     if (this.pendingInput >= 64 && message.type === 'touch' && message.action === 'move') return Promise.resolve()
@@ -1076,6 +1086,13 @@ export class AndroidMirror {
       // Releases may outlive a rotation, but never their original transport.
       if (release) this.checkRelease()
       else this.check()
+      if (mappedDown) {
+        if (this.activeTouch || message.type !== 'touch' || message.action !== 'down')
+          throw new DisplayChangedBeforeInput('Another Android gesture is active')
+        await mappedDown()
+        signal?.throwIfAborted()
+        this.check()
+      }
       if (signal && !release) this.lease!.assertCurrent()
       // Recheck after the backend queue. The new configuration can arrive
       // long before its first keyframe is drawn, even at the same dimensions.

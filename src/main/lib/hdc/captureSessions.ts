@@ -5,7 +5,10 @@ import {
   WebFrameMain,
 } from 'electron'
 import { randomUUID } from 'node:crypto'
-import type { ITarget } from 'common/types'
+import type { ITarget, MirrorDisplay } from 'common/types'
+import type { MappedTarget } from '../../window/mappedKeys'
+import { DisplayChangedBeforeInput } from '../devices/media'
+import { bindMappedForeground } from './mappedForeground'
 import { bindHdcRoute } from './base'
 import { captureTrace } from './captureTrace'
 import type { ControlRecovery } from './controlRecovery'
@@ -48,7 +51,8 @@ interface Lease {
   releaseControl: () => void
   retiring?: Owner['retiring']
   awaitingReconnect?: boolean
-  touch?: { x: number; y: number }
+  sameControl?: () => boolean
+  touch?: { x: number; y: number; releaseMapped?: () => Promise<void> }
 }
 interface Device {
   queueKey: string
@@ -176,7 +180,8 @@ async function stopLease(device: Device, lease: Lease, replacement?: CaptureUiDr
   // Cancellation invalidates ordinary queued input, but an already dispatched
   // touchDown may still be held. Cleanup belongs to the lease, not its document.
   // Retain unknown touch state on failure and block a replacement capture.
-  if (lease.touch) {
+  if (lease.touch?.releaseMapped) await lease.touch.releaseMapped()
+  else if (lease.touch) {
     await lease.driver.touchUp(lease.touch.x, lease.touch.y)
     lease.touch = undefined
   }
@@ -382,7 +387,10 @@ export function withCaptureInput<T>(event: IpcMainInvokeEvent, id: string,
   }
   // Announce manual control before waiting behind an automatic HDC operation.
   takeover?.(session.connectKey)
-  return enqueueInput(session, (key, signal, lease) => gateCaptureInput(key, phase, () => operation(key, signal, lease)), releaseTouch)
+  return enqueueInput(session, (key, signal, lease) => {
+    if (lease.touch?.releaseMapped) throw new Error('A mapped touch is active')
+    return gateCaptureInput(key, phase, () => operation(key, signal, lease))
+  }, releaseTouch)
 }
 function enqueueInput<T>(session: Session, operation: (connectKey: string, signal: AbortSignal, lease: Lease) => Promise<T>, releaseTouch = false) {
   const generation = session.generation
@@ -405,6 +413,7 @@ export function withCaptureTouch(event: IpcMainInvokeEvent, key: string,
   const session = [...owner.sessions].find(session => session.connectKey === key)
   if (!session) throw new Error('Touch requires an active capture session')
   return withCaptureInput(event, session.id, async (_key, signal, lease) => {
+    if (type === 'touchUp' && !lease.touch) return
     await lease.driver[type](x, y, () => {
       signal.throwIfAborted()
       // A timeout after dispatch does not prove the device ignored a press or move.
@@ -413,6 +422,116 @@ export function withCaptureTouch(event: IpcMainInvokeEvent, key: string,
     if (type === 'touchUp') lease.touch = undefined
     confirmed?.()
   }, type === 'touchUp', type === 'touchDown' ? 'down' : type === 'touchMove' ? 'move' : 'up')
+}
+
+export function hasMappedCaptureTouch(key: string) {
+  return !!devices.get(queueKey(key))?.lease?.touch?.releaseMapped
+}
+
+export function bindMappedCapture(event: IpcMainInvokeEvent, display: MirrorDisplay, connected: () => boolean): MappedTarget {
+  const owner = sender(event)
+  const target = owner.getTarget()
+  const { width, height, rotation, geometryEpoch: generation } = display
+  if (target?.platform !== 'harmony' || target.state !== 'ready' || !target.connectionGeneration || rotation !== 0 ||
+      ![width, height].every(n => Number.isInteger(n) && n > 0 && n <= 16384)) throw new Error('Invalid capture display')
+  const { key } = target
+  const device = devices.get(queueKey(key))
+  const lease = device?.lease
+  const session = lease?.session
+  const sameControl = lease?.sameControl
+  const stream = lease?.driver.currentCaptureStream
+  if (!device || !lease || !stream || !sameControl || !session || session.owner !== owner || session.frame !== event.senderFrame ||
+      session.generation !== generation || session.route.generation !== target.connectionGeneration)
+    throw new Error('Mapping requires an active capture')
+
+  const route = session.route
+  let appId: string | undefined
+  let held: Lease['touch']
+  const active = () => current(session, generation) && owner.getTarget() === target && owner.hasGui() &&
+    !owner.contents.isDestroyed() && owner.contents.mainFrame === session.frame && connected() &&
+    !owner.resuming() && !session.resuming && !!session.evidence?.received && !session.evidence.failed &&
+    devices.get(queueKey(key)) === device && device.lease === lease && lease.scope.active && sameControl() &&
+    !lease.driver.lostJpegChannel && lease.driver.currentCaptureStream === stream && lease.touch === held
+  if (!active()) throw new Error('Mapping requires a live capture')
+  function validate(signal: AbortSignal) {
+    signal.throwIfAborted()
+    route.assertCurrent()
+    if (!active()) throw new Error('Capture changed during mapped input')
+  }
+  const inspect = bindMappedForeground(key, route, lease.driver, { width, height })
+  const read = (signal: AbortSignal) => inspect(signal, () => validate(signal))
+  async function verify(signal: AbortSignal) {
+    if (!appId || (await read(signal)).id !== appId) throw new Error('Foreground application changed')
+    validate(signal)
+  }
+  // UITest has no separate cancel primitive. Losing focus or the document
+  // retires permission to press, but cleanup still owns the original socket.
+  const releaseMapped = async () => {
+    const touch = held
+    if (!touch || lease.touch !== touch) return
+    const releaseOriginal = async () => {
+      const original = () => {
+        if (device.lease !== lease || lease.touch !== touch || !sameControl())
+          throw new Error('Original touch channel is unavailable')
+      }
+      original()
+      await lease.driver.touchUp(touch.x, touch.y, original)
+      held = lease.touch = undefined
+    }
+    // A server switch discards the old GUI slot. Cleanup is still on the
+    // original HDC queue, but the same key's GUI gate now belongs to a peer.
+    if (devices.get(queueKey(key)) !== device) return releaseOriginal()
+    return gateCaptureInput(key, 'up', releaseOriginal)
+  }
+  return {
+    liveTouch: true,
+    current: active,
+    foreground(cancel) {
+      validate(cancel)
+      return enqueueInput(session, async (_key, input) => {
+        const signal = AbortSignal.any([cancel, input])
+        const app = await read(signal)
+        validate(signal)
+        appId ??= app.id
+        return app
+      })
+    },
+    async down(point, cancel, check, lifted) {
+      validate(cancel)
+      if (held || !appId || ![point.x, point.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1))
+        throw new Error('Invalid mapped touch')
+      const x = Math.min(width - 1, Math.round(point.x * width))
+      const y = Math.min(height - 1, Math.round(point.y * height))
+      takeover?.(key)
+      await enqueueInput(session, async (_key, input) => {
+        const signal = AbortSignal.any([cancel, input])
+        await gateCaptureInput(key, 'down', async () => {
+          try {
+            await verify(signal)
+            await lease.driver.touchDown(x, y, () => {
+              validate(signal)
+              check()
+              held = lease.touch = { x, y, releaseMapped }
+            })
+          } catch (error) {
+            // The GUI gate can relinquish a reservation only before dispatch.
+            if (!held) throw new DisplayChangedBeforeInput('Mapped input rejected before dispatch', { cause: error })
+            throw error
+          }
+        })
+        // A live contact can already be up by the time UITest acknowledges
+        // down. Never hold up its release behind another process lookup.
+        if (lifted?.aborted) return
+        try { await verify(lifted ? AbortSignal.any([signal, lifted]) : signal) }
+        catch (error) { if (!lifted?.aborted || signal.aborted) throw error }
+      })
+    },
+    release() {
+      const touch = held
+      if (!touch) return Promise.resolve()
+      return enqueue(device, async () => { if (held === touch) await releaseMapped() })
+    },
+  }
 }
 
 interface CaptureTarget {
@@ -591,7 +710,7 @@ export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
         else session.frame?.send('captureScreen', session.id, generation, image)
       }
     })
-    const lease = {
+    const lease: Lease = {
       session, driver, scope, releaseControl: driver.holdControl(),
       keepAwake: keepCaptureAwake(session.connectKey, session.route, scope.signal),
     }
@@ -604,6 +723,7 @@ export function initCaptureIpc(bindUiDriver: (key: string) => CaptureTarget) {
       // A retired standby still owns its native resources, but never owned input
       // or JPEG capture. Keep its cleanup record and let this lease use JPEG.
       await driver.startOwnedCapture(scope, scale, preferVideo && !device.prepared)
+      lease.sameControl = driver.bindCaptureControl()
       if (evidence.video?.jpegFallback) scope.video.jpegFallback = true
       evidence.video = scope.video
     } catch (error) {

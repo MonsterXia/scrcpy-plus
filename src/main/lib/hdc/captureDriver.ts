@@ -57,7 +57,8 @@ export class CaptureUiDriver extends UiDriver {
   private restartedChannel?: object
   private capture?: { scope: CaptureScope; scale: number; videoReceived: boolean }
   private promotion?: {
-    scope: CaptureScope; id: number; active: boolean; task: Promise<boolean>; settled?: Promise<boolean>; finish?: Promise<void>
+    scope: CaptureScope; id: number; active: boolean; committed?: boolean
+    task: Promise<boolean>; settled?: Promise<boolean>; finish?: Promise<void>
   }
   // Application-scoped drivers defer socket retirement while cleanup is owed.
   holdControl(): () => void { return () => {} }
@@ -245,6 +246,7 @@ export class CaptureUiDriver extends UiDriver {
         this.capture.videoReceived = true
         scope.video.jpegFallback = false
         await this.stopJpegCapture()
+        promotion.committed = true
       } else {
         promotion.active = false
         await this.nativeVideo!.stop()
@@ -282,6 +284,16 @@ export class CaptureUiDriver extends UiDriver {
   protected get controlUsers(): number | undefined { return undefined }
   get lostJpegChannel() {
     return !!this.jpegChannel && this.jpegChannel !== this.controlConnectionIdentity
+  }
+  // A mapped gesture must never let UiDriver bootstrap a replacement socket,
+  // even for cleanup. Retain only a comparison with the capture's own channel.
+  bindCaptureControl() {
+    const channel = this.controlConnectionIdentity
+    return () => !!channel && channel === this.controlConnectionIdentity
+  }
+  get currentCaptureStream(): object | undefined {
+    if (!this.promotion) return this.capture
+    return this.promotion.committed ? this.promotion : undefined
   }
 
   private async stopJpegCapture(replacement?: CaptureUiDriver, confirmLostReply = false) {

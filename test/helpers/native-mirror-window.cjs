@@ -36,6 +36,13 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
   const { reportActions } = loadAutomation('src/main/automation/reportActions.ts')
   const screen = { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1440, height: 900 } }) }
   const api = load('src/main/window/nativeMirror.ts', {
+    './mappedKeys': loadAutomation('src/main/window/mappedKeys.ts', {
+      'share/main/lib/window': { mirrorOwner: sender => windows.find(w => w.mirrorView.webContents === sender) },
+      './mergedMirrors': { pinMergedTile: provisioning.pinMergedTile, mergedDeviceKey: provisioning.mergedDeviceKey },
+    }),
+    './nativeMappedKeys': loadAutomation('src/main/window/nativeMappedKeys.ts', {
+      '../lib/devices/androidMappedKeys': { androidMappingApp: provisioning.androidMappingApp },
+    }),
     '../../common/automation/workflowEmulator': loadAutomation('src/common/automation/workflowEmulator.ts'),
     './selectionCopy': load('src/main/window/selectionCopy.ts', {}),
     './mergedMirrors': { pinMergedTile: provisioning.pinMergedTile },

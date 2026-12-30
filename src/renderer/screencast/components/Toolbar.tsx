@@ -8,6 +8,7 @@ import Style from './Toolbar.module.scss'
 import ReportTools from '../../components/ReportTools'
 import MirrorPin from '../../components/MirrorPin'
 import ToolbarToggle from './ToolbarToggle'
+import MappedKeys from './MappedKeys'
 import store from '../store'
 import download from '@scrcpy-plus/utilities/download'
 import { Fragment, useEffect, useRef, useState } from 'react'
@@ -135,6 +136,10 @@ export default observer(function Toolbar() {
       )}
       <MirrorToolsPanel id="screencast-tools" expanded={expanded}
         onCollapse={() => { setExpanded(false); toggle.current?.focus() }} footer={<>
+        <MappedKeys connected={!!screencastClient} frame={() => screencastClient?.reportFrame()}
+          display={() => screencastClient?.mappingDisplay()} request={value => main.screencastMappedKeys(value)}
+          pointing={() => !!screencastClient?.pointing}
+          collapse={() => setExpanded(false)} />
         <span
           className={Style.status}
           data-capture-status
