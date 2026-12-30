@@ -463,6 +463,8 @@ USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runt
 
 `devices/androidWireless.ts` 向活动主文档提供 `connectWirelessAndroid(address, port)`。`WirelessAndroid.tsx` 预览端点并等待确认。主进程复用 `common/androidEndpoint.ts` 严格校验 IP 和端口，通过本机已有 ADB 发出一次 `host:connect`，不启动或重启服务。`refreshTemporaryAndroid` 等待旧轮询并取新清单，仅向界面返回匹配端点且代次有效的行标识或分类状态。定位后仍由用户单独启动投屏。
 
+首次配对通过 `pairWirelessAndroid(address, port, code, requestId)` 单次发给已有本机 ADB。配对码从非受控密码框读出即清除，不放入 React 状态或存储。`devices/androidWireless.ts` 只接受与该端点匹配的明确成功回执，避免将命令已受理误判为配对成功。只返回状态，禁止记录请求、异常和服务回显。`cancelWirelessAndroidPair(requestId)` 按文档和请求 ID 取消，超时或文档销毁也只关闭本次请求。返回连接阶段后须另行确认连接端口。
+
 Android USB 投屏拖入 APK 时，`nativeMirror.ts` 以发送窗口、主文档和当前 `AndroidMirror` 实例校验批次。每个后端串行复用自己的 ADB 连接，通过 sync 上传独立临时文件，执行 `pm install --user … -r` 前再次核验批次，结束后清理临时文件。重连或切换画质会使旧批次失效，即使设备键和 ADB 连接未变也不例外。派发前失效返回 `connection-changed`，派发后断连且结果不明返回 `unconfirmed-after-disconnect`，已确认成功则返回 `installed-before-disconnect` 并刷新应用列表。三种情况均停止剩余文件。合并分栏沿用同一 WebContents。
 
 多端投屏的设备行、运行中的会话行和概览卡片共用 `devices/DeviceIcon.tsx`，按当前就绪设备识别品牌。规则在 `devices/deviceBrands.ts`，iOS 按平台匹配 Apple，其余根据品牌、型号和名称判断。USB Android 在本机 ADB 已授权且序列号与 transport ID 均唯一时只读查询 `ro.product.brand`，与唯一匹配的 USB 厂商信息合并。鸿蒙从已有 `param get` 读取品牌或制造商。概览优先使用当前连接的详情。品牌图形静态导入自 `simple-icons`，未收录的品牌显示预设文字，无法识别时保留手机图标。增减图形时同步检查 `script/audit-echo-assets.mjs` 与[逐图说明](../../../../docs/maintenance/echo-asset-provenance.md#设备列表的第三方图案)。

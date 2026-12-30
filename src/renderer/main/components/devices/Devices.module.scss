@@ -24,7 +24,7 @@
   display: grid;
   gap: 16px;
   overflow-wrap: anywhere;
-  input[type='text'] {
+  input[type='text'], input[type='password'] {
     display: block;
     width: 100%;
     box-sizing: border-box;
@@ -38,6 +38,12 @@
   }
   input[type='checkbox'] { accent-color: var(--workspace-accent); }
   p[role='alert'] { color: var(--workspace-danger); }
+}
+.wirelessFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 12px;
+  label { min-width: 0; }
 }
 .sectionHeading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 650; } }
 .count { font-size: 13px; font-weight: 500; padding: 2px 8px; border-radius: 7px; background: var(--workspace-hover); color: var(--workspace-secondary); }
