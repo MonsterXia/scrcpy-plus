@@ -1,0 +1,14 @@
+"instructions" = "Enable the camera extension and approve it in System Settings. Select a mirror in Scrcpy Plus to share. Stop sharing before removing this extension.";
+"enable" = "Enable";
+"remove" = "Remove";
+"cancel" = "Cancel";
+"confirmRemoval" = "Remove the Scrcpy Plus camera extension? This will interrupt any open camera sessions.";
+"confirmReplacement" = "Replace the installed camera extension with this version?";
+"replace" = "Replace";
+"pending" = "Waiting for macOS…";
+"approval" = "Approve Scrcpy Plus Camera in System Settings. Follow the prompt for camera extensions.";
+"removed" = "Extension removed. You can now quit and move Scrcpy Plus Camera to the Trash.";
+"enabled" = "Extension enabled. In Scrcpy Plus, open Multi-device mirroring → Virtual camera to choose a mirror.";
+"restart" = "Restart your Mac to complete the request.";
+"unknown" = "Check the extension status in System Settings.";
+"failed" = "The request failed. Check the app location, signature and permissions.";

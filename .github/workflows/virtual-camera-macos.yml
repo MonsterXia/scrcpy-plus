@@ -1,0 +1,22 @@
+name: macOS camera extension
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'native/virtual-camera/macos/**'
+      - '.github/workflows/virtual-camera-macos.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  camera:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build both Mac architectures and test synthetic frames without activation
+        run: bash native/virtual-camera/macos/build.sh "$RUNNER_TEMP/camera-build" --universal
