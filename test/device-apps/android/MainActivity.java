@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: MIT
 package io.scrcpyplus.verify.android;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -15,8 +22,10 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.UUID;
 public final class MainActivity extends Activity {
   private LinearLayout page;
+  private SampleShop shop;
   private int taps, sites, beat;
   private final int[] seen = new int[11];
   private TextView heart, flags, trace, scroll;
@@ -125,6 +134,140 @@ public final class MainActivity extends Activity {
     }
     pages.setText("Tabs " + sites);
   }
+
+  // This screen owns the only receiver. Neither the normal test controls nor
+  // WebViews are reachable through its three fixed, in-memory destinations.
+  private final class SampleShop extends ScrollView {
+    private static final String ACTION = "io.scrcpyplus.EXPLORE_V1";
+    private static final long LIFETIME = 300000;
+    private final TextView content = new TextView(MainActivity.this);
+    private final Button allow = new Button(MainActivity.this);
+    private final Button takeover = new Button(MainActivity.this);
+    private final Runnable timeout = this::revoke;
+    private Session receiver;
+    private long expires;
+    private String location, token;
+
+    SampleShop() {
+      super(MainActivity.this);
+      LinearLayout body = new LinearLayout(MainActivity.this);
+      body.setOrientation(LinearLayout.VERTICAL);
+      body.setPadding(dp(16), dp(40), dp(16), dp(32));
+      addView(body);
+      content.setTextSize(21);
+      body.addView(content);
+      TextView notice = new TextView(MainActivity.this);
+      notice.setText("Allow debugging clients to read this sample page and switch between "
+          + "Home, Catalog and Detail for up to 5 minutes. Access ends when you take over, "
+          + "leave the shop or switch apps. No purchases or real data.");
+      body.addView(notice);
+      allow.setText("Allow sample navigation");
+      allow.setFilterTouchesWhenObscured(true);
+      allow.setOnClickListener(v -> grant());
+      body.addView(allow);
+      takeover.setText("Take over and revoke");
+      takeover.setOnClickListener(v -> revoke());
+      body.addView(takeover);
+      Button exit = new Button(MainActivity.this);
+      exit.setText("Exit sample shop");
+      exit.setOnClickListener(v -> {
+        revoke();
+        shop = null;
+        setContentView(page);
+      });
+      body.addView(exit);
+      revoke();
+    }
+
+    private boolean foreground() {
+      return active && shop == this && !isFinishing() && !isDestroyed() && hasWindowFocus()
+          && getWindowVisibility() == VISIBLE && isAttachedToWindow() && content.isShown()
+          && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    }
+
+    private void grant() {
+      if (receiver != null || !foreground()) return;
+      Session session = new Session();
+      IntentFilter filter = new IntentFilter(ACTION);
+      // Require DUMP from the sender. The app requests no permissions.
+      try {
+        if (Build.VERSION.SDK_INT >= 33)
+          registerReceiver(session, filter, android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
+        else
+          registerReceiver(session, filter, android.Manifest.permission.DUMP, null);
+      } catch (SecurityException denied) {
+        content.setText("Sample shop · Access unavailable");
+        return;
+      }
+      receiver = session;
+      expires = SystemClock.elapsedRealtime() + LIFETIME;
+      postDelayed(timeout, LIFETIME);
+      allow.setEnabled(false);
+      takeover.setEnabled(true);
+      showPage("home");
+    }
+
+    private void revoke() {
+      Session previous = receiver;
+      receiver = null;
+      token = location = null;
+      removeCallbacks(timeout);
+      if (previous != null) unregisterReceiver(previous);
+      content.setText("Sample shop · Access off");
+      allow.setEnabled(true);
+      takeover.setEnabled(false);
+    }
+
+    private void showPage(String target) {
+      location = target;
+      token = UUID.randomUUID().toString();
+      content.setText("Sample shop · Access on\n" + ("home".equals(target) ? "Home · Stationery"
+          : "catalog".equals(target) ? "Catalog · Notebooks" : "Detail · Blue notebook"));
+    }
+
+    private boolean linked(String target) {
+      return ("home".equals(location) && "catalog".equals(target))
+          || ("catalog".equals(location) && ("detail".equals(target) || "home".equals(target)))
+          || ("detail".equals(location) && ("catalog".equals(target) || "home".equals(target)));
+    }
+
+    // Created per consent. A queued delivery cannot act on a later grant.
+    // The default main-thread scheduler serializes validation, UI and receipt.
+    private final class Session extends BroadcastReceiver {
+      @Override
+      public void onReceive(Context context, Intent intent) {
+        if (!isOrderedBroadcast()) return;
+        setResult(RESULT_CANCELED, null, null);
+        if (this != receiver || isInitialStickyBroadcast() || !ACTION.equals(intent.getAction())
+            || !getPackageName().equals(intent.getPackage())) return;
+        if (!foreground() || SystemClock.elapsedRealtime() >= expires) {
+          revoke();
+          return;
+        }
+        String request, target, expected;
+        try {
+          Bundle args = intent.getExtras();
+          if (args == null || args.size() != 3) return;
+          request = args.getString("request");
+          target = args.getString("target");
+          expected = args.getString("expected");
+        } catch (RuntimeException malformed) {
+          return;
+        }
+        if (request == null || request.length() != 36 ||
+            !request.matches("[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}")) return;
+        if ("read".equals(target)) {
+          if (!"none".equals(expected) && !token.equals(expected)) return;
+        } else {
+          if (!token.equals(expected) || !linked(target)) return;
+          showPage(target);
+        }
+        setResultCode(RESULT_OK);
+        setResultData("sp1:" + request + ":" + location + ":" + token);
+      }
+    }
+  }
+
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
@@ -134,7 +277,12 @@ public final class MainActivity extends Activity {
     page.setGravity(Gravity.CENTER_HORIZONTAL);
     page.setBackgroundColor(0xffeef7fa);
     page.setPadding(dp(4), dp(36), dp(4), dp(26));
-    row("SPProof Android", 18);
+    row("SPProof Android", 18).setOnLongClickListener(v -> {
+      if (!active || !hasWindowFocus() || shop != null) return false;
+      shop = new SampleShop();
+      setContentView(shop);
+      return true;
+    });
     flags = row("", 17);
     read();
     LinearLayout g = group();
@@ -186,19 +334,26 @@ public final class MainActivity extends Activity {
     ticker.run();
   }
   @Override
+  public void onWindowFocusChanged(boolean focused) {
+    if (!focused && shop != null) shop.revoke();
+    super.onWindowFocusChanged(focused);
+  }
+  @Override
   protected void onPause() {
     active = false;
+    if (shop != null) shop.revoke();
     heart.removeCallbacks(ticker);
     super.onPause();
   }
   @Override
   protected void onDestroy() {
+    if (shop != null) shop.revoke();
     clearPages();
     super.onDestroy();
   }
   @Override
   public boolean dispatchKeyEvent(KeyEvent e) {
-    if (trace != null) {
+    if (shop == null && trace != null) {
       final int[] codes = {KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DEL,
           KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
           KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
@@ -218,7 +373,7 @@ public final class MainActivity extends Activity {
   }
   @Override
   public boolean dispatchGenericMotionEvent(MotionEvent e) {
-    if (scroll != null && e.getActionMasked() == MotionEvent.ACTION_SCROLL) {
+    if (shop == null && scroll != null && e.getActionMasked() == MotionEvent.ACTION_SCROLL) {
       scroll.setText("Scroll " + (++seen[10]));
       return true;
     }

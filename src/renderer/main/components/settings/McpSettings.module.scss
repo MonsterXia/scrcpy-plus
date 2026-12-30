@@ -140,3 +140,43 @@
   flex-wrap: wrap;
   gap: 4px 20px;
 }
+
+.shop {
+  padding-block: 4px 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+
+  ol {
+    max-height: 160px;
+    overflow: auto;
+    padding-inline-start: 24px;
+    user-select: text;
+  }
+}
+
+.screen {
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--workspace-bg);
+  border-inline-start: 3px solid var(--workspace-accent);
+
+  span {
+    color: var(--workspace-accent);
+  }
+}
+
+.sections .scope {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(166px, 100%), 1fr));
+  gap: 12px;
+  margin-block-end: 8px;
+
+  label {
+    display: grid;
+    gap: 6px;
+  }
+  input, select {
+    min-width: 0;
+    width: 100%;
+  }
+}
