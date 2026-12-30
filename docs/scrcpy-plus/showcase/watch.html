@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' blob:; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Scrcpy Plus · 三端测试演示</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { color-scheme: dark; font: 16px/1.55 system-ui, sans-serif; background: #0a141e; color: #ecf4f7 }
+    body { margin: 0 auto; padding: 0 clamp(16px, 3vw, 48px) 30px; max-width: 1480px }
+    header, footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 18px 0 }
+    header { border-bottom: 1px solid #2d404c }
+    strong { font-size: 22px; letter-spacing: -.5px }
+    button, a, summary { color: #94e6d8; font: inherit }
+    button, summary { cursor: pointer }
+    button { background: transparent; border: none; color: inherit; padding: 10px 14px; border-radius: 8px }
+    button:hover { background: #1a3544 }
+    :focus-visible { outline: 3px solid #c9f7ee; outline-offset: 3px }
+    button[aria-pressed="true"], button[aria-current] { background: #164143; color: #b4ffed }
+    h1 { font-size: clamp(23px, 3vw, 38px); margin: 22px 0 5px; line-height: 1.3 }
+    h2 { font-size: 18px; margin: 0 0 12px }
+    p, footer { color: #b5c8d4; margin: 0 }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 25%); gap: 28px; align-items: start; padding: 22px 0 }
+    video { display: block; width: 100%; aspect-ratio: 4 / 3; max-height: 75vh; background: #040b10; border-radius: 12px; box-shadow: 0 6px 24px #0005 }
+    ol { list-style: none; padding: 0; margin: 0 }
+    li button { display: grid; grid-template-columns: 54px 1fr; align-items: baseline; text-align: left; width: 100%; gap: .5rem; padding-block: 13px }
+    time { color: #8bdaca; font-size: 14px; font-variant-numeric: tabular-nums }
+    #cue { border-top: 1px solid #2d404c; padding-top: 20px; margin: 20px 0 10px; font-size: 18px; color: #fff }
+    details { border-block: 1px solid #2d404c; padding: 16px 0 }
+    summary { font-weight: 600 }
+    details ol { padding-top: 12px }
+    footer { font-size: 14px }
+    footer span { display: flex; gap: 16px; flex-wrap: wrap }
+    #error { color: #ffce98 }
+    @media (max-width: 900px) {
+      main { grid-template-columns: minmax(0, 1fr); gap: 14px }
+      aside { display: flex; flex-direction: column }
+      #cue { order: -1; min-height: 4em; margin: 0 0 12px; padding: 0; border: 0 }
+      li button { padding: 10px 6px }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Scrcpy Plus</strong>
+    <div><button id="zh" lang="zh-CN">中文</button><button id="en" lang="en">English</button></div>
+  </header>
+  <h1 id="title">从三端投屏到复现问题</h1>
+  <p id="source"></p>
+  <main>
+    <video playsinline controls preload="metadata" src="walkthrough.webm" poster="cover.png" aria-labelledby="title"></video>
+    <aside>
+      <h2></h2>
+      <ol id="chapters"></ol>
+      <p id="cue" aria-live="polite"></p>
+      <p id="error" role="alert" hidden></p>
+    </aside>
+  </main>
+  <details>
+    <summary></summary>
+    <ol id="transcript"></ol>
+  </details>
+  <footer>
+    <span><a href="walkthrough.webm" download>WebM</a><a href="zh.vtt" download>中文字幕</a>
+      <a href="en.vtt" download>English captions</a><a id="chapter-file" href="chapters.vtt" download>章节</a></span>
+    <span>© Scrcpy Plus contributors</span>
+  </footer>
+  <noscript>打开 walkthrough.webm 查看双语字幕视频。Open walkthrough.webm to watch with bilingual captions.</noscript>
+  <script id="data" type="application/json">{}</script>
+  <script>
+    const { labels, source, build, duration, subtitles } = JSON.parse(document.querySelector('#data').textContent)
+    const video = document.querySelector('video')
+    const $ = name => document.querySelector(name)
+    let english = navigator.language.toLowerCase().indexOf('zh') !== 0
+    let current = -1
+    const tracks = []
+    // Inline copies allow file:// playback without a web server or file access overrides.
+    for (const [i, language] of ['zh', 'en', 'chapters'].entries()) {
+      const el = document.createElement('track')
+      el.kind = i === 2 ? 'chapters' : 'subtitles'
+      el.srclang = i === 1 ? 'en' : 'zh-CN'
+      el.label = ['中文', 'English', '章节'][i]
+      el.src = URL.createObjectURL(new Blob([subtitles[language]], { type: 'text/vtt' }))
+      el.onload = refresh
+      el.onerror = showError
+      video.appendChild(el)
+      el.track.mode = 'hidden'
+      tracks.push(el.track)
+    }
+    function showError() {
+      $('#error').hidden = false
+      $('#error').textContent = english ? 'Keep the video, cover and player in one folder and open in a WebM browser.'
+        : '请把视频、封面和播放器放在同一目录，用支持 WebM 的浏览器打开。'
+    }
+    function link(list, seconds, title) {
+      const row = document.createElement('li')
+      const btn = document.createElement('button')
+      const stamp = document.createElement('time')
+      stamp.textContent = new Date(seconds * 1000).toISOString().slice(14, 19)
+      stamp.dateTime = 'PT' + seconds + 'S'
+      btn.append(stamp, document.createTextNode(title))
+      btn.onclick = () => {
+        video.currentTime = seconds
+        video.play().catch(showError)
+        update()
+      }
+      row.appendChild(btn)
+      list.appendChild(row)
+    }
+    function update() {
+      const now = Math.min(video.currentTime, duration - .001)
+      const index = labels.findLastIndex(row => row[0] <= now)
+      if (current !== index) {
+        current = index
+        document.querySelectorAll('#chapters button').forEach((btn, i) => {
+          if (i === index) btn.setAttribute('aria-current', 'step')
+          else btn.removeAttribute('aria-current')
+        })
+      }
+      const line = Array.from(tracks[Number(english)].cues || []).find(c => c.startTime <= now && now < c.endTime)
+      if (line && line.text !== $('#cue').textContent) $('#cue').textContent = line.text
+    }
+    function refresh() {
+      document.documentElement.lang = english ? 'en' : 'zh-CN'
+      $('#zh').setAttribute('aria-pressed', String(!english))
+      $('#en').setAttribute('aria-pressed', String(english))
+      const heading = $('h1')
+      heading.textContent = english ? 'Three devices, one failed check' : '从三端投屏到复现问题'
+      document.title = 'Scrcpy Plus · ' + heading.textContent
+      $('#source').textContent = build + '  ·  ' + source.slice(0, 8) + (english
+        ? '  ·  Simulated devices  ·  Silent, with bilingual captions' : '  ·  模拟设备  ·  静音，中英双语字幕')
+      $('h2').textContent = english ? 'Chapters' : '章节'
+      $('summary').textContent = english ? 'Transcript and timestamps' : '字幕与时间点'
+      $('#chapter-file').textContent = english ? 'Chapters' : '章节'
+      $('#chapters').replaceChildren()
+      $('#transcript').replaceChildren()
+      for (const [start, zh, en] of labels) link($('#chapters'), start, english ? en : zh)
+      for (const cue of tracks[Number(english)].cues || []) link($('#transcript'), cue.startTime, cue.text)
+      current = -1
+      update()
+      if (video.error) showError()
+    }
+    $('#zh').onclick = () => { english = false; refresh() }
+    $('#en').onclick = () => { english = true; refresh() }
+    video.addEventListener('error', showError)
+    for (const type of ['loadedmetadata', 'timeupdate', 'seeked', 'ended']) video.addEventListener(type, update)
+    for (const track of tracks) track.addEventListener('cuechange', update)
+    refresh()
+  </script>
+</body>
+</html>
