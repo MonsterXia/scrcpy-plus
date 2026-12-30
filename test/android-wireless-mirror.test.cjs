@@ -89,6 +89,18 @@ test('a disappearing, ambiguous, offline or replaced wireless endpoint retires o
   assert.equal(windows[0].isDestroyed(), false)
 })
 
+test('the instance number leads the window title even when the device model is long', async t => {
+  const { nativeMirrors, windows, invoke } = nativeWindow()
+  t.after(() => nativeMirrors.dispose())
+  for (const serial of ['emulator-5554', 'emulator-5556']) {
+    await nativeMirrors.start({ ...wifi, name: 'sdk_gphone64_x86_64', transport: 'emulator',
+      key: 'android:emulator:' + serial, connectionId: serial })
+    const info = await invoke('nativeMirrorInfo', windows.at(-1))
+    assert.ok(info.target.mirrorTitle.startsWith(serial + ' · Android · AVD'))
+    assert.equal(info.temporaryAndroid.transport, 'emulator')
+  }
+})
+
 test('wireless windows allow manual input only and cannot reconnect, install, record or join layouts', async t => {
   const { nativeMirrors, windows, backends, invoke, recorder } = nativeWindow()
   t.after(() => nativeMirrors.dispose())
