@@ -14,7 +14,7 @@ import { sameItem, type EnvironmentCatalog, type EnvironmentReview, type SuiteCh
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { WorkflowSuiteEditor, type PreparedSuite } from './WorkflowSuiteEditor'
 import { runWorkflowSuite, type SuiteCase, type SuiteResult } from './runWorkflowSuite'
-import { useWorkflowBindings, WorkflowVariables, type DatasetAssignment } from './WorkflowVariables'
+import { LinkVariables, useWorkflowBindings, WorkflowVariables, type DatasetAssignment } from './WorkflowVariables'
 import { EnvironmentScope, scopeChoices, SelectBaselines, SuiteImages } from './EnvironmentSuiteView'
 import { stepSummary } from './WorkflowSteps'
 import { WorkflowRunButton, type TapReview } from './WorkflowRunButton'
@@ -77,7 +77,7 @@ const Results = observer(function Results({ rows, plan, finished }: {
           <summary>{name(row.device)} · {visuals && workflowVerdict(row, plan.cases[i].script.steps) === 'executed'
             ? t('flowExecuted') : verdictLabel(workflowVerdict(row, plan.cases[i].script.steps))}</summary>
           {row.steps.map(step => <p key={step.index}>
-            {step.index}. {labels[step.action]} · {step.ok ? t('flowExecuted') : reason(step)}
+            {step.index}. {labels[step.action]} · {step.ok && !step.link ? t('flowExecuted') : reason(step)}
           </p>)}
           {row.cleanupFailed && <p role="alert">{t('flowCleanup')}</p>}
         </details>)}
@@ -130,13 +130,19 @@ const SuiteRun = observer(function SuiteRun({
   const previewId = useRef(0)
   const controller = useRef<AbortController | undefined>(undefined)
   const steps = useMemo(() => selected.flatMap(entry => entry.script.steps), [selected])
+  const projects = selected.flatMap(entry => entry.script.steps.map(() => entry.script.project))
   const names = variableNames(steps)
-  const bindings = useWorkflowBindings(targets, devices, names, preset && datasetMatches(preset.dataset, names) ? preset : undefined)
+  const links = steps.filter(step => step.action === 'open_link')
+  const privateNames = variableNames(links)
+  const bindings = useWorkflowBindings(targets, devices, names, preset && datasetMatches(preset.dataset, names) &&
+    privateNames.every(key => preset.dataset.sensitive.includes(key)) ? preset : undefined)
   const identities = devices.map(key => variableTarget(targets, key))
   const scope = JSON.stringify([identities, groupConnections])
   const participants = devices.flatMap(key => targets.filter(target => target.key === key))
   const scoped = catalog ? scopeChoices(catalog, selected, [...new Set(participants.map(t => t.platform))], choices) : []
-  const review: TapReview = { active, targets, name, steps, readOnly: true, suggestions: new WeakMap(), change: () => {} }
+  const incompatible = !!links.length && scoped.some(choice => choice.id)
+  const review: TapReview = { active, targets, name, steps, projectAt: index => projects[index],
+    readOnly: true, suggestions: new WeakMap(), change: () => {} }
   const stale = plan && scope !== plan.scope
   const issues = selected.map(({ script }) => participants.flatMap(target =>
     workflowRequirements(script, target.key, target.platform, requireAssertions)))
@@ -144,7 +150,7 @@ const SuiteRun = observer(function SuiteRun({
   const missing = plan?.review?.selections.some(c => !c.id)
   const blocked = !!(plan?.review?.apps.some(app => !app.version) || (missing && !ack))
   async function preview() {
-    if (checking || !identities.every(id => id !== undefined)) return
+    if (checking || incompatible || !identities.every(id => id !== undefined)) return
     const next = { cases: selected, identities, scope, labels: new Map(devices.map(key => [key, name(key)])) }
     if (!environment) return setPlan(next)
     setChecking(true)
@@ -185,7 +191,10 @@ const SuiteRun = observer(function SuiteRun({
         cases: plan.cases, suiteId: suite.id, devices, variableTargets: plan.identities, groupConnections,
         review: plan.review, acknowledge: ack ? true : undefined,
         bindings: bindings.data, parallelism, requireAssertions, stopOnFailure, signal: abort.signal,
-        request: command => main.phoneWorkflow(command), onChange: setResults,
+        request: command => main.phoneWorkflow(command.command === 'run' &&
+          command.script.steps.some(step => step.action === 'open_link')
+          ? { ...command, linkConfirmed: true } : command),
+        onChange: setResults,
       })
     } finally {
       controller.current = undefined
@@ -201,7 +210,7 @@ const SuiteRun = observer(function SuiteRun({
         {running && <button type="button" data-action="suite-cancel" data-tone="danger" disabled={stopping}
           onClick={() => { setStopping(true); controller.current?.abort() }}>{t(stopping ? 'flowCancelling' : 'flowCancel')}</button>}
         {!plan && <button type="button" data-action="suite-preview" data-tone="primary"
-          disabled={!ready || checking || (!!catalog && !scoped.length)} onClick={() => void preview()}>
+          disabled={!ready || checking || incompatible || (!!catalog && !scoped.length)} onClick={() => void preview()}>
           {t(checking ? 'suiteReviewing' : catalog ? 'suiteLink' : 'suitePreview')}</button>}
         {plan && !results && <WorkflowRunButton suite review={review} devices={devices}
           disabled={!ready || !!stale || blocked || issues.some(list => list.length > 0)} run={() => void start()} />}
@@ -230,7 +239,10 @@ const SuiteRun = observer(function SuiteRun({
                 onChange={event => setStop(event.currentTarget.checked)} />
               {t('suiteStop')}
             </label>
-            {!!names.length && <WorkflowVariables kind="run" bindings={bindings} name={name} />}
+            {!!names.length && <LinkVariables.Provider value={privateNames}>
+              <WorkflowVariables kind="run" bindings={bindings} name={name} />
+            </LinkVariables.Provider>}
+            {incompatible && <p role="alert">{t('flowLinkSuiteImages')}</p>}
             {catalog && <SelectBaselines catalog={catalog} choices={scoped}
               change={(current, next) => {
                 const sameGroup = (c: SuiteChoice) => sameItem(c.item, current.item) && c.platform === current.platform

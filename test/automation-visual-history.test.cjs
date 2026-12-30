@@ -329,19 +329,28 @@ test('save uses exact preview bytes, respects cancellation and rechecks deletion
   let canceled = true
   let onDialog
   // Retain the real save/atomic write code and replace only the native dialog.
-  const { saveWorkflowReport } = load('src/main/automation/saveWorkflowReport.ts', { electron: {
-    BrowserWindow: { fromWebContents: () => ({ isDestroyed: () => false }) },
-    dialog: { async showSaveDialog() { await onDialog?.(); return { canceled, filePath } } },
-  } })
-  const save = (text, check) => saveWorkflowReport({}, text, check)
+  const quality = load('src/main/lib/qualityExports.ts')
+  const exportsList = () => quality.getQualityExports({ signal: new AbortController().signal })
+  const { saveWorkflowReport } = load('src/main/automation/saveWorkflowReport.ts', {
+    '../lib/qualityExports': quality,
+    electron: {
+      BrowserWindow: { fromWebContents: () => ({ isDestroyed: () => false }) },
+      dialog: { async showSaveDialog() { await onDialog?.(); return { canceled, filePath } } },
+    },
+  })
+  const save = (text, check) => saveWorkflowReport({}, text, check, 'visual')
   assert.deepEqual(await handle(request, save), { exportStatus: 'cancelled' })
+  assert.deepEqual(await exportsList(), [])
   assert.deepEqual(await fs.readdir(root), ['baselines'])
   canceled = false
   assert.deepEqual(await handle(request, save), { exportStatus: 'saved' })
+  const [{ at }] = await exportsList()
+  assert.deepEqual(await exportsList(), [{ source: 'visual', at, available: true }])
   assert.deepEqual(await fs.readFile(filePath), Buffer.from(html))
   await fs.unlink(filePath)
   onDialog = () => handle({ command: 'visual-delete', id: mapped.id })
   assert.deepEqual(await handle(request, save), { exportStatus: 'failed' })
+  assert.deepEqual(await exportsList(), [{ source: 'visual', at, available: false }])
   assert.deepEqual(await handle(request, save), invalid)
   assert.deepEqual(await fs.readdir(root), ['baselines'])
 })

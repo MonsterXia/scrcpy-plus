@@ -54,11 +54,13 @@ export function workflowJUnit(report: WorkflowReport | VisualWorkflowReport) {
       test.appendChild(excluded)
       skipped++
     }
-    if (result.platformSkips?.length) {
+    const links = result.steps.flatMap(step => step.link
+      ? [`Step ${step.index} (open_link) receipt=${step.link.receipt} page=${step.link.state}`] : [])
+    if (result.platformSkips?.length || links.length) {
       const info = doc.createElement('system-out')
-      info.appendChild(doc.createTextNode(result.platformSkips.map(step =>
+      info.appendChild(doc.createTextNode(links.concat((result.platformSkips ?? []).map(step =>
         `Step ${step.index} (${step.action}) skipped: ${step.reason}, requires ${step.platform}`,
-      ).join('\n')))
+      )).join('\n')))
       test.appendChild(info)
     }
     if (omit || (result.passed && !result.cleanupFailed)) continue

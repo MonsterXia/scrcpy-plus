@@ -24,7 +24,7 @@ test('ordinary discovery keeps emulators separate and workflow capabilities neve
   const discover = async () => ({ targets: [usb], workflowEmulators: [one, two], errors: [] })
   const service = createAutomationService({ instanceId: 'service', version: '1', discover })
   for (const name of ['apps.start', 'apps.top', 'apps.info', 'apps.list', 'layout.dump', 'sessions.start', 'input.key',
-    'screen.capture', 'shell.run', 'apps.uninstall', 'logs.capture', 'ports.add']) service.register(name, assert.fail)
+    'screen.capture', 'shell.run', 'apps.link-check', 'apps.link', 'apps.uninstall', 'logs.capture', 'ports.add']) service.register(name, assert.fail)
   const request = { apiVersion: 1, requestId: 'request-1', clientId: 'client-1', operation: 'devices.list', params: {} }
   for (const role of ['persistent', 'interactive']) {
     const { data } = await service.dispatch(request, context(role))
@@ -38,7 +38,7 @@ test('ordinary discovery keeps emulators separate and workflow capabilities neve
   const capabilities = data.devices[1].capabilities
   for (const op of ['apps.start', 'apps.top', 'apps.info', 'apps.list', 'sessions.start', 'layout.dump', 'input.key', 'screen.capture'])
     assert.equal(capabilities[op].supported, true)
-  for (const op of ['ports.add', 'shell.run', 'apps.uninstall', 'logs.capture'])
+  for (const op of ['ports.add', 'shell.run', 'apps.link-check', 'apps.link', 'apps.uninstall', 'logs.capture'])
     assert.equal(capabilities[op].supported, false)
 })
 

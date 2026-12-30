@@ -1,0 +1,2 @@
+"NSSystemExtensionUsageDescription" = "启用 Scrcpy Plus Camera 后，可将一台指定投屏共享给获准使用相机的应用。";
+"NSCameraUsageDescription" = "将所选投屏发送到 Scrcpy Plus 虚拟摄像头。";

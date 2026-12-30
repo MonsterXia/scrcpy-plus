@@ -3,7 +3,7 @@ import { appliesTo } from './phone'
 import type { DeviceReport, WorkflowStep } from './workflow'
 
 export function isAssertion({ action }: Pick<WorkflowStep, 'action'>) {
-  return action === 'assert_text' || action === 'assert_not_text' || action === 'assert_app'
+  return action === 'assert_text' || action === 'assert_not_text' || action === 'assert_app' || action === 'open_link'
 }
 
 export function reportSteps(row: Pick<DeviceReport, 'steps' | 'platformSkips'>) {
@@ -20,6 +20,7 @@ export function workflowVerdict(row: DeviceReport, steps: WorkflowStep[]) {
   if (row.smoke?.reason) return 'untested'
   const failure = row.steps.find((step) => !step.ok)
   if (failure?.outcome === 'unknown' || failure?.code === 'OUTCOME_UNKNOWN') return 'unknown'
+  if (failure?.link && failure.code === 'ASSERTION_FAILED') return 'assertionFailed'
   if (failure?.outcome === 'completed') return 'completed'
   if (failure?.code === 'CANCELLED') return 'cancelled'
   if (failure?.code === 'ASSERTION_FAILED') return 'assertionFailed'

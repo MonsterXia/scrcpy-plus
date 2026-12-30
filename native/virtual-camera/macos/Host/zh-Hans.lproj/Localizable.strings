@@ -1,0 +1,14 @@
+"instructions" = "启用相机扩展，并在「系统设置」中批准。请在 Scrcpy Plus 里选择要共享的投屏。移除扩展前请先停止共享。";
+"enable" = "启用";
+"remove" = "移除";
+"cancel" = "取消";
+"confirmRemoval" = "移除 Scrcpy Plus 相机扩展？正在使用的相机会话将中断。";
+"confirmReplacement" = "用此版本替换已安装的相机扩展？";
+"replace" = "替换";
+"pending" = "正在等待 macOS…";
+"approval" = "请按 macOS 的相机扩展提示，在「系统设置」中批准 Scrcpy Plus Camera。";
+"removed" = "扩展已移除。现在可以退出并将 Scrcpy Plus Camera 移到废纸篓。";
+"enabled" = "扩展已启用。请在 Scrcpy Plus 的「多端投屏 → 虚拟摄像头」选择要共享的投屏。";
+"restart" = "重新启动 Mac 后，此请求才会完成。";
+"unknown" = "请在「系统设置」中核实扩展状态。";
+"failed" = "请求失败。请检查应用位置、签名和权限。";

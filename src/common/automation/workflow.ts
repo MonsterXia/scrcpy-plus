@@ -3,7 +3,10 @@ import type { McpAccess } from './mcp'
 import { phonePlatforms, type PhonePlatform } from './phone'
 import { AutomationFault, invalid, isRecord, validateParameters } from './protocol'
 import type { ErrorCode, Outcome, ParameterSchema } from './protocol'
-import { variableBindings } from './workflowVariables'
+import { isVariableName, variableBindings } from './workflowVariables'
+import { invalidLinkStep, linkVariables, validLinkTemplate } from './workflowLink'
+import type { LinkResult } from '../appLinks'
+export { isVariableName, variablePattern } from './workflowVariables'
 import { parseReproduction, type Reproduction } from './reproduction'
 import { androidId, checkProjectKey, parseProject, projectKey, type ProjectIssue, type WorkflowProject } from './workflowProject'
 
@@ -33,6 +36,7 @@ export type WorkflowStep = { delayMs?: number; platform?: PhonePlatform } & (
   | { action: 'key'; key: WorkflowKey }
   | { action: 'open_app' | 'assert_app'; name: string }
   | { action: 'open_app' | 'assert_app'; app: string }
+  | { action: 'open_link'; app: string; url: string; marker: string }
   | { action: 'assert_text' | 'assert_not_text'; text: string }
   | { action: 'wait'; text: string; timeoutMs?: number }
   | { action: 'wait_clickable'; control: string; timeoutMs?: number }
@@ -66,6 +70,7 @@ export interface StepReport {
   outcome?: Outcome
   message?: string
   waitReason?: WaitReason
+  link?: Pick<LinkResult, 'receipt' | 'state'>
 }
 export interface PlatformSkip {
   index: number
@@ -163,13 +168,8 @@ const rules = [
   rule('home', 'input'),
   rule('open_app', 'launch', { name: text }),
   rule('open_app', 'launch', { app: projectKey }),
+  rule('open_link', 'launch', { app: projectKey, url: { ...text, maxLength: 4096 }, marker: { ...text, maxLength: 256 } }),
 ]
-export const variablePattern = '^[A-Za-z][A-Za-z0-9_]{0,47}$'
-const validVariable = new RegExp(variablePattern)
-
-export function isVariableName(value: unknown) {
-  return typeof value === 'string' && validVariable.test(value) && value !== 'constructor'
-}
 
 export function stepPermission(action: unknown) {
   const rule = rules.find((item) => item.action === action)
@@ -198,6 +198,8 @@ export function parseStep(value: unknown, allow: readonly McpAccess[]): Workflow
   if (!allow.includes(selected.access)) throw new AutomationFault('UNAUTHORIZED', 'Step permission disabled')
   validateParameters({ ...selected, description: '', readOnly: false }, value)
   if (Object.hasOwn(value, 'app')) checkProjectKey(value.app)
+  if (value.action === 'open_link' && !validLinkTemplate(value.url as string))
+    invalid('Use an app link with only variable placeholders as query values and no fragment')
   if (Object.hasOwn(value, 'control')) checkProjectKey(value.control)
   for (const field of Object.values(value))
     if (typeof field === 'string' && (!field.trim() || field.includes('\0'))) invalid('Invalid step text')
@@ -242,7 +244,7 @@ export function parseWorkflow(value: unknown, allow: readonly McpAccess[] = desk
   const { errors, steps, project, reproduction } = workflowShape(value)
   if (errors.includes('project')) invalid('Invalid test project')
   if (errors.length) invalid('Expected a version 1 recording with 1–100 steps')
-  return {
+  const script: Workflow = {
     version: 1,
     ...(reproduction && { reproduction }),
     ...(project && { project }),
@@ -256,9 +258,14 @@ export function parseWorkflow(value: unknown, allow: readonly McpAccess[] = desk
       }
     }),
   }
+  const misplaced = invalidLinkStep(script.steps)
+  if (misplaced >= 0) invalid('Step ' + (misplaced + 1) + ' must be the first action for its platform')
+  if (variableNames(script.steps).length > maxSteps) invalid('Too many workflow variables')
+  return script
 }
 export function variableNames(steps: WorkflowStep[]) {
-  return [...new Set(steps.flatMap((s) => (s.action === 'type' ? [s.variable] : [])))]
+  return [...new Set(steps.flatMap(s =>
+    s.action === 'type' ? [s.variable] : s.action === 'open_link' ? linkVariables(s.url) : []))]
 }
 export function parseDevices(value: unknown): string[] {
   if (

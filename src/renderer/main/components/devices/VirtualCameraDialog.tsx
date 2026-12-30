@@ -9,11 +9,11 @@ import Style from './VirtualCameraDialog.module.scss'
 interface Source { id: string; key: string; name: string }
 type State = CameraStatus['state'] | 'checking' | 'unconfirmed'
 
-function problem(state: State) {
+function problem(state: State, mac: boolean) {
   switch (state) {
-    case 'missing': return t('virtualCameraMissing')
-    case 'unsupported': return t('virtualCameraUnsupported')
-    case 'denied': return t('virtualCameraDenied')
+    case 'missing': return t(mac ? 'virtualCameraMacMissing' : 'virtualCameraMissing')
+    case 'unsupported': return t(mac ? 'virtualCameraMacUnsupported' : 'virtualCameraUnsupported')
+    case 'denied': return t(mac ? 'virtualCameraMacDenied' : 'virtualCameraDenied')
     case 'busy': return t('virtualCameraBusy')
     case 'failed':
     case 'unconfirmed': return t('virtualCameraFailed')
@@ -32,7 +32,8 @@ export default observer(function VirtualCameraDialog({ sources, close }: {
   const canStop = output || state === 'unconfirmed'
   const pick = !canStop && state !== 'checking' && state !== 'missing' && state !== 'unsupported'
   const selected = sources.find(s => s.id === choice?.id && s.key === choice.key && s.name === choice.name)
-  const error = problem(state)
+  const mac = window.navigator.platform.startsWith('Mac')
+  const error = problem(state, mac)
 
   function update(next: CameraStatus) {
     sharing.current = next.state === 'starting' || next.state === 'active'
@@ -97,6 +98,7 @@ export default observer(function VirtualCameraDialog({ sources, close }: {
     <div className={Style.content} data-camera-state={state}>
       {state === 'checking' && <p role="status">{t('diagWaiting')}</p>}
       {error && <p role="alert">{error}</p>}
+      {mac && !canStop && state !== 'unsupported' && <p>{t('virtualCameraMacGuide')}</p>}
       {pick && (sources.length ? <>
         <fieldset>
           <legend>{t('virtualCameraSource')}</legend>
@@ -117,7 +119,7 @@ export default observer(function VirtualCameraDialog({ sources, close }: {
         <strong role="status">{state === 'active' ? t('virtualCameraActive') :
           t(state === 'starting' ? 'plusSessionStarting' : 'flowCancelling')}</strong>
         {choice && <p>{choice.name}</p>}
-        {state === 'active' && <p>{t('virtualCameraMeeting')}</p>}
+        {state === 'active' && <p>{t(mac ? 'virtualCameraMacMeeting' : 'virtualCameraMeeting')}</p>}
         {state !== 'stopping' && <p>{t('virtualCameraStopHint')}</p>}
       </>}
     </div>

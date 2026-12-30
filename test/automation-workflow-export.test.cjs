@@ -11,6 +11,36 @@ const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
 const fixture = require('./helpers/workflow-fixture.cjs')
 const { PNG } = require('pngjs')
 
+test('link preview and saved HTML preserve the receipt and page verdict without retaining untrusted data', async () => {
+  const secret = 'notes://private.example/page?token=synthetic-query'
+  const steps = [{ action: 'open_link', app: 'privateAlias', url: secret, marker: 'privateMarker' }]
+  const results = [
+    ['accepted', 'matched'], ['accepted', 'wrongApp'], ['unknown', 'unavailable'], [secret, secret],
+  ].map(([receipt, state], i) => ({
+    device: 'device-key-' + i, passed: i === 0, elapsedMs: 20, skipped: 0,
+    steps: [{ index: 1, action: 'open_link', ok: i === 0, elapsedMs: 20, message: secret,
+      outcome: i < 2 ? 'completed' : 'unknown', link: { receipt, state, foreground: secret, detail: secret } }],
+  }))
+  const exporter = new WorkflowExport()
+  exporter.capture({ results, elapsedMs: 25 }, steps, { id: 7 })
+  const { preview } = await exporter.handle('preview-report', 7)
+  let saved
+  const response = await exporter.handle('save-report', 7, async html => { saved = html; return true })
+  assert.equal(response.exportStatus, 'saved')
+  const labels = preview.devices.map(row => row.steps[0].result)
+  assert.match(labels[0], /accepted.*page text verified/)
+  assert.match(labels[1], /accepted.*Another app/)
+  assert.match(labels[2], /No reliable receipt.*Cannot verify this page/)
+  assert.equal(labels[3], labels[2])
+  for (const label of labels) assert.ok(saved.includes(label))
+  for (const row of [1, 2]) {
+    const { issueText } = await exporter.issue({ command: 'preview-issue', runId: 7, row, description: '' })
+    assert.ok(issueText.includes(labels[row]))
+    assert.doesNotMatch(issueText, /device-key|private|synthetic-query|notes:|token=/)
+  }
+  assert.doesNotMatch(JSON.stringify([preview, saved]), /device-key|private|synthetic-query|notes:|token=/)
+})
+
 test('a checkpoint stays available for comparison but out of the preview and file', async () => {
   const metadata = { width: 2, height: 4, sequence: 2, rotation: 0, generation: 1, capturedAt: Date.now() }
   const png = PNG.sync.write(new PNG({ ...metadata, fill: true }))
@@ -122,7 +152,10 @@ test('native save requires the current owner and HTML extension, writes atomical
   t.after(() => fs.rm(dir, { recursive: true, force: true }))
   const filePath = path.join(dir, 'report.html')
   let selection = { canceled: true, filePath }
+  const quality = load('src/main/lib/qualityExports.ts')
+  const exportsList = () => quality.getQualityExports({ signal: new AbortController().signal })
   const { saveWorkflowReport } = load('src/main/automation/saveWorkflowReport.ts', {
+    '../lib/qualityExports': quality,
     electron: {
       BrowserWindow: { fromWebContents: () => ({ isDestroyed: () => false }) },
       dialog: { showSaveDialog: async () => selection },
@@ -138,7 +171,13 @@ test('native save requires the current owner and HTML extension, writes atomical
   selection = { filePath }
   await assert.rejects(save(() => { throw Error('Changed owner') }))
   assert.deepEqual(await fs.readdir(dir), [])
+  assert.deepEqual(await exportsList(), [])
   assert.equal(await save(), true)
   assert.equal(await fs.readFile(filePath, 'utf8'), '中文 & English')
   assert.deepEqual(await fs.readdir(dir), ['report.html'])
+  const [{ at }] = await exportsList()
+  assert.ok(Number.isSafeInteger(at))
+  assert.deepEqual(await exportsList(), [{ source: 'workflow', at, available: true }])
+  await fs.rename(filePath, path.join(dir, 'moved.html'))
+  assert.deepEqual(await exportsList(), [{ source: 'workflow', at, available: false }])
 })

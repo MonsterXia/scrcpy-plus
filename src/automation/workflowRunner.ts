@@ -233,6 +233,7 @@ async function executeBatch(
           if (!result.steps.length) timeline?.start(device)
           const image = run.image && i === last
           const screen: Record<string, unknown> | undefined = await phone.step(step, {
+            linkResult: link => { entry.link = link },
             before: options.pages?.device === device
               ? (...args) => options.pages!.sample(entry.index, 'before', ...args) : undefined,
             mark: timing ? phase => { phases[phase] = Date.now() } : undefined,
@@ -260,6 +261,9 @@ async function executeBatch(
           options.onFailure?.(index, since, end)
           if (error instanceof MissingTapTarget) options.missingTargets?.add(index)
           Object.assign(entry, failedStep(error))
+          if (entry.link?.receipt === 'accepted') entry.outcome = 'completed'
+          if (step.action === 'open_link' && !entry.link)
+            entry.link = { receipt: 'unsent', state: entry.code === 'CANCELLED' ? 'cancelled' : 'unavailable' }
           timeline?.step(device, entry.index, since, end, entry.code === 'CANCELLED' ? 'cancelled' : 'failed')
           timeline?.stop(device)
           // A failed assertion is read-only. Keep its original result even if

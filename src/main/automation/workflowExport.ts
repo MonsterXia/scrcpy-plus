@@ -15,6 +15,7 @@ import type {
   WorkflowRunInfo,
 } from '../../common/automation/desktopWorkflow'
 import type { WorkflowReport, WorkflowStep } from '../../common/automation/workflow'
+import { linkOutcome } from '../../common/automation/workflowLink'
 import type { WorkflowProject } from '../../common/automation/workflowProject'
 import { RunLogIndex, type RunLogBindings } from './runLogs'
 import { failureApp, matchesProcess } from './workflowLogApp'
@@ -43,8 +44,9 @@ function redact(report: WorkflowReport, script: WorkflowStep[], info: WorkflowRu
           skipped: row.skipped,
           unchecked: skippedAssertions(row, script),
           cleanupFailed: row.cleanupFailed,
-          steps: row.steps.map(({ index, action, ok, elapsedMs, code, outcome }) =>
-            ({ index, action, ok, elapsedMs, code, outcome })),
+          steps: row.steps.map(({ index, action, ok, elapsedMs, code, outcome, link }) =>
+            ({ index, action, ok, elapsedMs, code, outcome,
+              ...(action === 'open_link' && link && { link: linkOutcome(link) }) })),
           platformSkips: row.platformSkips?.map(({ index, action, platform, reason }) =>
             ({ index, action, platform, reason })),
         } as const),

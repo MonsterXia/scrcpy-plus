@@ -100,8 +100,8 @@ export const WorkflowResults = observer(function WorkflowResults({
     if (numbered) {
       data.results = report.results.map((row, i) => ({
         ...row, device: t('flowAnonymousDevice', { number: i + 1 }),
-        steps: row.steps.map(({ index, action, ok, elapsedMs, code, outcome }) =>
-          ({ index, action, ok, elapsedMs, code, outcome })),
+        steps: row.steps.map(({ index, action, ok, elapsedMs, code, outcome, link }) =>
+          ({ index, action, ok, elapsedMs, code, outcome, ...(link && { link: { receipt: link.receipt, state: link.state } }) })),
       }))
       data.preflight = report.preflight?.map(({ device, reason }) => ({
         device: t('flowAnonymousDevice', { number: report.results.findIndex(row => row.device === device) + 1 }),
@@ -173,7 +173,8 @@ export const WorkflowResults = observer(function WorkflowResults({
               <span>{reason(step)}</span>
             </div>
           ) : (
-            <div className={Style.detail} key={step.index}>
+            <div className={Style.detail} key={step.index}
+              data-link-receipt={step.link?.receipt} data-link-state={step.link?.state}>
               <span>
                 {step.index} · {labels[step.action]}
               </span>

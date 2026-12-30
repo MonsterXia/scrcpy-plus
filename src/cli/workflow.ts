@@ -20,6 +20,7 @@ export interface WorkflowArgs {
   devices: string[]
   parallelism?: number
   requireAssertions?: boolean
+  allowLinks?: boolean
   visual?: ReturnType<typeof visualArgs>
   bindings: boolean
   junit?: string
@@ -29,7 +30,7 @@ export function workflowHelp() {
     'workflow validate --file <script.json|-> [--json]',
     'workflow run --file <script.json|-> --device <key> [--device <key> ...]',
     '  [--parallelism <1..4>] [--variables-stdin] [--profile <absolute-path>] [--timeout-ms <1..600000>]',
-    '  [--require-assertions] [--junit <new-file.xml>] [--json]',
+    '  [--require-assertions] [--allow-links] [--junit <new-file.xml>] [--json]',
     '  [--visual-checkpoint <step> --visual-baseline <uuid> --visual-revision <sha256>',
     '    [--visual-limit <percent>] [--visual-tolerance <r,g,b>] [--require-visual]]',
     'Copy visual arguments from Checkpoint baselines in the same profile. Steps start at 1.',
@@ -44,6 +45,9 @@ export function workflowHelp() {
     'Pass each full key with --device. After an emulator disconnects, list again and explicitly reselect it.',
     'Runs with emulators label each result source as emulator or device.',
     'Use app keys in open_app and assert_app with project.apps mappings for android, harmony and ios.',
+    'open_link requires --allow-links. Review the app, route and marker for every platform before granting access.',
+    'Use only authorized test data. Query values must be variable references, e.g. ?item={item}.',
+    'Inspect step.link.receipt and step.link.state separately. Never automatically repeat an unknown launch.',
     'Tap by exact label, screen fractions or full Android resourceId (com.example.app:id/confirm).',
     'For platform-specific taps, use a control alias with project.controls. Each selector must be unique.',
     'wait_clickable checks a control alias without tapping. timeoutMs is 1..60000 (default 15000).',
@@ -83,6 +87,10 @@ export async function workflowCommand(
       code: 0,
       result: success(requestId, { version: script.version, steps: script.steps.length, variables: names }),
     }
+  }
+  if (script.steps.some(step => step.action === 'open_link')) {
+    if (!args.allowLinks) invalid('Review the target links and pass --allow-links to authorize this launch')
+    if (args.visual) invalid('App link runs do not capture images')
   }
   const variables = args.bindings ? await readJson('-', options) : {}
   const run = parseRun(script, {

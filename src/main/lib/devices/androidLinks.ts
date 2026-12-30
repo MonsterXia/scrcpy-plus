@@ -6,6 +6,24 @@ import { currentUser, packageArgument, shell } from './androidApps'
 import { androidDumpLayout, AndroidHierarchyFileMissing, resumedActivity } from './androidInspection'
 import { hasTarget } from './androidLaunch'
 import { readAndroidShell } from './androidShell'
+import type { Adb } from '@yume-chan/adb'
+
+async function installed(adb: Adb, user: string, app: string, signal: AbortSignal) {
+  const list = await shell(adb, `pm list packages --user ${user} ${packageArgument(app)}`, 5000, signal)
+  return list.split(/\r?\n/).includes('package:' + app)
+}
+
+// A preflight can precede the mirror lease. Only the USB attachment, not
+// the short-lived ADB client, may be carried between those two requests.
+export function checkAndroidWorkflowLink(key: string, androidAttachment: number, app: string, signal: AbortSignal) {
+  return withAndroidAdb({ key, androidAttachment }, async (adb, lease) => {
+    const user = await currentUser(adb, signal)
+    if (!await installed(adb, user, app, signal)) return
+    await currentUser(adb, signal, user)
+    lease.assertCurrent()
+    return user
+  }, signal)
+}
 
 // am echoes the URI even on failure. Keep both the output and transport
 // exceptions inside this boundary and return only the normalized outcome.
@@ -27,33 +45,38 @@ function chooser(name: string, component: string) {
     /(?:^|\.)(?:ResolverActivity|ChooserActivity)$/.test(component)
 }
 
-export async function openAndroidLink(request: LinkRequest, cancel: AbortSignal): Promise<LinkResult> {
+export async function openAndroidLink(request: LinkRequest, cancel: AbortSignal, workflowDispatch?: () => void): Promise<LinkResult> {
   const { key, connectionGeneration, androidUserId: user, app, url, marker } = request
-  const target = { key, connectionGeneration }
+  const target = workflowDispatch ? { key, androidAttachment: connectionGeneration } : { key, connectionGeneration }
   const timeout = AbortSignal.timeout(15000)
   const signal = AbortSignal.any([cancel, timeout])
   const expires = performance.now() + 15000
   let receipt: LinkResult['receipt'] = 'unsent'
   let foreground: string | undefined
   try {
-    if (request.platform !== 'android' || !validLinkRequest(request)) return { receipt, state: 'unavailable' }
-    packageArgument(app)
+    if (request.platform !== 'android' || user === undefined || !validLinkRequest(request)) return { receipt, state: 'unavailable' }
     return await withAndroidAdb<LinkResult>(target, async (adb, lease) => {
+      const generation = workflowDispatch ? lease.generation : connectionGeneration
       function verify(active: string) {
-        if (active !== user || lease.generation !== connectionGeneration)
+        if (active !== user || lease.generation !== generation ||
+            (workflowDispatch && !lease.matchesAttachment(connectionGeneration)))
           throw new AndroidConnectionChanged()
         lease.assertCurrent()
         signal.throwIfAborted()
       }
       verify(await currentUser(adb, signal))
-      const list = await shell(adb, `pm list packages --user ${user} ${app}`, 5000, signal)
-      if (!list.split(/\r?\n/).includes('package:' + app)) return { receipt, state: 'unmatched' }
+      if (!await installed(adb, user, app, signal)) return { receipt, state: 'unmatched' }
 
       const quoted = "'" + url.replaceAll("'", "'\"'\"'") + "'"
       const command = `am start -W --user ${user} -a android.intent.action.VIEW` +
         ` -c android.intent.category.BROWSABLE -p ${app} -d ${quoted}; printf '\\nSCRCPY_EXIT:%d\\n' "$?"`
+      if (workflowDispatch) {
+        if (!lease.verifyAttachment) throw new AndroidConnectionChanged()
+        await lease.verifyAttachment()
+      }
       verify(await currentUser(adb, signal))
       if (performance.now() >= expires) return { receipt, state: 'timeout' }
+      workflowDispatch?.()
       receipt = 'unknown'
       const failure = classify(await readAndroidShell(adb, command, 64 * 1024, 15000, signal))
       if (failure) return failure
@@ -71,7 +94,7 @@ export async function openAndroidLink(request: LinkRequest, cancel: AbortSignal)
             verify(await currentUser(adb, signal))
             return { receipt, state: isChooser ? 'chooser' : 'wrongApp', foreground }
           }
-          const xml = await androidDumpLayout(target, 4 * 1024 * 1024, signal).catch((error: unknown) => {
+          const xml = await androidDumpLayout({ key, connectionGeneration: generation }, 4 * 1024 * 1024, signal).catch((error: unknown) => {
             if (error instanceof AndroidHierarchyFileMissing) return undefined
             throw error
           })

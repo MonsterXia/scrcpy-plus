@@ -40,6 +40,14 @@ export interface ReportPreview {
 export type IpcReportDetails = () => Promise<ReportDetails>
 export type IpcSaveProblemReport = (preview: ReportPreview) => Promise<boolean | 'expired'>
 
+// Only session metadata crosses into the workspace. Saved paths stay in the main process.
+export interface QualityExport {
+  source: 'mirror' | 'workflow' | 'visual'
+  at: number
+  available: boolean
+}
+export type IpcGetQualityExports = () => Promise<QualityExport[]>
+
 export interface ReportTrace {
   time: number
   end: number

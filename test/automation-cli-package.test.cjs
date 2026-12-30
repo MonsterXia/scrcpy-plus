@@ -98,11 +98,13 @@ test('built CLI package runs outside repository with no application or native de
   for (const bin of ['index.cjs', 'mcp.cjs']) {
     assert.ok(report.local[reader][bin] > 0)
     assert.ok(report.local[save][bin] > 0)
-    for (const name of ['client', 'phone', 'phoneSession', 'phoneWait', 'workflowRunner', 'clientIdentity', 'projectPreflight', 'checkpointControls']) {
+    for (const name of ['client', 'phone', 'phoneSession', 'phoneWait', 'workflowRunner', 'workflowLink', 'clientIdentity', 'projectPreflight', 'checkpointControls']) {
       assert.ok(report.local['src/automation/' + name + '.ts'][bin] > 0, name + ' in ' + bin)
     }
     assert.ok(report.local['src/common/automation/workflowProject.ts'][bin] > 0)
     assert.ok(report.local['src/common/automation/workflowVariables.ts'][bin] > 0)
+    assert.ok(report.local['src/common/automation/workflowLink.ts'][bin] > 0)
+    assert.ok(report.local['src/common/appLinks.ts'][bin] > 0)
     assert.ok(report.local['src/common/automation/reproduction.ts'][bin] > 0)
   }
   for (const [file, bins] of Object.entries(report.local)) {
@@ -125,6 +127,7 @@ test('built CLI package runs outside repository with no application or native de
     'src/automation/phoneHit.ts', 'src/automation/phoneLayout.ts', 'src/automation/phoneSession.ts', 'src/mcp/phoneTools.ts',
     'src/cli/workflow.ts', 'src/cli/junit.ts', 'src/common/automation/recording.ts', 'src/common/automation/workflow.ts',
     'src/common/automation/workflowDraft.ts', 'src/common/automation/reproduction.ts',
+    'src/automation/workflowLink.ts', 'src/common/automation/workflowLink.ts', 'src/common/appLinks.ts',
     'src/common/automation/checkpointReview.ts', 'src/common/automation/reviewFindings.ts',
     'src/common/automation/failureAnalysis.ts',
     'src/automation/phoneClient.ts', 'src/automation/phoneSteps.ts', 'src/automation/workflowRunner.ts', 'src/mcp/workflowTools.ts',

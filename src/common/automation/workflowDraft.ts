@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { McpAccess } from './mcp'
 import { AutomationFault, isRecord, transportOperations } from './protocol'
+import { invalidLinkStep } from './workflowLink'
 import {
   desktopAccess,
   isVariableName,
@@ -58,6 +59,11 @@ export function inspectDraft(value: unknown, allow: readonly McpAccess[]) {
     if (kind && !allow.includes(kind.access)) issues.push('permission')
     return { index: i + 1, ...kind, parsed: step, errors: issues }
   })
+  if (parsed.length === steps.length) {
+    const misplaced = invalidLinkStep(parsed)
+    if (misplaced >= 0) steps[misplaced].errors.push('invalid')
+    if (variableNames(parsed).length > maxSteps) errors.push('fields')
+  }
   const valid = !errors.length && steps.every((step) => !step.errors.length)
   return { valid, errors, steps, variables: variableNames(parsed) }
 }

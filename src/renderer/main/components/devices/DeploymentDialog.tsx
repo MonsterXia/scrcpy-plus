@@ -60,7 +60,7 @@ export default observer(function DeploymentDialog({
   const ready = preview?.rows.filter(row => row.status === 'ready').length ?? 0
   const finished = preview?.state === 'finished'
   const [selected, setSelected] = useState<string[]>([])
-  const names = variableNames(script?.steps ?? [])
+  const names = script?.steps.some(step => step.action === 'open_link') ? [] : variableNames(script?.steps ?? [])
   const bindings = useWorkflowBindings(targets, selected, names)
   const conflict = preview?.rows.some(row => selected.includes(row.key) && !smokeMatches(script, app, row))
   const issues = targets.filter(target => selected.includes(target.key)).flatMap(target =>

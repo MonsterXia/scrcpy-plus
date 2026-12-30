@@ -181,7 +181,7 @@ export class AutomationController {
       return launch(current)
     })
   }
-  async start(deviceKey: string, context: AutomationContext) {
+  async start(deviceKey: string, context: AutomationContext, existingOnly = false) {
     checkContext(context)
     const found = await this.options.discover()
     const device = operationTargets(found, deviceKey, 'sessions.start', context).find(item => item.key === deviceKey)
@@ -192,6 +192,16 @@ export class AutomationController {
     if (clientRole(context) === 'workflow' &&
         (this.queue.busy(device.key) || mirrorRecording.status?.device === device.key))
       throw new AutomationFault('BUSY', 'Recording or manual input is active')
+    if (existingOnly) {
+      const id = this.sessions.forDevice(device.key)
+      if (!id || this.sessions.get(id).state !== 'running')
+        throw new AutomationFault('UNAVAILABLE', 'An active mirror is required')
+      // A workflow link may borrow an owned WDA session. Never pass the
+      // provisioning/open callback if the existing mirror disappears.
+      return this.sessions.start(device, context, async () => {
+        throw new AutomationFault('UNAVAILABLE', 'The selected mirror closed')
+      })
+    }
     return this.sessions.start(device, context, () => this.options.open(device, false))
   }
   private source(id: string) {

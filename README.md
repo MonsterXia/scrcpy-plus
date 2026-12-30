@@ -38,6 +38,8 @@ Scrcpy Plus can sign and install WDA with your Apple ID and renew it while the a
 
 **Parallel tests and recording in this branch.** Open **Multi-device mirroring → Automation** to record one mirror, add assertions and run the script on selected devices. Switch the MCP tool mode to **Multi-device automation** to use the same scripts with your assistant. The installed app also includes the [workflow CLI and a sample test](docs/scrcpy-plus/automation/workflows.md).
 
+Use [workflow app links](docs/scrcpy-plus/automation/workflows.md#用应用链接启动场景) to open the selected route for each platform and check the landing page. Supply query values at runtime and review each launch before running.
+
 The shared local service, standalone Node CLI and [MCP stdio adapter](docs/scrcpy-plus/automation/mcp.md) expose sessions, screenshots, input, mirror window layouts, Android and Harmony workspace tools, and USB iOS overview. See the [automation guide](docs/scrcpy-plus/automation/README.md) and [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md). Windows installation and upgrade checks ran on hosted runners. Physical devices were tested on macOS only.
 
 ## Development prereleases
@@ -74,7 +76,7 @@ Scrcpy Harmony is a graphical HDC desktop tool for HarmonyOS devices, bringing t
 | App management | Install and uninstall apps, inspect app details, and clear app cache or data |
 | Processes and logs | View processes, browse and filter HiLog output, and export logs |
 | Debugging tools | Interactive terminal, [layout and overlap checks](docs/scrcpy-plus/integration.md#检查布局), port forwarding, and WebView debugging |
-| Optional [virtual camera](docs/scrcpy-plus/virtual-camera.md) | Windows 11 x64, separately deployed component. Choose one mirror and consent each time. Includes areas hidden by cropping. Meeting app compatibility is pending verification. |
+| Optional [virtual camera](docs/scrcpy-plus/virtual-camera.md) | Requires a separate Windows 11 x64 component or a signed camera extension on macOS 13+. Choose one mirror and consent each time. Includes areas hidden by cropping. System approval and meeting app compatibility are pending verification. |
 
 ### Download and installation
 
