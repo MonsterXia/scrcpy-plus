@@ -174,12 +174,15 @@ class Mapping {
     try {
       // An unconfirmed down may still have reached the device. Each adapter
       // knows whether it owns the original contact and how to drop it safely.
-      await this.target.release(!!this.reason, this.check, Math.min(holdLimit, elapsedMs))
+      // A retired transport can return its down receipt after a new session
+      // has claimed the same device key. Never enqueue up on its replacement.
+      if (mappings.get(this.origin.sender) === this)
+        await this.target.release(!!this.reason, this.check, Math.min(holdLimit, elapsedMs))
     } catch {
       this.invalidate('unavailable')
     } finally {
       this.contact = undefined
-      if (this.reason) mappings.delete(this.origin.sender)
+      if (this.reason && mappings.get(this.origin.sender) === this) mappings.delete(this.origin.sender)
     }
     return { status: this.reason ?? 'released' }
   }
@@ -197,7 +200,7 @@ class Mapping {
     sender.off('destroyed', this.blur)
     sender.off('did-start-navigation', this.blur)
     sender.off('render-process-gone', this.blur)
-    if (!this.contact) mappings.delete(sender)
+    if (!this.contact && mappings.get(sender) === this) mappings.delete(sender)
     if (this.app && !sender.isDestroyed()) {
       // A retiring frame may no longer accept IPC. Cleanup still owns up.
       try { sender.send('mappedKeysStopped', this.id, reason) } catch { /* document already gone */ }
@@ -217,6 +220,15 @@ export function isMappedTouch(contents: Electron.WebContents) {
 
 export function stopMappedKeys(contents: Electron.WebContents) {
   return mappings.get(contents)?.stop('changed')
+}
+
+// Only when the transport itself is being discarded. A blur, rotation or
+// retained GUI still owes an up on the original connection.
+export function retireMappedKeys(contents: Electron.WebContents) {
+  const mapping = mappings.get(contents)
+  if (!mapping) return
+  mappings.delete(contents)
+  void mapping.stop('changed')
 }
 
 // Stop new presses synchronously. The caller can then mark its session as

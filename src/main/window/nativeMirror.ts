@@ -13,7 +13,7 @@ import { AndroidRecording } from '../lib/devices/androidRecording'
 import { clipboard, dialog, ipcMain } from 'electron'
 import { pinMergedTile } from './mergedMirrors'
 import { SelectionCopy } from './selectionCopy'
-import { drainMappedKeys, handleMappedKeys, isMappedTouch, stopMappedKeys } from './mappedKeys'
+import { drainMappedKeys, handleMappedKeys, isMappedTouch, retireMappedKeys, stopMappedKeys } from './mappedKeys'
 import { nativeKeyTarget } from './nativeMappedKeys'
 import type { MirrorSelectionStatus } from 'common/types'
 import { fitNativeMirror } from './screencastBounds'
@@ -202,6 +202,7 @@ class NativeMirrors {
     for (const respond of session.drawRequests.values()) respond()
     session.gate.reset(true)
     reportActions.stop(session.contents)
+    retireMappedKeys(session.contents)
     session.automation?.closed()
     session.automation = undefined
     this.state(session, 'waiting')
@@ -460,6 +461,7 @@ class NativeMirrors {
       contents.off('did-navigate', navigated)
       contents.off('did-fail-load', failed)
       contents.off('render-process-gone', closeDocument)
+      retireMappedKeys(contents)
       const restoreMain = session.automation?.closed() ?? true
       closeDocument()
       if (restoreMain) windows.getWin('main')?.show()
@@ -563,6 +565,7 @@ class NativeMirrors {
     session.firstOpen.resolve()
     let backend: AndroidMirror | IosMirror | undefined = session.backend
     session.starting = (async () => {
+      if (backend) retireMappedKeys(session.contents)
       if (session.existingWdaOnly) {
         // Only the WDA client's atomic free-session claim is allowed. No
         // provisioning manager, Runner recovery or snapshot takeover here.
@@ -726,6 +729,7 @@ class NativeMirrors {
       try {
         // state('stopping') discards the GUI queue which still owes up.
         if (released) await released
+        retireMappedKeys(session.contents)
         session.automation?.state('stopping')
         if (audio) await audio
         await session.backend?.close()
@@ -927,6 +931,7 @@ class NativeMirrors {
             if (prepared.phase !== 'ready') return prepared
           }
           if (session.backend && !(release && stalled)) {
+            retireMappedKeys(session.contents)
             await session.backend.close()
             session.backend = undefined
             this.state(session, 'disconnected'); session.gate.reset()

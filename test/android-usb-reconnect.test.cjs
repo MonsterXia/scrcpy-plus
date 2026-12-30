@@ -16,7 +16,7 @@ const present = () => ({ state: 'presented', metadata: { ...key.display, generat
 
 async function workspace(t, initial = phone, gui = true) {
   const loads = []
-  const f = fixture({}, Date, contents => {
+  const f = fixture({ androidMappingApp: async () => ({ name: 'org.example.game', id: 'main' }) }, Date, contents => {
     loads.push(contents)
     contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'file:///native' })
     contents.mainFrame = {}
@@ -40,6 +40,59 @@ async function workspace(t, initial = phone, gui = true) {
     api.reconcileAndroid(id, { target, complete, confirmed })
   return { ...f, api, context, win, controller, id, call, read, loads }
 }
+
+for (const reconnect of ['USB', 'stop']) test('a late mapped press cannot claim input on a new ' + reconnect + ' session', async t => {
+  const { api, id, invoke, read, backends, windows } = await workspace(t)
+  const down = Promise.withResolvers(), reply = Promise.withResolvers()
+  t.after(() => reply.resolve())
+  const events = []
+  const enable = async win => {
+    win.isFocused = win.isVisible = win.mirrorView.webContents.isFocused = () => true
+    win.isMinimized = () => false
+    const backend = backends.at(-1)
+    backend.mappedAdb = async () => ({})
+    backend.input = async (input, _display, _signal, accept, verify) => {
+      await verify?.()
+      events.push([backend === backends[0] ? 'old' : 'new', input.action ?? input.type])
+      if (backend.closed) throw Error('Transport closed')
+      accept?.()
+      if (backend === backends[0] && input.action === 'down') { down.resolve(); await reply.promise }
+    }
+    await invoke('automationFrameState', win, present())
+    const send = value => invoke('nativeMirrorMappedKeys', win, value)
+    const binding = await send({ action: 'enable', app: 'org.example.game', display: key.display,
+      bindings: [{ code: 'KeyA', x: .5, y: .4 }] })
+    return { status: binding.status, press: action => send({ action, id: binding.id, code: 'KeyA' }) }
+  }
+  const original = await enable(windows[0])
+  assert.equal(original.status, 'enabled')
+  const pending = original.press('down')
+  await down.promise
+  if (reconnect === 'USB') {
+    await read()
+    await read(fresh)
+    await read(fresh)
+  } else {
+    // The lost receipt must not prevent bounded shutdown or a later reopen.
+    await api.stop(id)
+    await api.start(fresh)
+  }
+  const win = windows.at(-1)
+  assert.equal(backends[0].closed, true)
+  await invoke('nativeMirrorOpen', win)
+  const next = await enable(win)
+  const ordinary = invoke('nativeMirrorInput', win, key)
+  await flush()
+  reply.resolve()
+  assert.notEqual((await pending).status, 'pressed')
+  await ordinary
+  await invoke('nativeMirrorInput', win, key)
+  assert.equal(next.status, 'enabled')
+  assert.equal((await next.press('down')).status, 'pressed')
+  assert.equal((await next.press('up')).status, 'released')
+  assert.deepEqual(events, [['old', 'down'], ['new', 'key'], ['new', 'key'], ['new', 'down'], ['new', 'up']])
+  assert.equal(win.frames.some(([name]) => name === 'mappedKeysBusy'), false)
+})
 
 test('USB unplug retires automation and pending work, reuses the window only after two fresh observations and paint', async t => {
   const { api, call, read, loads, win, id, context, controller, backends, invoke, windows } = await workspace(t)
