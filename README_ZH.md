@@ -75,7 +75,7 @@ Windows x64 · 主干 [`afed1f80`](https://github.com/MonsterXia/scrcpy-plus/tre
 
 </details>
 
-[重拍步骤与素材来源](docs/scrcpy-plus/showcase/README.md#重拍步骤)
+[观看 58 秒演示](docs/scrcpy-plus/showcase/walkthrough.webm) · [离线播放器、字幕与章节](docs/scrcpy-plus/showcase/README.md#演示视频) · [重拍步骤与素材来源](docs/scrcpy-plus/showcase/README.md#重拍步骤)
 
 ## 开发预发布
 

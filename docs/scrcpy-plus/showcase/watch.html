@@ -67,7 +67,45 @@
     <span>© Scrcpy Plus contributors</span>
   </footer>
   <noscript>打开 walkthrough.webm 查看双语字幕视频。Open walkthrough.webm to watch with bilingual captions.</noscript>
-  <script id="data" type="application/json">{}</script>
+  <script id="data" type="application/json">
+{
+  "labels": [
+    [
+      0,
+      "三端投屏",
+      "Mirroring"
+    ],
+    [
+      8.2,
+      "运行检查",
+      "Run the test"
+    ],
+    [
+      26.4,
+      "查看失败",
+      "Find the failure"
+    ],
+    [
+      31.7,
+      "对比证据",
+      "Compare screens"
+    ],
+    [
+      37.1,
+      "导出复现脚本",
+      "Export the script"
+    ]
+  ],
+  "source": "d277dec8a252a1e9fba7dabb312536b1c9ed251f",
+  "build": "Windows x64 · 1.0.5 dev",
+  "duration": 57.6,
+  "subtitles": {
+    "zh": "WEBVTT\n\n00:00:00.000 --> 00:00:03.000\n从三端投屏到复现问题\n\n00:00:03.000 --> 00:00:08.200\n同一条步道，只有右侧的 iOS 还在等待网络。\n\n00:00:08.200 --> 00:00:12.200\n在自动化测试中选中三台样机，将并行数设为 3。\n\n00:00:12.200 --> 00:00:15.800\n载入三步脚本，先检查步道名称。\n\n00:00:15.800 --> 00:00:19.200\n等待 2.5 秒，再检查“已离线保存”。\n\n00:00:19.200 --> 00:00:22.400\n在第 2 步成功后截图，点击运行。\n\n00:00:22.400 --> 00:00:26.400\n三台样机都通过了第一步。\n\n00:00:26.400 --> 00:00:31.700\n两台通过。展开的 iOS 结果显示，第 3 步没有找到预期文字。\n\n00:00:31.700 --> 00:00:37.100\n打开检查点对比。前两台已保存，iOS 仍显示“等待网络”。\n\n00:00:37.100 --> 00:00:40.800\n回到失败的那一行，点击“记录问题”。\n\n00:00:40.800 --> 00:00:44.800\n写下实际看到的状态，打开导出预览。\n\n00:00:44.800 --> 00:00:49.800\n核对文字和操作，勾选复现所需的三步。\n\n00:00:49.800 --> 00:00:53.200\n导出前，检查 JSON 中保留的固定文字。\n\n00:00:53.200 --> 00:00:57.600\n复现脚本已导出，可在相同起始页面重新运行。\n",
+    "en": "WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nThree devices, one failed check\n\n00:00:03.000 --> 00:00:08.200\nOnly the iOS pane on the right is still waiting for a network.\n\n00:00:08.200 --> 00:00:12.200\nSelect the three demo devices and run them in parallel.\n\n00:00:12.200 --> 00:00:15.800\nLoad three steps. First, check the trail name.\n\n00:00:15.800 --> 00:00:19.200\nWait 2.5 seconds, then look for “Saved offline”.\n\n00:00:19.200 --> 00:00:22.400\nCapture a checkpoint after step 2, then start the test.\n\n00:00:22.400 --> 00:00:26.400\nAll three devices pass the first check.\n\n00:00:26.400 --> 00:00:31.700\nTwo pass. On iOS, step 3 cannot find the expected text.\n\n00:00:31.700 --> 00:00:37.100\nCompare the checkpoint. The first two saved the trail. iOS is still waiting.\n\n00:00:37.100 --> 00:00:40.800\nReturn to the failed row and choose “Record a problem”.\n\n00:00:40.800 --> 00:00:44.800\nDescribe the status you saw, then open the export preview.\n\n00:00:44.800 --> 00:00:49.800\nReview the text and actions, then select the three steps to reproduce.\n\n00:00:49.800 --> 00:00:53.200\nCheck the text constants in the JSON before exporting.\n\n00:00:53.200 --> 00:00:57.600\nThe script is saved. Start from the same screen to replay it.\n",
+    "chapters": "WEBVTT\n\n00:00:00.000 --> 00:00:08.200\n三端投屏\n\n00:00:08.200 --> 00:00:26.400\n运行检查\n\n00:00:26.400 --> 00:00:31.700\n查看失败\n\n00:00:31.700 --> 00:00:37.100\n对比证据\n\n00:00:37.100 --> 00:00:57.600\n导出复现脚本\n"
+  }
+}
+  </script>
   <script>
     const { labels, source, build, duration, subtitles } = JSON.parse(document.querySelector('#data').textContent)
     const video = document.querySelector('video')

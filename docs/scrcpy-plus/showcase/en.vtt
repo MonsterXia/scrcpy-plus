@@ -1,0 +1,43 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.000
+Three devices, one failed check
+
+00:00:03.000 --> 00:00:08.200
+Only the iOS pane on the right is still waiting for a network.
+
+00:00:08.200 --> 00:00:12.200
+Select the three demo devices and run them in parallel.
+
+00:00:12.200 --> 00:00:15.800
+Load three steps. First, check the trail name.
+
+00:00:15.800 --> 00:00:19.200
+Wait 2.5 seconds, then look for “Saved offline”.
+
+00:00:19.200 --> 00:00:22.400
+Capture a checkpoint after step 2, then start the test.
+
+00:00:22.400 --> 00:00:26.400
+All three devices pass the first check.
+
+00:00:26.400 --> 00:00:31.700
+Two pass. On iOS, step 3 cannot find the expected text.
+
+00:00:31.700 --> 00:00:37.100
+Compare the checkpoint. The first two saved the trail. iOS is still waiting.
+
+00:00:37.100 --> 00:00:40.800
+Return to the failed row and choose “Record a problem”.
+
+00:00:40.800 --> 00:00:44.800
+Describe the status you saw, then open the export preview.
+
+00:00:44.800 --> 00:00:49.800
+Review the text and actions, then select the three steps to reproduce.
+
+00:00:49.800 --> 00:00:53.200
+Check the text constants in the JSON before exporting.
+
+00:00:53.200 --> 00:00:57.600
+The script is saved. Start from the same screen to replay it.
