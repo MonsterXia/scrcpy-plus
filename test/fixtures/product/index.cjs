@@ -183,8 +183,10 @@ async function drive(context) {
   await act(dialog.locator('[data-action="flow-issue-preview"]'))
   const reproduction = dialog.locator('details[data-flow="reproduction"]')
   await act(reproduction.locator('summary'))
-  await film?.mark('choose')
-  for (const index of [1, 2, 3]) await act(reproduction.locator('[data-repro-step="' + index + '"]'), 'check')
+  for (const index of [1, 2, 3]) {
+    await act(reproduction.locator('[data-repro-step="' + index + '"]'), 'check')
+    if (index === 1) await film?.mark('choose')
+  }
   const expected = JSON.parse(await reproduction.locator('[data-flow="repro-preview"]').innerText())
   assert.deepEqual(expected.steps, steps)
   assert.equal(expected.reproduction.platform, 'ios')

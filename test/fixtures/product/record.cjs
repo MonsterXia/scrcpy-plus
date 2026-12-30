@@ -8,6 +8,31 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
 
+// The preview and its JSON both contain the newly generated report ID.
+// Only accept a settled view where both occurrences have scrolled out.
+function safePreview() {
+  const json = document.querySelector('[data-flow="repro-preview"]')
+  const report = document.querySelector('[data-flow="issue"] > pre')
+  if (!json || !report) return false
+  const id = JSON.parse(json.innerText).reproduction.issueId
+  if (!id) return false
+  return [report, json].every(block => {
+    const text = block.firstChild
+    if (block.childNodes.length !== 1 || text.nodeType !== Node.TEXT_NODE) return false
+    const start = text.data.indexOf(id)
+    if (start < 0 || text.data.lastIndexOf(id) !== start) return false
+    const range = document.createRange()
+    range.setStart(text, start)
+    range.setEnd(text, start + id.length)
+    const bounds = range.getBoundingClientRect()
+    for (let el = block; el; el = el.parentElement) {
+      if (getComputedStyle(el).overflowY !== 'visible' &&
+          bounds.bottom <= el.getBoundingClientRect().top + el.clientTop) return true
+    }
+    return false
+  })
+}
+
 module.exports = function recorder({ page, evidence, act }) {
   const frames = [], marks = [], presses = []
   const images = new Map()
@@ -18,7 +43,7 @@ module.exports = function recorder({ page, evidence, act }) {
   const platform = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' }[process.platform] || process.platform
   const build = platform + ' ' + process.arch + ' · ' + require('../../../package.json').version + ' dev'
   const now = () => Math.round(performance.now() - start)
-  let cdp, paused = false, error
+  let cdp, manual = false, paused = false, error
   function record(data) {
     if (paused || error) return
     const id = createHash('sha256').update(data).digest('hex')
@@ -29,7 +54,10 @@ module.exports = function recorder({ page, evidence, act }) {
     images.set(id, data)
     frames.push({ at: now(), id })
   }
-  const still = async () => record(await page.screenshot({ type: 'png' }))
+  async function still() {
+    if (manual) assert.ok(await page.evaluate(safePreview), 'Preview contains a visible report ID')
+    record(await page.screenshot({ type: 'png' }))
+  }
   async function mark(name) {
     if (error) throw error
     await still()
@@ -41,7 +69,9 @@ module.exports = function recorder({ page, evidence, act }) {
       cdp = await page.context().newCDPSession(page)
       cdp.on('Page.screencastFrame', ({ sessionId, data }) => {
         cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
-        try { record(Buffer.from(data, 'base64')) } catch (e) { error = e }
+        if (!manual) {
+          try { record(Buffer.from(data, 'base64')) } catch (e) { error = e }
+        }
       })
       await cdp.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 })
       await mark('editor')
@@ -53,20 +83,24 @@ module.exports = function recorder({ page, evidence, act }) {
       const { x, y, width, height } = await locator.boundingBox()
       await delay(200)
       if (!paused) presses.push({ at: now(), x: Math.round(x + width / 2), y: Math.round(y + height / 2) })
-      // The preview creates a fresh local issue ID. Keep its initial view
-      // and the pre-scroll part of each new JSON preview out of the film.
-      const preview = await locator.getAttribute('data-action') === 'flow-issue-preview'
-      const summary = await locator.evaluate(el => el.matches('[data-flow="reproduction"] summary'))
+      // Ignore in-flight events and stop before the preview opens. Capture
+      // the remaining steps explicitly, after checking the scroll position.
       const step = await locator.getAttribute('data-repro-step')
-      if (preview || step) paused = true
+      if (await locator.getAttribute('data-action') === 'flow-issue-preview') {
+        manual = true
+        paused = true
+        await cdp.send('Page.stopScreencast')
+      }
       await act(locator, action, value)
-      if (summary || step) {
+      if (manual && step) {
         const block = page.locator('details[data-flow="reproduction"]')
         await block.evaluate(el => el.scrollIntoView({ block: 'start' }))
-        if (step) {
-          const pre = block.locator('pre')
-          await pre.evaluate(el => { el.scrollTop = el.scrollHeight })
+        const pre = block.locator('pre')
+        if (step === '1') {
+          await pre.evaluate(el => { el.scrollTop = 0 })
+          assert.equal(await page.evaluate(safePreview), false, 'Unscrolled JSON should prevent capture')
         }
+        await pre.evaluate(el => { el.scrollTop = el.scrollHeight })
         await delay(180)
         paused = false
       }
@@ -74,10 +108,9 @@ module.exports = function recorder({ page, evidence, act }) {
       if (!paused) await still()
     },
     async finish() {
-      await cdp.send('Page.stopScreencast')
       await cdp.detach()
       if (error) throw error
-      assert.ok(frames.length > 18 && !paused)
+      assert.ok(frames.length > 18 && manual && !paused)
       const dir = path.join(evidence, 'frames')
       await fs.mkdir(dir)
       for (const [id, bytes] of images) await fs.writeFile(path.join(dir, id + '.png'), bytes, { flag: 'wx' })
