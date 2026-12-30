@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { observer } from 'mobx-react-lite'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { favoriteLink, previewLink, type FavoriteLink, type LinkResult } from 'common/appLinks'
-import type { AndroidAppScope, IBundleInfo, ITarget } from 'common/types'
+import { favoriteLink, previewLink, type FavoriteLink, type LinkResult, type LinkCapability } from 'common/appLinks'
+import type { AppOperationScope, IBundleInfo, ITarget } from 'common/types'
 import { t } from 'common/util'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
@@ -12,7 +12,7 @@ import Style from './AppLinks.module.scss'
 
 interface Props {
   device: ITarget
-  scope: AndroidAppScope
+  scope: AppOperationScope
   current: () => boolean
   entries: Pick<IBundleInfo, 'bundleName' | 'label'>[]
   selected?: string
@@ -61,18 +61,48 @@ export default observer(function AppLinks({ device, scope, current, entries, sel
   const [result, setResult] = useState<LinkResult>()
   const [savingFailed, setSavingFailed] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const [capability, setCapability] = useState<LinkCapability>()
+  const probe = useRef<symbol>(undefined)
+  const reviewButton = useRef<HTMLButtonElement>(null)
   const active = useRef<string>(undefined)
   const preview = previewLink(url)
   const present = entries.some(entry => entry.bundleName === app)
-  const ready = !!preview && present && !!marker.trim() && user === scope.androidUserId
+  const android = scope.platform === 'android'
+  const supported = (mode?: LinkCapability) =>
+    mode === 'viewData' || (mode === 'uri' && !/^https?:/i.test(url))
+  const ready = !!preview && present && !!marker.trim() &&
+    (android ? user === scope.androidUserId : supported(capability))
   const name = deviceLabels(store.targets).get(device.key)?.detail ?? device.name
 
+  async function check(review: boolean) {
+    if (android) {
+      if (review) setConfirm('open')
+      return
+    }
+    const token = Symbol()
+    probe.current = token
+    setChecking(true)
+    const mode = await main.checkAppLink({ key: device.key, ...scope }).catch(() => 'unavailable' as const)
+    if (probe.current !== token || !current()) return
+    setChecking(false)
+    setCapability(mode)
+    if (review && supported(mode)) {
+      reviewButton.current?.focus()
+      setConfirm('open')
+    }
+  }
+
   function cancel() {
+    probe.current = undefined
     const id = active.current
     active.current = undefined
     if (id) void main.cancelAppLink(id).catch(() => {})
   }
-  useLayoutEffect(() => cancel, [])
+  useLayoutEffect(() => {
+    void check(false)
+    return cancel
+  }, [])
 
   async function open() {
     if (!current() || !ready || active.current || confirm !== 'open') return
@@ -120,21 +150,26 @@ export default observer(function AppLinks({ device, scope, current, entries, sel
 
   return <Dialog title={t('appLinks')} size="wide" onDismiss={close} closeLabel={t('close')}
     footer={<DialogFooter>
-      <button type="button" data-link-open data-tone="primary" disabled={!ready || busy}
-        onClick={() => setConfirm('open')}>{t('appLinkReview')}</button>
+      <button ref={reviewButton} type="button" data-link-open data-tone="primary" disabled={!ready || busy}
+        aria-disabled={checking || undefined} onClick={() => { if (!checking) void check(true) }}>{t('appLinkReview')}</button>
       <button type="button" onClick={close}>{t(busy ? 'appLinkStop' : 'close')}</button>
     </DialogFooter>}>
     <div data-link-form className={Style.form}>
       <strong>{t('appLinkDevice', { name })}</strong>
-      <p>{t('appLinkAndroidHint')}</p>
-      <fieldset disabled={busy} onChange={() => setResult(undefined)}>
-        <div className={Style.targets}>
-          <label>{t('appLinkUser')}
+      {android ? <p>{t('appLinkAndroidHint')}</p> : <>
+        <p>{t('appLinkHarmonyHint')}</p>
+        <p role="status">{checking ? t('appLinkChecking') : capability === 'viewData' ? t('appLinkHarmonyWeb')
+          : capability === 'uri' ? t('appLinkHarmonyUri') : capability === 'disconnected' ? t('appLinkDisconnected')
+            : t('appLinkHarmonyUnavailable')}</p>
+      </>}
+      <fieldset disabled={busy || checking} onChange={() => setResult(undefined)}>
+        <div className={android ? Style.targets : undefined}>
+          {android && <label>{t('appLinkUser')}
             <select name="user" value={user} onChange={event => setUser(event.target.value)}>
               <option value="">{t('appLinkSelectUser')}</option>
               <option value={scope.androidUserId}>{scope.androidUserId}</option>
             </select>
-          </label>
+          </label>}
           <label>{t('appLinkApp')}
             <select name="app" value={app} onChange={event => setApp(event.target.value)}>
               <option value="">{t('appLinkSelectApp')}</option>
@@ -161,7 +196,7 @@ export default observer(function AppLinks({ device, scope, current, entries, sel
       <div data-link-result data-state={result?.state} role="status">
         {busy ? t('appLinkWaiting') : result && outcome(result)}
       </div>
-      <fieldset disabled={busy || !favorites}>
+      <fieldset disabled={busy || checking || !favorites}>
         <strong>{t('appLinkFavorites')}</strong>
         <p>{t('appLinkStorage')}</p>
         <div className={Style.row}>
@@ -181,7 +216,8 @@ export default observer(function AppLinks({ device, scope, current, entries, sel
     </div>
     <ConfirmDialog visible={!!confirm} title={t(confirm === 'open' ? 'appLinkReview' : 'appLinkDelete')}
       message={confirm === 'open'
-        ? t('appLinkConfirm', { name, user, app, url: preview?.base ?? '' })
+        ? android ? t('appLinkConfirm', { name, user, app, url: preview?.base ?? '' })
+          : t('appLinkHarmonyConfirm', { name, app, url: preview?.base ?? '' })
         : t('appLinkDeleteConfirm', { title: confirm?.title ?? '' })}
       confirmLabel={t(confirm === 'open' ? 'appLinkOpen' : 'appLinkDelete')}
       onCancel={() => setConfirm(undefined)}

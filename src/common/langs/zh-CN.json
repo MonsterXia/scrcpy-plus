@@ -1,4 +1,10 @@
 {
+  "appLinkChecking": "正在核对当前连接和链接能力…",
+  "appLinkHarmonyHint": "鸿蒙由系统选择处理应用。请选择预期前台应用。需要已授权的 HDC 连接、已注册对应链接的应用和可读取的 UITest 布局。",
+  "appLinkHarmonyWeb": "当前设备支持 URI 跳转及通过 viewData 打开 HTTP(S) 链接",
+  "appLinkHarmonyUri": "当前设备仅支持自定义 URI 协议。HTTP(S) 跳转需要 viewData。",
+  "appLinkHarmonyUnavailable": "无法确认 aa 的 URI 跳转能力。请检查 HDC 和系统版本后重新打开。",
+  "appLinkHarmonyConfirm": "在 {{name}} 上打开一次并核对前台是否为 {{app}}？\n{{url}}\n鸿蒙可能将完整链接交给其他应用或浏览器。请仅使用获授权的测试数据。",
   "appLinks": "应用链接",
   "appLinkDevice": "设备 · {{name}}",
   "appLinkAndroidHint": "Android 仅在指定包中打开可浏览链接。这里只能选择当前用户。要切换用户，请先在设备上切换，再刷新应用列表。",

@@ -6,7 +6,7 @@ import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidDraws, IpcAndroidLab, IpcProcessSample } from 'common/androidPerformance'
 import type { IpcHarmonyProcessSample } from 'common/harmonyPerformance'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
-import type { OpenAppLink } from 'common/appLinks'
+import type { CheckAppLink, OpenAppLink } from 'common/appLinks'
 import type { IpcAndroidAudio, IpcAndroidAudioAck, IpcAndroidPlaybackPreferences } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
@@ -72,6 +72,7 @@ const named = bindNamed({
 
   getDevices: invoke<Desktop.IpcGetDevices>,
   openAppLink: invoke<OpenAppLink>,
+  checkAppLink: invoke<CheckAppLink>,
   cancelAppLink: invoke<(id: string) => void>,
   runWorkspaceShortcut: invoke<Desktop.IpcRunWorkspaceShortcut>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,

@@ -55,6 +55,7 @@ const args = {
     app: 'com.example.reader', url: 'notes://reader/start', marker: 'Heading',
   }],
   cancelAppLink: ['request'],
+  checkAppLink: [{ platform: 'harmony', key: 'fixture', connectionGeneration: 8 }],
   androidAudio: [true], androidAudioAck: [1],
   androidPlaybackPreferences: [{ volume: 30, muted: true }],
   beginMirrorApkBatch: [], installMirrorApk: ['batch-1', '/tmp/sample.apk'], endMirrorApkBatch: ['batch-1'],
