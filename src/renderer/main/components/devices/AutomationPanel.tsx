@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget, MirrorSession } from 'common/types'
@@ -187,6 +187,13 @@ export default observer(function AutomationPanel({
   const projectButton = useRef<HTMLButtonElement>(null)
   const dataArea = useRef<HTMLFieldSetElement>(null)
   const draftButton = useRef<HTMLButtonElement>(null)
+  const draftFocus = useRef<HTMLButtonElement | null>(null)
+  useLayoutEffect(() => {
+    // An animation frame can run while the native draft dialog still owns focus.
+    const target = draftFocus.current
+    draftFocus.current = null
+    if (active) target?.focus()
+  }, [active, panel])
   const runArea = useRef<HTMLDivElement>(null)
   const names = variableNames(steps)
   const bindings = useWorkflowBindings(targets, devices, names, selection?.preset)
@@ -815,9 +822,9 @@ export default observer(function AutomationPanel({
         {panel === 'drafts' && active && (
           <WorkflowDrafts
             close={(saved) => {
+              draftFocus.current = (saved ? libraryButton : draftButton).current
               setPanel(saved ? 'library' : undefined)
               if (saved) setNotice(t('flowSaved'))
-              requestAnimationFrame(() => (saved ? libraryButton : draftButton).current?.focus())
             }}
           />
         )}
