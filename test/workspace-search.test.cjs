@@ -75,6 +75,20 @@ test('Ctrl/Cmd+K, empty workspace, keyboard selection and restoration', async t 
   assert.deepEqual(f.calls, ['settings'])
 })
 
+test('assistant search works offline in both languages and preserves the separate settings link', async t => {
+  for (const locale of ['en-US', 'zh-CN']) {
+    const f = await fixture(t, [], locale)
+    for (const label of [f.names.workspaceAssistant, f.names.settings]) {
+      await f.key('k', { ctrlKey: true })
+      await f.type(label)
+      await f.key('ArrowDown')
+      await f.key('Enter')
+    }
+    assert.deepEqual(f.calls, ['assistant', 'settings'])
+    await act(async () => f.root.unmount())
+  }
+})
+
 test('quality analysis opens from offline search', async t => {
   const f = await fixture(t, [])
   await f.key('k', { ctrlKey: true })

@@ -12,6 +12,8 @@ export function pageLabel(page: WorkspacePage, ios: boolean, android: boolean) {
       return t('workspaceProjects')
     case 'quality':
       return t('workspaceQuality')
+    case 'assistant':
+      return t('workspaceAssistant')
     case 'devices':
       return t('plusDevices')
     case 'files':

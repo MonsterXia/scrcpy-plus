@@ -5,6 +5,7 @@ import { t } from 'common/util'
 import type { McpClient, McpMode, McpPreferences, McpSetup, PhonePlatform } from 'common/automation/mcp'
 import { copyText } from 'share/renderer/lib/clipboard'
 import { McpActivityPanel } from './McpActivityPanel'
+import { WorkflowDrafts } from '../devices/WorkflowDrafts'
 import ExploreShop from './ExploreShop'
 import Style from './SettingsContent.module.scss'
 import Mcp from './McpSettings.module.scss'
@@ -39,11 +40,15 @@ function instruction(client: McpClient) {
   }
 }
 
-export default observer(function McpSettings({ active }: { active: boolean }) {
+export default observer(function McpSettings({ active, assistant }: { active: boolean; assistant: boolean }) {
   const [setup, setSetup] = useState<McpSetup>()
   const [busy, setBusy] = useState<'saving' | 'testing' | 'copying' | 'clearing'>()
   const [loadFailed, setLoadFailed] = useState(false)
   const [result, setResult] = useState<Result>()
+  const [review, setReview] = useState(false)
+  const [accepted, setAccepted] = useState<boolean>()
+  const [preview, setPreview] = useState(false)
+  const drafts = useRef<HTMLButtonElement>(null)
   const revision = useRef(0)
   const loading = useRef(false)
 
@@ -89,6 +94,31 @@ export default observer(function McpSettings({ active }: { active: boolean }) {
       loading.current = false
     }
   }, [active, refresh])
+
+  useEffect(() => {
+    if (!assistant) {
+      if (review) loading.current = false
+      setReview(false)
+      setAccepted(undefined)
+      setPreview(false)
+    }
+  }, [assistant, review])
+
+  function openReview() {
+    // An old poll must not replace a draft editor with an error or stale count.
+    revision.current++
+    loading.current = true
+    setAccepted(undefined)
+    setReview(true)
+  }
+
+  function closeReview(saved?: boolean) {
+    setReview(false)
+    setAccepted(saved)
+    loading.current = false
+    void refresh()
+    requestAnimationFrame(() => drafts.current?.focus())
+  }
 
   async function run(action: 'testing' | 'copying') {
     if (!setup || busy) return
@@ -145,6 +175,21 @@ export default observer(function McpSettings({ active }: { active: boolean }) {
         <span data-ready={setup.ready}>{setup.ready ? t('mcpReady') : t('mcpOffline')}</span>
       </div>
       <p>{t('mcpIntro')}</p>
+      {assistant && (
+        <div className={Mcp.drafts}>
+          <div>
+            <strong>{t('flowDrafts')}</strong>
+            <p>{t('assistantDraftHint')}</p>
+          </div>
+          <button type="button" data-action="assistant-drafts" data-pending-drafts={setup.pendingDrafts}
+            aria-haspopup="dialog" ref={drafts} disabled={!!busy}
+            onClick={openReview}>
+            {t('assistantDrafts', { count: setup.pendingDrafts })}
+          </button>
+          {accepted !== undefined && <div role="status">{t(accepted ? 'assistantSaved' : 'assistantRejected')}</div>}
+          {review && <WorkflowDrafts close={closeReview} />}
+        </div>
+      )}
       <div className={Mcp.options}>
         <label>
           {t('mcpClient')}
@@ -260,15 +305,16 @@ export default observer(function McpSettings({ active }: { active: boolean }) {
           <p>{t('mcpPermissionHint')}</p>
         </details>
         {setup.available && (
-          <details>
+          <details key={assistant ? 'assistant' : 'settings'} data-assistant-preview={assistant || undefined}
+            onToggle={event => { if (assistant) setPreview(event.currentTarget.open) }}>
             <summary>{t('mcpPreview')}</summary>
-            <pre tabIndex={0} data-mcp-config>
+            {(!assistant || preview) && <pre tabIndex={0} data-mcp-config>
               {setup.configuration}
-            </pre>
+            </pre>}
           </details>
         )}
-        <ExploreShop active={active} enabled={p.mode === 'automation' && p.input && setup.ready}
-          androidEnabled={p.platforms.includes('android')} />
+        {!assistant && <ExploreShop active={active} enabled={p.mode === 'automation' && p.input && setup.ready}
+          androidEnabled={p.platforms.includes('android')} />}
         <McpActivityPanel active={active} rows={setup.activity} busy={!!busy}
           clear={() => void refresh(undefined, true)} />
       </div>

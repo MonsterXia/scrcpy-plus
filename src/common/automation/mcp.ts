@@ -159,6 +159,7 @@ export interface McpSetup {
   packaged: boolean
   ready: boolean
   tools: number
+  readonly pendingDrafts: number
   activity: McpActivity[]
 }
 export type IpcMcpSetup = (preferences?: McpPreferences, command?: 'clear-activity') => Promise<McpSetup>
