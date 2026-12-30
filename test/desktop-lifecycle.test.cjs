@@ -110,6 +110,7 @@ function load(cleanup = {}, windowAvailable = true) {
     './lib/updater': () => ({ init: emit('updater') }),
     'share/main/window/terminal': () => ({ init: emit('terminal') }),
     './lib/hdc': () => ({ init: async () => emit('HDC')() }),
+    './lib/devices/appLinks': () => ({ registerAppLinks() {} }),
     './lib/hdc/processSampler': () => ({ createHarmonyProcessSampler(find) {
       assert.equal(find, devices.getCurrentDevice)
       return devices.sampleHarmonyProcess

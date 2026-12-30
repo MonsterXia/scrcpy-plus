@@ -25,7 +25,7 @@ async function priorState(adb: Adb, user: string, name: string, signal: AbortSig
   return /^\d+ \(NONEXISTENT\)$/.test(state) ? 'stopped' : 'unknown'
 }
 
-function hasTarget(xml: string, { name, field, value }: LaunchRequest) {
+export function hasTarget(xml: string, { name, field, value }: Pick<LaunchRequest, 'name' | 'field' | 'value'>) {
   const invalid = (): never => { throw Error('Invalid page hierarchy') }
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) invalid()
   const doc = new DOMParser({ onError: invalid }).parseFromString(xml, 'application/xml')

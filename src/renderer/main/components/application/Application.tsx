@@ -13,6 +13,7 @@ import ConfirmDialog from '../workspace/ConfirmDialog'
 import { actionLabels, type BundleAction } from './ApplicationActions'
 import BundleInfoModal from './BundleInfoModal'
 import ApplicationCollection from './ApplicationCollection'
+import AppLinks from './AppLinks'
 import AppFavorites, { useAppFavorites } from './AppFavorites'
 import { connectionKey, indexApps, useAppFilter } from './appSearch'
 import { useApplicationCatalog } from './useApplicationCatalog'
@@ -45,6 +46,7 @@ export default observer(function Application() {
   const preferences = store.application
   const connection = store.toolDevice && connectionKey(store.toolDevice)
   const [selectedBundle, setSelectedBundle] = useState('')
+  const [links, setLinks] = useState(false)
   const [detail, setDetail] = useState<IBundleInfo>()
   const [pending, setPending] = useState<Request>()
   const [acting, setActing] = useState(false)
@@ -53,6 +55,7 @@ export default observer(function Application() {
   const searchField = useRef<HTMLInputElement>(null)
   const surface = useRef<HTMLDivElement>(null)
   const dismiss = useCallback(() => {
+    setLinks(false)
     setSelectedBundle('')
     setDetail(undefined)
     setPending(undefined)
@@ -200,6 +203,9 @@ export default observer(function Application() {
     <div className={Style.surface} ref={surface} inert={blocked} aria-hidden={blocked || undefined}>
       <header className={Style.heading}>
         <div><h1>{t('application')}</h1><p>{t('applicationDescription')}</p></div>
+        {android && <button type="button" data-app-links className={Style.links}
+          disabled={!catalog.scope || catalog.busy || !catalog.entries.length || acting}
+          onClick={() => setLinks(true)}>{t('appLinks')}</button>}
         <button className={Style.primary} type="button" data-action="add" disabled={!device || !installScope}
           onClick={() => {
             if (device && installScope) void installBundles(device, undefined, installScope)
@@ -255,6 +261,9 @@ export default observer(function Application() {
       </div>
       <footer className={Style.footer}>{t(android ? 'androidApplicationDropHint' : 'applicationDropHint')}</footer>
     </div>
+    {links && active && store.toolDevice && catalog.scope?.platform === 'android' &&
+      <AppLinks device={store.toolDevice} scope={catalog.scope} current={catalog.capture()}
+        entries={catalog.entries} selected={selected?.bundleName} close={() => setLinks(false)} />}
     {detail && <BundleInfoModal visible android={android} bundleInfo={detail} busy={!!pending || acting}
       launchTarget={active && device && catalog.scope?.platform === 'android'
         ? { device, scope: catalog.scope, current: catalog.capture() } : undefined}

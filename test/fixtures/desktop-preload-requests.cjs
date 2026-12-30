@@ -48,6 +48,11 @@ const args = {
     scope: { platform: 'android', androidUserId: '12', connectionGeneration: 7 },
   }],
   cancelAndroidLaunch: ['request'],
+  openAppLink: ['request', {
+    key: 'android:fixture', platform: 'android', connectionGeneration: 8, androidUserId: '0',
+    app: 'com.example.reader', url: 'notes://reader/start', marker: 'Heading',
+  }],
+  cancelAppLink: ['request'],
   androidAudio: [true], androidAudioAck: [1],
   androidPlaybackPreferences: [{ volume: 30, muted: true }],
   beginMirrorApkBatch: [], installMirrorApk: ['batch-1', '/tmp/sample.apk'], endMirrorApkBatch: ['batch-1'],
