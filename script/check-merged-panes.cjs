@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// After build:preload and build:renderer, run node script/check-merged-panes.cjs [evidence root].
+// After build:preload and build:renderer, run node script/check-merged-panes.cjs [--media] [evidence root].
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
@@ -8,12 +8,13 @@ const { desktopProbeOptions } = require('./lib/desktop-probe-profile.cjs')
 
 async function verify() {
   const root = path.resolve(__dirname, '..')
-  const base = path.resolve(process.argv[2] || path.join(root, '.device-regression/evidence'))
+  const media = process.argv[2] === '--media'
+  const base = path.resolve(process.argv[media ? 3 : 2] || path.join(root, '.device-regression/evidence'))
   fs.mkdirSync(base, { recursive: true })
-  const evidence = fs.mkdtempSync(path.join(base, 'merged-panes-'))
+  const evidence = fs.mkdtempSync(path.join(base, media ? 'mirror-media-' : 'merged-panes-'))
   console.log('Evidence:', evidence)
   const report = { scope: 'Electron, simulated mirror devices', instances: [], cleaned: false, passed: false }
-  const entry = path.join(root, 'test/fixtures/merged-panes/main.cjs')
+  const entry = path.join(root, 'test/fixtures/merged-panes', media ? 'media.cjs' : 'main.cjs')
   const temp = fs.realpathSync(require('node:os').tmpdir())
   try {
     for (const locale of ['en-US', 'zh-CN']) {
@@ -44,7 +45,7 @@ async function verify() {
   } finally {
     fs.writeFileSync(path.join(evidence, 'report.json'), JSON.stringify(report, null, 2) + '\n')
   }
-  console.log('PASS merged panes after cleanup')
+  console.log(media ? 'PASS mirror media after cleanup' : 'PASS merged panes after cleanup')
 }
 
 verify().catch(error => { console.error(error); process.exitCode = 1 })

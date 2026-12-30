@@ -7,7 +7,7 @@ import { isCaptureDocument, reportSource as harmonySource } from './screencast'
 import { nativeMirrors } from './nativeMirror'
 import { IosMirror } from '../lib/devices/ios'
 import type { AndroidMirror } from '../lib/devices/android'
-import type { ITarget } from 'common/types'
+import type { MirrorTarget } from 'common/types'
 import { androidEnvironment, iosEnvironment, harmonyEnvironment } from '../lib/reportEnvironment'
 import { reportActions } from '../automation/reportActions'
 import { logsCurrent, registerReportLogs } from './reportLogs'
@@ -17,7 +17,7 @@ import { reportDocument } from '../lib/reportDocument'
 
 export interface ReportSource {
   connected: () => boolean
-  target: ITarget
+  target: MirrorTarget
   backend?: AndroidMirror | IosMirror
 }
 

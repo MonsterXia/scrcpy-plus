@@ -79,6 +79,7 @@ function load(cleanup = {}, windowAvailable = true) {
     },
     './window/problemReport': () => ({ registerProblemReports() {} }),
     './window/mirrorPin': () => ({ initMirrorPin() {} }),
+    './window/mirrorMedia': () => ({ mirrorMediaSource: dispatch }),
     './window/workspaceShortcuts': () => ({ registerWorkspaceShortcuts: emit('shortcuts') }),
     './window/mirrorOpacity': () => ({ initMirrorOpacity() {} }),
     './window/mirrorFrame': () => ({ initMirrorFrame() {} }),
@@ -180,7 +181,8 @@ function load(cleanup = {}, windowAvailable = true) {
       assert.equal(find, devices.getCurrentDevice)
       return () => {}
     } }),
-    './lib/devices/deviceFiles': () => ({ initDeviceFiles(sender, find) {
+    './lib/devices/deviceFiles': () => ({ initDeviceFiles(sender, find, _refresh, mediaSource) {
+      assert.equal(mediaSource, dispatch)
       assert.equal(sender, contents)
       assert.equal(find, devices.getCurrentDevice)
       events.push('Android and Harmony files')

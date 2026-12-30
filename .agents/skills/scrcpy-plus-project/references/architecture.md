@@ -198,6 +198,8 @@ React 组件 / MobX store
 
 Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFiles.tsx`，设备选择沿用 `overviewTarget`。由 `main/lib/devices/deviceFiles.ts` 验证主窗口来源和设备归属、在本地文件对话框之前固定连接，并按请求发送传输和最终写入阶段。Android 目录返回实际 ADB 连接代次，后续操作必须带回该代次。鸿蒙仍按 HDC 发现代次校验。目录沿用自动化目录读取，文件传输由 `deviceFileTransport.ts` 分派到 ADB Sync 或固定端点的 HDC 子进程，`deviceFileOperations.ts` 负责合法路径、暂存和设备端无覆盖发布，`src/common/hostFilePublish.ts` 供桌面和 Node 客户端无覆盖发布文件。文件请求按设备串行，取消在进入最终写入前生效。传输或清理结果无法确认时保留暂存路径，工作区在切换设备后仍可查看恢复提示。批量上传和多选下载使用 `deviceFileBatch.ts`，整队复用同一连接和单文件传输函数。预加载仅通过 `webUtils.getPathForFile` 从拖放的原生文件解析路径。主进程通过 `deviceFileBatch` 发送确认清单和逐项进度，`confirmDeviceFileBatch` 只放行当前队列。`FileBatch.tsx` 展示来源、目标与结果，取消时保留已经进入最终写入的项目。文件页只传输拖入的安装包。USB iPhone 文件仍使用原 AFC 工作区。
 
+投屏的 `renderer/components/MirrorMediaDrop.tsx` 在文档捕获阶段接管含媒体的拖放，排除安装包。独立窗口和合并分栏沿用同一 WebContents。预加载只在原生拖放期间用 `webUtils.getPathForFile` 解析一次文件，在可信点击时才确认。`window/mirrorMedia.ts` 复用投屏文档和后端校验，提供 Android 当前 ADB 租约代次或鸿蒙 HDC 代次。`deviceFiles.ts` 的 `runMirrorMedia` 固定目录、核对主文档与发现信息，按同一设备互斥，限制 `confirmMirrorMedia` 和 `cancelMirrorMedia` 的发送者。队列通过 `deviceFileBatch` 回传预览和进度，共用 `FileBatchRows.tsx`。媒体模式先只读检查写权限与冲突，发布后复核目标路径摘要。[用户说明](../../../../docs/scrcpy-plus/integration.md#投屏拖放图片和视频)
+
 `hdc.ts` 的 `getHarmonyTargets` 返回 `HdcTarget[]`。它逐设备读取参数，部分失败时按原顺序保留成功结果。版本取可识别的点分数字，缺失或未知时返回空字符串并记警告。名称缺失时使用 `connectKey`，API 字段缺失时返回空字符串。`listTargets` 失败或非空列表中的设备均无法读取参数时，IPC 调用失败。正常无设备时返回空数组。预加载层的旧名 `getTargets` 和 `getOverview` 分别指向 `getHarmonyTargets` 和 `getHarmonyOverview`。
 
 `devices/index.ts` 的 `getDevices()` 汇总三端并返回 `DeviceDiscovery`。每个 `ITarget` 必须标明 `platform`，仅鸿蒙携带 `ohosVersion` 和 `sdkVersion`。主窗口 `refreshTargets()` 保留已返回的设备，把各平台的发现错误写入 `discoveryErrors`。整次调用失败时才清空可用列表、保留偏好、设置 `targetsError` 并返回 `false`。已被更新请求取代的结果会被丢弃。

@@ -31,6 +31,7 @@ import { init as initScreencastPreparation } from './lib/screencastPreparation'
 import { init as initUpdater } from './lib/updater'
 import { registerProblemReports } from './window/problemReport'
 import { initMirrorPin } from './window/mirrorPin'
+import { mirrorMediaSource } from './window/mirrorMedia'
 import { registerWorkspaceShortcuts } from './window/workspaceShortcuts'
 import { initMirrorOpacity } from './window/mirrorOpacity'
 import { initMirrorFrame } from './window/mirrorFrame'
@@ -90,7 +91,7 @@ app.on('ready', () => {
   registerWorkspaceShortcuts()
   registerProblemReports()
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
-  const disposeDeviceFiles = initDeviceFiles(webContents, devices.getCurrentDevice, refreshAndroidWorkspace)
+  const disposeDeviceFiles = initDeviceFiles(webContents, devices.getCurrentDevice, refreshAndroidWorkspace, mirrorMediaSource)
   const disposeNotifications = initPhoneNotifications(webContents, devices.getCurrentDevice)
   const reconcileWda = initIosWdaTools(devices.getCurrentDevice)
   const disposeOcr = initScreenshotOcr(webContents)

@@ -2,7 +2,7 @@
 import { makeAutoObservable, observable, runInAction } from 'mobx'
 import type { MirrorPreferenceStatus, ScreencastState, ScreencastTarget } from 'common/types'
 import { AutomationFrameSource } from '../lib/AutomationFrameSource'
-import ScreencastClient from './lib/ScreencastClient'
+import ScreencastClient, { type CaptureState } from './lib/ScreencastClient'
 
 export interface CaptureSession {
   target: ScreencastTarget
@@ -22,7 +22,9 @@ class MirrorPage {
   scale = 1
   savingScale = false
   scaleStatus: MirrorPreferenceStatus = 'saved'
-  captureFailed = false
+  captureState: CaptureState = 'loading'
+
+  get captureFailed() { return this.captureState === 'failed' }
 
   constructor() {
     makeAutoObservable(this, { session: observable.ref })
@@ -33,7 +35,7 @@ class MirrorPage {
     this.disconnected = false
     this.savingScale = false
     this.scaleStatus = 'saved'
-    this.captureFailed = false
+    this.captureState = 'loading'
     let documentGeneration: number | undefined
     let reported: ScreencastState | undefined
     const report = (state: ScreencastState) => {
@@ -73,7 +75,7 @@ class MirrorPage {
         throw error
       }
       const stopReporting = client.subscribeState(state => {
-        runInAction(() => { this.captureFailed = state === 'failed' })
+        runInAction(() => { this.captureState = state })
         report(state === 'ready' ? 'running' : state === 'failed' ? 'error' : 'starting')
       })
       signal.addEventListener('abort', () => {

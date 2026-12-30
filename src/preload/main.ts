@@ -2,7 +2,8 @@
 import { webUtils } from 'electron'
 import type { IpcSetReportRecording, IpcSetReportRewind, IpcReplyReportLogs, IpcReportLogs, IpcReportDetails, IpcSaveProblemReport } from 'common/problemReport'
 import type { IpcReplyRunRewind } from 'common/runRewind'
-import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
+import type { DeviceFileRecovery, DeviceFileResult, RunDeviceFiles } from 'common/deviceFiles'
+import { isMirrorMedia } from '../common/mirrorMedia'
 import type { IpcAndroidDraws, IpcAndroidLab, IpcProcessSample } from 'common/androidPerformance'
 import type { IpcHarmonyProcessSample } from 'common/harmonyPerformance'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
@@ -97,6 +98,7 @@ const named = bindNamed({
     }
   },
   confirmDeviceFileBatch: invoke<(id: string) => Promise<void>>,
+  cancelMirrorMedia: invoke<(id: string) => Promise<void>>,
   listDeviceFileRecoveries: invoke<() => Promise<DeviceFileRecovery[]>>,
   dismissDeviceFileRecovery: invoke<(id: string) => Promise<void>>,
   cancelDeviceFiles: invoke<(id: string) => Promise<void>>,
@@ -181,6 +183,36 @@ const named = bindNamed({
   automationFrameResult: invoke<(requestId: string, result: FrameResponse) => Promise<void>>,
 })
 
+// The page can claim the current desktop drop once. Never accept a File,
+// string path or alternate destination from the page for a mirror transfer.
+let mediaDrop: DragEvent | undefined
+let mediaClick: MouseEvent | undefined
+window.addEventListener('drop', event => { mediaDrop = event.isTrusted ? event : undefined }, true)
+window.addEventListener('drop', () => { mediaDrop = undefined })
+window.addEventListener('click', event => {
+  mediaClick = event.isTrusted && event.target instanceof window.HTMLButtonElement &&
+    event.target.matches('button[data-media-upload="confirm"]:enabled') ? event : undefined
+}, true)
+window.addEventListener('click', () => { mediaClick = undefined })
+const sendMedia = invoke<(id: string, paths: string[]) => Promise<DeviceFileResult>>('runMirrorMedia')
+const startMedia = invoke<(id: string) => Promise<void>>('confirmMirrorMedia')
+async function runMirrorMedia(id: string): Promise<DeviceFileResult> {
+  const drop = mediaDrop
+  mediaDrop = undefined
+  if (!drop?.eventPhase || !drop.dataTransfer) return { status: 'error', error: 'invalid' }
+  const files = Array.from(drop.dataTransfer.files).filter(file => isMirrorMedia(file.name))
+  let paths: string[]
+  try { paths = files.map(file => webUtils.getPathForFile(file)) }
+  catch { return { status: 'error', error: 'invalid' } }
+  if (!paths.length || paths.some(path => !path)) return { status: 'error', error: 'invalid' }
+  return sendMedia(id, paths)
+}
+async function confirmMirrorMedia(id: string) {
+  if (!mediaClick?.eventPhase) return
+  mediaClick = undefined
+  return startMedia(id)
+}
+
 // Only the trusted click currently being dispatched can start one read.
 // Never leave transient user activation available for a later page callback.
 let selectionClick: MouseEvent | undefined
@@ -201,6 +233,8 @@ export default {
   ...shared,
   ...deviceTools,
   ...named,
+  runMirrorMedia,
+  confirmMirrorMedia,
   nativeMirrorSelection,
   // Earlier desktop probes called these HDC-only methods by their unqualified names.
   /** @deprecated Use getHarmonyTargets for HDC or getDevices for the combined list. */

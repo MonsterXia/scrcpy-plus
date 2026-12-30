@@ -6,7 +6,7 @@ import { t } from 'common/util'
 import {
   deviceFileHomes, deviceFilePath, deviceFilePhaseEvent, deviceFileBatchEvent, deviceFilePlatform, isDeviceFileName,
   type DeviceFileBatch, type DeviceFileBatchUpdate,
-  type DeviceFileEntry, type DeviceFileRecovery, type DeviceFilePhase, type DeviceFileRequest, type DeviceFileResult,
+  type DeviceFileEntry, type DeviceFileRecovery, type DeviceFilePhase, type DeviceFileRequest,
 } from '../../../../common/deviceFiles'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
@@ -14,42 +14,12 @@ import { notify } from 'share/renderer/lib/util'
 import { copyText } from '../../../../share/renderer/lib/clipboard'
 import store from '../../store'
 import DeviceSwitcher, { deviceName } from '../workspace/DeviceSwitcher'
+import { fileError, type FileError } from '../../../components/FileBatchRows'
 import { completedBatches, FileBatch, FileBatchResults } from './FileBatch'
 import Style from './DeviceFiles.module.scss'
 
-type FileError = Extract<DeviceFileResult, { status: 'error' }>
 type FileRecovery = FileError & { recoveryPath: string; deviceLabel: string }
 const recoveries = observable.map<string, FileRecovery>()
-
-function fileError({ error, recoveryPath }: FileError) {
-  switch (error) {
-    case 'invalid': return t('deviceFilesInvalid')
-    case 'unavailable': return t('targetNotConnected')
-    case 'busy': return t('deviceFilesBusy')
-    case 'permission': return t('deviceFilesPermission')
-    case 'exists': return t('deviceFilesExists')
-    case 'missing': return t('deviceFilesMissing')
-    case 'directoryMissing': return t('deviceFilesDirectoryMissing')
-    case 'notDirectory': return t('deviceFilesNotDirectory')
-    case 'directoryPermission': return t('deviceFilesDirectoryPermission')
-    case 'directoryIncomplete': return t('deviceFilesDirectoryIncomplete')
-    case 'notFile': return t('deviceFilesNotFile')
-    case 'notEmpty': return t('deviceFilesNotEmpty')
-    case 'incomplete': return t('deviceFilesIncomplete')
-    case 'localFolderChanged': return t('fileQueueFolderChanged')
-    case 'renameUnsupported': return t('deviceFilesRenameUnsupported')
-    case 'renameRecovery': return t('deviceFilesRenameRecovery', { path: recoveryPath || '' })
-    case 'publishUnsupported': return t('deviceFilesPublishUnsupported')
-    case 'publishRecovery': return t('deviceFilesPublishRecovery', { path: recoveryPath || '' })
-    case 'downloadSaveUnsupported': return t('deviceFilesDownloadSaveUnsupported', { path: recoveryPath || '' })
-    case 'downloadRecovery': return t('deviceFilesDownloadRecovery', { path: recoveryPath || '' })
-    case 'digestUnsupported': return t('deviceFilesDigestUnsupported')
-    case 'cleanupFailed': return t('deviceFilesCleanupFailed', { path: recoveryPath || '' })
-    case 'transferPath': return t('deviceFilesTransferPath')
-    case 'timeout': return t('deviceFilesTimeout')
-    default: return t('deviceFilesFailed')
-  }
-}
 
 export const DeviceFileRecoveryNotices = observer(function DeviceFileRecoveryNotices() {
   useEffect(() => {
@@ -277,7 +247,7 @@ const FileBrowser = observer(function FileBrowser({ deviceKey, generation, home 
       }}>{t('cancel')}</button>}
     </div>
     {canEdit && <p className={Style.dropHint}>{t('fileQueueHint')}</p>}
-    {batch && <FileBatch batch={batch} confirming={confirming} stopping={stopping} describe={fileError}
+    {batch && <FileBatch batch={batch} confirming={confirming} stopping={stopping}
       cancel={() => {
         setStopping(true)
         setConfirming(false)
@@ -348,7 +318,7 @@ export default observer(function DeviceFiles() {
       <h1>{t('deviceFiles')}</h1>
       <DeviceSwitcher selectId="file-workspace-device" />
     </header>
-    <FileBatchResults describe={fileError} />
+    <FileBatchResults />
     {target && (!target.state || target.state === 'ready') && (platform === 'android' || platform === 'harmony')
       ? <FileBrowser key={JSON.stringify([target.key, target.connectionGeneration, target.connectionId])} deviceKey={target.key}
           generation={target.connectionGeneration} home={deviceFileHomes[platform]} />

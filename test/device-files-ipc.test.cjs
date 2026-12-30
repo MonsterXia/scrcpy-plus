@@ -46,6 +46,7 @@ function fileWorkspace({ choose, find, connection, uploadDeviceFile, profile, re
       ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
     },
     'common/deviceFiles': common,
+    'common/mirrorMedia': load('src/common/mirrorMedia.ts', { './deviceFiles': common }),
     'share/common/util': { isDev: () => false },
     '../JsonFileStore': profile ? load('src/main/lib/JsonFileStore.ts', { 'fs-extra': recoveryFs }).default : class { getForUpdate() { return [] } set() {} },
     'share/main/lib/util': { getUserDataPath: file => resolve(profile || root, file), resolve: file => resolve(root, file) },
