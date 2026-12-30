@@ -24,6 +24,8 @@ Scrcpy Plus 是基于 Scrcpy Harmony 改造的安卓、鸿蒙与 iOS 投屏工�
 
 合并窗口保留每台设备的实时画面和操作。将一个或多个 APK 拖到安卓投屏画面（包括合并窗口中的安卓分栏），即可依次安装到对应设备。如果安装期间切换了安卓用户，应用会停止这一批安装并列出跳过的文件。在概览中选中安卓手机后，可管理应用、截图、使用终端和 Logcat、查看进程和布局，以及调试前台应用已开放的 WebView。鸿蒙和 USB iPhone 共用紧凑工具栏，iPhone 可从模式下拉框切换 ReplayKit 视频与 WDA 截图。见[投屏说明](docs/scrcpy-plus/integration.md)。
 
+在**应用 → 应用链接**选择当前安卓用户和包名，预览链接并确认打开一次，分别核对前台应用和页面文本。[链接收藏](docs/scrcpy-plus/app-links.md)会移除查询参数和片段。
+
 Windows 和 macOS 通过 USB 投屏 iPhone 时，共用 Xcode 27.2 构建的 WDA Runner。安装新版 Runner 需要 **iOS 17.0 或更高版本**，通过 USB 自动启动需要 **iOS 17.4 或更高版本**。ReplayKit 视频、截图和控制都需要运行中的 WDA。USB 设备发现和概览读取不依赖 WDA。更新桌面端前请阅读[升级说明](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级)。
 
 Scrcpy Plus 支持在应用内使用 Apple ID 签名安装 WDA，并在应用运行且手机连接时自动续签。此前已验证 iPhone 13 的视频、输入、重连和 [macOS 应用内准备与续签](docs/maintenance/ios-desktop-provisioning.md)。新版 Runner 已在开发构建中通过[真机转屏和重连测试](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项)。macOS 正式版已通过 [Android、iPhone、鸿蒙三机 USB 回归](docs/maintenance/release-1.0.5.md#三机真机回归)，其中 iPhone 验证了 WDA 覆盖安装、转屏和文字输入。

@@ -77,4 +77,6 @@ npm run verify:desktop -- workflows
 
 ## Helpers
 
+单独执行一个工作流场景可运行 `npm run verify:desktop -- workflows project-environments`。只允许 `verify.cjs` 中列出的场景名，省略场景名时仍依次执行整个流程。
+
 [verify.cjs](verify.cjs) 是唯一可执行入口，参数为 `doctor`、`appearance`、`mcp`、`overview`、`mirrors`、`profiles`、`groups`、`startup`、`comparison`、`merged-video` 或 `workflows`。调用方式见上文。它加载仓库自身的 Electron 和 Playwright，无需额外安装浏览器。变更入口时一并更新脚本和[功能索引](features/README.md)，分别用单场景和完整入口复核。

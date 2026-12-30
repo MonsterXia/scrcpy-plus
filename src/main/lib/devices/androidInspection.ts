@@ -50,10 +50,10 @@ export async function resumedActivity(adb: Adb, signal?: AbortSignal) {
   const records = activities.split('\n')
   const record = records.find(line => /topResumedActivity=ActivityRecord/.test(line))
     ?? records.find(line => /ResumedActivity[:=]\s*ActivityRecord/.test(line))
-  const activity = record?.match(/ActivityRecord\{(\w+)\s+u(\d+)\s+([\w.]+)\//)
+  const activity = record?.match(/ActivityRecord\{(\w+)\s+u(\d+)\s+([\w.]+)\/([\w.$]*)/)
   if (!activity) return
-  const [, token, user, name] = activity
-  return { token, user, name }
+  const [, token, user, name, component] = activity
+  return { token, user, name, component }
 }
 
 async function foregroundActivity(adb: Adb, signal?: AbortSignal, allowMissingProcesses = false) {
