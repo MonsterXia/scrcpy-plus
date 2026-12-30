@@ -1205,10 +1205,11 @@ async function verify(feature, only) {
         }
       }
       if (feature === 'profiles' || feature === 'groups' || feature === 'home') {
-        const relaunch = { action: 'relaunch', panel: 'devices' }
+        const panel = feature === 'home' ? 'home' : 'devices'
+        const relaunch = { action: 'relaunch', panel }
         report.steps.push(relaunch)
         const restore = { profiles, groups, home }[feature].restored
-        await withWindow(run, 'devices', restore, 'ready-devices-relaunch')
+        await withWindow(run, panel, restore, 'ready-' + panel + '-relaunch')
         relaunch.completed = true
       }
       if (feature === 'appearance') {
