@@ -16,6 +16,7 @@
 | --- | --- | --- |
 | [外观和重启恢复](appearance.md) | 侧栏设置、概览空状态的设置按钮 | `npm run verify:desktop -- appearance` |
 | [AI 与自动化](mcp.md) | 侧栏和空概览的设置入口、四种客户端、权限、连接测试、最近操作及预览 | `npm run verify:desktop -- mcp` |
+| [Android 通知](notifications.md) | 设置页单机通知、授权范围、静音、更新、移除、暂停、撤销与换机清空 | `npm run verify:desktop -- notifications` |
 | [设备概览](overview.md) | 设备选择、字段复制、检测设备和刷新当前资料 | `npm run verify:desktop -- overview` |
 | [首页](home.md) | 最近设备、收藏应用、键盘跳转、保留投屏勾选、重启与清空记录 | `npm run verify:desktop -- home` |
 | [多端投屏](mirrors.md) | 默认页、概览和侧栏多端投屏，单台启动、批量启动、布局与停止 | `npm run verify:desktop -- mirrors` |

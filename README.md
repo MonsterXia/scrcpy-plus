@@ -26,6 +26,8 @@ Merged mirrors keep each device’s live view and controls. Drop one or more APK
 
 In **Applications → App links**, select the current Android user and package, preview the link and confirm a single launch. Check the foreground app and page text separately. [Saved links](docs/scrcpy-plus/app-links.md) omit query parameters and fragments.
 
+**Settings → [Android notifications](docs/scrcpy-plus/android-notifications.md)** can show new notifications from selected apps on one trusted USB phone. Requires a separately installed companion in the foreground and approval on the phone for each session. Text and sound are off by default. Physical phone validation is pending.
+
 **USB iPhone mirroring** uses the same WDA Runner on Windows and macOS. Installing the Runner built with Xcode 27.2 requires **iOS 17.0 or later**. Starting it automatically over USB requires **iOS 17.4 or later**. ReplayKit video, screenshots and input all require WDA to be running. USB discovery and device overview work independently of WDA. Read the [upgrade notes](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级) before updating the desktop app.
 
 Scrcpy Plus can sign and install WDA with your Apple ID and renew it while the app is running and the iPhone is connected. Earlier tests covered video, input and reconnection on an iPhone 13 and [in-app setup and renewal on macOS](docs/maintenance/ios-desktop-provisioning.md). The updated Runner passed [rotation and reconnection tests](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项) on a development build. The macOS release passed [USB tests with Android, iPhone and HarmonyOS devices](docs/maintenance/release-1.0.5.md#三机真机回归), including an in-place WDA upgrade, rotation and text input on iPhone.

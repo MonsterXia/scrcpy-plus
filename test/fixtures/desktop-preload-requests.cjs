@@ -17,6 +17,7 @@ const args = {
   dismissDeviceFileRecovery: ['request'],
   cancelDeviceFiles: ['request'],
   mcpSetup: [], exploreShop: [{ command: 'status' }], testMcp: [], phoneWorkflow: [{ command: 'status' }],
+  phoneNotifications: [{ command: 'read', session }],
   projectDeployment: [{ command: 'status', id: 'fixture' }],
   cancelPackageAnalysis: ['request'],
   getDevices: [], getDeviceOverview: [key], getHarmonyTargets: [], getHarmonyOverview: [key],

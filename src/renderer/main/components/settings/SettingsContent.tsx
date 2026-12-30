@@ -4,6 +4,7 @@ import { t } from 'common/util'
 import store from '../../store'
 import Style from './SettingsContent.module.scss'
 import McpSettings from './McpSettings'
+import PhoneNotifications from './PhoneNotifications'
 
 type EditablePreferences = {
   language: string
@@ -161,6 +162,10 @@ export default observer(function SettingsContent() {
       <div data-search-target="mcp" tabIndex={-1} role="region" aria-label={t('mcpTitle')}>
         <McpSettings active={store.panel === 'settings'} />
       </div>
+
+      <SettingsSection title={t('phoneInbox')}>
+        {store.panel === 'settings' && <PhoneNotifications />}
+      </SettingsSection>
 
       <SettingsSection title={t('workspaceHdc')}>
         <label className={Style.pathLabel} htmlFor="settings-hdc-path">{t('hdcPath')}</label>

@@ -15,6 +15,7 @@ const comparison = require('../../../test/fixtures/automation-electron/compariso
 const inspection = require('../../../test/fixtures/layout-inspection.cjs')
 const startup = require('../../../test/fixtures/mirror-startup.cjs')
 const home = require('../../../test/fixtures/home.cjs')
+const notifications = require('../../../test/fixtures/phone-notifications.cjs')
 const root = path.resolve(__dirname, '../../..')
 const pkg = require('../../../package.json')
 const readJSON = async file => JSON.parse(await fs.readFile(file, 'utf8'))
@@ -25,6 +26,7 @@ const targets = [
 ].map(device => ({ ...device, transport: 'usb' }))
 
 function inventoryFor(feature, scene) {
+  if (feature === 'notifications') return notifications.targets
   if (feature === 'mcp' && scene === 'explore') return [{ ...targets[0], androidAttachment: 9 }, targets[2]]
   if (feature === 'merged-video') return mergedVideo.targets
   if (feature === 'comparison') return comparison.targets
@@ -59,6 +61,7 @@ function boot() {
   }
   if (feature === 'merged-video') Object.assign(handlers, mergedVideo.simulate(audit))
   if (feature === 'comparison') Object.assign(handlers, comparison.simulate(audit))
+  if (feature === 'notifications') Object.assign(handlers, notifications.simulate(app, audit))
   if (feature === 'overview') {
     globalThis.overviewInventory = inventory
     Object.assign(handlers, inspection.simulate(audit))
@@ -1109,7 +1112,7 @@ async function verify(feature, only) {
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
   const recipes = { doctor: async () => {}, appearance, mcp, overview, home: home.drive, mirrors, profiles: profiles.drive, groups: groups.drive,
-    startup: startup.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
+    notifications: notifications.drive, startup: startup.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
   assert.ok(Object.hasOwn(recipes, feature), 'Expected ' + Object.keys(recipes).join(' | '))
   const base = path.join(root, '.device-regression', 'evidence')
   await fs.mkdir(base, { recursive: true })
@@ -1130,6 +1133,12 @@ async function verify(feature, only) {
       const { name, productName, version } = pkg
       await fs.writeFile(path.join(scratch, 'package.json'), JSON.stringify({ name, productName, version, main: 'boot.cjs' }))
       await fs.writeFile(path.join(scratch, 'boot.cjs'), 'require(' + JSON.stringify(__filename) + ')')
+      if (feature === 'notifications') {
+        await require('esbuild').build({
+          entryPoints: [path.join(root, 'src/main/lib/devices/phoneNotifications.ts')], outfile: path.join(scratch, 'inbox.cjs'),
+          bundle: true, platform: 'node', format: 'cjs',
+        })
+      }
       if (feature === 'merged-video') {
         await require('esbuild').build({
           entryPoints: [path.join(root, 'src/main/automation/mergedVideo.ts')], outfile: path.join(scratch, 'merged-video.cjs'),
@@ -1259,7 +1268,7 @@ async function verify(feature, only) {
 async function main() {
   assert.ok(process.argv.length <= 4, 'Specify a scenario and optional workflow scene, or omit both to run all')
   if (process.argv[2]) return verify(process.argv[2], process.argv[3])
-  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'home', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows']) await verify(feature)
+  for (const feature of ['doctor', 'appearance', 'mcp', 'notifications', 'overview', 'home', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows']) await verify(feature)
 }
 
 if (process.versions.electron) boot()

@@ -173,6 +173,11 @@ function load(cleanup = {}, windowAvailable = true) {
       events.push('GUI workspace')
       return iosWorkspace
     } }),
+    './lib/devices/phoneNotificationsIpc': () => ({ initPhoneNotifications(sender, find) {
+      assert.equal(sender, contents)
+      assert.equal(find, devices.getCurrentDevice)
+      return () => {}
+    } }),
     './lib/devices/deviceFiles': () => ({ initDeviceFiles(sender, find) {
       assert.equal(sender, contents)
       assert.equal(find, devices.getCurrentDevice)

@@ -38,11 +38,12 @@ npm run verify:desktop -- appearance
 
 ## Drive
 
-运行 `npm run verify:desktop` 依次检查 doctor、appearance、mcp、overview、home、mirrors、profiles、groups、startup、comparison、merged-video 和 workflows，也可以只选一项。真机回归另见[测试应用和验证指南](../../../test/device-regression/README.md)。
+运行 `npm run verify:desktop` 依次检查 doctor、appearance、mcp、notifications、overview、home、mirrors、profiles、groups、startup、comparison、merged-video 和 workflows，也可以只选一项。真机回归另见[测试应用和验证指南](../../../test/device-regression/README.md)。
 
 ```sh
 npm run verify:desktop -- appearance
 npm run verify:desktop -- mcp
+npm run verify:desktop -- notifications
 npm run verify:desktop -- overview
 npm run verify:desktop -- home
 npm run verify:desktop -- mirrors
