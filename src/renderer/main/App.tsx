@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
+import type { HomeProject } from 'common/automation/desktopWorkflow'
 import store from './store'
 import Devices from './components/devices/Devices'
 import Overview from './components/overview/Overview'
@@ -121,6 +122,7 @@ const DeviceArea = observer(function DeviceArea({ revision }: { revision: number
 export default observer(function App() {
   const { panel, ready, toolDevice } = store
   const [primary, setPrimary] = useState<{ key: string }>()
+  const [projectJump, setProjectJump] = useState<HomeProject>()
   useEffect(() => main.on('chooseTapPrimary', (key: string) => {
     store.selectPanel('devices')
     setPrimary({ key })
@@ -133,12 +135,12 @@ export default observer(function App() {
   const revision = useAndroidTools(ready && isToolPage(panel) && toolDevice?.platform === 'android' ? toolDevice.key : undefined)
 
   return (
-    <Workspace onOpenSettings={openSettings} feedback={<><DeviceFileRecoveryNotices /><ClosedRecordingResults /><CompatibilityHelp /></>}>
+    <Workspace onOpenSettings={openSettings} onProject={setProjectJump} feedback={<><DeviceFileRecoveryNotices /><ClosedRecordingResults /><CompatibilityHelp /></>}>
       <Panel id="settings" active={panel === 'settings'}>
         <SettingsContent />
       </Panel>
       <Panel id="devices" active={panel === 'devices'}>
-        <Devices primary={primary} />
+        <Devices primary={primary} projectJump={projectJump} />
       </Panel>
       <Panel id="overview" active={panel === 'overview'}>
         {ready ? <Overview onOpenSettings={openSettings} /> : <PanelLoading />}

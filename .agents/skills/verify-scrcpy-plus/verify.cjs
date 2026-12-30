@@ -14,6 +14,7 @@ const mergedVideo = require('../../../test/fixtures/automation-electron/merged-v
 const comparison = require('../../../test/fixtures/automation-electron/comparison.cjs')
 const inspection = require('../../../test/fixtures/layout-inspection.cjs')
 const startup = require('../../../test/fixtures/mirror-startup.cjs')
+const home = require('../../../test/fixtures/home.cjs')
 const root = path.resolve(__dirname, '../../..')
 const pkg = require('../../../package.json')
 const readJSON = async file => JSON.parse(await fs.readFile(file, 'utf8'))
@@ -62,7 +63,7 @@ function boot() {
     globalThis.overviewInventory = inventory
     Object.assign(handlers, inspection.simulate(audit))
   }
-  if (['mirrors', 'profiles', 'groups'].includes(feature)) {
+  if (['mirrors', 'profiles', 'groups', 'home'].includes(feature)) {
     globalThis.mirrorInventory = inventory
     handlers.openIosMirror = (_, key, generation, mode) => {
       audit.commands.push(['openIosMirror', key, generation, mode])
@@ -115,6 +116,7 @@ function boot() {
       },
     })
   }
+  if (feature === 'home') Object.assign(handlers, home.simulate(audit))
   let deviceRequest
   if (feature === 'workflows') {
     const mock = require(path.join(app.getAppPath(), 'workflow.cjs')).simulate(inventory, audit, app.getAppPath())
@@ -323,10 +325,11 @@ async function withWindow(run, panel, drive, readyName = 'ready-' + panel) {
       if (action === 'selectOption') await locator.selectOption(value)
       else if (action === 'check') await locator.check()
       else if (action === 'fill') await locator.fill(value)
+      else if (action === 'press') await locator.press(value)
       else await locator.click()
       step.completed = true
     }
-    const context = { ...run, app, page, audit, initialPolls, capture, act, exit }
+    const context = { ...run, app, page, audit, initialPolls, capture, act, exit, waitFor }
     await doctor(context, panel)
     await capture(readyName)
     try {
@@ -1105,7 +1108,7 @@ async function verify(feature, only) {
   if (only !== undefined) assert.ok(feature === 'workflows' && workflowScenes.includes(only))
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
-  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, groups: groups.drive,
+  const recipes = { doctor: async () => {}, appearance, mcp, overview, home: home.drive, mirrors, profiles: profiles.drive, groups: groups.drive,
     startup: startup.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
   assert.ok(Object.hasOwn(recipes, feature), 'Expected ' + Object.keys(recipes).join(' | '))
   const base = path.join(root, '.device-regression', 'evidence')
@@ -1204,10 +1207,10 @@ async function verify(feature, only) {
           relaunch.completed = true
         }
       }
-      if (feature === 'profiles' || feature === 'groups') {
+      if (feature === 'profiles' || feature === 'groups' || feature === 'home') {
         const relaunch = { action: 'relaunch', panel: 'devices' }
         report.steps.push(relaunch)
-        const restore = feature === 'profiles' ? profiles.restored : groups.restored
+        const restore = { profiles, groups, home }[feature].restored
         await withWindow(run, 'devices', restore, 'ready-devices-relaunch')
         relaunch.completed = true
       }
@@ -1233,7 +1236,7 @@ async function verify(feature, only) {
     }
     assert.ok(report.cleaned)
     const relaunches = only ? 0 : feature === 'workflows' ? workflowScenes.length : feature === 'startup' ? Object.keys(startup.relaunches).length :
-      feature === 'mcp' ? 2 : Number(['appearance', 'profiles', 'groups'].includes(feature))
+      feature === 'mcp' ? 2 : Number(['appearance', 'profiles', 'groups', 'home'].includes(feature))
     assert.equal(report.instances.length, 1 + relaunches)
     assert.deepEqual(report.exits.map(exit => exit.pid), report.instances.map(instance => instance.childPid))
     assert.ok(report.steps.every(step => !step.action || step.completed), 'Unfinished verification action')
@@ -1256,7 +1259,7 @@ async function verify(feature, only) {
 async function main() {
   assert.ok(process.argv.length <= 4, 'Specify a scenario and optional workflow scene, or omit both to run all')
   if (process.argv[2]) return verify(process.argv[2], process.argv[3])
-  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows']) await verify(feature)
+  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'home', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows']) await verify(feature)
 }
 
 if (process.versions.electron) boot()

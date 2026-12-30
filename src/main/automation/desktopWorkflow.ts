@@ -4,6 +4,7 @@ import type {
   MissingImage,
   ReadCheckpoint,
   RunStatus,
+  SavedWorkflow,
   DeviceTiming,
   WorkflowResponse,
 } from '../../common/automation/desktopWorkflow'
@@ -60,6 +61,12 @@ interface Dependencies {
 }
 function fields(value: Record<string, unknown>, ...keys: string[]) {
   if (Object.keys(value).some((key) => key !== 'command' && !keys.includes(key))) invalid()
+}
+
+// Resolve names and revisions from one validated snapshot, without bindings,
+// group selections or run history. Only the editor receives the scripts.
+function projectReferences(saved: SavedWorkflow[]) {
+  return saved.map(({ name, folder = '', script }) => ({ name, folder, version: scriptVersion(script) }))
 }
 
 export class DesktopWorkflow {
@@ -158,8 +165,11 @@ export class DesktopWorkflow {
         case 'project-preview-import':
         case 'project-save-export':
         case 'project-save-import':
-        case 'project-discard':
-          return await this.transfer.handle(value, this.deps.store, files)
+        case 'project-discard': {
+          const result = await this.transfer.handle(value, this.deps.store, files)
+          if (result.saved) result.projects = projectReferences(result.saved)
+          return result
+        }
         case 'preview-repair':
           fields(value, 'runId', 'row', 'script')
           return await this.repairs.preview(value)
@@ -299,26 +309,33 @@ export class DesktopWorkflow {
           fields(value)
           recorder.refresh()
           return { recording: recorder.status, running: this.running?.status }
-        case 'save':
-        case 'delete':
-        case 'delete-folder': {
-          // Creating a script (including offline draft review) never needs
-          // to access history. Only an overwrite or removal can end a link.
-          const previous = this.history && (value.command !== 'save' || value.replace === true)
-            ? workflowLibrary(this.deps.store, { command: 'list' }).saved : undefined
-          const library = workflowLibrary(this.deps.store, value)
-          // The library write has committed. Losing an optional suggestion
-          // must not make a successful save look as if it should be repeated.
-          if (previous && previous.length >= library.saved.length) {
-            try { this.history?.libraryChanged(library.saved, previous) } catch { /* Keep the original history. */ }
-          }
-          return library
+        case 'home-projects': {
+          fields(value)
+          const { saved } = workflowLibrary(this.deps.store, { command: 'list' })
+          return { projects: projectReferences(saved) }
         }
         case 'list':
         case 'edit-script':
         case 'new-folder':
         case 'edit-folder':
-          return workflowLibrary(this.deps.store, value)
+        case 'save':
+        case 'delete':
+        case 'delete-folder': {
+          const { includeProjects, ...request } = value
+          if ('includeProjects' in value && includeProjects !== true) invalid()
+          // Creating a script (including offline draft review) never needs
+          // to access history. Only an overwrite or removal can end a link.
+          const removing = value.command === 'delete' || value.command === 'delete-folder'
+          const previous = this.history && (removing || (value.command === 'save' && value.replace === true))
+            ? workflowLibrary(this.deps.store, { command: 'list' }).saved : undefined
+          const library = workflowLibrary(this.deps.store, request)
+          // The library write has committed. Losing an optional suggestion
+          // must not make a successful save look as if it should be repeated.
+          if (previous && previous.length >= library.saved.length) {
+            try { this.history?.libraryChanged(library.saved, previous) } catch { /* Keep the original history. */ }
+          }
+          return includeProjects ? { ...library, projects: projectReferences(library.saved) } : library
+        }
         case 'record': {
           fields(value, 'device', 'capacity', 'suggestAssertions', 'pageMap')
           if (value.suggestAssertions !== undefined && typeof value.suggestAssertions !== 'boolean') invalid()
