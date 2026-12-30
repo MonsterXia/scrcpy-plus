@@ -68,6 +68,8 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 ## IPC 边界
 
+[质量分析](../../../../docs/scrcpy-plus/quality.md)在 `components/quality`。`Workspace` 中的 `QualityPublisher` 仅从原编辑器接收本次运行状态、用时、失败步骤和采样数量。`logEvidence.ts` 将已提取的异常计数绑定原连接，索引失效后释放。质量页复用 `phoneWorkflow` 的 `history`、`visual-list` 及本机 `performanceSummaries`，打开现有弹窗。主窗口只读 IPC `getQualityExports` 受文档校验保护，`main/lib/qualityExports.ts` 只在成功导出后短暂跟踪最近五个保存位置，原位核对文件元数据，只返回来源、时间及可用性。
+
 [首页](../../../../docs/scrcpy-plus/home.md)在 `components/home`。本机最近设备与脚本引用存入 `main.json` 的 `homeRecents`。主窗口通过 `getHomeFavorites` 只投影既有应用收藏，`phoneWorkflow({ command: 'home-projects' })` 只返回脚本名称、文件夹 ID 和版本摘要。脚本库可用 `includeProjects: true` 取得随同次读取或保存返回的摘要。首页不请求完整脚本和绑定值。导航到应用沿用 `ApplicationJump`，导航到脚本沿用已挂载的 `Devices` 和 `AutomationPanel`。
 
 布局及启动页在 `main.json` 的 `homePreferences`。主窗口 Store 一次读取 `panel` 和 `homePreferences`，手动导航优先，旧配置默认为日常投屏和上次页面。最近设备的可选 `mirroredAt` 仅用于日常布局排序，记录成功发起投屏的时间。首页快捷入口只切换现有面板，运行中保留取消控件。
@@ -231,6 +233,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 [测试环境](../../../../docs/scrcpy-plus/automation/workflows.md#切换测试环境)由 `WorkflowEnvironments.tsx` 经 `phoneWorkflow` 的 `environment-list` 和 `environment-save` 管理，`main/automation/projectEnvironments.ts` 在本机脚本库单独保存配置。`common/automation/projectEnvironment.ts` 从原始项目按别名解析标识和两类 Android 资源 ID。`AutomationPanel.tsx` 在确认后把相同快照交给预检、部署和回放，保留原稿。
 
 [测试项目](../../../../docs/scrcpy-plus/automation/workflows.md#一份测试项目启动三端应用)随版本 1 脚本保存。`common/automation/workflowProject.ts` 校验三端标识，`automation/projectPreflight.ts` 在取得首个会话前统一检查所选平台、能力和缺失的应用映射。`WorkflowProject.tsx` 编辑项目，`phone.ts` 按本轮会话平台选择应用，启动和前台断言共用精确标识。`WorkflowControls.tsx` 编辑及预览 `project.controls`。`phone.ts` 在租约所属平台解析控件别名，资源 ID 复用 Android 前台及指纹校验，文字和类型通过 `phoneSteps.mappedControlId` 两次核对 `phoneControlLayout` 的完整控件区域。缺少控件映射在该设备的原步骤处停止。`LayoutComparison.tsx` 用主窗口 `phoneWorkflow` 的 `compare-layout` 和 `cancel-layout` 核对[同页布局](../../../../docs/scrcpy-plus/automation/workflows.md#对比同一页面的控件布局)。`main/automation/layoutComparison.ts` 只读设备、前台应用及层级。`automation/projectLayout.ts` 在同一份层级里查找锚点和所选控件，返回本次核对的名称、中心比例或待核实原因，不启动投屏或执行脚本。iOS 适配器沿用 WebDriverAgent 的临时采集流程。
+
+[起始链接](../../../../docs/scrcpy-plus/automation/workflows.md#用应用链接启动场景)沿用版本 1 的 `project.apps` 和 `open_link` 步骤。`common/automation/workflowLink.ts` 校验模板和每平台首步，`WorkflowLinks.tsx` 编辑，`WorkflowRunButton.tsx` 在桌面、重试和套件启动前确认。CLI 要求 `--allow-links`，MCP 另需 `launch` 授权和 `linkConfirmed`。`projectPreflight.ts` 先按连接检查整批 `apps.link-check`，`automation/workflowLink.ts` 经 `apps.link` 只回传枚举结果。两个操作只在内部传输协议注册，`main/automation/workflowLinks.ts` 用工作流租约和启动队列保护派发。iOS 工作流使用 `sessions.start` 的内部 `existingOnly` 选项，禁止临时创建投屏。
 
 [核对预期入口](../../../../docs/scrcpy-plus/automation/workflows.md#核对预期入口) 使用可选 `project.entries`。`EntryEditor.tsx` 复用应用、锚点和控件别名，`WorkflowEntries.tsx` 使用主窗口 `phoneWorkflow` 下的 `check-entries` 和 `cancel-layout`，通过 `LayoutComparison` 按页筛选适用设备和入口，各端独立确认方向与证据。例外只适用于可信缺席。复核仅留在当前对话框。CLI、分享导入、MCP 和脚本库共用项目解析器，脚本运行不会触发核对。
 
@@ -500,7 +504,7 @@ Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`And
 
 [合并分栏录制](../../../../docs/scrcpy-plus/merged-video.md)由主窗口的 `MergedVideoDialog` 发起。主进程在 `mcpDesktop.ts` 校验 `mergedVideo` 的主文档，通过 `pinMergedTile` 和 `controller.videoColumn` 固定所选视图及连接。各视图响应帧桥的 `video` 请求，只发送定尺寸画布像素。主窗口合成并编码 VP8，主进程封装并提交 WebM。入选分栏可通过 `stopMergedVideo` 请求停止。
 
-[虚拟摄像头](../../../../docs/scrcpy-plus/virtual-camera.md)由主窗口 `VirtualCameraDialog` 发起。主文档的 `virtualCamera` 请求经 `mcpDesktop.ts` 绑定独立或合并投屏的 `videoColumn(key, id, 'camera')`。所选分栏只接收 `virtualCameraActive` 和帧请求，可用 `stopVirtualCamera` 停止。主进程 `automation/virtualCamera.ts` 控制连接、状态和背压，`lib/cameraProcess.ts` 管理固定助手和清帧回执。Windows 可选组件在 `native/virtual-camera/windows` 独立构建，不随桌面打包。
+[虚拟摄像头](../../../../docs/scrcpy-plus/virtual-camera.md)由主窗口 `VirtualCameraDialog` 发起。主文档的 `virtualCamera` 请求经 `mcpDesktop.ts` 绑定独立或合并投屏的 `videoColumn(key, id, 'camera')`。所选分栏只接收 `virtualCameraActive` 和帧请求，可用 `stopVirtualCamera` 停止。主进程 `automation/virtualCamera.ts` 控制连接、状态和背压，`lib/cameraProcess.ts` 管理固定助手和清帧回执。Windows 组件在 `native/virtual-camera/windows`，macOS 组件在 `native/virtual-camera/macos`，均独立构建。macOS 用户通过独立宿主的 SystemExtensions 界面启用或移除相机扩展。共享时宿主的 `--stream` 模式只向指定 Core Media I/O 接收流写帧，扩展独立检查写入者与帧时效。
 
 合并投屏由 `main/window/mergedMirrors.ts` 把各独立窗口原有的 `mirrorView` 移入同一个 BrowserWindow，并按设备比例与 44 个逻辑像素的可见标题高度设置 bounds。macOS 将各视图顶边向上移 28 个逻辑像素，文档内部等量下移标题和按钮，AppKit 的标题栏命中区域落在可见内容外；HTML 全屏时视图填满宿主。独立与合并始终使用同一个 WebContents 绑定会话、解码、工具栏和输入队列。新建镜像时由 `main/window/mirrorTitle.ts` 根据设备名、型号和系统分配唯一标题，独立窗口使用 `MirrorTarget.mirrorTitle`，合并分栏使用 `MirrorSource.heading` 的设备名和型号／系统两行，主进程将标题高度一并发给视图。拆分时将视图挂回各自窗口并恢复标题与尺寸，批量显示后仅激活一个窗口。独立窗口的焦点通知只同步界面状态，避免再次激活镜像文档而争抢焦点。原生菜单回调发回打开菜单的文档，菜单坐标包含设备视图在宿主窗口内的偏移。
 

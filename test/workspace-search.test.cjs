@@ -75,6 +75,15 @@ test('Ctrl/Cmd+K, empty workspace, keyboard selection and restoration', async t 
   assert.deepEqual(f.calls, ['settings'])
 })
 
+test('quality analysis opens from offline search', async t => {
+  const f = await fixture(t, [])
+  await f.key('k', { ctrlKey: true })
+  await f.type(f.names.workspaceQuality)
+  await f.key('ArrowDown')
+  await f.key('Enter')
+  assert.deepEqual(f.calls, ['quality'])
+})
+
 test('test projects are searchable offline without opening a script or loading a phone', async t => {
   const f = await fixture(t, [], 'zh-CN')
   await f.key('k', { ctrlKey: true })

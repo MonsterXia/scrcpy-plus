@@ -15,6 +15,7 @@ import contextMenu from 'share/renderer/lib/contextMenu'
 import store from '../../store'
 import { useLogStream } from './useLogStream'
 import LogExceptions, { readExceptions } from './LogExceptions'
+import { logSource, offerLogEvidence } from '../quality/logEvidence'
 import { deviceLogsPage } from '../../workspace'
 import { limit, viewerEntry, viewerFilter, formatLog, type LogFilter } from './logHistory'
 import Style from './DeviceLogs.module.scss'
@@ -55,7 +56,16 @@ export default observer(function DeviceLogs() {
   const [paused, setPaused] = useState(false)
   const [populated, setPopulated] = useState(false)
   const [matched, setMatched] = useState(false)
-  const [exceptions, setExceptions] = useState<ReturnType<typeof readExceptions>>()
+  const source = logSource(store.toolDevice)
+  const [index, setIndex] = useState<{ source?: string; traces: ReturnType<typeof readExceptions> }>()
+  const exceptions = index?.traces
+  function setExceptions(traces?: ReturnType<typeof readExceptions>) {
+    setIndex(traces && { source, traces })
+  }
+  useLayoutEffect(() => {
+    // A queued refresh for the old viewer must not publish under a new connection.
+    if (source && index?.source === source) return offerLogEvidence(source, index.traces)
+  }, [index, source])
   const refresh = useRef<ReturnType<typeof setTimeout>>(undefined)
   const jump = useRef<number>(undefined)
   const toggle = useRef<HTMLButtonElement>(null)

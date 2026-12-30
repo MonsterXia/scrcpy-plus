@@ -108,6 +108,23 @@ export const operations: Record<string, OperationSchema> = {
 // the public operation list used by the CLI and full-mode MCP clients.
 export const transportOperations: Record<string, OperationSchema> = {
   ...operations,
+  'sessions.start': { ...operations['sessions.start'], parameters: { device: identity, existingOnly: { type: 'boolean' } } },
+  'apps.link-check': {
+    description: descriptions['apps.link-check'],
+    readOnly: true,
+    parameters: { device: identity, platform: { type: 'string', enum: ['android', 'harmony', 'ios'] },
+      bundle: operations['apps.start'].parameters.bundle, web: { type: 'boolean' } },
+    required: ['device', 'platform', 'bundle', 'web'],
+  },
+  'apps.link': {
+    description: descriptions['apps.link'],
+    readOnly: false,
+    parameters: { device: identity, platform: { type: 'string', enum: ['android', 'harmony', 'ios'] },
+      bundle: operations['apps.start'].parameters.bundle, androidUserId: { type: 'string', minLength: 1, maxLength: 10 },
+      connectionGeneration: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+      url: { type: 'string', minLength: 1, maxLength: 4096 }, marker: { type: 'string', minLength: 1, maxLength: 256 } },
+    required: ['device', 'platform', 'bundle', 'connectionGeneration', 'url', 'marker'],
+  },
   'workflow.explore': {
     description: descriptions.phone_explore,
     readOnly: false,

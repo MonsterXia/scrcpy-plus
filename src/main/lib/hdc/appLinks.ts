@@ -27,6 +27,14 @@ export async function checkHarmonyLink(target: LinkTarget, cancel: AbortSignal):
   }
 }
 
+export async function checkHarmonyWorkflowLink(target: LinkTarget, app: string, web: boolean, signal: AbortSignal) {
+  const mode = await checkHarmonyLink(target, signal)
+  if (mode !== 'viewData' && (web || mode !== 'uri')) return false
+  const route = bindHdcRoute(target.key, target.connectionGeneration)
+  const names = await getBundles(target.key, true, undefined, command => route.shell(command, signal))
+  return names.includes(app)
+}
+
 function classify(reply: string): Exclude<LinkResult['receipt'], 'unsent'> {
   const status = /\nSCRCPY_LINK_EXIT:(\d+)\s*$/.exec(reply)
   if (!status) return 'unknown'
@@ -74,7 +82,7 @@ async function waitForRead<T>(signal: AbortSignal, operation: () => Promise<T>) 
   finally { signal.removeEventListener('abort', abort) }
 }
 
-export async function openHarmonyLink(request: LinkRequest, cancel: AbortSignal): Promise<LinkResult> {
+export async function openHarmonyLink(request: LinkRequest, cancel: AbortSignal, beforeDispatch?: () => void): Promise<LinkResult> {
   const { key, connectionGeneration, app, url, marker } = request
   let receipt: LinkResult['receipt'] = 'unsent'
   let foreground: string | undefined
@@ -101,6 +109,7 @@ export async function openHarmonyLink(request: LinkRequest, cancel: AbortSignal)
     const command = `aa start${action} -U ${quoted}; printf '\\nSCRCPY_LINK_EXIT:%s\\n' "$?"`
     const write = bindHdcRoute(key, connectionGeneration, () => {
       signal.throwIfAborted()
+      beforeDispatch?.()
       receipt = 'unknown'
     })
     receipt = classify(await write.shell(command, signal, true))

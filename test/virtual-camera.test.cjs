@@ -5,9 +5,19 @@ const { spawn } = require('node:child_process')
 const { setTimeout: delay } = require('node:timers/promises')
 const load = require('./helpers/load-automation.cjs')
 const { VirtualCamera } = load('src/main/automation/virtualCamera.ts')
-const { connectCamera } = load('src/main/lib/cameraProcess.ts')
+const { cameraPath, connectCamera } = load('src/main/lib/cameraProcess.ts')
 const start = { command: 'start', key: 'source', id: 'mirror' }
 const pixels = Buffer.alloc(640 * 360 * 4, 26)
+
+test('macOS uses only the companion in Applications and requires the signingID API', () => {
+  const expected = '/Applications/Scrcpy Plus Camera.app/Contents/MacOS/CameraHost'
+  assert.equal(cameraPath('darwin', 'arm64', '22.0.0'), expected)
+  assert.equal(cameraPath('darwin', 'x64', '25.1.0'), expected)
+  assert.equal(cameraPath('darwin', 'arm64', '21.6.0'), undefined)
+  assert.equal(cameraPath('darwin', 'arm64', 'bad'), undefined)
+  assert.equal(cameraPath('darwin', 'ia32', '22.1.1'), undefined)
+  assert.equal(cameraPath('linux', 'arm64', '22.0.0'), undefined)
+})
 
 function fixture(t) {
   const log = []

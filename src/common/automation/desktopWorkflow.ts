@@ -158,6 +158,7 @@ export type WorkflowCommand =
       script: Workflow
       parallelism: number
       requireAssertions?: boolean
+      linkConfirmed?: boolean
       captureFailures?: boolean
       performance?: WorkflowSelection[]
       checkpoint?: number

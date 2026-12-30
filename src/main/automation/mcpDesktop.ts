@@ -332,12 +332,13 @@ export function initMcpDesktop(
   ipcMain.handle('phoneWorkflow', (e, value: unknown) => {
     owner(e)
     const checkOwner = () => owner(e)
+    const source = isRecord(value) && value.command === 'save-visual-report' ? 'visual' : 'workflow'
     return flows.handle(
       value,
       (html, checkLogs) => saveWorkflowReport(contents, html, () => {
         checkOwner()
         checkLogs?.()
-      }),
+      }, source),
       workflowFiles(contents, checkOwner),
     )
   })

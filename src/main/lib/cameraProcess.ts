@@ -8,8 +8,10 @@ import type { CameraOutput } from '../automation/virtualCamera'
 
 // Only an administrator-deployed companion. No renderer-supplied path,
 // environment override for the executable, PATH search or shell command.
-function cameraPath() {
-  if (process.platform === 'win32' && process.arch === 'x64' && Number(release().split('.')[2]) >= 22000 &&
+export function cameraPath(platform = process.platform, arch = process.arch, version = release()) {
+  if (platform === 'darwin' && (arch === 'arm64' || arch === 'x64') && Number(version.split('.')[0]) >= 22)
+    return '/Applications/Scrcpy Plus Camera.app/Contents/MacOS/CameraHost'
+  if (platform === 'win32' && arch === 'x64' && Number(version.split('.')[2]) >= 22000 &&
       process.env.ProgramFiles) return join(process.env.ProgramFiles, 'Scrcpy Plus Camera', 'CameraHost.exe')
 }
 

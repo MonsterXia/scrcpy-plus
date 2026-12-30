@@ -20,6 +20,7 @@ export interface PhoneLease {
 export interface WorkflowTarget {
   platform: PhonePlatform
   binding: NonNullable<ReturnType<typeof bindWorkflowTarget>>
+  link?: { connectionGeneration: number; androidUserId?: string }
 }
 export function childContext(c: AutomationContext, duration: number) {
   return { ...c, deadline: Math.min(c.deadline, Date.now() + duration) }
@@ -142,7 +143,8 @@ export class PhoneSession {
     await this.release()
     checkContext(c)
     this.selected = target.device
-    const result = await this.call('sessions.start', { device: target.device }, c)
+    const result = await this.call('sessions.start', { device: target.device,
+      ...(expected?.link && target.platform === 'ios' && { existingOnly: true }) }, c)
     if (!isRecord(result) || typeof result.sessionId !== 'string' || typeof result.leaseId !== 'string')
       malformed()
     const lease = {

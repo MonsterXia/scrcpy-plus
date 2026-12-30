@@ -117,6 +117,7 @@ export class ActivityLog {
     const generation = this.generation
     const row: McpActivity = { id: this.next++, operation, time: 0, ok: false, receipt: 'failed' }
     if (Object.hasOwn(toolAccess, operation)) row.required = toolAccess[operation]
+    if (operation === 'apps.link' || operation === 'apps.link-check') row.required = 'launch'
     const claim = parseActivityClaim(context.activityClaim)
     if (claim) {
       const { callId, ...fields } = claim
@@ -132,6 +133,12 @@ export class ActivityLog {
       if (result?.ok === true) {
         row.ok = true
         row.receipt = transportOperations[operation].readOnly ? 'read' : 'delivered'
+        if (operation === 'apps.link') {
+          const receipt = isRecord(result.data) && result.data.receipt
+          row.ok = receipt === 'accepted'
+          row.receipt = row.ok ? 'delivered' : receipt === 'rejected' ? 'denied'
+            : receipt === 'unsent' || receipt === 'unmatched' ? 'failed' : 'unknown'
+        }
         this.observed(row, result.data)
       } else reject(row, result?.error ?? error)
       this.append(row)

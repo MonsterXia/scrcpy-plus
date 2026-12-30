@@ -151,6 +151,9 @@ export class EnvironmentSuites {
     const selected = cases.filter(entry => items.some(item => equal(item, entry.item)))
     if (!equal(items, selected.map(entry => entry.item))) invalid()
     const choices = choicesFor(value.choices, cases)
+    // Scripts share the foreground. A later checkpoint could still show
+    // values sent to an earlier link. Never issue a grant for that mix.
+    if (choices.some(c => c.id) && selected.some(row => row.script.steps.some(s => s.action === 'open_link'))) invalid()
     if (!(await ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
     if (generation !== this.generation) stale()
     const session = context(new AbortController().signal)

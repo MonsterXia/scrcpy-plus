@@ -3,7 +3,8 @@ import { appliesTo, iosKeyCodes, type PhonePlatform } from '../common/automation
 import { checkContext, isRecord, type AutomationContext } from '../common/automation/protocol'
 import type { WorkflowRun } from '../common/automation/workflow'
 import { bindWorkflowTarget } from '../common/automation/workflowRetry'
-import { mappedControl, workflowRequirements, type ProjectIssue } from '../common/automation/workflowProject'
+import { mappedApp, mappedControl, workflowRequirements, type ProjectIssue } from '../common/automation/workflowProject'
+import { resolveLink } from '../common/automation/workflowLink'
 import { malformed, type PhoneRequest, type WorkflowTarget } from './phoneSession'
 
 function supported({ script, image }: WorkflowRun, platform: PhonePlatform, capabilities: unknown) {
@@ -13,6 +14,7 @@ function supported({ script, image }: WorkflowRun, platform: PhonePlatform, capa
   const operations = new Set(['sessions.start'])
   if (image) operations.add('screen.capture')
   for (const step of steps) {
+    if (step.action === 'open_link') operations.add('apps.link-check').add('apps.link')
     if (step.action === 'open_app') {
       operations.add('apps.list').add('apps.start').add('screen.capture')
       if (platform !== 'ios') operations.add('apps.info')
@@ -61,6 +63,7 @@ export async function preflightProject(
   if (!isRecord(inventory) || !Array.isArray(inventory.devices)) malformed()
   const targets = new Map<string, WorkflowTarget>()
   const issues: ProjectIssue[] = []
+  const links = run.script.steps.filter(step => step.action === 'open_link')
   for (const device of run.devices) {
     const matches = inventory.devices.filter(item => isRecord(item) && item.key === device)
     const item = matches[0]
@@ -79,7 +82,29 @@ export async function preflightProject(
       continue
     }
     issues.push(...required)
-    targets.set(device, { platform, binding })
+    const target: WorkflowTarget = { platform, binding }
+    targets.set(device, target)
+    if (!links.length || required.length) continue
+    const step = links.find(step => appliesTo(step, platform))
+    const bundle = step && mappedApp(run.script.project, step.app, platform)
+    const generation = platform === 'android' ? item.androidAttachment : item.connectionGeneration
+    if (!step || !bundle || !Number.isSafeInteger(generation) || generation <= 0 || item.ambiguousIdentity) {
+      issues.push({ device, reason: 'unsupported' })
+      continue
+    }
+    // Validate the fully encoded size before taking any lease. Never send
+    // the address or its variables in a read-only capability probe.
+    resolveLink(step.url, run.variablesByDevice?.get(device) ?? run.variables)
+    const status = await request('apps.link-check', { device, platform, bundle, web: /^https?:/i.test(step.url) }, context)
+      .catch(() => undefined)
+    checkContext(context)
+    if (!isRecord(status) || status.available !== true || status.connectionGeneration !== generation ||
+        (platform === 'android' ? typeof status.androidUserId !== 'string' || !/^\d{1,10}$/.test(status.androidUserId)
+          : status.androidUserId !== undefined)) {
+      issues.push({ device, reason: 'unsupported' })
+      continue
+    }
+    target.link = { connectionGeneration: generation, ...(platform === 'android' && { androidUserId: status.androidUserId as string }) }
   }
   return { targets, issues }
 }

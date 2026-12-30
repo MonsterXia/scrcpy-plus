@@ -33,7 +33,7 @@ async function fixture(t, picker = false, liveStore) {
 test('workspace includes the files entry, allows settings without a device and disables mirroring', async t => {
   const f = await fixture(t)
   const buttons = [...f.host.querySelectorAll('button[data-navigation]')]
-  assert.equal(buttons.length, 13)
+  assert.equal(buttons.length, 14)
   assert.equal(f.host.querySelector('[data-action="screencast"]').disabled, true)
   await act(async () => f.host.querySelector('[data-action="settings"]').click())
   assert.deepEqual(f.opened, ['settings'])
@@ -149,7 +149,7 @@ test('multi-device mirroring has a dedicated icon entry and preserves all Harmon
   assert.ok(entry.textContent.includes('plusPlatforms'))
   assert.equal(entry.closest('nav'), null)
   const ids = [...f.host.querySelectorAll('nav [data-navigation]')].map(button => button.dataset.navigation)
-  assert.deepEqual(ids, ['home','projects','tools','overview','application','files','screenshot','shell','hilog','process','layout','webview'])
+  assert.deepEqual(ids, ['home','projects','quality','tools','overview','application','files','screenshot','shell','hilog','process','layout','webview'])
   await act(async () => { runInAction(() => { f.store.toolDevice = { key:'android:a', platform:'android' } }); entry.click() })
   assert.equal(entry.disabled, false)
   assert.equal(entry.getAttribute('aria-current'), 'page')

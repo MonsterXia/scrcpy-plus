@@ -56,7 +56,10 @@ export const WorkflowJson = observer(function WorkflowJson({ active, script, cha
     try {
       const { imported, error } = await main.phoneWorkflow({ command: 'import-file' })
       if (error) setMessage(error === 'INVALID_ARGUMENT' ? 'format' : 'read')
-      else if (imported) setPreview({ mode: 'import', script: imported })
+      else if (imported) {
+        try { setPreview({ mode: 'import', script: parseWorkflow(imported) }) }
+        catch { setMessage('format') }
+      }
     } catch {
       setMessage('read')
     } finally {

@@ -6,6 +6,7 @@ import { phonePlatforms } from 'common/automation/phone'
 import { maxSteps, type Workflow } from 'common/automation/workflow'
 import { parseProject, type ProjectIssue } from 'common/automation/workflowProject'
 import { ControlEditor } from './WorkflowControls'
+import { LinkEditor } from './WorkflowLinks'
 import Style from './AutomationPanel.module.scss'
 
 export interface ProjectEditorProps {
@@ -13,22 +14,27 @@ export interface ProjectEditorProps {
   change: (script: Workflow) => void
   close: () => void
   initialControl?: string
+  initialLinks?: boolean
 }
 
 export const ProjectEditor = observer(function ProjectEditor(props: ProjectEditorProps) {
-  const [controls, setControls] = useState(!!props.initialControl)
+  const [page, setPage] = useState(props.initialLinks ? 'links' : props.initialControl ? 'controls' : 'apps')
   return (
     <>
       <div className={Style.bar}>
-        <button type="button" data-action="flow-project-apps" aria-pressed={!controls} onClick={() => setControls(false)}>
+        <button type="button" data-action="flow-project-apps" aria-pressed={page === 'apps'} onClick={() => setPage('apps')}>
           {t('flowProjectApps')}
         </button>
-        <button type="button" data-action="flow-project-controls" aria-pressed={controls} onClick={() => setControls(true)}>
+        <button type="button" data-action="flow-project-controls" aria-pressed={page === 'controls'} onClick={() => setPage('controls')}>
           {t('flowProjectControls')}
         </button>
+        <button type="button" data-action="flow-project-links" aria-pressed={page === 'links'} onClick={() => setPage('links')}>
+          {t('flowProjectLinks')}
+        </button>
       </div>
-      <div hidden={controls}><AppEditor {...props} /></div>
-      <div hidden={!controls}><ControlEditor {...props} /></div>
+      <div hidden={page !== 'apps'}><AppEditor {...props} /></div>
+      <div hidden={page !== 'controls'}><ControlEditor {...props} /></div>
+      <div hidden={page !== 'links'}><LinkEditor {...props} /></div>
     </>
   )
 })
@@ -144,7 +150,8 @@ export const ProjectIssues = observer(function ProjectIssues({
         <div key={index}>
           {reason === 'missing-app'
             ? t(environment ? 'environmentAppMissing' : 'flowProjectMissing', { device: name(device), app: key })
-            : t(reason === 'missing-assertion' ? 'flowMissingAssertion' : 'flowProjectUnsupported', { device: name(device) })}
+            : t(reason === 'missing-assertion' ? 'flowMissingAssertion' :
+              stopped ? 'flowProjectUnsupported' : 'flowLinkMissing', { device: name(device) })}
         </div>
       ))}
     </div>

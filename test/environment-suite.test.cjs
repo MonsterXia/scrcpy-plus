@@ -94,8 +94,8 @@ async function setup(t, { ready = async () => true, smoke = pause(1), withHarmon
     command: 'run', ...targets, script, ...(checkpoints && { checkpoints }),
     suite: { id: suite.id, item, token: randomUUID(), review: token, acknowledge: true },
   })
-  async function pin(environment, index = 1) {
-    const { cases: [{ item, script }] } = await catalog(environment)
+  async function pin(environment, index = 1, position = 0) {
+    const { item, script } = (await catalog(environment)).cases[position]
     const { checkpoint } = await handle({ command: 'run', devices: [device], variableTargets: [targets.variableTargets[0]],
       script, checkpoint: index })
     assert.equal(checkpoint.frames[0].shot.status, 'captured')
@@ -104,6 +104,19 @@ async function setup(t, { ready = async () => true, smoke = pause(1), withHarmon
   }
   return { handle, restart, store, calls, captures, targets, installed, inventory, suite, dev, staging, catalog, review, run, pin }
 }
+
+test('a later case cannot capture the landing page of a link in the same selection', async t => {
+  const smoke = { ...pause(1), steps: [
+    { action: 'open_link', app: 'check', url: 'notes://reader/open?item={item}', marker: 'Reader' },
+  ] }
+  const { suite, dev, review, pin, calls } = await setup(t, { smoke })
+  const baseline = await pin(dev, 1, 1)
+  calls.length = 0
+  assert.deepEqual(await review(dev, [unbound(suite.items[0]), baseline], suite.items), invalid)
+  assert.deepEqual(calls, [])
+  assert.ok((await review(dev, [baseline], [suite.items[1]])).environmentReview)
+  assert.ok((await review(dev, suite.items.map(unbound), suite.items)).environmentReview)
+})
 
 test('multiple checkpoints on one script and platform dispatch only bound indices in step order', async t => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'document')

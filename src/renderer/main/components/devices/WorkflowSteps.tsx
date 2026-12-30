@@ -7,6 +7,7 @@ import { actionNames, platformName, targetSummary } from 'common/automation/work
 import { phonePlatforms } from 'common/automation/phone'
 import { t } from 'common/util'
 import { desktopAccess, directions, maxSteps, parseStep, workflowKeys } from 'common/automation/workflow'
+import { invalidLinkStep } from 'common/automation/workflowLink'
 import type { WorkflowStep } from 'common/automation/workflow'
 import Style from './AutomationPanel.module.scss'
 
@@ -25,6 +26,7 @@ function point(x: number, y: number) {
   return Math.round(x * 1000) / 10 + '%, ' + Math.round(y * 1000) / 10 + '%'
 }
 export function stepSummary(step: WorkflowStep) {
+  if (step.action === 'open_link') return step.app + ' · ' + step.url.split('?')[0]
   if ('control' in step || step.action === 'wait_gone') return targetSummary(step)
   if ('resourceId' in step) return step.resourceId
   if ('text' in step) return step.text
@@ -75,6 +77,7 @@ const AddStep = observer(function AddStep({
     tap: '',
     assert_app: 'name',
     open_app: 'name',
+    open_link: '',
     type: 'variable',
     pause: 'ms',
     swipe: 'direction',
@@ -126,7 +129,7 @@ const AddStep = observer(function AddStep({
           }}
         >
           {Object.entries(actionNames())
-            .filter(([name]) => name !== 'scroll')
+            .filter(([name]) => name !== 'scroll' && name !== 'open_link')
             .map(([name, label]) => (
               <option key={name} value={name}>
                 {label}
@@ -180,12 +183,14 @@ export const WorkflowSteps = observer(function WorkflowSteps({
   change,
   suggestions,
   editControl,
+  editLinks,
 }: {
   steps: WorkflowStep[]
   controls: string[]
   change: (steps: WorkflowStep[]) => void
   suggestions: WeakMap<WorkflowStep, { label: string; role: string }>
   editControl: (control: string) => void
+  editLinks: () => void
 }) {
   const labels = actionNames()
   const [editing, setEditing] = useState<{ action: EditorAction; index: number }>()
@@ -197,22 +202,27 @@ export const WorkflowSteps = observer(function WorkflowSteps({
     change(next)
     setEditing(undefined)
   }
-  const setPlatform = (index: number, value: string) => {
+  const withPlatform = (index: number, value: string) => {
     const current = steps[index]
     const next = { ...current }
     const platform = phonePlatforms.find(item => item === value)
     if (platform) next.platform = platform
     else delete next.platform
-    const suggestion = suggestions.get(current)
-    if (suggestion) suggestions.set(next, suggestion)
-    change(steps.map((step, i) => i === index ? next : step))
+    return steps.map((step, i) => i === index ? next : step)
   }
-  const move = (index: number, by: number) => {
+  const setPlatform = (index: number, value: string) => {
+    const next = withPlatform(index, value)
+    const suggestion = suggestions.get(steps[index])
+    if (suggestion) suggestions.set(next[index], suggestion)
+    change(next)
+  }
+  const moved = (index: number, by: number) => {
     const next = steps.slice()
     const [step] = next.splice(index, 1)
     next.splice(index + by, 0, step)
-    change(next)
+    return next
   }
+  const links = steps.some(step => step.action === 'open_link')
   return (
     <>
       {!steps.length && <p className={Style.empty}>{t('flowEmpty')}</p>}
@@ -236,14 +246,20 @@ export const WorkflowSteps = observer(function WorkflowSteps({
                 aria-label={t('flowStepPlatform', { index: index + 1 })}
                 title={t('flowStepPlatform', { index: index + 1 })}
                 value={step.platform ?? ''}
+                disabled={step.action === 'open_link'}
                 onChange={event => setPlatform(index, event.currentTarget.value)}
               >
-                <option value="">{t('flowAllPlatforms')}</option>
+                <option value="" disabled={links && invalidLinkStep(withPlatform(index, '')) >= 0}>{t('flowAllPlatforms')}</option>
                 {phonePlatforms.map(platform => (
-                  <option key={platform} value={platform}>{platformName(platform)}</option>
+                  <option key={platform} value={platform}
+                    disabled={links && invalidLinkStep(withPlatform(index, platform)) >= 0}>{platformName(platform)}</option>
                 ))}
               </select>
               <div className={Style.order}>
+                {step.action === 'open_link' && (
+                  <button type="button" data-action="flow-edit-link" onClick={editLinks}
+                    style={{ width: 'auto', paddingInline: 6, fontSize: 'inherit' }}>{t('edit')}</button>
+                )}
                 {(step.action === 'wait_clickable' || step.action === 'wait_gone') && (
                   <button type="button" data-action="flow-edit-wait" onClick={() => setEditing({ action: step.action, index })}>
                     {t('edit')}
@@ -260,19 +276,19 @@ export const WorkflowSteps = observer(function WorkflowSteps({
                 )}
                 <button
                   type="button"
-                  disabled={!index}
+                  disabled={!index || (links && invalidLinkStep(moved(index, -1)) >= 0)}
                   aria-label={t('flowUp')}
                   title={t('flowUp')}
-                  onClick={() => move(index, -1)}
+                  onClick={() => change(moved(index, -1))}
                 >
                   ↑
                 </button>
                 <button
                   type="button"
-                  disabled={index === steps.length - 1}
+                  disabled={index === steps.length - 1 || (links && invalidLinkStep(moved(index, 1)) >= 0)}
                   aria-label={t('flowDown')}
                   title={t('flowDown')}
-                  onClick={() => move(index, 1)}
+                  onClick={() => change(moved(index, 1))}
                 >
                   ↓
                 </button>

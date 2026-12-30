@@ -43,6 +43,7 @@ export function actionNames(): Record<WorkflowStep['action'], string> {
     swipe: t('flowSwipe'),
     type: t('flowType'),
     open_app: t('flowOpen'),
+    open_link: t('flowOpenLink'),
     back: t('back'),
     home: t('home'),
     key: t('flowKey'),
@@ -80,6 +81,20 @@ export function platformName(platform: PhonePlatform) {
 
 export function reason(step: StepReport | PlatformSkip) {
   if ('reason' in step) return t('flowPlatformSkip', { platform: platformName(step.platform) })
+  if (step.link) {
+    const { receipt, state } = step.link
+    const dispatch = {
+      accepted: t('appLinkAccepted'), rejected: t('appLinkRejected'), unmatched: t('appLinkNoMatch'),
+      unknown: t('appLinkUnknown'), unsent: t('appLinkUnsent'),
+    }[receipt]
+    const page = {
+      matched: t('appLinkMatched'), chooser: t('appLinkChooser'), wrongApp: t('appLinkWrong'),
+      timeout: t('appLinkTimeout'), unavailable: t('appLinkUnavailable'), disconnected: t('appLinkDisconnected'),
+      rejected: t('appLinkNotChecked'), unmatched: t(receipt === 'unsent' ? 'appLinkNoMatch' : 'appLinkNotChecked'),
+      cancelled: t('appLinkCancelled'), browser: t('appLinkBrowser'),
+    }[state]
+    return t('flowLinkOutcome', { dispatch, page })
+  }
   if (step.ok) return t(isAssertion(step) ? 'flowPassed' : 'flowExecuted')
   if (step.outcome === 'unknown' || step.code === 'OUTCOME_UNKNOWN') return t('flowUncertain')
   if (step.outcome === 'completed') return t('flowAfterAction')
