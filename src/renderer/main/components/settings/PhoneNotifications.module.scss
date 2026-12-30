@@ -1,0 +1,75 @@
+.device,
+.inbox,
+.inbox label {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+
+  input,
+  select {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+}
+
+.inbox {
+  gap: 12px;
+
+  .check,
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .actions {
+    flex-wrap: wrap;
+  }
+
+  [type='checkbox'] {
+    accent-color: var(--workspace-accent);
+    inline-size: 18px;
+    block-size: 18px;
+    margin: 0;
+    flex-shrink: 0;
+  }
+
+  ul {
+    max-block-size: 240px;
+    overflow: auto;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+
+  li {
+    border-block-start: 1px solid var(--workspace-line);
+    padding: 10px 0;
+    display: grid;
+    gap: 4px;
+
+    bdi {
+      font-weight: 550;
+    }
+  }
+
+  [role='alert'] {
+    color: var(--workspace-danger);
+  }
+}
+
+.status {
+  border-inline-start: 3px solid var(--workspace-line);
+  padding-inline-start: 10px;
+
+  &[data-inbox-state='active'] {
+    border-color: var(--workspace-success);
+    color: var(--workspace-success);
+  }
+
+  &[data-inbox-state='waiting'] {
+    border-color: var(--workspace-accent);
+  }
+}

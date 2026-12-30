@@ -17,6 +17,7 @@
 | --- | --- | --- |
 | [外观和重启恢复](appearance.md) | 侧栏设置、概览空状态的设置按钮 | `npm run verify:desktop -- appearance` |
 | [AI 与自动化](mcp.md) | 侧栏和空概览的设置入口、四种客户端、权限、连接测试、最近操作及预览 | `npm run verify:desktop -- mcp` |
+| [Android 通知](notifications.md) | 设置页单机通知、授权范围、静音、更新、移除、暂停、撤销与换机清空 | `npm run verify:desktop -- notifications` |
 | [设备概览](overview.md) | 设备选择、字段复制、检测设备和刷新当前资料 | `npm run verify:desktop -- overview` |
 | [首页](home.md) | 最近设备、收藏应用、键盘跳转、保留投屏勾选、重启与清空记录 | `npm run verify:desktop -- home` |
 | [设备工具](device-tools.md) | 侧栏设备工具、平台能力、设备选择、概览和多端投屏勾选 | `npm run verify:desktop -- tools` |
@@ -27,7 +28,7 @@
 | [三端页面对比](mirrors.md) | 两到三台投屏对比、叠加、拼图、单栏重试与同步点击 | `npm run verify:desktop -- comparison` |
 | [合并分栏录制](mirrors.md) | 合并布局下选择两至三栏，取消或保存无声视频并解码核对 | `npm run verify:desktop -- merged-video` |
 | [Windows 虚拟摄像头](virtual-camera.md) | 另行检查独立和合并布局下的选源同意、权限撤销、断线与停止 | `npm run verify:desktop -- virtual-camera` |
-| [多设备自动化](workflows.md) | 多端投屏中的录制、脚本库、回放、检查点、只读示例、失败重跑和报告预览 | `npm run verify:desktop -- workflows` |
+| [多设备自动化](workflows.md) | 测试项目与多端投屏共享草稿、录制、脚本库、回放、检查点、只读示例、失败重跑和报告预览 | `npm run verify:desktop -- workflows` |
 
 ## Driving conventions
 

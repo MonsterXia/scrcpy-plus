@@ -18,6 +18,7 @@ const displayTest = require('../../../test/fixtures/mirror-displays.cjs')
 const mirrorScenes = ['restored', 'en-US', 'zh-CN']
 const startup = require('../../../test/fixtures/mirror-startup.cjs')
 const home = require('../../../test/fixtures/home.cjs')
+const notifications = require('../../../test/fixtures/phone-notifications.cjs')
 const tools = require('../../../test/fixtures/device-tools.cjs')
 const root = path.resolve(__dirname, '../../..')
 const pkg = require('../../../package.json')
@@ -29,11 +30,12 @@ const targets = [
 ].map(device => ({ ...device, transport: 'usb' }))
 
 function inventoryFor(feature, scene) {
+  if (feature === 'notifications') return notifications.targets
   if (feature === 'mcp' && scene === 'explore') return [{ ...targets[0], androidAttachment: 9 }, targets[2]]
   if (feature === 'merged-video') return mergedVideo.targets
   if (feature === 'virtual-camera') return virtualCamera.targets
   if (feature === 'comparison') return comparison.targets
-  if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline', 'project-environments', 'environment-data'].includes(scene)) return [
+  if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline', 'project-environments', 'environment-data', 'environment-suite'].includes(scene)) return [
     ...targets.slice(0, 2),
     { key: 'harmony-demo', name: 'Harmony fixture', platform: 'harmony', state: 'ready', transport: 'usb', connectionGeneration: 1 },
   ]
@@ -65,6 +67,7 @@ function boot() {
   if (feature === 'merged-video') Object.assign(handlers, mergedVideo.simulate(audit))
   if (feature === 'virtual-camera') Object.assign(handlers, virtualCamera.simulate(audit))
   if (feature === 'comparison') Object.assign(handlers, comparison.simulate(audit))
+  if (feature === 'notifications') Object.assign(handlers, notifications.simulate(app, audit))
   if (feature === 'overview') {
     globalThis.overviewInventory = inventory
     Object.assign(handlers, inspection.simulate(audit))
@@ -1113,13 +1116,13 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 
 async function verify(feature, only) {
   const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline',
-    'page-map', 'project-environments', 'environment-data', 'workflow-suites']
+    'page-map', 'project-environments', 'environment-data', 'workflow-suites', 'environment-suite']
   if (only !== undefined) assert.ok(feature === 'workflows' && workflowScenes.includes(only))
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
   const recipes = { doctor: async () => {}, appearance, mcp, overview, home: home.drive, tools: tools.drive,
     mirrors, profiles: profiles.drive, groups: groups.drive,
-    startup: startup.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
+    notifications: notifications.drive, startup: startup.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
   if (process.platform === 'win32') recipes['virtual-camera'] = virtualCamera.drive
   assert.ok(Object.hasOwn(recipes, feature), 'Expected ' + Object.keys(recipes).join(' | '))
   const base = path.join(root, '.device-regression', 'evidence')
@@ -1141,6 +1144,12 @@ async function verify(feature, only) {
       const { name, productName, version } = pkg
       await fs.writeFile(path.join(scratch, 'package.json'), JSON.stringify({ name, productName, version, main: 'boot.cjs' }))
       await fs.writeFile(path.join(scratch, 'boot.cjs'), 'require(' + JSON.stringify(__filename) + ')')
+      if (feature === 'notifications') {
+        await require('esbuild').build({
+          entryPoints: [path.join(root, 'src/main/lib/devices/phoneNotifications.ts')], outfile: path.join(scratch, 'inbox.cjs'),
+          bundle: true, platform: 'node', format: 'cjs',
+        })
+      }
       if (feature === 'virtual-camera') {
         await require('esbuild').build({
           entryPoints: [path.join(root, 'src/main/automation/virtualCamera.ts')], outfile: path.join(scratch, 'virtual-camera.cjs'),
@@ -1295,7 +1304,7 @@ async function verify(feature, only) {
 async function main() {
   assert.ok(process.argv.length <= 4, 'Specify a scenario and optional workflow scene, or omit both to run all')
   if (process.argv[2]) return verify(process.argv[2], process.argv[3])
-  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'home', 'tools', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows']) await verify(feature)
+  for (const feature of ['doctor', 'appearance', 'mcp', 'notifications', 'overview', 'home', 'tools', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows']) await verify(feature)
 }
 
 if (process.versions.electron) boot()

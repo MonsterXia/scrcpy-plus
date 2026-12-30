@@ -9,6 +9,7 @@ import { deviceErrorText } from './deviceErrorText'
 import ConfirmDialog from '../workspace/ConfirmDialog'
 import { connectionKey, indexApps, useAppFilter } from '../application/appSearch'
 import AppFavorites, { useAppFavorites } from '../application/AppFavorites'
+import AppLinks from '../application/AppLinks'
 import Style from './IosDeviceTools.module.scss'
 
 type DevicePanel = 'application' | 'process' | 'shell' | typeof deviceLogsPage
@@ -160,6 +161,8 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState<{ cause: string; sampling?: boolean }>()
   const device = applications && targets.find(item => item.key === deviceKey)
+  const generation = device && device.connectionGeneration
+  const [links, setLinks] = useState(false)
   const connection = device ? connectionKey(device) : undefined
   const filter = useAppFilter(connection)
   useEffect(() => {
@@ -215,7 +218,12 @@ const Lists = observer(function Lists({ deviceKey, panel, targets }: Props) {
     <div className={Style.toolbar}><Filter value={filter.query} change={filter.change} />
       <button disabled={busy} onClick={() => setRevision(n => n + 1)}>{t('refresh')}</button>
       {applications && <button disabled={busy} onClick={() => void apply({ op: 'install' })}>{t('iosToolsInstall')}</button>}
+      {applications && <button data-app-links disabled={!generation || busy} onClick={() => setLinks(true)}>{t('appLinks')}</button>}
     </div>
+    {links && device && !!generation &&
+      <AppLinks device={device} targets={targets} scope={{ platform: 'ios', connectionGeneration: generation }}
+        current={() => targets.some(row => row.key === deviceKey && row.connectionGeneration === generation && row.state === 'ready')}
+        entries={apps.map(app => ({ label: app.name, bundleName: app.bundleId }))} close={() => setLinks(false)} />}
     {applications && <AppFavorites favorites={favorites} busy={busy}
       lookup={id => {
         const app = apps.find(row => row.bundleId === id)

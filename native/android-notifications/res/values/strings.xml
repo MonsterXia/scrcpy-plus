@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<resources>
+    <string name="app_name">Scrcpy Plus Notifications</string>
+    <string name="notice">Android notification access lets this app receive notifications across apps. Only new events from the apps you approve are shared. Switching away, losing focus or disconnecting stops sharing. You can revoke system access in Settings.</string>
+    <string name="settings">Notification access settings</string>
+    <string name="unavailable">Open Android notification access settings manually.</string>
+    <string name="permission">Sharing off. Grant notification access in Android settings and return here. If the listener is still unavailable, this device may restrict access.</string>
+    <string name="idle">Sharing off. Enter this one-time connection code in Scrcpy Plus and keep this screen open.</string>
+    <string name="error">Local connection unavailable. Reopen this app.</string>
+    <string name="check">Compare this code with the one on your computer</string>
+    <string name="packages">Only these apps can send new notifications</string>
+    <string name="confirm">The code matches and I approve all listed apps</string>
+    <string name="metadata">Only app names and event changes will be shared. Titles and bodies stay hidden.</string>
+    <string name="include">I also agree to share up to 256 characters of each new message. This can include sensitive information.</string>
+    <string name="visible">Sharing message bodies, up to 256 characters each.</string>
+    <string name="allow">Allow this connection</string>
+    <string name="deny">Deny</string>
+    <string name="stop">Stop sharing</string>
+    <string name="active">Sharing notifications with this computer</string>
+</resources>

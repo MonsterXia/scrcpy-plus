@@ -74,9 +74,13 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 Android 应用详情的 [启动测量](../../../../docs/scrcpy-plus/android-launch.md) 通过 `android:measureApplication` 和 `android:cancelLaunch` 调用 `androidTools.ts`。主进程 `androidLaunch.ts` 用清单的连接代次和用户核对进程状态，复用应用启动和 UI Automator 层级读取。关闭抽屉、离开应用、切换连接或重载窗口都会取消检查。
 
+[Android 通知](../../../../docs/scrcpy-plus/android-notifications.md) 入口是设置页 `PhoneNotifications.tsx`。主窗口专用 `phoneNotifications` IPC 经 `main/lib/devices/phoneNotificationsIpc.ts` 交给 `phoneNotifications.ts` 管理单个内存会话。`androidNotificationSocket.ts` 按 USB 连接代次打开一次性本地套接字。`native/android-notifications/` 的前台伴侣通过 NotificationListenerService 和逐次确认过滤包名与字段。禁止将正文写入设置、日志、历史或自动化通道。
+
 [应用链接](../../../../docs/scrcpy-plus/app-links.md)从应用页 `AppLinks.tsx` 进入，`common/appLinks.ts` 校验输入并生成脱敏预览。主窗口文档拥有 `openAppLink` 和 `cancelAppLink`，由 `main/lib/devices/appLinks.ts` 管理单个活动检查。`androidLinks.ts` 按应用清单的 ADB 连接代次和当前用户派发一次限包 VIEW，复用 `androidInspection.ts` 和 `androidLaunch.ts` 读取前台和检查文本。
 
 鸿蒙链接通过 `checkAppLink` 在展示及确认前读取相同 HDC 代次下的 aa 选项。`main/lib/hdc/appLinks.ts` 对照当前应用清单发起隐式 URI 跳转，`bindHdcRoute` 的敏感命令不进入调试日志。系统决定处理应用，单独核对回执、前台 PID 和 UITest 归属文本。
+
+USB iPhone 链接沿用相同 IPC。`main/lib/devices/iosLinks.ts` 核对清单、连接代次与 WDA 归属，保留应用操作锁。`nativeMirror.ts` 复用同代投屏或临时分配并释放会话。`ios.ts` 在输入队列内调用 `iosLinkSession.ts`，限定 bundle ID 一次派发并用前台 PID 和 XCTest 标签核验，不经过自动部署或 Siri。
 
 多端投屏的连接诊断（`devices/Diagnostics.tsx` → `diagnoseDevices` → `src/main/lib/devices/index.ts`）不运行全量发现和会话清理。Android 只枚举 WebUSB 和已有 ADB，接口错误跟随原 USB 对象，枚举成功不代表授权。鸿蒙只探测当前 HDC 服务握手与有限 param get，控制和画面状态取自当前文档采集代次，首绘使用投屏页面已有回执。渲染端因视频失败重启 JPEG 时通过 `startCaptureScreen` 的 `videoFallback` 标记与无解码器的普通 JPEG 区分。iPhone 复核 usbmux DeviceID，用无清理的 inspect 和 WDA GET /status 检查开发者模式及 Runner。版本符合下限不证明服务可用。仅显式点击才经 `openIosMirror` 复核设备并打开准备或截图模式，已有投屏使用 `focusMirror`。模拟范围见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
@@ -218,6 +222,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
 
+[环境套件](../../../../docs/scrcpy-plus/automation/workflows.md#环境套件与视觉基准)从本机环境的 `suiteId` 打开。主进程 `environmentSuites.ts` 用 `environment-suite` 匹配生效脚本的基准，用 `environment-review` 核实并保存本机引用，`environment-review-cancel` 按令牌撤销。每次 `run.suite.review` 按预览顺序核实环境、设备、脚本、基准版本及 `suiteAppVersions.ts` 读取的安装版本。`workflowRunner.ts` 仅为指定设备与步骤采集。`EnvironmentSuiteView.tsx` 与 `suiteComparison.ts` 负责选择、比对和结果来源。
+
 [测试套件](../../../../docs/scrcpy-plus/automation/workflows.md#将脚本编排为测试套件)用 `phoneWorkflow` 的 `suite-list`、`suite-save` 管理本机有序版本引用。`WorkflowSuiteEditor.tsx` 维护脚本顺序，`WorkflowSuiteDialog.tsx` 复核本轮目标、脚本和变量，`runWorkflowSuite.ts` 逐项调用 `run` 并用 `cancel.suiteToken` 定向取消。`main/automation/workflowSuites.ts` 在服务准备前后核对套件和脚本版本，单次历史与会话清理沿用桌面执行器。
 
 [本机数据集](../../../../docs/scrcpy-plus/automation/workflows.md#关联组合与数据集)由 `common/automation/projectDataset.ts` 校验，`projectEnvironments.ts` 通过现有环境 IPC 一次写入普通数据、敏感列名和本机引用。没有数据集时仍兼容旧数组。`useWorkflowGroup.ts` 按连接代次和原成员顺序生成预览，`WorkflowVariables.tsx` 只为相同连接填入普通值，本轮输入走既有变量预检。
@@ -251,9 +257,12 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 - [中英文对照](../../../../docs/scrcpy-plus/integration.md#中英文对照) 由设备与连接代次限定的 `useInspection` 在内存保留首张画面。`lib/layoutLocalization.ts` 只按唯一标识建议对应，`Localization.tsx` 在用户确认页面后展示两侧原始提示、手动对应和复核状态。每次刷新重建第二张结果。
 - [文字对比度](../../../../docs/scrcpy-plus/integration.md#文字对比度) 的 `Contrast.tsx` 仅读取当前内存截图的原始像素，`lib/layoutContrast.ts` 在 5 × 5 邻域核对纯色与透明度，分开显示取样、人工校正和复核标记。无额外设备读取或持久化。
 - [设备工具](../../../../docs/scrcpy-plus/device-tools.md)的一级入口为 `tools`，在 `workspace/DeviceTools.tsx` 使用 `DeviceSwitcher` 更改 `overviewTarget`。侧栏子入口与工具卡沿用 `workspace.ts` 的原页面，终端和日志仍由 `App.tsx` 的 `DeviceArea` 承载。USB iPhone 的文件卡跳到原 `shell` 页面，终端不可用。
+- [测试项目](../../../../docs/scrcpy-plus/automation/workflows.md#从测试项目进入)保留 `projects` 和原 `devices` 两个偏好值。`App.tsx` 在同一位置切换 Panel 的 ID，`Devices` 持有唯一编辑器与会话轮询。入口间保持 `AutomationPanel.active`，不重新导入设备、订阅或自动结束录制。离开该编辑器时沿用既有清理逻辑。
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。
 
 ## 投屏与输入链路
+
+USB Android 的反向复制入口在 `native-mirror/CopySelection.tsx`。`preload/main.ts` 只在可信的按钮点击分发期间转发一次读取，随时允许取消。主进程 `window/nativeMirror.ts` 的 `nativeMirrorSelection` 只接受本投屏页面的请求。`window/selectionCopy.ts` 在读取前和写入前检查焦点、分栏版本、会话、用户操作期限，写入电脑剪贴板后只返回状态。`devices/android.ts` 关闭 scrcpy 的剪贴板自动同步，复核 USB 连接、画面和 Android 用户。`devices/androidSelection.ts` 通过原连接临时运行随包的 `WorkspaceSelection.java`，仅读取前台允许复制的输入选区。清理时若连接身份无法复核，不会向另一台设备发送清理命令，原设备可能残留临时程序文件。没有自动化、CLI 或 MCP 读取入口。见[支持范围和验证方法](../../../../docs/scrcpy-plus/native-input.md)。
 
 鸿蒙 USB 断连由 `devices/index.ts` 的 HDC 事件和设备发现结果交给 `window/screencast.ts` 的 `reconcileConnection`。只为仍由用户持有的窗口保留最多 60 秒等待期。旧页面、输入队列和自动化租约立即失效。设备键、型号、品牌和连接类型须匹配，对等待中的窗口，已接受的 HDC 跟踪轮询（含清单未变）通过 `trackerSnapshot` 触发设备参数复核。与常规发现共享正在进行的读取，每次实际读取只确认一次，无需等待 Android 或 iOS。全平台发现只返回本次读取的快照，不能用后续跟踪结果替换。等候期间断开或发生键冲突的目标从本次清单移除，自动化操作须重新发现后才能使用新连接。连续两次独立读取确认同一新连接代次就绪后立即重载原窗口。再次掉线、目标冲突或发现失败均中断连续确认。该规则仅适用于桌面自动恢复，真机脚本主动重投仍单独核实连接稳定和测试页。新页面导航提交后重新注册自动化会话。等待时关闭窗口、切换 HDC 服务或失去 GUI 所有权均不自动续播。
 

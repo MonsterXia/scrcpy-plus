@@ -3,13 +3,17 @@ import { iosSetup, inspectContendedIos, offerStalledIos, prepareManagedIos, reco
 import { waitForSetup } from '../lib/ios-provisioning/manager'
 import { WdaAllocationUnknown } from '../lib/devices/ios-ownership'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
+import type { LinkRequest } from 'common/appLinks'
 import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
 import { mirrorRecording } from '../automation/mirrorRecording'
 import { reportActions } from '../automation/reportActions'
 import type { AutomationWindowHooks, AutomationWindowObserver } from '../automation/windowHooks'
 import { AndroidAudio } from '../lib/devices/androidAudio'
 import { AndroidRecording } from '../lib/devices/androidRecording'
-import { dialog, ipcMain } from 'electron'
+import { clipboard, dialog, ipcMain } from 'electron'
+import { pinMergedTile } from './mergedMirrors'
+import { SelectionCopy } from './selectionCopy'
+import type { MirrorSelectionStatus } from 'common/types'
 import { fitNativeMirror } from './screencastBounds'
 import { randomUUID } from 'node:crypto'
 import type { Adb } from '@yume-chan/adb'
@@ -36,6 +40,7 @@ interface Session {
   window: windows.MirrorWindow
   contents: Electron.WebContents
   pasteEpoch?: symbol
+  selection?: SelectionCopy
   backend?: AndroidMirror | IosMirror
   apkBatches?: Map<MirrorApkBatchId, { backend: AndroidMirror; user: string; current: () => boolean }>
   ready: boolean
@@ -391,7 +396,7 @@ class NativeMirrors {
       endpoint: target.connectionId!, attachment: target.androidAttachment!,
     }
     else if (!canRememberMirrorPreference(target)) session.info.preferenceStatus = 'temporary'
-    contents.on('blur', () => { session.pasteEpoch = Symbol() })
+    contents.on('blur', () => { session.pasteEpoch = Symbol(); session.selection?.cancel() })
     if (target.platform === 'android') session.info.quality = { requested: 'default' }
     if (target.platform === 'android' && !temporaryAndroid) {
       session.audio = new AndroidAudio(state => {
@@ -504,7 +509,10 @@ class NativeMirrors {
     if (value !== 'error') delete session.info.connectionIssue
     session.automation?.state(value)
     session.info.state = value === 'connected' ? 'running' : value as MirrorSession['state']
-    if (session.info.state !== 'running') session.pasteEpoch = Symbol()
+    if (session.info.state !== 'running') {
+      session.pasteEpoch = Symbol()
+      session.selection?.cancel()
+    }
     if (session.ready && !session.window.isDestroyed()) session.contents.send('nativeMirrorState', { ...session.info })
   }
   private async recoverRunner(session: Session, signal: AbortSignal) {
@@ -693,6 +701,7 @@ class NativeMirrors {
   stop(id: string, reason: 'force' | 'gui' = 'force'): Promise<void> {
     const session = this.sessions.get(id)
     if (!session) return Promise.resolve()
+    session.selection?.cancel()
     for (const respond of session.drawRequests.values()) respond()
     reportActions.stop(session.contents)
     if (reason === 'gui' && session.automation && !session.window.isDestroyed()) {
@@ -752,12 +761,23 @@ class NativeMirrors {
     try { await entry.backend.close() } catch { throw new WdaAllocationUnknown() }
     if (this.snapshots.get(key) === entry) this.snapshots.delete(key)
   }
-  async iosWorkspaceSnapshot(target: ITarget, panel: IosWdaPanel, signal: AbortSignal, verifyLayout = false): Promise<IosWdaSnapshot> {
+  ownsIosSession(target: ITarget, runner: string, id: string) {
+    return [...this.sessions.values()].some(session =>
+      session.target.key === target.key && session.target.connectionGeneration === target.connectionGeneration &&
+      inUse(session) && session.info.state === 'running' && session.backend instanceof IosMirror && session.backend.ownsSession(runner, id))
+  }
+  iosWorkspaceLink(target: ITarget, request: LinkRequest, signal: AbortSignal, beforeDispatch: () => void, accepted: () => void) {
+    return this.iosWorkspaceOperation(target, signal, backend => backend.workspaceLink(request, signal, beforeDispatch, accepted), true)
+  }
+  iosWorkspaceSnapshot(target: ITarget, panel: IosWdaPanel, signal: AbortSignal, verifyLayout = false): Promise<IosWdaSnapshot> {
+    return this.iosWorkspaceOperation(target, signal, backend => backend.workspaceSnapshot(panel, signal, verifyLayout))
+  }
+  private async iosWorkspaceOperation<T>(target: ITarget, signal: AbortSignal, operation: (backend: IosMirror) => Promise<T>, pin = false): Promise<T> {
     signal.throwIfAborted()
     if (this.disposed || target.platform !== 'ios' || target.transport !== 'usb' || target.state !== 'ready') throw Error('iOS USB device unavailable')
     if (this.snapshots.has(target.key)) {
       await waitForSetup(this.finishSnapshot(target.key), signal)
-      return this.iosWorkspaceSnapshot(target, panel, signal, verifyLayout)
+      return this.iosWorkspaceOperation(target, signal, operation, pin)
     }
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === target.key)
     if (session) {
@@ -766,10 +786,11 @@ class NativeMirrors {
       }
       if (session.starting) await waitForSetup(session.starting, signal)
       if (!inUse(session) || session.info.state !== 'running' || !(session.backend instanceof IosMirror)) throw Error('iOS mirror unavailable')
-      return session.backend.workspaceSnapshot(panel, signal, verifyLayout)
+      if (pin && session.target.connectionGeneration !== target.connectionGeneration) throw Error('USB connection changed')
+      return operation(session.backend)
     }
-    const backend = new IosMirror(target)
-    const capture = backend.workspaceSnapshot(panel, signal, verifyLayout).finally(async () => {
+    const backend = new IosMirror(target, pin)
+    const capture = operation(backend).finally(async () => {
       await backend.close()
       this.snapshots.delete(target.key)
     })
@@ -1055,6 +1076,29 @@ class NativeMirrors {
         if (session.backend instanceof IosMirror) session.backend.framePainted?.()
         else if (geometryEpoch !== undefined) session.backend?.framePainted(geometryEpoch)
       }
+    })
+    ipcMain.handle('nativeMirrorSelection', async (event, action: unknown): Promise<MirrorSelectionStatus> => {
+      const session = this.owner(event)
+      if (action === 'cancel') {
+        session.selection?.cancel()
+        return 'cancelled'
+      }
+      const { backend, contents, window, target } = session
+      if (action !== 'copy' || target.platform !== 'android' || target.transport !== 'usb' ||
+          session.info.temporaryAndroid || !(backend instanceof AndroidMirror)) return 'unsupported'
+      const frame = contents.mainFrame
+      const host = window.mirrorHost ?? window
+      // A single borderless mirror also has a focusMirrorTile callback. Its
+      // host belongs to the original window, not a shared arrangement.
+      const merged = window.mirrorHost !== window.presentation
+      const tile = merged ? pinMergedTile(session.info.deviceKey, 'selection') : undefined
+      if (merged && !tile) return 'unavailable'
+      const current = () => this.sessions.get(session.info.id) === session && session.ready && inUse(session) &&
+        (session.automation?.hasGui() ?? session.gui) && session.info.state === 'running' && !session.androidWait &&
+        session.backend === backend && backend.canReadSelection && session.target === target &&
+        !contents.isDestroyed() && contents.mainFrame === frame && contents.isFocused() &&
+        (window.mirrorHost ?? window) === host && (tile ? tile() : window.mirrorHost === window.presentation)
+      return (session.selection ??= new SelectionCopy()).copy(host, current, signal => backend.readSelection(signal), clipboard)
     })
     ipcMain.handle('nativeMirrorInput', (event, input: NativeMirrorInput | { type: 'cancelPaste' }) => {
       const session = this.owner(event)

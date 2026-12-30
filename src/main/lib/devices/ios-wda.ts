@@ -6,6 +6,7 @@ const MAX_RESPONSE = 48 * 1024 * 1024
 export interface WdaResponse { value: any; sessionId?: string | null }
 export type WdaInputRead = (route: '/element/active' | '/wda/activeAppInfo' | '/rotation', signal: AbortSignal) => Promise<WdaResponse>
 export class WdaRejected extends Error {}
+export class WdaLinkRejected extends Error {}
 export class WdaClient {
   private sessionCommands: Promise<unknown> = Promise.resolve()
   constructor(readonly udid: string, readonly startupGeneration?: number) {}
@@ -100,13 +101,21 @@ export class WdaClient {
                   return resolve({ value: { bundleId, pid } })
                 }
               }
+              // FBResponseWithUnknownError has no traceback. Runner exceptions
+              // use the same HTTP status and error code but include a traceback.
+              if (method === 'POST' && /^\/session\/[\w-]+\/url$/.test(path) &&
+                  result.sessionId === path.split('/')[2] && result.value?.traceback === '' &&
+                  ((res.statusCode === 500 && result.value?.error === 'unknown error') ||
+                   (res.statusCode === 400 && result.value?.error === 'invalid argument')))
+                throw new WdaLinkRejected('WDA declined the link')
               if (res.statusCode === 404 && ['invalid session id', 'unknown command'].includes(result.value?.error))
                 throw new WdaRejected(`WDA: ${result.value.error}`)
               if (res.statusCode !== 200) throw new Error(`WDA HTTP ${res.statusCode}`)
               if (result.value?.error) throw new Error(`WDA: ${String(result.value.error).slice(0, 100)}`)
               resolve(result)
             } catch (error) {
-              reject(res.statusCode !== 200 && !(error instanceof WdaRejected) ? new Error(`WDA HTTP ${res.statusCode}`) : error)
+              reject(res.statusCode !== 200 && !(error instanceof WdaRejected || error instanceof WdaLinkRejected)
+                ? new Error(`WDA HTTP ${res.statusCode}`) : error)
             }
           })
         })

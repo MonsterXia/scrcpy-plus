@@ -7,6 +7,8 @@ import type { NativeFrame } from './media'
 import { WdaClient, WdaRejected, pngSize, type WdaInputRead } from './ios-wda'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
 import { parseIosLayout } from './ios-layout'
+import type { LinkRequest } from 'common/appLinks'
+import { runIosLinkSession } from './iosLinkSession'
 import { IosVideo } from './ios-video'
 import { cleanupOwner, ownershipRunner, WdaAllocation, WdaSessionBusy } from './ios-ownership'
 
@@ -89,6 +91,30 @@ export class IosMirror {
     this.check(signal)
     const { data, size, geometry, elements } = await this.readSnapshot(panel === 'layout', signal, verifyLayout)
     return { png: data.toString('base64'), ...size, rotation: geometry.rotation, screenWidth: geometry.width, screenHeight: geometry.height, elements }
+  }
+  ownsSession(runner: string, session: string) {
+    return !this.closed && this.runnerId === runner && this.sessionId === session
+  }
+  async workspaceLink(request: LinkRequest, caller: AbortSignal, beforeDispatch: () => void, accepted: () => void) {
+    const signal = AbortSignal.any([caller, this.lifetime.signal, this.inputLifetime.signal])
+    this.check(signal)
+    if (!this.startWork) this.startWork = this.openSession(signal)
+    await this.startWork
+    return this.enqueue(async () => {
+      this.check(signal)
+      const generation = request.connectionGeneration
+      const status = await this.client.request('GET', '/status', undefined, signal, 5000, undefined, generation)
+      if (status.value?.ready !== true || !status.sessionId || !this.ownsSession(ownershipRunner(status), status.sessionId) || this.gesture)
+        throw new WdaSessionBusy()
+      return runIosLinkSession(request, signal, async (method, route, body, onDispatch) => {
+        const { value } = await this.client.request(method, this.path(route), body, signal, 10000, () => {
+          this.check(signal)
+          onDispatch?.()
+        }, generation)
+        if (method === 'POST' && value === null) accepted()
+        return value
+      }, beforeDispatch)
+    })
   }
   private async openSession(signal: AbortSignal) {
     this.check(signal)
