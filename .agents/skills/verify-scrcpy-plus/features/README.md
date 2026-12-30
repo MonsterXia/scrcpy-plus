@@ -1,6 +1,6 @@
 # Scrcpy Plus 桌面验证地图
 
-先完成 [Launch](../SKILL.md#launch)。下表是已覆盖的用户入口和验收范围。从仓库根目录运行，每条命令覆盖所在行的场景。[多端投屏](mirrors.md)有六个场景。运行 `npm run verify:desktop` 可依次检查 Doctor 和表内通用场景。Windows 虚拟摄像头场景单独运行。
+先完成 [Launch](../SKILL.md#launch)。下表是已覆盖的用户入口和验收范围。从仓库根目录运行，每条命令覆盖所在行的场景。[多端投屏](mirrors.md)有六个场景。运行 `npm run verify:desktop` 可依次检查 Doctor 和表内通用场景。Windows 和 macOS 虚拟摄像头场景单独运行。
 
 ## Baseline preconditions
 
@@ -25,6 +25,7 @@
 | [三端页面对比](mirrors.md) | 两到三台投屏对比、叠加、拼图、单栏重试与同步点击 | `npm run verify:desktop -- comparison` |
 | [合并分栏录制](mirrors.md) | 合并布局下选择两至三栏，取消或保存无声视频并解码核对 | `npm run verify:desktop -- merged-video` |
 | [Windows 虚拟摄像头](virtual-camera.md) | 另行检查独立和合并布局下的选源同意、权限撤销、断线与停止 | `npm run verify:desktop -- virtual-camera` |
+| [macOS 虚拟摄像头](virtual-camera.md) | 另行检查上述场景、扩展启用与移除指引和会议软件提示。Windows 上模拟 Mac 页面标识 | `npm run verify:desktop -- virtual-camera-mac` |
 | [多设备自动化](workflows.md) | 多端投屏中的录制、脚本库、回放、检查点、只读示例、失败重跑和报告预览 | `npm run verify:desktop -- workflows` |
 
 ## Driving conventions

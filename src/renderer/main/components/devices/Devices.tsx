@@ -347,7 +347,7 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
         <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{sessionRows.length}</span></h2>
         <div className={Style.layoutControls}><span>{sessionRows.length !== sessions.length
           ? t('plusLayoutWithoutTemporary') : t('plusLayoutScope', { count: layoutCount })}</span>
-          {window.navigator.platform.startsWith('Win') && <button type="button" data-action="virtual-camera"
+          {/^(Win|Mac)/.test(window.navigator.platform) && <button type="button" data-action="virtual-camera"
             disabled={!!busy} onClick={() => setCamera(true)}>{t('virtualCameraTitle')}</button>}
           {layout === 'merged' && <button type="button" data-action="merged-video" disabled={!!busy || runningInLayout < 2}
             onClick={() => setVideo(true)}>{t('mergedVideoTitle')}</button>}

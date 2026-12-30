@@ -28,3 +28,4 @@ build/app-icons/*.svg text eol=lf
 
 # The CI classifier also runs under Git Bash in the Windows test suite.
 script/check-ci-docs.sh text eol=lf
+native/virtual-camera/macos/build.sh text eol=lf

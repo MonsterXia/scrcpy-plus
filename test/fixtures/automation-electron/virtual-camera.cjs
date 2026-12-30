@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const path = require('node:path')
 const { targets } = require('./comparison.cjs')
 
-// Only the device connection and the external camera helper are simulated.
+// Simulate the device connection and external camera helper for both platforms.
 // A replacement connection deliberately keeps the same public device and mirror IDs.
 function simulate(audit) {
   const { VirtualCamera } = require(path.join(require('electron').app.getAppPath(), 'virtual-camera.cjs'))
@@ -19,7 +19,7 @@ function simulate(audit) {
   }
   audit.camera = []
   const camera = new VirtualCamera({
-    availability: () => fixture.mode === 'missing' ? 'missing' : 'idle',
+    availability: () => ['missing', 'unsupported'].includes(fixture.mode) ? fixture.mode : 'idle',
     publish(status) {
       if (!workspace.isDestroyed()) workspace.send('virtualCameraStatus', status)
     },
@@ -80,7 +80,16 @@ function simulate(audit) {
   }
 }
 
-async function drive({ app, page, audit, act, capture }) {
+async function drive({ app, page, audit, act, capture, feature, report }) {
+  const mac = feature === 'virtual-camera-mac'
+  const simulated = mac && process.platform === 'win32'
+  // Only the disposable workspace page needs a Mac renderer hint on Windows.
+  if (simulated) await page.evaluate(() => {
+    Object.defineProperty(navigator, 'platform', { configurable: true, value: 'MacIntel' })
+  })
+  const renderer = await page.evaluate(() => navigator.platform)
+  report.cameraPlatform = { host: process.platform, renderer, simulated }
+  assert.ok(renderer.startsWith(mac ? 'Mac' : 'Win'))
   const panel = page.locator('#panel-devices[aria-hidden="false"]')
   const entry = panel.locator('[data-action="virtual-camera"]')
   const dialog = page.getByRole('dialog')
@@ -94,9 +103,17 @@ async function drive({ app, page, audit, act, capture }) {
 
   async function state(value) {
     await dialog.locator('[data-camera-state="' + value + '"]').waitFor()
-    const message = { missing: strings.virtualCameraMissing, denied: strings.virtualCameraDenied,
+    const message = { missing: mac ? strings.virtualCameraMacMissing : strings.virtualCameraMissing,
+      denied: mac ? strings.virtualCameraMacDenied : strings.virtualCameraDenied,
+      unsupported: strings.virtualCameraMacUnsupported,
       busy: strings.virtualCameraBusy, disconnected: strings.virtualCameraDisconnected, active: strings.virtualCameraActive }
     if (message[value]) await dialog.getByText(message[value], { exact: true }).waitFor()
+    const guide = dialog.getByText(strings.virtualCameraMacGuide, { exact: true })
+    if (mac && value !== 'active' && value !== 'unsupported') await guide.waitFor()
+    else assert.equal(await guide.count(), 0)
+    if (value === 'active') {
+      await dialog.getByText(mac ? strings.virtualCameraMacMeeting : strings.virtualCameraMeeting, { exact: true }).waitFor()
+    }
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth))
     assert.ok(await dialog.locator('footer').evaluate(el => el.scrollHeight <= el.clientHeight))
   }
@@ -171,12 +188,14 @@ async function drive({ app, page, audit, act, capture }) {
     }
     await panel.locator('[data-layout="' + layout + '"][aria-pressed="true"]').waitFor()
     assert.equal(await entry.innerText(), strings.virtualCameraTitle)
-    await mode('missing')
-    await act(entry)
-    await state('missing')
-    assert.equal(await dialog.locator('[data-action="start-camera"]:enabled').count(), 0)
-    await capture('missing-' + locale)
-    await escape()
+    for (const unavailable of mac ? ['unsupported', 'missing'] : ['missing']) {
+      await mode(unavailable)
+      await act(entry)
+      await state(unavailable)
+      assert.equal(await dialog.locator('[data-action="start-camera"]:enabled').count(), 0)
+      await capture(unavailable + '-' + locale)
+      await escape()
+    }
     await mode('ready')
     await act(entry)
     await state('idle')

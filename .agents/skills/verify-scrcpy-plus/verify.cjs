@@ -12,6 +12,7 @@ const { pathToFileURL } = require('node:url')
 
 const mergedVideo = require('../../../test/fixtures/automation-electron/merged-video.cjs')
 const virtualCamera = require('../../../test/fixtures/automation-electron/virtual-camera.cjs')
+const isCamera = feature => feature === 'virtual-camera' || feature === 'virtual-camera-mac'
 const comparison = require('../../../test/fixtures/automation-electron/comparison.cjs')
 const inspection = require('../../../test/fixtures/layout-inspection.cjs')
 const displayTest = require('../../../test/fixtures/mirror-displays.cjs')
@@ -30,7 +31,7 @@ const targets = [
 function inventoryFor(feature, scene) {
   if (feature === 'mcp' && scene === 'explore') return [{ ...targets[0], androidAttachment: 9 }, targets[2]]
   if (feature === 'merged-video') return mergedVideo.targets
-  if (feature === 'virtual-camera') return virtualCamera.targets
+  if (isCamera(feature)) return virtualCamera.targets
   if (feature === 'comparison') return comparison.targets
   if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline', 'project-environments', 'environment-data'].includes(scene)) return [
     ...targets.slice(0, 2),
@@ -62,7 +63,7 @@ function boot() {
     },
   }
   if (feature === 'merged-video') Object.assign(handlers, mergedVideo.simulate(audit))
-  if (feature === 'virtual-camera') Object.assign(handlers, virtualCamera.simulate(audit))
+  if (isCamera(feature)) Object.assign(handlers, virtualCamera.simulate(audit))
   if (feature === 'comparison') Object.assign(handlers, comparison.simulate(audit))
   if (feature === 'overview') {
     globalThis.overviewInventory = inventory
@@ -1117,6 +1118,7 @@ async function verify(feature, only) {
   const recipes = { doctor: async () => {}, appearance, mcp, overview, home: home.drive, mirrors, profiles: profiles.drive, groups: groups.drive,
     startup: startup.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
   if (process.platform === 'win32') recipes['virtual-camera'] = virtualCamera.drive
+  if (['win32', 'darwin'].includes(process.platform)) recipes['virtual-camera-mac'] = virtualCamera.drive
   assert.ok(Object.hasOwn(recipes, feature), 'Expected ' + Object.keys(recipes).join(' | '))
   const base = path.join(root, '.device-regression', 'evidence')
   await fs.mkdir(base, { recursive: true })
@@ -1137,7 +1139,7 @@ async function verify(feature, only) {
       const { name, productName, version } = pkg
       await fs.writeFile(path.join(scratch, 'package.json'), JSON.stringify({ name, productName, version, main: 'boot.cjs' }))
       await fs.writeFile(path.join(scratch, 'boot.cjs'), 'require(' + JSON.stringify(__filename) + ')')
-      if (feature === 'virtual-camera') {
+      if (isCamera(feature)) {
         await require('esbuild').build({
           entryPoints: [path.join(root, 'src/main/automation/virtualCamera.ts')], outfile: path.join(scratch, 'virtual-camera.cjs'),
           bundle: true, platform: 'node', format: 'cjs',
