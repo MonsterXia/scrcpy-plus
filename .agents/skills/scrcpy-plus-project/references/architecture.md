@@ -246,6 +246,7 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 - [触点与名称](../../../../docs/scrcpy-plus/integration.md#触点与名称) 使用 `lib/layoutAccessibility.ts` 检查同一批可见节点。尺寸只用 XML 根节点密度、手填比例或 XCTest 屏幕点。名称只看同一交互区域的语义与文字，标识符不充当名称。`Inspection.tsx` 为两类检查分别保留当前采集的复核标记。
 - [中英文对照](../../../../docs/scrcpy-plus/integration.md#中英文对照) 由设备与连接代次限定的 `useInspection` 在内存保留首张画面。`lib/layoutLocalization.ts` 只按唯一标识建议对应，`Localization.tsx` 在用户确认页面后展示两侧原始提示、手动对应和复核状态。每次刷新重建第二张结果。
 - [文字对比度](../../../../docs/scrcpy-plus/integration.md#文字对比度) 的 `Contrast.tsx` 仅读取当前内存截图的原始像素，`lib/layoutContrast.ts` 在 5 × 5 邻域核对纯色与透明度，分开显示取样、人工校正和复核标记。无额外设备读取或持久化。
+- [设备工具](../../../../docs/scrcpy-plus/device-tools.md)的一级入口为 `tools`，在 `workspace/DeviceTools.tsx` 使用 `DeviceSwitcher` 更改 `overviewTarget`。侧栏子入口与工具卡沿用 `workspace.ts` 的原页面，终端和日志仍由 `App.tsx` 的 `DeviceArea` 承载。USB iPhone 的文件卡跳到原 `shell` 页面，终端不可用。
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。
 
 ## 投屏与输入链路

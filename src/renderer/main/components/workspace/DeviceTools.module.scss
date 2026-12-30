@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+.tools {
+  height: 100%;
+  overflow: auto;
+  padding: 20px clamp(20px, 3vw, 36px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+
+  .heading { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0; }
+  p[role='status'] {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin: 0 0 16px;
+    color: var(--workspace-secondary);
+    strong { color: var(--workspace-text); }
+  }
+  .heading button, .grid button {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    border: 1px solid var(--workspace-line);
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: var(--workspace-text);
+    background: var(--workspace-surface);
+    text-align: left;
+    &:enabled:hover { color: var(--workspace-accent); background: var(--workspace-hover); }
+    &:disabled { opacity: 1; background: var(--workspace-bg); color: var(--workspace-secondary); }
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    button { align-items: start; padding: 16px 12px; }
+    button > span:first-child { font-size: 18px; }
+    button:enabled > span:first-child { color: var(--workspace-accent); }
+    small { display: block; margin-top: 6px; font-size: 12px; color: var(--workspace-secondary); }
+    strong { font-size: 14px; }
+    @media (max-width: 1150px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}
