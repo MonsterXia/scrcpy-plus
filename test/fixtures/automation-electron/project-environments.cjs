@@ -58,6 +58,10 @@ module.exports = async function projectEnvironments({ app, page, targets, act, c
     // Keep the original DOM reference. Recreating the editor could discard an unapplied draft.
     const original = await input.elementHandle()
     async function verifyEditor(container, name) {
+      for (const id of ['devices', 'projects']) {
+        const button = page.locator('[data-navigation="' + id + '"]')
+        assert.equal(await button.getAttribute('aria-controls'), 'panel-' + name)
+      }
       const current = container.locator('[data-flow="json"]')
       await current.waitFor()
       assert.equal(await page.locator('[data-automation]').count(), 1)

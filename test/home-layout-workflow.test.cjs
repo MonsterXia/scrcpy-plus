@@ -199,6 +199,11 @@ test('App keeps one recording alive between Projects and the Devices editor unti
   for (const id of ['devices', 'projects', 'devices']) {
     await go(id)
     assert.equal(host.querySelectorAll('[data-automation]').length, 1)
+    for (const name of ['devices', 'projects']) {
+      const entry = host.querySelector('[data-navigation="' + name + '"]')
+      assert.equal(entry.getAttribute('aria-controls'), 'panel-' + id)
+      assert.ok(document.getElementById(entry.getAttribute('aria-controls')).contains(editor))
+    }
     assert.equal(host.querySelector('#panel-' + id + '[aria-hidden="false"] [data-automation]'), editor)
     assert.equal(action('automation').getAttribute('aria-pressed'), 'true')
     assert.equal(action('flow-finish'), finish)

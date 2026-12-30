@@ -65,6 +65,7 @@ export default observer(function Workspace({
   onShortcut: (shortcut: HomeShortcut) => void
 }>) {
   const { theme, panel, overviewTarget, toolDevice, ready } = store
+  const sharedPanel = panel === 'projects' ? 'panel-projects' : 'panel-devices'
   useMainFeedback(theme)
   const [jump, setJump] = useState<AppDestination>()
   const [expanded, setExpanded] = useState(true)
@@ -102,7 +103,7 @@ export default observer(function Workspace({
           className={Style.multiMirror}
           data-navigation="devices"
           aria-current={panel === 'devices' ? 'page' : undefined}
-          aria-controls="panel-devices"
+          aria-controls={sharedPanel}
           aria-label={t('plusDevices')}
           title={t('plusDevices')}
           onClick={() => store.selectPanel('devices')}
@@ -125,7 +126,7 @@ export default observer(function Workspace({
             <span className={Style.navLabel}>{label('home')}</span>
           </button>
           <button type="button" className={Style.navItem} data-navigation="projects"
-            aria-current={panel === 'projects' ? 'page' : undefined} aria-controls="panel-projects"
+            aria-current={panel === 'projects' ? 'page' : undefined} aria-controls={sharedPanel}
             aria-label={label('projects')} title={label('projects')} onClick={() => store.selectPanel('projects')}>
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
