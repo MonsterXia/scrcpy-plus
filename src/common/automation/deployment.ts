@@ -22,8 +22,14 @@ export interface DeploymentPreview {
   rows: DeploymentRow[]
   state: 'preview' | 'running' | 'finished'
 }
+interface DeploymentSelection {
+  targets: ITarget[]
+  project: NonNullable<Workflow['project']>
+  app: string
+}
 export type DeploymentCommand =
-  | { command: 'choose'; platform: Platform; targets: ITarget[]; project: NonNullable<Workflow['project']>; app: string }
+  | (DeploymentSelection & { command: 'restore'; environment: string })
+  | (DeploymentSelection & { command: 'choose'; platform: Platform; environment?: string })
   | { command: 'choose'; platform: Platform; id: string }
   | { command: 'confirm' | 'status' | 'cancel' | 'discard'; id: string }
 export type DeploymentResponse = { preview?: DeploymentPreview; error?: 'invalid' | 'expired' }

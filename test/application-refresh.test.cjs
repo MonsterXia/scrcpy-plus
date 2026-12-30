@@ -171,6 +171,8 @@ async function fixture(
         }
         if (id in mocks) return mocks[id]
         if (id === 'common/deviceIdentity') return load('src/common/deviceIdentity.ts')
+        if (id === 'common/appLinks') return load('src/common/appLinks.ts')
+        if (id === '../devices/deviceProfiles') return load('src/renderer/main/components/devices/deviceProfiles.ts')
         if (id === '../../../lib/usePackageDrop') return load('src/renderer/lib/usePackageDrop.ts')
         if (id === '../../../lib/util') return load('src/renderer/lib/util.ts')
         if (id === '../workspace/ConfirmDialog') return load('src/renderer/main/components/workspace/ConfirmDialog.tsx')
