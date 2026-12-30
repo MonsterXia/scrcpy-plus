@@ -496,7 +496,7 @@ export function bindMappedCapture(event: IpcMainInvokeEvent, display: MirrorDisp
         return app
       })
     },
-    async down(point, cancel, check) {
+    async down(point, cancel, check, lifted) {
       validate(cancel)
       if (held || !appId || ![point.x, point.y].every(n => Number.isFinite(n) && n >= 0 && n <= 1))
         throw new Error('Invalid mapped touch')
@@ -519,7 +519,11 @@ export function bindMappedCapture(event: IpcMainInvokeEvent, display: MirrorDisp
             throw error
           }
         })
-        await verify(signal)
+        // A live contact can already be up by the time UITest acknowledges
+        // down. Never hold up its release behind another process lookup.
+        if (lifted?.aborted) return
+        try { await verify(lifted ? AbortSignal.any([signal, lifted]) : signal) }
+        catch (error) { if (!lifted?.aborted || signal.aborted) throw error }
       })
     },
     release() {

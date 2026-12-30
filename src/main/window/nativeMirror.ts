@@ -13,6 +13,8 @@ import { AndroidRecording } from '../lib/devices/androidRecording'
 import { clipboard, dialog, ipcMain } from 'electron'
 import { pinMergedTile } from './mergedMirrors'
 import { SelectionCopy } from './selectionCopy'
+import { handleMappedKeys, isMappedTouch, stopMappedKeys } from './mappedKeys'
+import { nativeKeyTarget } from './nativeMappedKeys'
 import type { MirrorSelectionStatus } from 'common/types'
 import { fitNativeMirror } from './screencastBounds'
 import { randomUUID } from 'node:crypto'
@@ -512,6 +514,7 @@ class NativeMirrors {
     if (session.info.state !== 'running') {
       session.pasteEpoch = Symbol()
       session.selection?.cancel()
+      void stopMappedKeys(session.contents)
     }
     if (session.ready && !session.window.isDestroyed()) session.contents.send('nativeMirrorState', { ...session.info })
   }
@@ -702,6 +705,7 @@ class NativeMirrors {
     const session = this.sessions.get(id)
     if (!session) return Promise.resolve()
     session.selection?.cancel()
+    void stopMappedKeys(session.contents)
     for (const respond of session.drawRequests.values()) respond()
     reportActions.stop(session.contents)
     if (reason === 'gui' && session.automation && !session.window.isDestroyed()) {
@@ -1100,6 +1104,19 @@ class NativeMirrors {
         (window.mirrorHost ?? window) === host && (tile ? tile() : window.mirrorHost === window.presentation)
       return (session.selection ??= new SelectionCopy()).copy(host, current, signal => backend.readSelection(signal), clipboard)
     })
+    ipcMain.handle('nativeMirrorMappedKeys', (event, request) => handleMappedKeys(event, request, display => {
+      const session = this.owner(event)
+      const { backend, target } = session
+      if (!backend) throw Error('Control unsupported')
+      const revision = presentedIosRevision(session)
+      const current = () => this.sessions.get(session.info.id) === session && session.ready && inUse(session) &&
+        (session.automation?.hasGui() ?? session.gui) && session.info.state === 'running' && !session.androidWait &&
+        session.backend === backend && session.target === target && (backend instanceof AndroidMirror
+          ? backend.hasPaintedDisplay(display)
+          : !!revision && revision === presentedIosRevision(session) && display.geometryEpoch === session.iosDisplay?.first)
+      return nativeKeyTarget(backend instanceof AndroidMirror ? { android: backend } : { ios: backend },
+        display, current, session.automation)
+    }))
     ipcMain.handle('nativeMirrorInput', (event, input: NativeMirrorInput | { type: 'cancelPaste' }) => {
       const session = this.owner(event)
       if (input?.type === 'cancelPaste') {
@@ -1107,6 +1124,7 @@ class NativeMirrors {
         return
       }
       validateNativeInput(input)
+      if (isMappedTouch(session.contents)) throw Error('A mapped touch is active')
       // Chromium can end an outstanding composition before its renderer
       // sees blur. Check the owning view once, before queueing the commit.
       if (input.type === 'text' && input.composition && !session.contents.isFocused()) return

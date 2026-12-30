@@ -26,6 +26,7 @@ import type * as Desktop from 'common/types'
 import type { HomeFavorite } from 'common/deviceIdentity'
 import type { IpcMirrorOpacity } from 'common/mirrorOpacity'
 import type { IpcMirrorFrame } from 'common/mirrorFrame'
+import type { IpcMappedKeys } from 'common/mappedKeys'
 import type { IpcGetMergedArrangement, IpcMergedPane } from 'common/mergedPane'
 import type { CancelScreenshotRecognition, RecognizeScreenshot } from 'common/screenshotOcr'
 import type { IpcRestoreGroup } from 'common/mirrorGroup'
@@ -151,6 +152,7 @@ const named = bindNamed({
   nativeMirrorOpen: invoke<Desktop.IpcNativeMirrorOpen>,
   nativeMirrorVideo: invoke<Desktop.IpcNativeMirrorVideo>,
   nativeMirrorInput: invoke<Desktop.IpcNativeMirrorInput>,
+  nativeMirrorMappedKeys: invoke<IpcMappedKeys>,
   nativeMirrorAck: invoke<Desktop.IpcNativeMirrorAck>,
   nativeMirrorFit: invoke<Desktop.IpcNativeMirrorFit>,
   beginMirrorApkBatch: invoke<Desktop.IpcBeginMirrorApkBatch>,
@@ -174,6 +176,7 @@ const named = bindNamed({
   stopCaptureScreen: invoke<Desktop.IpcStopCaptureScreen>,
   screencastKey: invoke<(code: number) => Promise<void>>,
   screencastInput: invoke<Desktop.IpcScreencastInput>,
+  screencastMappedKeys: invoke<IpcMappedKeys>,
   touchDown: invoke<Desktop.IpcTouchDown>,
   touchMove: invoke<Desktop.IpcTouchMove>,
   touchUp: invoke<Desktop.IpcTouchUp>,

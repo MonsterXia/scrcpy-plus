@@ -169,6 +169,28 @@ test('Harmony keeps release authority after a foreground change or a lost down a
   }
 })
 
+test('Harmony keyup interrupts a pending post-dispatch check without losing the live contact', async () => {
+  const { h, bind, state, touches, queue } = await setup()
+  const map = await bind()
+  await map.foreground(signal)
+  const started = Promise.withResolvers()
+  const delayed = Promise.withResolvers()
+  const lifted = new AbortController()
+  state.touch = api => {
+    if (api === 'touchDown') state.readProcess = signal => { started.resolve(signal); return delayed.promise }
+  }
+  const down = map.down(point, signal, check, lifted.signal)
+  const read = await started.promise
+  lifted.abort()
+  assert.equal(read.aborted, true)
+  await down
+  await map.release(false, check)
+  assert.deepEqual(touches, [['touchDown', 270, 1800], ['touchUp', 270, 1800]])
+  assert.equal(queue.busy(key), false)
+  delayed.resolve()
+  await h.stop()
+})
+
 test('Harmony revalidates the original UITest socket and HDC route at the actual dispatch callback', async () => {
   for (const changed of ['socket', 'service']) {
     const { h, bind, queue, touches } = await setup()

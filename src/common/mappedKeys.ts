@@ -8,7 +8,7 @@ export type KeyMappingRequest =
   | { action: 'down' | 'up'; id: string; code: string }
   | { action: 'stop'; id: string }
 
-export type MappingFailure = 'unavailable' | 'busy' | 'changed' | 'timeout' | 'invalid' | 'stopped' | 'editing'
+export type MappingFailure = 'unavailable' | 'busy' | 'changed' | 'timeout' | 'invalid' | 'stopped'
 export type KeyMappingReply = { status: 'app'; app: string } | { status: 'enabled'; id: string }
   | { status: MappingFailure | 'pressed' | 'released' }
 export type IpcMappedKeys = (request: KeyMappingRequest) => Promise<KeyMappingReply>

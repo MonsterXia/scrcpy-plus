@@ -27,6 +27,8 @@ export function nativeKeyTarget(device: Device, display: MirrorDisplay, current:
   }
   return {
     liveTouch: !!android, current, foreground,
+    // Do not reserve the IPC gate while an older pointer still needs its up.
+    busy: () => android ? android.busyForQuality : ios.busyForMapping,
     async down({ x, y }, signal, check) {
       if (!app || held || android?.touching) throw new DisplayChangedBeforeInput('Gesture unavailable')
       const press = { x, y, app, signal }

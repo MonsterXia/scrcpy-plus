@@ -340,6 +340,7 @@ export class IosMirror {
   }
   // The shared device queue can hold a command before it reaches this mirror.
   get inputRevision() { return this.inputEpoch }
+  get busyForMapping() { return !!this.gesture || !!this.pending }
   private invalidateInputGeometry() {
     this.gesture = undefined
     this.inputEpoch = undefined

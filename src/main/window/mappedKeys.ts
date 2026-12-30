@@ -11,9 +11,10 @@ export interface MappedTarget {
   // Live adapters verify foreground inside their own queue and must send up
   // immediately to the original contact. Buffered gestures commit on release.
   liveTouch?: boolean
+  busy?(): boolean
   current(): boolean
   foreground(signal: AbortSignal): Promise<MappedApp>
-  down(point: { x: number; y: number }, signal: AbortSignal, check: () => void): Promise<void>
+  down(point: { x: number; y: number }, signal: AbortSignal, check: () => void, lifted?: AbortSignal): Promise<void>
   release(cancel: boolean, check: () => void, elapsedMs: number): Promise<void>
 }
 
@@ -42,6 +43,7 @@ type Origin = NonNullable<ReturnType<typeof pin>>
 
 interface Press {
   code: string
+  lifted: AbortController
   started: number
   expiry: ReturnType<typeof setTimeout>
   poll?: ReturnType<typeof setTimeout>
@@ -80,9 +82,11 @@ class Mapping {
     if (!this.origin.current() || !this.target.current()) throw Error('Mapping expired')
   }
 
-  private async read() {
+  private async read(lifted?: AbortSignal) {
     this.check()
-    const signal = AbortSignal.any([this.controller.signal, AbortSignal.timeout(readLimit)])
+    const signals = [this.controller.signal, AbortSignal.timeout(readLimit)]
+    if (lifted) signals.push(lifted)
+    const signal = AbortSignal.any(signals)
     const app = await this.target.foreground(signal)
     signal.throwIfAborted()
     this.check()
@@ -108,23 +112,26 @@ class Mapping {
   private watch(press: Press) {
     if (this.contact !== press || press.releasing || this.reason) return
     press.poll = setTimeout(() => {
-      press.checking = this.read().then(() => this.watch(press), () => {
-        if (this.contact === press) void this.stop('changed')
+      const lifted = this.target.liveTouch ? press.lifted.signal : undefined
+      press.checking = this.read(lifted).then(() => this.watch(press), () => {
+        if (this.contact === press && !lifted?.aborted) void this.stop('changed')
       })
     }, 400)
   }
 
   async down(code: string): Promise<KeyMappingReply> {
     if (this.reason || !this.app) return { status: 'stopped' }
-    if (this.contact) return { status: 'busy' }
+    if (this.contact || this.target.busy?.()) return { status: 'busy' }
     const point = this.bindings.find(binding => binding.code === code)
     if (!point) return this.stop('invalid')
+    // iOS also uses this signal's identity to pair a buffered down and up.
     const signal = AbortSignal.any([this.controller.signal])
+    const lifted = new AbortController()
     const press: Press = {
-      code, started: performance.now(), expiry: setTimeout(() => { void this.stop('timeout') }, holdLimit),
+      code, lifted, started: performance.now(), expiry: setTimeout(() => { void this.stop('timeout') }, holdLimit),
       ready: (this.target.liveTouch ? Promise.resolve() : this.read()).then(() => {
         this.check()
-        return this.target.down(point, signal, this.check)
+        return this.target.down(point, signal, this.check, lifted.signal)
       }),
     }
     this.contact = press
@@ -146,11 +153,14 @@ class Mapping {
 
   private async finish(press: Press): Promise<KeyMappingReply> {
     const elapsedMs = Math.max(1, Math.round(performance.now() - press.started))
-    clearTimeout(press.expiry)
+    // Cancel live status reads ahead of up on the control queue. Keep the
+    // deadline on the original down even if the user releases a queued key.
+    press.lifted.abort()
     if (elapsedMs > holdLimit) this.invalidate('timeout')
     clearTimeout(press.poll)
     try {
       await press.ready
+      clearTimeout(press.expiry)
       // A switch observed while the key was held cannot be undone by
       // returning to the same app just before the release check.
       if (!this.target.liveTouch) {
@@ -158,6 +168,7 @@ class Mapping {
         if (!this.reason) await this.read()
       } else this.check()
     } catch {
+      clearTimeout(press.expiry)
       this.invalidate('changed')
     }
     try {
