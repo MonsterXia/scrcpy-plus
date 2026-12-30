@@ -874,6 +874,9 @@ export class AndroidMirror {
   }
   ownsLogConnection(adb: Adb) { return !this.temporary && this.lease?.adb === adb && this.lease.current() }
   get reportAdb() { return this.temporary ? undefined : this.mirrorAdb }
+  get fileGeneration() {
+    return !this.temporary && !this.closed && !this.usbDisconnected && this.lease?.current() ? this.lease.generation : undefined
+  }
 
   private lease?: AndroidLease
   private acquiring?: Promise<AndroidLease>

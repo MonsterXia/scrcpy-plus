@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: MIT
+.media {
+  display: contents;
+  --workspace-text: var(--mirror-text);
+  --workspace-secondary: var(--mirror-secondary);
+  --workspace-accent: var(--mirror-accent);
+  --workspace-line: var(--mirror-line);
+  --workspace-danger: light-dark(#a82635, #ffadb6);
+
+  [role='alert'] { color: var(--dialog-danger); }
+  p { margin: 6px 0; }
+  [data-media-stage] { user-select: text; }
+}
+
+.excluded {
+  padding: 8px;
+  margin: 6px 0;
+  border-radius: 8px;
+  background: var(--mirror-tint);
+  font-size: 13px;
+  ul { padding-inline-start: 18px; margin: 4px 0 0; }
+}
+
+// A merged pane can be as narrow as 99 logical pixels.
+@media (max-width: 240px), (max-height: 290px) {
+  .media [data-shared-dialog] {
+    max-inline-size: calc(100% - 6px);
+    max-block-size: calc(100% - 6px);
+    font-size: 12px;
+    > header, > div, > footer { padding: 5px; }
+    > header h2 { font-size: 13px; }
+    > footer > button { padding: 3px 5px; min-block-size: 26px; }
+  }
+}

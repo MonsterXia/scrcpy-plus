@@ -16,6 +16,7 @@ import type { AndroidQuality } from 'common/androidQuality'
 import Toolbar from './Toolbar'
 import IosSetup from './IosSetup'
 import StatusCard, { StatusIcon } from '../components/MirrorStatus'
+import MirrorMediaDrop from '../components/MirrorMediaDrop'
 import { NativeInputFlow } from './NativeInputFlow'
 import NativeKeyboard, { type KeyboardHandle } from './NativeKeyboard'
 
@@ -394,6 +395,8 @@ export default observer(function App() {
       .catch(() => notify(t('mirrorPreferenceResetFailed'), { icon: 'error' }))
       .finally(() => setResetting(false))
   }
+  const mediaDrop = <MirrorMediaDrop platform={info?.target.platform} temporary={temporaryAndroid}
+    connected={status === 'running' && !cleanupOnly} />
   if (info && (cleanupOnly || (android && !temporaryAndroid && info.target.transport === 'usb' && status === 'waiting'))) {
     const stopping = status === 'stopping'
     const stop = () => {
@@ -403,6 +406,7 @@ export default observer(function App() {
     }
     return <main className={`${Style.page} ${StatusStyle.theme}`}
       onDragOver={event => event.preventDefault()} onDrop={event => event.preventDefault()}>
+      {mediaDrop}
       <div className={StatusStyle.statusOverlay}>
         {cleanupOnly ? <StatusCard title={t(stopping ? 'plusSessionStopping' : 'plusSessionStopFailed')}
           description={stopping ? '' : t('plusStopFailed')} busy={stopping} setup={false} onRetry={stopping ? undefined : stop} /> :
@@ -440,6 +444,7 @@ export default observer(function App() {
       else if (status !== 'running') notify(t('apkDropNotConnected'), { icon: 'error' })
       else void installDroppedApks(apks)
     }}>
+    {mediaDrop}
     {iosUsb && setupDialog && <IosSetup repairing={connectionIssue === 'ios-wda-stalled'}
       dismissWhenIdle={setupDialog === 'recovery' && status === 'running'}
       onClose={() => setSetupDialog(undefined)} onReady={() => { setSetupDialog(undefined); void reconnect() }} />}

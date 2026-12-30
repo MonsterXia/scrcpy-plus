@@ -63,6 +63,27 @@ test('controller shares GUI and automation ownership and only a presentation mak
  await f.controller.sessions.release(a.sessionId,a.leaseId,ctx());assert.equal(win.destroyed,undefined)
  await f.controller.sessions.release(b.sessionId,b.leaseId,ctx('b'));assert.equal(win.destroyed,true)
 })
+test('a GUI release retires its dialogs even when a lease keeps the same view alive', async () => {
+  const f = fixture()
+  const lease = await f.controller.start(target.key, ctx())
+  const win = f.windows[0]
+  win.hook.guiOpened()
+  const first = win.hook.guiSignal
+  win.hide()
+  win.hook.guiOpened(false)
+  assert.equal(win.hook.guiSignal, first)
+  assert.equal(first.aborted, false)
+  assert.equal(win.hook.closeRequested(), true)
+  assert.equal(first.aborted, true)
+  assert.equal(win.destroyed, undefined)
+  win.hook.guiOpened()
+  assert.equal(win.hook.guiSignal.aborted, false)
+  assert.notEqual(win.hook.guiSignal, first)
+  win.hook.closeRequested()
+  await f.controller.sessions.release(lease.sessionId, lease.leaseId, ctx())
+  assert.equal(win.destroyed, true)
+})
+
 test('activity links only desktop-validated input to the matching capture across session changes', async () => {
   const { trackAutomation } = load('src/main/automation/phoneClients.ts')
   const { registerSessionOperations } = load('src/main/automation/sessionOperations.ts')

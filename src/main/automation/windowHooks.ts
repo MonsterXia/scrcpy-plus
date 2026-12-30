@@ -1,6 +1,7 @@
 import type { MirrorWindow } from 'share/main/lib/window'
 import type { ITarget, MirrorDisplay } from '../../common/types'
 export interface AutomationWindowObserver {
+  readonly guiSignal: AbortSignal
   hasGui(): boolean
   inUse(): boolean
   closeBackend(): Promise<void>

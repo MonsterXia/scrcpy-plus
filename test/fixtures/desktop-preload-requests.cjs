@@ -13,6 +13,7 @@ const args = {
   inspectAndroidWebview: ['android:fixture', 123, 'page'], resizeAndroidShell: ['android:session', 24, 80],
   runDeviceFiles: ['android:fixture', { op: 'list', path: '/sdcard' }, 'request'],
   confirmDeviceFileBatch: ['request'],
+    cancelMirrorMedia: ['request'],
   listDeviceFileRecoveries: [],
   dismissDeviceFileRecovery: ['request'],
   cancelDeviceFiles: ['request'],

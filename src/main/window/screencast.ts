@@ -71,6 +71,7 @@ export function reportSource(event: IpcMainInvokeEvent): ReportSource {
   const entry = activeDocument(event, true)
   const { target, documentGeneration } = entry
   return {
+    guiSignal: entry.observer?.guiSignal,
     connected: () => (entry.observer?.hasGui?.() ?? entry.gui) && entry.ready && !entry.reconnect && entry.state === 'running' &&
       entry.documentGeneration === documentGeneration && entry.target === target,
     target,

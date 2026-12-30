@@ -44,6 +44,8 @@ Preconditions:
 
 运行 `npm run verify:desktop -- merged-video`。使用模拟投屏和文件选择框，分别在英文浅色和中文深色界面检查两栏和三栏。先取消保存，再确认并停止，核对播放后的画面、时长和唯一的视频轨道，最后用不存在的目标目录检查错误。文件仅存于本轮临时目录，报告留存采样颜色和轨道信息。详见[合并录制](../../../../docs/scrcpy-plus/merged-video.md)。
 
+验证投屏媒体拖放时，构建 preload 与 renderer 后运行 `node script/check-merged-panes.cjs --media`。脚本在独立临时目录启动英文浅色和中文深色 Electron，通过 Chromium 拖放事件把临时图片和短视频送到独立投屏及合并分栏。检查 `mirror-media-*/report.json` 的 `passed` 和 `cleaned`，逐项核对两台同名 Android、鸿蒙、iPhone 限制、混合安装包排除、冲突、取消、换代和无权限截图。每种语言应有五个模拟目标文件通过内容与最终路径摘要比对，安装与设备输入请求为零。文件系统和设备连接均为夹具，不能据此推断实体设备写入能力。
+
 另运行 `npm run verify:desktop -- comparison`。在三台模拟投屏中依次选择 iPhone、鸿蒙和 Android，检查相同订单页的栏序、图像、采集时间与单栏重试。切换合并布局再选两台，检查中英文、深浅色、窄窗口和关闭时的请求清理。检查联动、独立缩放、叠加、别名与拼图预览，取消保存后检查文件不存在，再编辑并确认预览，核对实际写入临时目录的 PNG 与预览字节相同且可解码。该场景模拟投屏 IPC、PNG 帧和文件选择，帧桥由控制器单测覆盖。`audit.commands` 记录采集和取消，另查 `saves`、`taps`、`released`。当前画面支持重试，[脚本历史检查点](workflows.md)不支持。详见[页面对比](../../../../docs/scrcpy-plus/screen-comparison.md)。
 
 另运行 `npm run verify:desktop -- profiles`，在两台同名 Android 模拟设备上编辑别名和收藏，确认选中目标、自动化与概览选项，替换同型号设备并重启，再取消收藏和清空别名。核对独立配置的 `deviceProfiles`。
