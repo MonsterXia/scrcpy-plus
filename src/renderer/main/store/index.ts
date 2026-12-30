@@ -42,6 +42,7 @@ class Store extends BaseStore {
   targetsError = false
   discoveryErrors: string[] = []
   panel: WorkspacePage = 'devices'
+  firstMirrorOpen = false
   homePreferences = homePreferences()
   homeSaving = false
   homeSaveFailed = false
@@ -73,6 +74,8 @@ class Store extends BaseStore {
       targetsError: observable,
       discoveryErrors: observable,
       panel: observable,
+      firstMirrorOpen: observable,
+      setFirstMirrorOpen: action,
       homePreferences: observable.ref,
       homeSaving: observable,
       homeSaveFailed: observable,
@@ -152,6 +155,8 @@ class Store extends BaseStore {
       runInAction(() => { this.homeSaving = false })
     }
   }
+
+  setFirstMirrorOpen(open: boolean) { this.firstMirrorOpen = open }
 
   selectPanel(panel: string) {
     this.panelSelected = true
@@ -305,8 +310,11 @@ class Store extends BaseStore {
         return null
       }
     }
-    const [panel, prefs] = await Promise.all([read('panel'), read('homePreferences')])
+    const [panel, prefs, dismissed] = await Promise.all([read('panel'), read('homePreferences'), read('firstMirrorDismissed')])
     runInAction(() => {
+      // Returning profiles keep their existing page. The guide can always be opened explicitly.
+      this.firstMirrorOpen = panel === undefined && !this.unreadPreferences.has('panel') &&
+        !this.unreadPreferences.has('firstMirrorDismissed') && dismissed !== true
       this.homePreferences = homePreferences(prefs)
       this.homeLoaded = true
       const { start } = this.homePreferences

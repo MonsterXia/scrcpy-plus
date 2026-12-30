@@ -266,6 +266,7 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 - [文字对比度](../../../../docs/scrcpy-plus/integration.md#文字对比度) 的 `Contrast.tsx` 仅读取当前内存截图的原始像素，`lib/layoutContrast.ts` 在 5 × 5 邻域核对纯色与透明度，分开显示取样、人工校正和复核标记。无额外设备读取或持久化。
 - [设备工具](../../../../docs/scrcpy-plus/device-tools.md)的一级入口为 `tools`，在 `workspace/DeviceTools.tsx` 使用 `DeviceSwitcher` 更改 `overviewTarget`。侧栏子入口与工具卡沿用 `workspace.ts` 的原页面，终端和日志仍由 `App.tsx` 的 `DeviceArea` 承载。USB iPhone 的文件卡跳到原 `shell` 页面，终端不可用。
 - [测试项目](../../../../docs/scrcpy-plus/automation/workflows.md#从测试项目进入)保留 `projects` 和原 `devices` 两个偏好值。`App.tsx` 在同一位置切换 Panel 的 ID，`Devices` 持有唯一编辑器与会话轮询。入口间保持 `AutomationPanel.active`，不重新导入设备、订阅或自动结束录制。离开该编辑器时沿用既有清理逻辑。
+- [首次投屏](../../../../docs/scrcpy-plus/first-mirror.md)由 `components/devices/FirstMirror.tsx` 复用 `Devices` 的发现结果、诊断和离线演示。初次恢复未设置 `panel` 的配置时内联显示，跳过和完成只额外保存 `firstMirrorDismissed`。已有 `getMirrorSessions` 可返回内存中的 `firstMirror` 阶段与连接代次。Android 匹配 `androidAttachment`，鸿蒙和 USB iPhone 匹配 `connectionGeneration`。`nativeMirror.ts` 核对画面确认和当前显示身份，`screencast.ts` 核对文档和有效采集租约。GUI 输入成功回执推进操作阶段，引导不记录坐标、文本或画面。
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。
 
 ## 投屏与输入链路

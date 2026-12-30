@@ -44,6 +44,37 @@ Use [workflow app links](docs/scrcpy-plus/automation/workflows.md#用应用链�
 
 The shared local service, standalone Node CLI and [MCP stdio adapter](docs/scrcpy-plus/automation/mcp.md) expose sessions, screenshots, input, mirror window layouts, Android and Harmony workspace tools, and USB iOS overview. See the [automation guide](docs/scrcpy-plus/automation/README.md) and [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md). Windows installation and upgrade checks ran on hosted runners. Physical devices were tested on macOS only.
 
+## Three-device walkthrough
+
+Why do only two devices say **Saved offline**? Look at the iOS pane on the right. This sample deliberately keeps that device waiting for a network.
+
+<a href="docs/scrcpy-plus/showcase/en-mirrors.png"><img src="docs/scrcpy-plus/showcase/en-mirrors.png" width="680" alt="Android, HarmonyOS and iOS show the Spruce Lake trail side by side. The first two buttons say Saved offline in green. The third says Waiting for network in amber."></a>
+
+Windows x64 · master [`afed1f80`](https://github.com/MonsterXia/scrcpy-plus/tree/afed1f803c13bd8040855e0abc93aa1d7f7ae067) · version field 1.0.5 · simulated devices. These screens show work in development. See the [release notes](docs/releases/1.0.5.md) for the stable build. Select any screenshot to open the original.
+
+<details>
+<summary>See four more screens, from the test run to an exported reproduction script</summary>
+
+**Run one test on three devices.** Check the trail name, wait 2.5 seconds, capture a checkpoint and check the offline status.
+
+<a href="docs/scrcpy-plus/showcase/en-running.png"><img src="docs/scrcpy-plus/showcase/en-running.png" width="810" alt="Automation tests with three devices selected. Each progress bar shows one of three steps complete."></a>
+
+**Find the failed step.** Expand the iOS result to see which text the last assertion expected.
+
+<a href="docs/scrcpy-plus/showcase/en-failure.png"><img src="docs/scrcpy-plus/showcase/en-failure.png" width="810" alt="Android and HarmonyOS pass. Step 3 on iOS cannot find Saved offline."></a>
+
+**Compare the same checkpoint.** Open the screenshots from step 2 and compare the three status buttons.
+
+<a href="docs/scrcpy-plus/showcase/en-comparison.png"><img src="docs/scrcpy-plus/showcase/en-comparison.png" width="810" alt="The three screenshots after step 2 show two green buttons and one amber button on iOS."></a>
+
+**Create a reproduction script.** Choose **Record a problem** on the failed row, review the text in the export preview, select all three steps and export JSON.
+
+<a href="docs/scrcpy-plus/showcase/en-reproduction.png"><img src="docs/scrcpy-plus/showcase/en-reproduction.png" width="810" alt="All three steps are selected in Export preview. A message under the JSON preview confirms the export."></a>
+
+</details>
+
+[Capture instructions and sources](docs/scrcpy-plus/showcase/README.md#capture-instructions)
+
 ## Development prereleases
 
 Download earlier prereleases from [GitHub Releases](https://github.com/MonsterXia/scrcpy-plus/releases). Recent changes are summarized below.

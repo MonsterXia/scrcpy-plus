@@ -24,6 +24,12 @@ interface Screencast {
   state: ScreencastState | 'stopping'
   observer?: AutomationWindowObserver
   gui: boolean
+  firstMirror?: {
+    capture: NonNullable<ReturnType<typeof readCaptureEvidence>>
+    generation: number
+    operated?: boolean
+    gesture?: { pending: number }
+  }
   resuming?: boolean
   reconnect?: {
     expiry: ReturnType<typeof setTimeout>
@@ -80,9 +86,49 @@ export function reportSource(event: IpcMainInvokeEvent): ReportSource {
 
 function retireDocument(entry: Screencast, state: Screencast['state']) {
   reportActions.stop(entry.document)
+  entry.firstMirror = undefined
   entry.ready = false
   entry.documentGeneration++
   entry.state = state
+}
+
+// The renderer reports running only after drawing. Pair that report with
+// the specific capture run, which can restart within the same document.
+function notePaint(entry: Screencast) {
+  const { connectionGeneration: generation, key, state } = entry.target
+  if (state !== 'ready' || generation === undefined || !Number.isSafeInteger(generation) || generation <= 0) return
+  const capture = readCaptureEvidence(entry.document, key, generation)
+  if (capture?.received && !capture.failed && capture !== entry.firstMirror?.capture)
+    entry.firstMirror = { capture, generation }
+}
+
+function activePaint(entry: Screencast) {
+  const first = entry.firstMirror
+  if (!first || entry.state !== 'running' || !entry.ready || entry.reconnect || entry.window.isDestroyed() ||
+      !inUse(entry) || !(entry.observer?.hasGui?.() ?? entry.gui) || first.capture.failed ||
+      readCaptureEvidence(entry.document, entry.target.key, first.generation) !== first.capture) return
+  return first
+}
+
+export function firstMirrorInput(event: IpcMainInvokeEvent, phase?: 'down' | 'move' | 'up' | 'cancel') {
+  const entry = findDocument(event.sender)
+  if (!entry || entry.document.isDestroyed() || event.senderFrame !== entry.document.mainFrame) return
+  const first = activePaint(entry)
+  if (!first || first.operated) return
+  // Count submitted contacts before dispatch. Missing acknowledgements
+  // prevent a cleanup up from confirming a failed press or move.
+  if (phase === 'down') first.gesture = { pending: 0 }
+  const gesture = first.gesture
+  if (phase === 'up' || phase === 'cancel') first.gesture = undefined
+  if (phase && (!gesture || phase === 'cancel')) return
+  if (gesture && (phase === 'down' || phase === 'move')) {
+    gesture.pending++
+    return () => { gesture.pending-- }
+  }
+  return () => {
+    if (phase === 'up' && gesture?.pending) return
+    if (activePaint(entry) === first) first.operated = true
+  }
 }
 
 function registerIpc() {
@@ -112,7 +158,11 @@ function registerIpc() {
     const entry = activeDocument(event)
     if (generation !== entry.documentGeneration) throw new Error('Invalid capture document generation')
     if (state !== 'starting' && state !== 'running' && state !== 'error') throw new Error('Invalid screencast state')
-    if (state !== 'running') reportActions.stop(entry.document)
+    if (state === 'running') notePaint(entry)
+    else {
+      entry.firstMirror = undefined
+      reportActions.stop(entry.document)
+    }
     entry.state = state
     if (state === 'running' && entry.resuming) {
       entry.resuming = false
@@ -162,11 +212,15 @@ export function diagnoseCapture(key: string, generation?: number): DiagnosticSte
 }
 
 export function listSessions(): MirrorSession[] {
-  return liveWindows().map(entry => ({
-    id: 'harmony:' + entry.window.id, deviceKey: entry.target.key, platform: 'harmony',
-    name: entry.target.name, brand: entry.target.brand, state: entry.reconnect ? 'waiting' : entry.state,
-    ...(!inUse(entry) && { cleanupOnly: true as const }),
-  }))
+  return liveWindows().map((entry): MirrorSession => {
+    const first = activePaint(entry)
+    return {
+      id: 'harmony:' + entry.window.id, deviceKey: entry.target.key, platform: 'harmony',
+      name: entry.target.name, brand: entry.target.brand, state: entry.reconnect ? 'waiting' : entry.state,
+      ...(!inUse(entry) && { cleanupOnly: true as const }),
+      ...(first && { firstMirror: { generation: first.generation, phase: first.operated ? 'operated' : 'painted' } }),
+    }
+  })
 }
 
 function reload(entry: Screencast, target: HarmonyTarget) {
@@ -235,6 +289,9 @@ export function reconcileConnection(key: string, target?: ITarget) {
 function closeObserved(entry: Screencast) {
   if (closingForUpdate || !entry.observer) return
   reportActions.stop(entry.document)
+  // Automation may retain the painted canvas across GUI ownership changes.
+  const first = entry.firstMirror
+  if (first) entry.firstMirror = { capture: first.capture, generation: first.generation }
   if (inUse(entry) && entry.observer.closeRequested()) return Promise.resolve()
   return entry.observer.closeBackend()
 }

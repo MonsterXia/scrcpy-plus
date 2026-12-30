@@ -37,6 +37,16 @@ import { closingForUpdate } from '../lib/updateQuit'
 const manualSetupCancelled = new Error('cancelled')
 const pasteCancelled = new Error('Paste cancelled before dispatch')
 
+interface DisplayProgress {
+  painted: boolean
+  firstMirror?: {
+    generation: number
+    presentation?: symbol
+    operated?: boolean
+    gesture?: { pending: number }
+  }
+}
+
 interface Session {
   info: MirrorSession
   target: NativeMirrorInfo['target']
@@ -57,7 +67,8 @@ interface Session {
   audio?: AndroidAudio
   recording?: AndroidRecording
   gate: FrameGate
-  iosDisplay?: { revision: symbol; first: number; last: number; painted: boolean }
+  iosDisplay?: DisplayProgress & { revision: symbol; first: number; last: number }
+  androidDisplay?: DisplayProgress & MirrorDisplay & { first: number }
   drawRequests: Map<string, (draws?: MirrorDraws) => void>
   firstVideoSequence?: number
   lastVideoSequence?: number
@@ -94,6 +105,45 @@ function presentedIosRevision(session: Session) {
   const display = session.iosDisplay
   if (display?.painted && session.backend instanceof IosMirror && session.backend.inputRevision === display.revision)
     return display.revision
+}
+function firstMirrorProgress(session: Session) {
+  const { backend, target, automation } = session
+  const display = session.androidDisplay ?? session.iosDisplay
+  if (!display?.painted || !backend || session.info.temporaryAndroid || session.info.state !== 'running' ||
+      !session.ready || session.usbMissing || session.nextIosTarget || !inUse(session) ||
+      session.contents.isDestroyed() || !(automation?.hasGui?.() ?? session.gui)) return
+  const generation = target.platform === 'android' ? target.androidAttachment : target.connectionGeneration
+  if (!generation || !Number.isSafeInteger(generation) || generation < 1) return
+  if (backend instanceof IosMirror) {
+    if (!presentedIosRevision(session)) return
+  } else if (backend.usbDisconnected || !backend.hasPaintedDisplay(session.androidDisplay)) return
+  // Renderer resets can retire a draw without changing the native geometry.
+  const presentation = automation?.presentation?.()
+  if (automation?.presentation && !presentation) return
+  if (display.firstMirror?.generation !== generation || display.firstMirror.presentation !== presentation)
+    display.firstMirror = { generation, presentation }
+  return display.firstMirror
+}
+// Capture only the identity of this GUI draw and the outstanding confirmations.
+// A failed down or move must not turn a later cleanup release into a first action.
+function confirmOperation(session: Session, input?: NativeMirrorInput) {
+  const progress = firstMirrorProgress(session)
+  if (!progress || progress.operated) return
+  if ((input?.type === 'text' && !input.text) || (input?.type === 'scroll' && !input.dx && !input.dy)) return
+  const phase = input?.type === 'touch' ? input.action : undefined
+  if (phase === 'down') progress.gesture = { pending: 0 }
+  const gesture = progress.gesture
+  if (phase === 'up' || phase === 'cancel') progress.gesture = undefined
+  if (phase && (!gesture || phase === 'cancel')) return
+  if (gesture && (phase === 'down' || phase === 'move')) {
+    gesture.pending++
+    return () => { gesture.pending-- }
+  }
+  if (phase === 'up' && session.androidDisplay && input?.display?.geometryEpoch !== session.androidDisplay.geometryEpoch) return
+  return () => {
+    if (phase === 'up' && gesture?.pending) return
+    if (firstMirrorProgress(session) === progress) progress.operated = true
+  }
 }
 export function validateNativeInput(input: NativeMirrorInput) {
   if (!input || typeof input !== 'object') throw new Error('Invalid input')
@@ -144,7 +194,14 @@ class NativeMirrors {
     })
     session.automation = observer
   }
-  list() { return [...this.sessions.values()].map(session => ({ ...session.info })) }
+  list() {
+    return [...this.sessions.values()].map(session => {
+      const info = { ...session.info }
+      const progress = firstMirrorProgress(session)
+      if (progress) info.firstMirror = { phase: progress.operated ? 'operated' : 'painted', generation: progress.generation }
+      return info
+    })
+  }
   getWindows() { return [...this.sessions.values()].filter(s => !s.info.temporaryAndroid && inUse(s)).map(session => session.window) }
   // Only a workspace focus request carries an attachment. Layouts, merged
   // windows and automation see the regular sources exclusively.
@@ -199,6 +256,7 @@ class NativeMirrors {
       }, 60_000),
     }
     session.androidWait = wait
+    session.androidDisplay = undefined
     session.usbMissing = true
     session.gui = true
     session.pendingQuality = undefined
@@ -449,7 +507,7 @@ class NativeMirrors {
         pendingUrl = details.url
         for (const call of session.setupCalls) call.abort(Error('cancelled'))
         reportActions.stop(contents)
-        session.ready = false; session.gate.reset(); session.iosDisplay = undefined
+        session.ready = false; session.gate.reset(); session.iosDisplay = session.androidDisplay = undefined
         if (session.backend) closeDocument()
       }
     }
@@ -489,7 +547,7 @@ class NativeMirrors {
     if (['starting', 'disconnected', 'error'].includes(value)) {
       session.apkBatches = undefined
       reportActions.stop(session.contents)
-      session.iosDisplay = undefined
+      session.iosDisplay = session.androidDisplay = undefined
       void session.recording?.stop(value === 'starting' ? 'changed' : 'disconnected')
       void session.audio?.stop(true)
     }
@@ -631,6 +689,12 @@ class NativeMirrors {
         const changed = revision && revision !== session.iosDisplay?.revision
         const packet = session.gate.push(changed && !frame.format ? { ...frame, reset: true } : frame)
         if (packet) {
+          if (session.target.platform === 'android' && !session.info.temporaryAndroid &&
+              (packet.reset || packet.geometryEpoch !== session.androidDisplay?.geometryEpoch)) {
+            const { width, height, rotation = 0, geometryEpoch, sequence } = packet
+            session.androidDisplay = width && height && geometryEpoch
+              ? { width, height, rotation, geometryEpoch, first: sequence, painted: false } : undefined
+          }
           // Only forwarded frames can authorize input. The first sequence is
           // also the renderer tag for commands buffered before reaching IPC.
           if (revision && changed)
@@ -719,6 +783,8 @@ class NativeMirrors {
     for (const respond of session.drawRequests.values()) respond()
     reportActions.stop(session.contents)
     if (reason === 'gui' && session.automation && !session.window.isDestroyed()) {
+      const display = session.androidDisplay ?? session.iosDisplay
+      if (display) display.firstMirror = undefined
       if (session.info.cleanupOnly || !session.automation.closeRequested()) return session.automation.closeBackend()
       return Promise.all([released, session.audio?.stop(), session.recording?.stop('closed')]).then(() => {})
     }
@@ -1094,7 +1160,11 @@ class NativeMirrors {
       if (painted === true && session.firstVideoSequence !== undefined && sequence >= session.firstVideoSequence &&
           sequence <= session.lastVideoSequence!) {
         if (session.backend instanceof IosMirror) session.backend.framePainted?.()
-        else if (geometryEpoch !== undefined) session.backend?.framePainted(geometryEpoch)
+        else if (geometryEpoch !== undefined) {
+          session.backend?.framePainted(geometryEpoch)
+          const android = session.androidDisplay
+          if (android && sequence >= android.first && geometryEpoch === android.geometryEpoch) android.painted = true
+        }
       }
     })
     ipcMain.handle('nativeMirrorSelection', async (event, action: unknown): Promise<MirrorSelectionStatus> => {
@@ -1120,7 +1190,7 @@ class NativeMirrors {
         (window.mirrorHost ?? window) === host && (tile ? tile() : window.mirrorHost === window.presentation)
       return (session.selection ??= new SelectionCopy()).copy(host, current, signal => backend.readSelection(signal), clipboard)
     })
-    ipcMain.handle('nativeMirrorMappedKeys', (event, request) => handleMappedKeys(event, request, display => {
+    const mappedTarget = (event: Electron.IpcMainInvokeEvent, display: MirrorDisplay) => {
       const session = this.owner(event)
       const { backend, target } = session
       if (!backend) throw Error('Control unsupported')
@@ -1132,7 +1202,14 @@ class NativeMirrors {
           : backend.hasPaintedDisplay(display))
       return nativeKeyTarget(backend instanceof IosMirror ? { ios: backend } : { android: backend },
         display, current, session.automation)
-    }))
+    }
+    ipcMain.handle('nativeMirrorMappedKeys', async (event, request) => {
+      const owner = request?.action === 'up' && [...this.sessions.values()].find(s => s.contents === event.sender)
+      const operated = owner ? confirmOperation(owner) : undefined
+      const reply = await handleMappedKeys(event, request, display => mappedTarget(event, display))
+      if (reply.status === 'released') operated?.()
+      return reply
+    })
     ipcMain.handle('nativeMirrorInput', (event, input: NativeMirrorInput | { type: 'cancelPaste' }) => {
       const session = this.owner(event)
       if (input?.type === 'cancelPaste') {
@@ -1156,6 +1233,7 @@ class NativeMirrors {
       if (!(backend instanceof AndroidMirror) && !(backend instanceof IosMirror)) throw new Error('Control unsupported')
       if (session.info.quality && session.info.state !== 'running') throw Error('Android painted frame unavailable')
       const android = !(backend instanceof IosMirror)
+      const operated = confirmOperation(session, input)
       const confirmed = session.info.temporaryAndroid ? undefined : reportActions.native(event.sender, input, android)
       const normalized = android && input.type === 'touch' && input.action === 'cancel' ? { ...input, action: 'up' as const } : input
       const release = normalized.type === 'touch' && normalized.action === 'up'
@@ -1200,6 +1278,7 @@ class NativeMirrors {
           if (delivered || (!android && !pasteCurrent)) capture.native(input, time, layout, android)
           else capture.drop()
         }, input.type === 'text' ? input.text : undefined)
+        if (delivered) operated?.()
         if (delivered || (input.type === 'touch' && input.action === 'cancel')) confirmed?.()
       }
       return session.automation ? session.automation.input(input.type === 'touch' ? input.action === 'cancel' ? 'up' : input.action : undefined, run) : run()

@@ -10,6 +10,7 @@
 - 使用当前构建和独立空配置。每次启动都须通过同实例的只读 Doctor 检查。
 - `appearance` 和 `mcp` 使用空设备列表。`profiles` 和 `groups` 从空列表刷新出同名设备，`comparison` 和 `merged-video` 使用三台模拟投屏。`overview`、`mirrors`、`workflows` 和 `quality` 提供 Pixel fixture、iPhone fixture、Locked fixture，前两台可用，第三台待授权。`quality` 重启后清空模拟设备列表。
 - `startup` 每次从空列表开始，分批发现模拟 USB 设备，覆盖迟到、未授权、身份冲突和重复发现。
+- `first-mirror` 使用同一份临时配置启动两次。从空列表进入本地演示，再模拟 Android、USB iPhone 和鸿蒙的发现、授权、诊断和投屏进度。
 - `home` 从空配置开始，刷新出模拟 Android 和 USB iPhone，使用模拟应用目录。重启后两台设备均离线。
 - `assistant` 使用空设备列表、真实临时偏好和模拟连接结果。重启后提供离线状态、活动样本和待审草稿。
 - `tools` 从空设备列表开始，模拟鸿蒙、Android 及已信任和未信任的 USB iPhone。仅主动进入一次设备概览，读取模拟资料。
@@ -27,6 +28,7 @@
 | [首页](home.md) | 最近设备、收藏应用、键盘跳转、保留投屏勾选、重启与清空记录 | `npm run verify:desktop -- home` |
 | [设备工具](device-tools.md) | 侧栏设备工具、平台能力、设备选择、概览和多端投屏勾选 | `npm run verify:desktop -- tools` |
 | [多端投屏](mirrors.md) | 默认页、概览和侧栏多端投屏，单台启动、批量启动、布局与停止 | `npm run verify:desktop -- mirrors` |
+| [首次投屏](first-mirror.md) | 演示与退出、平台选择、授权与诊断、首帧、首次操作、断线恢复、跳过和重开 | `npm run verify:desktop -- first-mirror` |
 | [本机设备偏好](mirrors.md) | 同名手机、别名和收藏、换机和重启恢复 | `npm run verify:desktop -- profiles` |
 | [投屏组合](mirrors.md) | 组合和布局跨重启、缺席、重连与部分失败 | `npm run verify:desktop -- groups` |
 | [启动时自动投屏](mirrors.md) | 可信单机和组合、等待全员、部分失败、保留手动会话、停用和删除 | `npm run verify:desktop -- startup` |

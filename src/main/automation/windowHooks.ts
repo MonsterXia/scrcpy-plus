@@ -3,6 +3,7 @@ import type { ITarget, MirrorDisplay } from '../../common/types'
 export interface AutomationWindowObserver {
   readonly guiSignal: AbortSignal
   hasGui(): boolean
+  presentation?(): symbol | undefined
   inUse(): boolean
   closeBackend(): Promise<void>
   state(state: string): void

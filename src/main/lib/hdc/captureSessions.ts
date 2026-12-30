@@ -347,11 +347,18 @@ function current(session: Session, generation: number) {
   )
 }
 
-export function readCaptureEvidence(contents: WebContents, key: string) {
+export function readCaptureEvidence(contents: WebContents, key: string, connectionGeneration?: number) {
   const owner = registered.get(contents)
   if (!owner?.ready || contents.isDestroyed()) return
   const session = [...owner.sessions].find(item => item.connectKey === key && item.frame === contents.mainFrame)
-  if (session && current(session, session.generation)) return session.evidence
+  if (!session || !current(session, session.generation)) return
+  // Diagnosis also needs failed startup evidence. A visible frame, however,
+  // must still belong to the live lease on the requested connection.
+  if (connectionGeneration !== undefined) {
+    const lease = devices.get(queueKey(key))?.lease
+    if (session.route.generation !== connectionGeneration || lease?.session !== session || !lease.scope.active) return
+  }
+  return session.evidence
 }
 
 type InputPhase = 'down' | 'move' | 'up' | undefined
