@@ -1,6 +1,6 @@
 import net from 'node:net'
 import { Readable } from 'node:stream'
-import { URL } from 'node:url'
+import { androidEndpoint } from '../../../common/androidEndpoint'
 import { AdbServerClient } from '@yume-chan/adb'
 import { MaybeConsumable } from '@yume-chan/stream-extra'
 import { isLocalAdbUsbSerial, sameAdbIdentity, type AdbIdentity } from './androidTarget'
@@ -80,21 +80,11 @@ function emulatorSerial(serial: string) {
 
 // These are identifiers already reported by host:devices-l. Never resolve a
 // service name, dial an endpoint or put a serial into a host service request.
-function wirelessEndpoint(serial: string) {
+export function wirelessEndpoint(serial: string) {
   const service = /^(adb-[A-Za-z0-9_][A-Za-z0-9_-]{0,58}\._adb-tls-connect\._tcp)(?:\.local)?\.?$/.exec(serial)
   if (service) return service[1].toLowerCase()
   const match = /^(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:]{2,39}\]):([1-9]\d{0,4})$/.exec(serial)
-  if (!match || Number(match[2]) > 65535) return
-  const host = match[1]
-  if (net.isIPv4(host)) {
-    const first = Number(host.split('.')[0])
-    if (first > 0 && first !== 127 && first < 224) return serial
-    return
-  }
-  if (!net.isIPv6(host.slice(1, -1))) return
-  const normalized = new URL('http://' + host).hostname
-  if (normalized !== '[::]' && normalized !== '[::1]' && !/^\[(?:ff[0-9a-f]{2}:|::ffff:)/.test(normalized))
-    return normalized + ':' + match[2]
+  if (match) return androidEndpoint(match[1], match[2])
 }
 
 // Tango's normal list omits unsupported states and the usb: marker. Account

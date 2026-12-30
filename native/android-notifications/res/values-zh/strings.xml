@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<resources>
+    <string name="app_name">Scrcpy Plus 通知</string>
+    <string name="notice">授予 Android 通知访问权限后，本应用可以接收各应用的通知。仅转发你同意的应用的新事件。离开此页、窗口失焦或断线即停止转发。可在系统设置中撤销通知访问权限。</string>
+    <string name="settings">打开通知访问设置</string>
+    <string name="unavailable">请手动打开 Android 通知访问设置。</string>
+    <string name="permission">转发已关闭。请在 Android 设置中允许通知访问并返回此页。若服务仍不可用，设备可能限制了此权限。</string>
+    <string name="idle">转发已关闭。请在电脑上的 Scrcpy Plus 输入下方一次性连接码，并保持此页在前台。</string>
+    <string name="error">无法建立本地连接，请重新打开此应用。</string>
+    <string name="check">请核对下方配对码与电脑上显示的是否一致</string>
+    <string name="packages">仅转发以下应用的新通知</string>
+    <string name="confirm">配对码一致，我同意转发所列应用的通知</string>
+    <string name="metadata">仅转发应用包名和通知变动，隐藏标题和正文。</string>
+    <string name="include">我也同意转发每条新通知最多 256 个字符的正文，其中可能包含敏感信息。</string>
+    <string name="visible">正在转发正文，每条最多 256 个字符。</string>
+    <string name="allow">仅允许本次连接</string>
+    <string name="deny">拒绝</string>
+    <string name="stop">停止转发</string>
+    <string name="active">正在向这台电脑转发通知</string>
+</resources>

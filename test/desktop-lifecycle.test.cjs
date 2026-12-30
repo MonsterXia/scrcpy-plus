@@ -111,6 +111,7 @@ function load(cleanup = {}, windowAvailable = true) {
     './lib/updater': () => ({ init: emit('updater') }),
     'share/main/window/terminal': () => ({ init: emit('terminal') }),
     './lib/hdc': () => ({ init: async () => emit('HDC')() }),
+    './lib/devices/androidWireless': () => ({ registerAndroidWireless: emit('android wireless') }),
     './lib/devices/appLinks': () => ({ registerAppLinks() {} }),
     './lib/hdc/processSampler': () => ({ createHarmonyProcessSampler(find) {
       assert.equal(find, devices.getCurrentDevice)
@@ -173,6 +174,11 @@ function load(cleanup = {}, windowAvailable = true) {
       assert.equal(find, devices.getCurrentDevice)
       events.push('GUI workspace')
       return iosWorkspace
+    } }),
+    './lib/devices/phoneNotificationsIpc': () => ({ initPhoneNotifications(sender, find) {
+      assert.equal(sender, contents)
+      assert.equal(find, devices.getCurrentDevice)
+      return () => {}
     } }),
     './lib/devices/deviceFiles': () => ({ initDeviceFiles(sender, find) {
       assert.equal(sender, contents)
@@ -252,7 +258,7 @@ test('desktop entry consumes the profile before shared imports and wires startup
   assert.equal(desktop.events[0][1], 'app ready')
   assert.deepEqual(desktop.events.slice(1), [
     'updater', 'terminal', 'HDC', 'create UUID', 'create automation runtime',
-    'attach automation lifecycle', 'prepare screencast', 'show window', 'sampleHarmonyProcess',
+    'attach automation lifecycle', 'prepare screencast', 'show window', 'android wireless', 'sampleHarmonyProcess',
     'openTemporaryAndroidMirror', 'mirrorStartup', 'shortcuts', 'GUI workspace',
     'Android and Harmony files', 'WDA tools', 'screenshot OCR', 'package analysis', 'devices', 'Android tools', 'menu',
   ])

@@ -31,16 +31,16 @@ function load(file, mocks = {}, globals = {}, cache = new Map(), strict = false)
   vm.runInNewContext((strict ? '"use strict";\n' : '') + transformSync(fs.readFileSync(filename, 'utf8'), {
     loader: filename.endsWith('.tsx') ? 'tsx' : 'ts', format: 'cjs', jsx: 'automatic',
   }).code, {
-    module, exports: module.exports, window, document, console,
+    module, exports: module.exports, window, document, console, URL,
     setTimeout, clearTimeout, ...globals,
     main,
     require(id) {
       if (Object.hasOwn(mocks, id)) return mocks[id]
       if (id.endsWith('.png')) return require.resolve(path.resolve(path.dirname(filename), id))
       if (id.endsWith('.scss')) return new Proxy({}, { get: (_, key) => key === '__esModule' ? false : key })
-      if (id === 'common/appLinks' || id === 'common/androidAudio' || id === 'common/workspaceShortcut' || id === 'common/deviceIdentity' ||
+      if (id === 'common/androidEndpoint' || id === 'common/appLinks' || id === 'common/androidAudio' || id === 'common/workspaceShortcut' || id === 'common/deviceIdentity' ||
           id === 'common/mirrorGroup' || id === 'common/mirrorFrame' || id === 'common/mirrorSession' || id === 'common/mirrorStartup' ||
-          id === 'common/logExceptions' || id.startsWith('common/automation/'))
+          id === 'common/phoneNotifications' || id === 'common/logExceptions' || id.startsWith('common/automation/'))
         return load('src/' + id + '.ts', mocks, globals, cache, strict)
       if (id.endsWith('.json') && id.startsWith('.')) return require(path.resolve(path.dirname(filename), id))
       if (id.startsWith('share/renderer/dialog/')) return load('src/' + id + '.tsx', mocks, globals, cache, strict)

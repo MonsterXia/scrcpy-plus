@@ -36,6 +36,7 @@
   gap: 10px;
   @media (max-width: 620px) { grid-template-columns: minmax(0, 1fr); }
 }
+.form select { width: 100%; }
 .preview {
   padding: 10px;
   background: var(--workspace-bg);

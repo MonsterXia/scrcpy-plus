@@ -16,6 +16,7 @@ import Layout from './WorkflowLibrary.module.scss'
 
 interface Props {
   active: boolean
+  openSuites: () => void
   busy: boolean
   projectJump?: HomeProject
   script: Workflow
@@ -43,7 +44,9 @@ function remember(projects: HomeProject[], name: string, folder = '') {
   if (reference) rememberProject(reference)
 }
 
-export const WorkflowLibrary = observer(function WorkflowLibrary({ active, busy, script, groupId, change, projectJump }: Props) {
+export const WorkflowLibrary = observer(function WorkflowLibrary({
+  active, busy, script, groupId, change, projectJump, openSuites,
+}: Props) {
   const [library, setLibrary] = useState<Library>({ folders: [], saved: [], projects: [] })
   const currentJump = useRef<HomeProject>(undefined)
   const [focus, setFocus] = useState<HomeProject>()
@@ -145,6 +148,8 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, busy,
           onClick={() => reset({ kind: 'share' })}>{t('flowShareProject')}</button>
         <button type="button" data-action="flow-regression" aria-haspopup="dialog"
           onClick={() => reset({ kind: 'regression' })}>{t('regressionTitle')}</button>
+        <button type="button" data-action="flow-suites" aria-haspopup="dialog"
+          onClick={openSuites}>{t('suiteTitle')}</button>
         <input type="search" data-flow="search" placeholder={t('flowLibrarySearch')} aria-label={t('flowLibrarySearch')}
           value={search} onChange={e => { setSearch(e.currentTarget.value); reset() }} />
       </div>

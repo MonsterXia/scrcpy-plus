@@ -35,6 +35,7 @@ import type { ProjectEnvironment } from 'common/automation/projectEnvironment'
 import { ControlPreview } from './WorkflowControls'
 import { WorkflowDrafts } from './WorkflowDrafts'
 import { WorkflowLibrary } from './WorkflowLibrary'
+import { WorkflowSuiteDialog } from './WorkflowSuiteDialog'
 import { WorkflowGroupView } from './WorkflowGroupView'
 import { useWorkflowGroup } from './useWorkflowGroup'
 import { WorkflowJson } from './WorkflowJson'
@@ -173,7 +174,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const runArea = useRef<HTMLDivElement>(null)
   const names = variableNames(steps)
   const bindings = useWorkflowBindings(targets, devices, names, selection?.preset)
-  const busy = !!(running || recording || pending || group.loading)
+  const [suites, showSuites] = useState(false)
+  const [suiteRunning, setSuiteRunning] = useState(false)
+  const busy = !!(running || recording || pending || group.loading || suiteRunning)
   const editing = panel === 'json' || panel === 'project'
   const [libraryJump, setLibraryJump] = useState<HomeProject>()
   const [jumpBlocked, setJumpBlocked] = useState(false)
@@ -184,7 +187,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   // Consume each Home click once. Never queue a change for when editing or a run ends.
   useEffect(() => {
     if (!projectJump || !active) return
-    if (selection || running || pending || recording || (panel && panel !== 'library')) {
+    if (selection || suites || running || pending || recording || (panel && panel !== 'library')) {
       setJumpBlocked(true)
       return
     }
@@ -627,6 +630,16 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           targets={ready.filter(target => devices.includes(target.key)).map(target => target.platform)} />
       )}
       {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
+      {suites && <WorkflowSuiteDialog active={active} targets={targets} devices={devices} name={name}
+        groupConnections={group.connections} parallelism={parallelism} requireAssertions={requireAssertions}
+        close={() => showSuites(false)} setRunning={value => {
+          if (value) {
+            clearResults()
+            bindings.clear()
+            pages.clear()
+          }
+          setSuiteRunning(value)
+        }} />}
       {environments && active && <WorkflowEnvironments source={draft} current={script} active={selection?.profile}
         group={group} name={name} apply={activate} close={() => showEnvironments(false)} />}
       {deployment && script.project && active && (
@@ -723,7 +736,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           <WorkflowExample steps={steps} load={load} close={() => setPanel(undefined)} />
         )}
         {panel === 'library' && <WorkflowLibrary active={active} script={script} groupId={group.groupId} change={load}
-          projectJump={libraryJump} busy={busy} />}
+          projectJump={libraryJump} busy={busy} openSuites={() => showSuites(true)} />}
         {panel === 'drafts' && active && (
           <WorkflowDrafts
             close={(saved) => {

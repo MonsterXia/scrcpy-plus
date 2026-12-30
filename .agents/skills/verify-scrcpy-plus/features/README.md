@@ -8,6 +8,7 @@
 - `appearance` 和 `mcp` 使用空设备列表。`profiles` 和 `groups` 从空列表刷新出同名设备，`comparison` 和 `merged-video` 使用三台模拟投屏。`overview`、`mirrors` 和 `workflows` 提供 Pixel fixture、iPhone fixture、Locked fixture，前两台可用，第三台待授权。
 - `startup` 每次从空列表开始，分批发现模拟 USB 设备，覆盖迟到、未授权、身份冲突和重复发现。
 - `home` 从空配置开始，刷新出模拟 Android 和 USB iPhone，使用模拟应用目录。重启后两台设备均离线。
+- `tools` 从空设备列表开始，模拟鸿蒙、Android 及已信任和未信任的 USB iPhone。仅主动进入一次设备概览，读取模拟资料。
 - 无需账号或真机。`mirrors` 模拟投屏会话，`workflows` 使用模拟窗口和设备服务，录制与执行逻辑用项目实现。不得将这些结果外推到 USB、视频帧、控制或原生窗口排列。
 
 ## Features
@@ -16,8 +17,10 @@
 | --- | --- | --- |
 | [外观和重启恢复](appearance.md) | 侧栏设置、概览空状态的设置按钮 | `npm run verify:desktop -- appearance` |
 | [AI 与自动化](mcp.md) | 侧栏和空概览的设置入口、四种客户端、权限、连接测试、最近操作及预览 | `npm run verify:desktop -- mcp` |
+| [Android 通知](notifications.md) | 设置页单机通知、授权范围、静音、更新、移除、暂停、撤销与换机清空 | `npm run verify:desktop -- notifications` |
 | [设备概览](overview.md) | 设备选择、字段复制、检测设备和刷新当前资料 | `npm run verify:desktop -- overview` |
 | [首页](home.md) | 最近设备、收藏应用、键盘跳转、保留投屏勾选、重启与清空记录 | `npm run verify:desktop -- home` |
+| [设备工具](device-tools.md) | 侧栏设备工具、平台能力、设备选择、概览和多端投屏勾选 | `npm run verify:desktop -- tools` |
 | [多端投屏](mirrors.md) | 默认页、概览和侧栏多端投屏，单台启动、批量启动、布局与停止 | `npm run verify:desktop -- mirrors` |
 | [本机设备偏好](mirrors.md) | 同名手机、别名和收藏、换机和重启恢复 | `npm run verify:desktop -- profiles` |
 | [投屏组合](mirrors.md) | 组合和布局跨重启、缺席、重连与部分失败 | `npm run verify:desktop -- groups` |

@@ -6,7 +6,7 @@ import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidDraws, IpcAndroidLab, IpcProcessSample } from 'common/androidPerformance'
 import type { IpcHarmonyProcessSample } from 'common/harmonyPerformance'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
-import type { OpenAppLink } from 'common/appLinks'
+import type { CheckAppLink, OpenAppLink } from 'common/appLinks'
 import type { IpcAndroidAudio, IpcAndroidAudioAck, IpcAndroidPlaybackPreferences } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
@@ -17,6 +17,7 @@ import type { IpcProjectDeployment } from 'common/automation/deployment'
 import type { AnalyzePackage } from 'common/packageAnalysis'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
 import type { IpcExplore } from 'common/automation/exploration'
+import type { IpcPhoneNotifications } from 'common/phoneNotifications'
 import type { CompareMirror, FrameResponse, FrameState } from 'common/automation/frames'
 import type { IpcIosSetup } from 'common/iosProvisioning'
 import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreenshot } from 'common/iosWdaTools'
@@ -51,6 +52,7 @@ const named = bindNamed({
   getSettingsStore: invoke<IpcGetStore>,
   mcpSetup: invoke<IpcMcpSetup>,
   exploreShop: invoke<IpcExplore>,
+  phoneNotifications: invoke<IpcPhoneNotifications>,
   testMcp: invoke<IpcMcpTest>,
   phoneWorkflow: invoke<IpcPhoneWorkflow>,
   projectDeployment: invoke<IpcProjectDeployment>,
@@ -72,9 +74,13 @@ const named = bindNamed({
 
   getDevices: invoke<Desktop.IpcGetDevices>,
   openAppLink: invoke<OpenAppLink>,
+  checkAppLink: invoke<CheckAppLink>,
   cancelAppLink: invoke<(id: string) => void>,
   runWorkspaceShortcut: invoke<Desktop.IpcRunWorkspaceShortcut>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
+  pairWirelessAndroid: invoke<Desktop.IpcPairWirelessAndroid>,
+  cancelWirelessAndroidPair: invoke<Desktop.IpcCancelWirelessAndroidPair>,
+  connectWirelessAndroid: invoke<Desktop.IpcConnectWirelessAndroid>,
   openTemporaryAndroidMirror: invoke<Desktop.IpcOpenTemporaryAndroidMirror>,
   openIosMirror: invoke<Desktop.IpcOpenIosMirror>,
   runDeviceFiles: (channel: string): RunDeviceFiles => {
