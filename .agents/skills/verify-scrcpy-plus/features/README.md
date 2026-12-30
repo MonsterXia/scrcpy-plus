@@ -5,6 +5,7 @@
 ## Baseline preconditions
 
 单独的[双语产品展示](../../../../docs/scrcpy-plus/showcase/README.md)用 `product-zh` 和 `product-en` 启动，自带语言和主题，其余配置从空白开始。该场景覆盖真实投屏窗口布局、三端检查、单端失败、检查点对比与复现脚本导出，三个设备均为模拟。
+`product-film` 使用同一场景的中文界面，额外记录测试窗口帧与操作时间。[视频重录与播放检查](../../../../docs/scrcpy-plus/showcase/README.md#重录视频)单独执行。
 
 - 使用当前构建和独立空配置。每次启动都须通过同实例的只读 Doctor 检查。
 - `appearance` 和 `mcp` 使用空设备列表。`profiles` 和 `groups` 从空列表刷新出同名设备，`comparison` 和 `merged-video` 使用三台模拟投屏。`overview`、`mirrors`、`workflows` 和 `quality` 提供 Pixel fixture、iPhone fixture、Locked fixture，前两台可用，第三台待授权。`quality` 重启后清空模拟设备列表。

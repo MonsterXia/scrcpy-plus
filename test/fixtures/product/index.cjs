@@ -21,15 +21,16 @@ function checkPanes(bytes) {
   assert.ok(colors.every(n => n > width * height / 300), 'Missing status in a mirror pane')
 }
 
-const has = feature => ['product-en', 'product-zh'].includes(feature)
-const appearance = feature => feature === 'product-zh'
+const has = feature => ['product-en', 'product-zh', 'product-film'].includes(feature)
+const chinese = feature => feature !== 'product-en'
+const appearance = feature => chinese(feature)
   ? { language: 'zh-CN', theme: 'light' } : { language: 'en-US', theme: 'dark' }
 
 function targets(feature) {
   return ['android', 'harmony', 'ios'].map((platform, index) => {
     const connectionId = platform === 'ios' ? 'abcdabcdabcdabcd' : 'fixture-' + (index + 1)
     const key = platform === 'harmony' ? connectionId : platform + ':' + connectionId
-    const name = (feature === 'product-zh' ? '样机 ' : 'Demo ') + 'ABC'[index]
+    const name = (chinese(feature) ? '样机 ' : 'Demo ') + 'ABC'[index]
     return { key, name, model: name, platform, connectionId,
       transport: 'usb', state: 'ready', ...(index ? { connectionGeneration: 1 } : { androidAttachment: 1 }) }
   })
@@ -79,8 +80,11 @@ function simulate(feature, devices, audit, scratch) {
   }
 }
 
-async function drive({ app, page, feature, audit, act, capture, waitFor, report, scratch, evidence }) {
-  const zh = feature === 'product-zh'
+async function drive(context) {
+  const { app, page, feature, audit, capture, waitFor, report, scratch, evidence } = context
+  const film = feature === 'product-film' ? require('./record.cjs')(context) : undefined
+  const act = film?.action ?? context.act
+  const zh = chinese(feature)
   const name = zh ? '云杉湖步道' : 'Spruce Lake'
   const saved = zh ? '已离线保存' : 'Saved offline'
   const pending = zh ? '等待网络' : 'Waiting for network'
@@ -131,16 +135,22 @@ async function drive({ app, page, feature, audit, act, capture, waitFor, report,
   await main.evaluate(win => { win.show(); win.focus() })
   await act(panel.locator('[data-action="automation"]'))
   for (const { key } of devices) await act(flow.locator('[data-flow-device="' + key + '"]'), 'check')
+  await film?.start()
   await act(field('parallelism'), 'selectOption', '3')
   const steps = [{ action: 'assert_text', text: name }, { action: 'pause', ms: 2500 }, { action: 'assert_text', text: saved }]
   await act(button('json'))
-  await act(field('json'), 'fill', JSON.stringify({ version: 1, steps }, null, 2))
+  const script = '{\n  "version": 1,\n  "steps": [\n    ' + steps.map(s => JSON.stringify(s)).join(',\n    ') + '\n  ]\n}'
+  await act(field('json'), 'fill', script)
+  await film?.mark('script')
   await act(button('apply'))
+  await film?.mark('setup')
   await act(field('checkpoint'), 'selectOption', '2')
+  await film?.mark('checkpoint')
   await act(button('run'))
   const count = async action => (await audit()).commands.filter(([key]) => key === action).length
   await flow.locator('progress[value="1"][max="3"]').nth(2).waitFor()
   await photo('running')
+  await film?.mark('running')
   assert.equal(await count('sessions.release'), 0)
   const results = field('report')
   const failed = results.locator('[data-result="fail"]')
@@ -151,6 +161,7 @@ async function drive({ app, page, feature, audit, act, capture, waitFor, report,
   assert.equal(await count('checkpoint'), 3)
   await results.evaluate(el => el.scrollIntoView({ block: 'start' }))
   await photo('failure')
+  await film?.mark('failure')
   await act(button('compare'))
   const images = dialog.locator('[data-result="captured"] img')
   await images.nth(2).waitFor()
@@ -161,25 +172,34 @@ async function drive({ app, page, feature, audit, act, capture, waitFor, report,
   assert.deepEqual(sizes, [[1080, 2400], [1080, 2400], [1080, 2400]])
   assert.deepEqual(await dialog.locator('[data-comparison]').evaluateAll(rows => rows.map(r => r.dataset.comparison)), devices.map(d => d.key))
   await photo('comparison')
+  await film?.mark('comparison')
   await page.keyboard.press('Escape')
   await field('checkpoint-result').waitFor({ state: 'detached' })
+  await film?.mark('problem')
   await act(failed.locator('[data-action="flow-issue"]'))
   await act(dialog.locator('[data-flow="issue"] textarea'), 'fill',
     zh ? 'iOS 一直显示“等待网络”，没有显示离线保存状态。' : 'On iOS, the trail still says “Waiting for network” instead of “Saved offline”.')
+  await film?.mark('details')
   await act(dialog.locator('[data-action="flow-issue-preview"]'))
   const reproduction = dialog.locator('details[data-flow="reproduction"]')
   await act(reproduction.locator('summary'))
-  for (const index of [1, 2, 3]) await act(reproduction.locator('[data-repro-step="' + index + '"]'), 'check')
+  for (const index of [1, 2, 3]) {
+    await act(reproduction.locator('[data-repro-step="' + index + '"]'), 'check')
+    if (index === 1) await film?.mark('choose')
+  }
   const expected = JSON.parse(await reproduction.locator('[data-flow="repro-preview"]').innerText())
   assert.deepEqual(expected.steps, steps)
   assert.equal(expected.reproduction.platform, 'ios')
   checkText(JSON.stringify(expected))
+  await film?.mark('save')
   await act(reproduction.locator('[data-action="flow-export-repro"]'))
   await reproduction.getByRole('status').waitFor()
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(scratch, 'sample.json'), 'utf8')), expected)
   await reproduction.evaluate(el => el.scrollIntoView({ block: 'start' }))
   await reproduction.locator('pre').evaluate(el => { el.scrollTop = el.scrollHeight })
   await photo('reproduction')
+  await film?.mark('exported')
+  await film?.finish()
   await app.evaluate(() => globalThis.productClose())
 }
 

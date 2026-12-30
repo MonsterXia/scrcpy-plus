@@ -13,6 +13,8 @@ MASTER = "script/lib/app-icon-design.mjs"
 ICON_CONFIG = "build/ScrcpyPlus.icon/icon.json"
 # Reviewed additions after BASE. Keep the historical inventory reproducible.
 ADDITIONS = {
+    "docs/scrcpy-plus/showcase/cover.png": "f4f222b6a9d70a38aac8151e82856a5df0cb2d7c",
+    "docs/scrcpy-plus/showcase/walkthrough.webm": "f7a8c34063318e7783821214613bd36b5b9bb2d1",
     "docs/scrcpy-plus/showcase/en-comparison.png": "c6008c7fafccd706202930979ece83d37561faf9",
     "docs/scrcpy-plus/showcase/en-failure.png": "8106be7cbed4ddab8116cbccd4cd585f1fccf6e8",
     "docs/scrcpy-plus/showcase/en-mirrors.png": "5ff13e7f05cac03d051fa757506448b6f710e282",

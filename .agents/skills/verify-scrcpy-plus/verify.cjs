@@ -1153,7 +1153,7 @@ async function verify(feature, only) {
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
   const recipes = { doctor: async () => {}, appearance, mcp, overview, home: home.drive, tools: tools.drive, quality: quality.drive,
-    'product-zh': product.drive, 'product-en': product.drive,
+    'product-zh': product.drive, 'product-en': product.drive, 'product-film': product.drive,
     mirrors, 'first-mirror': firstMirror.drive, profiles: profiles.drive, groups: groups.drive, assistant: assistant.drive,
     notifications: notifications.drive, startup: startup.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
   if (process.platform === 'win32') recipes['virtual-camera'] = virtualCamera.drive

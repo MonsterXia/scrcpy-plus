@@ -2,6 +2,56 @@
 
 [中文图集](../../../README_ZH.md#三端测试演示) · [English gallery](../../../README.md#three-device-walkthrough)
 
+## 演示视频
+
+**57.6 秒，从投屏到导出复现脚本。** 同一条步道，iOS 样机的保存按钮一直是黄色。跟着画面找到第 3 步失败的原因，对比同一步的三张截图，再把复现步骤保存为 JSON。
+
+[![封面，三台样机并排，右侧 iOS 的保存状态与另两台不同。Cover showing the amber status on iOS beside two green buttons.](cover.png)](walkthrough.webm)
+
+[查看或下载 WebM](walkthrough.webm) · [离线播放器](watch.html) · [中文字幕](zh.vtt) · [英文字幕](en.vtt) · [章节](chapters.vtt) · [封面](cover.png)
+
+在仓库网页上可以下载原始 WebM。要跳转章节，请在本地用支持 VP8 WebM 的浏览器打开同目录的 `watch.html`，并保留上面六个文件的原始名称。GitHub 上的 HTML 文件链接显示源码。播放器无需联网，点击「中文」或「English」切换章节与逐句字幕。视频自带中英双语字幕和点击提示，无声音。
+
+| 时间 / Time | 操作 | Action |
+| --- | --- | --- |
+| 00:00.0 | 在合并投屏里比较保存状态 | Compare the three mirror panes |
+| 00:08.2 | 为三台样机运行同一份测试 | Run one test on all three devices |
+| 00:26.4 | 展开失败的 iOS 结果 | Inspect the failed iOS check |
+| 00:31.7 | 对比第 2 步的检查点 | Compare the three screenshots from step 2 |
+| 00:37.1 | 记录问题并导出复现步骤 | Record the problem and export the steps |
+
+使用 Windows x64 上的[开发构建 `d277dec8`](https://github.com/MonsterXia/scrcpy-plus/tree/d277dec8a252a1e9fba7dabb312536b1c9ed251f)，版本字段 1.0.5。实际窗口、测试执行、证据对比和 JSON 导出配合虚构的设备和步道页面。iOS 等待网络是预设情节。已发布能力见[正式版说明](../../releases/1.0.5.md)。
+
+## Video
+
+**Three devices, one failed check.** In 57.6 seconds, follow the amber button on iOS from the mirror panes to the failed test. Compare the screenshots, then export a three-step reproduction script.
+
+[Watch or download WebM](walkthrough.webm) · [Offline player](watch.html) · [English captions](en.vtt) · [Chinese captions](zh.vtt) · [Chapters](chapters.vtt) · [Cover](cover.png)
+
+GitHub shows the HTML source. For chapter and transcript navigation, keep all six files together and open `watch.html` locally in a browser with VP8 WebM support. Choose **English** or **中文**. The silent video includes captions in both languages and highlights key clicks.
+
+Recorded on Windows x64 from [development build `d277dec8`](https://github.com/MonsterXia/scrcpy-plus/tree/d277dec8a252a1e9fba7dabb312536b1c9ed251f). The version field is 1.0.5. The windows, workflow, comparison and export run in the desktop app. The device responses and trail screens are simulated, including the iOS delay. Check the [release notes](../../releases/1.0.5.md) for shipped features.
+
+## 重录视频
+
+按下面的[重拍步骤](#重拍步骤)准备 Windows 桌面、安装依赖、构建三部分并通过 doctor 检查。使用包含[录制脚本](../../../test/fixtures/product/record.cjs)和[渲染脚本](../../../script/render-product-demo.cjs)的检出。保持 `src` 和依赖清单与当前提交一致。先检查已入库版本，再重新录制。最后一行的目录名换成第二条命令打印的 `Evidence` 路径。
+
+```sh
+node script/render-product-demo.cjs --check
+npm run verify:desktop -- product-film
+node script/render-product-demo.cjs .device-regression/evidence/product-film-XXXXXX
+```
+
+1. 先确认录制通过并完成清理。开场取自合并窗口，后续由 Chromium 采集应用主窗口帧。为取得实际分栏，Electron 在内存中枚举窗口缩略图，按原生窗口 ID 选取合并窗口。只保存测试窗口的画面。脚本避开本机生成的问题编号，在操作间调整停留时间，按[时间表](../../../test/fixtures/product/timeline.cjs)添加字幕和章节。使用 WebCodecs 和项目的 WebM 写入器生成 1440 × 1080、10 帧/秒的静音视频。
+2. 打开本次输出的新 `video-*` 子目录。用播放器看完视频，用两种语言逐个跳转章节，并对照导出的 JSON 成功提示。检查原始画面和成片中没有账号、设备标识、通知、变量值、路径和日志。禁止上传录制目录、临时配置或未复核帧。
+3. 仅在人工核对通过后替换本目录中的六个文件。同步更新两处构建链接、[来源记录](../../maintenance/image-provenance.md)和[校验表](../../maintenance/evidence/check-images.py)。重新执行 `--check`、`node --test test/product-demo.test.cjs` 和 `python docs/maintenance/evidence/check-images.py`。按文末的授权范围使用这些素材。
+
+## Record the video
+
+Use the Windows setup, builds and doctor check under [Capture instructions](#capture-instructions). Run the three commands above from a checkout containing the recording tools. Keep the application sources and package manifests clean. Replace the sample directory with the printed evidence path. The first command tests the checked-in player. The last one creates a fresh `video-*` folder after a successful capture.
+
+The opening shot comes from the merged window. Electron enumerates window thumbnails in memory and selects the native window ID. Only the test window is saved. Chromium then records the desktop app window. The editor omits local issue IDs, adjusts reading time and adds click indicators, captions and chapter labels. Review the footage and the 1440 × 1080, 10 fps export. Check all five jumps in both languages and look for private content. Copy only the six reviewed files. Keep raw frames, reports and profiles local. Update both build links and the provenance and blob records. Repeat the playback, unit and image checks above. See the license notes below.
+
 ## 重拍步骤
 
 Windows x64，Node.js 22.22.2，Electron 45.0.0。界面取自[主干 `afed1f80`](https://github.com/MonsterXia/scrcpy-plus/tree/afed1f803c13bd8040855e0abc93aa1d7f7ae067)。开发构建与 [1.0.5 正式版](../../releases/1.0.5.md)使用相同的版本号，正式版功能以发行说明为准。请从包含本目录和[展示夹具](../../../test/fixtures/product/index.cjs)的同一次检出运行。

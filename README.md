@@ -75,7 +75,7 @@ Windows x64 · master [`afed1f80`](https://github.com/MonsterXia/scrcpy-plus/tre
 
 </details>
 
-[Capture instructions and sources](docs/scrcpy-plus/showcase/README.md#capture-instructions)
+[Watch the 58-second demo](docs/scrcpy-plus/showcase/walkthrough.webm) · [Offline player, captions and chapter list](docs/scrcpy-plus/showcase/README.md#video) · [Capture instructions and sources](docs/scrcpy-plus/showcase/README.md#capture-instructions)
 
 ## Development prereleases
 
