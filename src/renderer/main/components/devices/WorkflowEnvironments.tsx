@@ -51,6 +51,7 @@ export const WorkflowEnvironments = observer(function WorkflowEnvironments({ sou
   const [chosen, setChosen] = useState<number | null>()
   const [assignment, setAssignment] = useState<ProjectDataset | null>()
   const names = variableNames(source.steps)
+  const privateNames = variableNames(source.steps.filter(step => step.action === 'open_link'))
   const [preview, setPreview] = useState<Preview>()
   const previous = profiles.find(profile => profile.id === choice)
   const groupIndex = chosen === null ? undefined :
@@ -81,7 +82,8 @@ export const WorkflowEnvironments = observer(function WorkflowEnvironments({ sou
       if (missing) return setError('data')
       if (dataset) {
         selected = parseDataset(dataset)
-        if (!datasetMatches(selected, names)) return setError('data')
+        if (!datasetMatches(selected, names) || privateNames.some(key => !selected?.sensitive.includes(key)))
+          return setError('data')
       }
     } catch {
       return setError('data')
@@ -215,7 +217,8 @@ export const WorkflowEnvironments = observer(function WorkflowEnvironments({ sou
             {missing && <p role="alert">{t('environmentDatasetMissing')}
               <button type="button" onClick={() => setAssignment(null)}>{t('datasetNone')}</button>
             </p>}
-            <EnvironmentDataset names={names} datasets={datasets} value={dataset}
+            {!!privateNames.length && <p>{t('flowLinkSecrets', { names: privateNames.join(', ') })}</p>}
+            <EnvironmentDataset names={names} temporary={privateNames} datasets={datasets} value={dataset}
               change={next => setAssignment(next ?? null)} />
           </div>}
         </form>

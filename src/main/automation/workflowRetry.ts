@@ -72,12 +72,12 @@ export class WorkflowRetry {
     // Compare the whole selection before leasing any device. Both project
     // preflight and queued workers must retain the same service-side snapshot.
     const checkGroup = async (context: AutomationContext) => {
-      if (!expectedGroup) return
+      if (!expectedGroup && !run.script.steps.some(step => step.action === 'open_link')) return
       const result = await call('devices.list', {}, context)
       const inventory = isRecord(result) ? result.devices : undefined
       for (const [i, device] of run.devices.entries()) {
         const binding = bindWorkflowTarget(inventory, device)
-        if (!binding || groupConnection(inventory, device) !== expectedGroup[i] ||
+        if (!binding || (expectedGroup && groupConnection(inventory, device) !== expectedGroup[i]) ||
             (selected.has(device) && variableTarget(inventory, device) !== selected.get(device)))
           throw new AutomationFault('NOT_FOUND', 'Group connection changed')
         bindings.set(device, binding)
@@ -124,8 +124,8 @@ export class WorkflowRetry {
       return async (operation, params, context) => {
         // The phone can reconnect after acquisition, including while a step
         // waits for a frame. Recheck the preview before sending each value.
-        const writing = operation.startsWith('input.') || operation === 'apps.start'
-        if (writing && (mapping || retryOf !== undefined || group || (expected && (!initial || operation === 'input.text'))))
+        const writing = operation.startsWith('input.') || operation === 'apps.start' || operation === 'apps.link'
+        if (writing && (mapping || retryOf !== undefined || group || (expected && (!initial || operation === 'input.text' || operation === 'apps.link'))))
           await confirm(context)
         const result = await dispatch(operation, params, context).catch(error => {
           // The queue, adapter discovery or the transport can still reject

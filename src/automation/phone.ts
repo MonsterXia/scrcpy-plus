@@ -7,7 +7,8 @@ import { captureCheckpoint } from './checkpointControls'
 import type { PhonePlatform } from '../common/automation/phone'
 import type { PhoneRole } from './clientIdentity'
 import type { Recording } from '../common/automation/recording'
-import { defaultWaitMs, type WorkflowStep } from '../common/automation/workflow'
+import { defaultWaitMs, type StepReport, type WorkflowStep } from '../common/automation/workflow'
+import { dispatchLink } from './workflowLink'
 import { mappedApp, mappedControl, type WorkflowProject } from '../common/automation/workflowProject'
 import { assertText, mappedControlId, pointerParams, recordedAction, StepFailure } from './phoneSteps'
 import type { PhoneParams, StepParams } from './phoneSteps'
@@ -25,6 +26,7 @@ export interface PhonePresentation {
 
 export type StepObserver = (lease: PhoneLease, context: AutomationContext) => Promise<void>
 interface StepOptions {
+  linkResult?: (link: NonNullable<StepReport['link']>) => void
   before?: StepObserver
   mark?: (phase: 'delayStart' | 'delayEnd' | 'actionStart') => void
   target?: WorkflowTarget
@@ -301,6 +303,10 @@ export class PhoneController {
         case 'key':
           p.key = step.key
           break
+        case 'open_link':
+          if (!options.linkResult) invalid('Links require a confirmed workflow')
+          await dispatchLink(step, appName(step), variables, lease, options.target?.link, this.call, c, options.linkResult)
+          return
         case 'open_app':
           p.name = appName(step)
           p.exactBundle = 'app' in step

@@ -45,6 +45,8 @@
 
 `phone_test` 和 `phone_replay` 可以在工具参数顶层传 `"requireAssertions": true`，[要求每台设备都执行断言](workflows.md#要求每台设备都执行断言)。若 `preflight` 中有 `missing-assertion`，本批设备都没有开始执行。请先复核对应平台和业务检查，再决定是否运行。
 
+两种工具都支持[平台起始链接](workflows.md#用应用链接启动场景)。`open_link` 需要 `launch` 权限。仅在用户核对设备、应用和链接并同意后，传 `linkConfirmed: true`，关闭 `image`。查询值只放在 `variables`，仅使用可交给客户端和测试设备的合成数据。分开核对 `link.receipt` 和 `link.state`。回执不明时请用户检查设备，不要再次调用。
+
 ## 核对最近的自动化操作
 
 在「设置 → AI 与自动化 → 最近的自动化操作」中点一项的「请求详情」。一次工具调用可能产生多项底层请求。按调用代号关联这些请求，按设备代号区分同名设备，按会话代号核对中途是否重连。

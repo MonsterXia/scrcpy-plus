@@ -5,6 +5,7 @@ import { t } from 'common/util'
 import type { ITarget } from 'common/types'
 import type { WorkflowResponse } from 'common/automation/desktopWorkflow'
 import type { WorkflowStep } from 'common/automation/workflow'
+import { mappedApp, type WorkflowProject } from 'common/automation/workflowProject'
 import { variableTarget } from 'common/automation/workflowRetry'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { WorkflowTap } from './WorkflowTap'
@@ -17,6 +18,7 @@ export interface TapReview {
   targets: ITarget[]
   name: (device: string) => string
   steps: WorkflowStep[]
+  projectAt?: (index: number) => WorkflowProject | undefined
   suggestions: WeakMap<WorkflowStep, { label: string; role: string }>
   change: (steps: WorkflowStep[]) => void
 }
@@ -40,43 +42,61 @@ function coordinateTaps({ steps, targets }: TapReview, devices: string[]) {
   })
 }
 
+function linkRisks({ steps, targets, projectAt, name }: TapReview, devices: string[]) {
+  return steps.flatMap((step, index) => {
+    if (step.action !== 'open_link') return []
+    const applicable = devices.flatMap(key => {
+      const platform = targets.find(d => d.key === key)?.platform
+      if (!platform || (step.platform && step.platform !== platform)) return []
+      const app = mappedApp(projectAt?.(index), step.app, platform)
+      return [name(key) + ' · ' + (app ?? step.app)]
+    })
+    return [{ index, summary: stepSummary(step), applicable }]
+  })
+}
+
 // Keep bindings and execution options with the original run/retry button.
 // A stale selection or draft must not inherit approval from the dialog.
 export const WorkflowRunButton = observer(function WorkflowRunButton({
   review, devices, retry, smoke, disabled, run, suite,
 }: Props) {
   const { active, targets, steps } = review
-  const scope = JSON.stringify(devices.map(key => variableTarget(targets, key)))
+  const links = linkRisks(review, devices)
+  const identities = devices.map(key => variableTarget(targets, key))
+  const scope = JSON.stringify([identities, links])
+  const blocked = disabled || (!!links.length && (!!smoke || identities.includes(undefined)))
   const [pending, setPending] = useState<{ scope: string; steps: WorkflowStep[] }>()
   const close = () => setPending(undefined)
-  const current = pending && !disabled && active && pending.scope === scope && pending.steps === steps
+  const current = pending && !blocked && active && pending.scope === scope && pending.steps === steps
   useEffect(() => {
     if (pending && !current) setPending(undefined)
   }, [pending, current])
   // A refresh can temporarily empty the live inventory. Determine applicable
   // taps from the frozen deployment, keeping the live scope for invalidation.
   const taps = coordinateTaps(smoke ? { ...review, targets: smoke } : review, devices)
+  const needsReview = !!(taps.length || links.length)
   return (
     <>
       <button type="button" data-action={suite ? 'suite-run' : smoke ? 'deploy-smoke' : retry ? 'flow-retry' : 'flow-run'}
-        className={retry || smoke ? undefined : Style.primary} disabled={disabled}
+        className={retry || smoke ? undefined : Style.primary} disabled={blocked}
         data-tone={smoke || suite ? 'primary' : undefined}
-        aria-haspopup={taps.length ? 'dialog' : undefined}
-        onClick={() => taps.length ? setPending({ scope, steps }) : run()}>
+        aria-haspopup={needsReview ? 'dialog' : undefined}
+        onClick={() => needsReview ? setPending({ scope, steps }) : run()}>
         {!retry && !smoke && !suite && <span className="icon-play" aria-hidden="true" />}
         {suite ? t('suiteRun') : smoke ? t('smokeConfirm', { count: devices.length }) :
           retry ? t('flowRetrySelected', { count: devices.length }) : t('flowRun')}
       </button>
-      {current && <TapRisks review={review} devices={devices} taps={taps} close={close}
+      {current && <RunRisks review={review} devices={devices} taps={taps} links={links} close={close}
         proceed={() => { close(); run() }} />}
     </>
   )
 })
 
-const TapRisks = observer(function TapRisks({ review, devices, taps, close, proceed }: {
+const RunRisks = observer(function RunRisks({ review, devices, taps, links, close, proceed }: {
   review: TapReview
   devices: string[]
   taps: ReturnType<typeof coordinateTaps>
+  links: ReturnType<typeof linkRisks>
   close: () => void
   proceed: () => void
 }) {
@@ -84,6 +104,7 @@ const TapRisks = observer(function TapRisks({ review, devices, taps, close, proc
   const [editing, setEditing] = useState<number>()
   const [orientations, setOrientations] = useState<WorkflowResponse['orientations']>()
   useEffect(() => {
+    if (!taps.length) return
     let current = true
     void main.phoneWorkflow({ command: 'tap-orientations', devices })
       .then(result => { if (current) setOrientations(result.orientations ?? []) })
@@ -100,10 +121,10 @@ const TapRisks = observer(function TapRisks({ review, devices, taps, close, proc
       }} />
   )
   return (
-    <Dialog title={t('flowRiskTitle')} onDismiss={close} footer={
+    <Dialog title={t(links.length ? 'flowLinkRiskTitle' : 'flowRiskTitle')} onDismiss={close} footer={
       <DialogFooter>
-        <button type="button" data-action="flow-risk-run" disabled={!orientations} onClick={proceed}>
-          {t('flowRiskRun')}
+        <button type="button" data-action="flow-risk-run" disabled={!!taps.length && !orientations} onClick={proceed}>
+          {t(links.length ? 'flowLinkRiskRun' : 'flowRiskRun')}
         </button>
         <button type="button" data-action="flow-risk-cancel" data-confirm-cancel="" onClick={close}>
           {t('cancel')}
@@ -111,7 +132,17 @@ const TapRisks = observer(function TapRisks({ review, devices, taps, close, proc
       </DialogFooter>
     }>
       <div className={Style.tapRisks}>
-        <p>{t('flowPointRisk')} {t('flowRiskHint')}</p>
+        {!!links.length && <>
+          <p>{t('flowLinkRiskHint')}</p>
+          <p>{t('flowLinkPrivacy')}</p>
+          {links.map(({ index, summary, applicable }) => (
+            <section key={index} className={Style.suggestion} data-link-risk={index + 1}>
+              <strong>{index + 1} · {summary}</strong>
+              {applicable.length ? applicable.map((line, i) => <div key={i}>{line}</div>) : <p>{t('flowNotApplicable')}</p>}
+            </section>
+          ))}
+        </>}
+        {!!taps.length && <p>{t('flowPointRisk')} {t('flowRiskHint')}</p>}
         {taps.map(({ step, index, applicable }) => {
           const suggestion = suggestions.get(step)
           const orientation = (key: string) => orientations?.[devices.indexOf(key)]

@@ -11,7 +11,7 @@ import { variableTarget } from 'common/automation/workflowRetry'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { WorkflowSuiteEditor, type PreparedSuite } from './WorkflowSuiteEditor'
 import { runWorkflowSuite, type SuiteCase, type SuiteResult } from './runWorkflowSuite'
-import { useWorkflowBindings, WorkflowVariables } from './WorkflowVariables'
+import { LinkVariables, useWorkflowBindings, WorkflowVariables } from './WorkflowVariables'
 import { stepSummary } from './WorkflowSteps'
 import { WorkflowRunButton, type TapReview } from './WorkflowRunButton'
 import { ProjectIssues } from './WorkflowProject'
@@ -60,7 +60,7 @@ const Results = observer(function Results({ rows, plan, finished }: {
         {report?.results.map(row => <details key={row.device}>
           <summary>{name(row.device)} · {verdictLabel(workflowVerdict(row, plan.cases[i].script.steps))}</summary>
           {row.steps.map(step => <p key={step.index}>
-            {step.index}. {labels[step.action]} · {step.ok ? t('flowExecuted') : reason(step)}
+            {step.index}. {labels[step.action]} · {step.ok && !step.link ? t('flowExecuted') : reason(step)}
           </p>)}
           {row.cleanupFailed && <p role="alert">{t('flowCleanup')}</p>}
         </details>)}
@@ -89,12 +89,14 @@ const SuiteRun = observer(function SuiteRun({
   const [stopOnFailure, setStop] = useState(true)
   const controller = useRef<AbortController | undefined>(undefined)
   const steps = useMemo(() => selected.flatMap(entry => entry.script.steps), [selected])
+  const projects = selected.flatMap(entry => entry.script.steps.map(() => entry.script.project))
   const names = variableNames(steps)
   const bindings = useWorkflowBindings(targets, devices, names)
   const identities = devices.map(key => variableTarget(targets, key))
   const scope = JSON.stringify([identities, groupConnections])
   const participants = devices.flatMap(key => targets.filter(target => target.key === key))
-  const review: TapReview = { active, targets, name, steps, readOnly: true, suggestions: new WeakMap(), change: () => {} }
+  const review: TapReview = { active, targets, name, steps, projectAt: index => projects[index],
+    readOnly: true, suggestions: new WeakMap(), change: () => {} }
   const stale = plan && scope !== plan.scope
   const issues = selected.map(({ script }) => participants.flatMap(target =>
     workflowRequirements(script, target.key, target.platform, requireAssertions)))
@@ -118,7 +120,10 @@ const SuiteRun = observer(function SuiteRun({
       await runWorkflowSuite({
         cases: plan.cases, suiteId: suite.id, devices, variableTargets: plan.identities, groupConnections,
         bindings: bindings.data, parallelism, requireAssertions, stopOnFailure, signal: abort.signal,
-        request: command => main.phoneWorkflow(command), onChange: setResults,
+        request: command => main.phoneWorkflow(command.command === 'run' &&
+          command.script.steps.some(step => step.action === 'open_link')
+          ? { ...command, linkConfirmed: true } : command),
+        onChange: setResults,
       })
     } finally {
       controller.current = undefined
@@ -163,7 +168,9 @@ const SuiteRun = observer(function SuiteRun({
                 onChange={event => setStop(event.currentTarget.checked)} />
               {t('suiteStop')}
             </label>
-            {!!names.length && <WorkflowVariables kind="run" bindings={bindings} name={name} />}
+            {!!names.length && <LinkVariables.Provider value={variableNames(steps.filter(step => step.action === 'open_link'))}>
+              <WorkflowVariables kind="run" bindings={bindings} name={name} />
+            </LinkVariables.Provider>}
           </>}
           {plan && <>
             {stale && <p role="alert">{t('flowGroupChanged')}</p>}

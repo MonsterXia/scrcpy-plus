@@ -407,11 +407,15 @@ export class DesktopWorkflow {
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'suite', 'variables', 'variableRows', 'variableTargets', 'requireAssertions',
+          fields(value, 'devices', 'script', 'suite', 'variables', 'variableRows', 'variableTargets', 'requireAssertions', 'linkConfirmed',
             'parallelism', 'captureFailures', 'checkpoint', 'checkpoints', 'retryOf', 'groupConnections', 'performance', 'deploymentId', 'pageMap')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status || this.comparison.busy) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
+          const links = run.script.steps.some(step => step.action === 'open_link')
+          if (links && value.linkConfirmed !== true) throw new AutomationFault('UNAUTHORIZED', 'Confirm app links before running')
+          if (links && (!Array.isArray(value.variableTargets) || value.captureFailures || value.checkpoints !== undefined ||
+              value.checkpoint !== undefined || value.pageMap !== undefined || value.deploymentId !== undefined)) invalid()
           if (value.suite !== undefined && (value.retryOf !== undefined || value.deploymentId !== undefined)) invalid()
           const suite = value.suite === undefined ? undefined : suiteRun(this.deps.store, value.suite, run.script)
           const grant = pageGrant(value.pageMap, run.devices)
@@ -449,7 +453,7 @@ export class DesktopWorkflow {
           this.running = { status, abort, suiteToken: suite?.token }
           try {
             if (!(await this.deps.ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
-            if (value.groupConnections !== undefined) {
+            if (value.groupConnections !== undefined || links) {
               await attempt.checkGroup({
                 ...createPhoneIdentity('workflow'), signal: abort.signal, deadline: Date.now() + 15000,
               })
@@ -471,6 +475,7 @@ export class DesktopWorkflow {
               failureImages,
               missingImages,
               onFailure: (index, start, end) => {
+                if (links) return
                 const target = attempt.logTargets.get(run.devices[index])
                 if (target && start <= end) scopes.set(index, { target, start, end })
               },
@@ -496,15 +501,15 @@ export class DesktopWorkflow {
               ...(indices.length && { checkpoints: indices }),
               rows: report.results.map(row => timings.get(row.device) ?? null),
             }
-            if (rewind === this.rewind) rewind.finish(report, timing, attempt.rewindConnections)
+            if (rewind === this.rewind && !links) rewind.finish(report, timing, attempt.rewindConnections)
             const runInfo = {
               ...attempt.finish(report, abort.signal.aborted),
               ...(run.script.reproduction && { issueId: run.script.reproduction.issueId }),
               ...(failureImages && { missingImages }),
             }
             output.capture(report, run.script.steps, runInfo, failureImages,
-              this.deps.logs && { scopes, source: this.deps.logs, project: run.script.project,
-                bindings: { timing, targets: attempt.logTargets } },
+              !links && this.deps.logs ? { scopes, source: this.deps.logs, project: run.script.project,
+                bindings: { timing, targets: attempt.logTargets } } : undefined,
               analysisScope(run, attempt.platforms))
             if (!attempt.smoke && !abort.signal.aborted) {
               const rows = this.repairs.capture(run, report, runInfo, missingTargets)

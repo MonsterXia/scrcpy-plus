@@ -7,6 +7,7 @@ import Style from './EnvironmentDataset.module.scss'
 
 interface Props {
   names: string[]
+  temporary?: string[]
   datasets: ProjectDataset[]
   value?: ProjectDataset
   change: (dataset?: ProjectDataset) => void
@@ -20,7 +21,7 @@ function newRow(rows: Row[]): Row {
   return { name: t('flowRowNumber', { number }), values: {} }
 }
 
-export const EnvironmentDataset = observer(function EnvironmentDataset({ names, datasets, value, change }: Props) {
+export const EnvironmentDataset = observer(function EnvironmentDataset({ names, temporary = [], datasets, value, change }: Props) {
   const saved = datasets.find(item => item.id === value?.id)
   const draft = saved ? undefined : value
   const choose = (id: string) => change(id === 'new'
@@ -59,7 +60,8 @@ export const EnvironmentDataset = observer(function EnvironmentDataset({ names, 
         <p>{t('datasetColumns', { names: Object.keys(saved.rows[0].values).join(', ') || '—' })}</p>
         <p>{t('datasetSecrets', { names: saved.sensitive.join(', ') || '—' })}</p>
         <p>{t('datasetRows', { names: saved.rows.map(row => row.name).join(', ') })}</p>
-        {!datasetMatches(saved, names) && <p role="alert" data-flow="dataset-mismatch">{t('datasetMismatch')}</p>}
+        {(!datasetMatches(saved, names) || temporary.some(key => !saved.sensitive.includes(key))) &&
+          <p role="alert" data-flow="dataset-mismatch">{t('datasetMismatch')}</p>}
       </div>}
       {draft && <>
         <label>
@@ -73,7 +75,7 @@ export const EnvironmentDataset = observer(function EnvironmentDataset({ names, 
           <div className={Style.columns}>
             {names.map(key => <label key={key}>
               <input type="checkbox" data-dataset-sensitive={key} checked={draft.sensitive.includes(key)}
-                onChange={event => markSensitive(key, event.currentTarget.checked)} />
+                disabled={temporary.includes(key)} onChange={event => markSensitive(key, event.currentTarget.checked)} />
               {key}
             </label>)}
           </div>

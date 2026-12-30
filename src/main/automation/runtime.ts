@@ -22,6 +22,7 @@ import { captureMergedWindow } from './mergedCapture'
 import { currentMirrorLayout, focusWorkspaceMirror, setWorkspaceLayout } from '../window/main'
 import type { MirrorLayout } from '../../common/types'
 import { registerSessionOperations } from './sessionOperations'
+import { registerWorkflowLinks } from './workflowLinks'
 import { ipcMain } from 'electron'
 import { AutomationController } from './controller'
 import { AutomationFault, checkContext } from '../../common/automation/protocol'
@@ -93,6 +94,7 @@ export function createAutomationRuntime(instanceId: string, version: string) {
   const service = createAutomationService({ instanceId,version,discover:getDevices,
     running: key => controller.sessions.list().some(session => session.deviceKey === key && session.state === 'running') })
   registerSessionOperations(service, controller)
+  registerWorkflowLinks(service, controller, getDevices, getCurrentDevice)
   service.register('mirrors.capture', (_params, context) => captureMergedWindow(getMergedMirrorWindow, context))
   service.register('mirrors.layout', async () => ({ layout: currentMirrorLayout() }))
   service.register('mirrors.arrange', async params => {

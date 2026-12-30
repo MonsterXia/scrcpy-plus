@@ -57,16 +57,23 @@ export function parseReproduction(value: unknown, limit: number): Reproduction {
 // device rows, captured frames, log text or failure messages to build a file.
 export function reproductionScript(source: Workflow, selection: Reproduction): Workflow {
   const names = new Map<string, string>()
+  const rename = (key: string) => {
+    const variable = names.get(key) ?? 'input' + (names.size + 1)
+    names.set(key, variable)
+    return variable
+  }
   const apps = new Set<string>()
   const controls = new Set<string>()
   const steps = selection.indices.map(index => {
     const step = source.steps[index - 1]
     if ('app' in step) apps.add(step.app)
     if ('control' in step) controls.add(step.control)
-    if (step.action !== 'type') return step
-    const variable = names.get(step.variable) ?? 'input' + (names.size + 1)
-    names.set(step.variable, variable)
-    return { ...step, variable }
+    // Share the renaming map so a link placeholder cannot accidentally
+    // alias the next typed value in a portable reproduction.
+    if (step.action === 'open_link')
+      return { ...step, url: step.url.replace(/\{(\w+)\}/g, (_, name: string) => '{' + rename(name) + '}') }
+    if (step.action === 'type') return { ...step, variable: rename(step.variable) }
+    return step
   })
   const mappings = Object.entries(source.project?.apps ?? {}).filter(([key]) => apps.has(key))
   const selectors = Object.entries(source.project?.controls ?? {}).filter(([key]) => controls.has(key))

@@ -33,7 +33,7 @@ function help(operation?: string) {
 function parseArgs(argv: string[]) {
   const flags: Record<string, string | boolean> = Object.create(null), appArgs: string[] = [], words: string[] = []
   const devices: string[] = []
-  const booleans = new Set(['require-visual','require-assertions','variables-stdin','json','help','overwrite','text-stdin','command-stdin', ...Object.values(operations).flatMap(op => Object.entries(op.parameters).filter(([,rule]) => rule.type === 'boolean').map(([key]) => key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())))])
+  const booleans = new Set(['require-visual','require-assertions','allow-links','variables-stdin','json','help','overwrite','text-stdin','command-stdin', ...Object.values(operations).flatMap(op => Object.entries(op.parameters).filter(([,rule]) => rule.type === 'boolean').map(([key]) => key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())))])
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (!arg.startsWith('--')) { words.push(arg); continue }
@@ -69,6 +69,7 @@ function parseArgs(argv: string[]) {
       allowed.add('variables-stdin')
       allowed.add('junit')
       allowed.add('require-assertions')
+      allowed.add('allow-links')
       for (const key of visualFlags) allowed.add(key)
     }
   }
@@ -100,6 +101,7 @@ function parseArgs(argv: string[]) {
     devices, file: String(flags.file ?? ''), bindings: flags['variables-stdin'] === true,
     junit: typeof flags.junit === 'string' ? flags.junit : undefined,
     requireAssertions: flags['require-assertions'] === true,
+    allowLinks: flags['allow-links'] === true,
     visual: visualArgs(flags),
     parallelism: flags.parallelism === undefined ? undefined : Number(flags.parallelism),
   } : undefined

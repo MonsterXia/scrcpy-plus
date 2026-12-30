@@ -70,6 +70,7 @@ function changeTerms(summary: string) {
 function target(step: WorkflowStep): [RegressionMatch['source'], string] | undefined {
   switch (step.action) {
     case 'open_app':
+    case 'open_link':
     case 'assert_app':
       return ['app', 'app' in step ? step.app : step.name]
     case 'tap':

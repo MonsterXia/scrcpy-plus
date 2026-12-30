@@ -38,6 +38,8 @@ Scrcpy Plus 支持在应用内使用 Apple ID 签名安装 WDA，并在应用运
 
 **本分支支持多设备自动化。** 打开「多端投屏 → 自动化」，录制一台设备的操作，添加断言后可在多台设备上并行回放。在 MCP 设置中选择「多设备自动化」，即可让助手运行同一份脚本。安装版也内置了[命令行运行入口与使用说明](docs/scrcpy-plus/automation/workflows.md)。
 
+可用[工作流起始链接](docs/scrcpy-plus/automation/workflows.md#用应用链接启动场景)为各平台选择目标应用和链接，运行时填写查询值，确认后分别核对派发回执和落地页。
+
 自动化功能提供共享本地服务、独立 Node CLI 与 [MCP stdio](docs/scrcpy-plus/automation/mcp.md)，支持会话、截图、输入、投屏窗口布局、Android 与 Harmony 工作区工具，以及 USB iOS 概览。参见[使用指南](docs/scrcpy-plus/automation/README.md)与 [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md)。Windows 安装和升级在托管运行器上验收，真机测试只在 macOS 上执行。
 
 ## 开发预发布

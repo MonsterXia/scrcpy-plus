@@ -24,6 +24,8 @@ export function simulate(inventory: ITarget[], audit: {
   const mapping = process.env.PLUS_VERIFY_SCENE === 'page-map'
   const environments = process.env.PLUS_VERIFY_SCENE === 'project-environments'
   const dataset = process.env.PLUS_VERIFY_SCENE === 'environment-data'
+  const links = process.env.PLUS_VERIFY_SCENE === 'workflow-links'
+  let iphoneLinks = 0
   if (dataset) Object.assign(globalThis, { datasetInventory: inventory })
   const typed = new Set<string>()
   const foreground = new Map<string, string>()
@@ -33,10 +35,12 @@ export function simulate(inventory: ITarget[], audit: {
   const enabled = new Set(['sessions.start', 'layout.dump', 'screen.capture', 'apps.top', 'input.tap', 'input.text'])
   if (mapping) enabled.add('input.key')
   if (environments) enabled.add('apps.list').add('apps.info').add('apps.start')
+  if (links) enabled.add('apps.link-check').add('apps.link')
   for (const device of devices) {
     device.connectionId = device.key.slice(device.key.indexOf(':') + 1)
     if (device.platform === 'android') device.androidAttachment = 1
     if ((timeline || dataset) && device.platform === 'ios') device.connectionGeneration = 1
+    if (links && device.platform !== 'android') device.connectionGeneration = device.platform === 'ios' ? 2 : 3
   }
   let logTime = 0
   let appTime = 0
@@ -239,6 +243,27 @@ export function simulate(inventory: ITarget[], audit: {
       const { key, platform } = device
       const translated = translatedDevices.has(key)
       audit.commands.push(op === 'apps.start' ? [op, key, String(params.bundle)] : [op, key])
+      if (links && (op === 'apps.link-check' || op === 'apps.link')) {
+        const bundle = 'org.example.reader'
+        const connectionGeneration = platform === 'android' ? device.androidAttachment : device.connectionGeneration
+        const androidUserId = platform === 'android' ? '10' : undefined
+        if (params.device !== key || params.platform !== platform || params.bundle !== bundle)
+          throw Error('Unexpected link target')
+        if (op === 'apps.link-check') {
+          if (params.web !== false || 'url' in params || 'marker' in params) throw Error('Unexpected link preflight')
+          return { available: true, connectionGeneration, ...(androidUserId && { androidUserId }) }
+        }
+        // Check the encoded runtime value at the boundary, never in the audit trail.
+        if (params.connectionGeneration !== connectionGeneration || params.androidUserId !== androidUserId ||
+            params.url !== 'notes://reader/open?token=fixture661%26extra%3D1' || params.marker !== 'Ready')
+          throw Error('Unexpected link request')
+        if (platform === 'ios') {
+          iphoneLinks++
+          if (iphoneLinks === 2) return { receipt: 'accepted', state: 'wrongApp', foreground: 'org.example.other' }
+          if (iphoneLinks === 3) return { receipt: 'unknown', state: 'unavailable' }
+        }
+        return { receipt: 'accepted', state: 'matched', foreground: bundle }
+      }
       if (environments) {
         const bundles = ['dev', 'test'].map(stage => `com.demo.${stage}.${platform}`)
         const top = foreground.get(key)
@@ -270,6 +295,7 @@ export function simulate(inventory: ITarget[], audit: {
       }
       switch (op) {
         case 'sessions.start':
+          if (links && platform === 'ios' && params.existingOnly !== true) throw Error('Expected existing WDA session')
           if (mapping) {
             route = 0
             inspectedHome = false

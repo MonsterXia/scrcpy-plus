@@ -39,7 +39,7 @@ import { WorkflowSuiteDialog } from './WorkflowSuiteDialog'
 import { WorkflowGroupView } from './WorkflowGroupView'
 import { useWorkflowGroup } from './useWorkflowGroup'
 import { WorkflowJson } from './WorkflowJson'
-import { useWorkflowBindings, WorkflowVariables, type WorkflowBindings, type DatasetAssignment } from './WorkflowVariables'
+import { LinkVariables, useWorkflowBindings, WorkflowVariables, type WorkflowBindings, type DatasetAssignment } from './WorkflowVariables'
 import { WorkflowResults } from './WorkflowResults'
 import { WorkflowPerformance } from './WorkflowPerformance'
 import { RunTimeline } from './RunTimeline'
@@ -98,6 +98,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     if (!active || log !== availableLog) setLog(undefined)
   }, [active, availableLog, log])
   const { steps } = script
+  const links = steps.filter(step => step.action === 'open_link')
+  const hasLinks = !!links.length
+  const privateNames = variableNames(links)
   // Keep suggestions outside the script. Object identity follows reordering
   // and undo but cannot transfer to an imported or replaced step.
   const suggestions = useRef(new WeakMap<WorkflowStep, { label: string; role: string }>())
@@ -108,6 +111,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const [undo, setUndo] = useState<{ script: Workflow; assertions: RecordedAssertion[]; restoreGroup?: { id?: string } }>()
   const [panel, setPanel] = useState<'json' | 'library' | 'example' | 'project' | 'drafts'>()
   const [initialControl, setInitialControl] = useState<string>()
+  const [initialLinks, setInitialLinks] = useState(false)
   const [parallelism, setParallelism] = useState(maxParallel)
   const [requireAssertions, setRequireAssertions] = useState(false)
   const [recording, setRecording] = useState<RecordingStatus>()
@@ -325,11 +329,21 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   async function run(selected: string[], data: WorkflowBindings, retryOf?: number, deploymentId?: string) {
     if (busy || editing || !selected.length || !steps.length) return
     const smoke = !!deploymentId || (retryOf !== undefined && !!report?.results[0]?.smoke)
-    const pageMap = pages.take('workflow', smoke ? [] : selected)
+    if (hasLinks) {
+      const identities = selected.map(key => variableTarget(targets, key))
+      if (smoke || !identities.every(id => id !== undefined) ||
+          (data.variableTargets && identities.some((id, index) => data.variableTargets?.[index] !== id))) {
+        setError('unavailable')
+        return
+      }
+      data = { ...data, variableTargets: identities }
+    }
+    const collect = !smoke && !hasLinks
+    const pageMap = pages.take('workflow', collect ? selected : [])
     reset()
     clearResults()
-    captureRequested.current = !smoke && captureFailures
-    keepCheckpoint.current = !smoke && checkpoints.length > 0
+    captureRequested.current = collect && captureFailures
+    keepCheckpoint.current = collect && checkpoints.length > 0
     const participants = targets.filter(t => selected.includes(t.key)).map(({ key, platform }) =>
       ({ key, platform, name: name(key) }))
     setRunNames(new Map(deploymentId && deployment
@@ -343,8 +357,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       progress: selected.map((device) => ({ device, completed: 0 })),
     })
     bindings.clear()
-    const stopReceiving = receiveDuringRun(!smoke && log === availableLog ? log : undefined, selected)
-    keepTimelines.current = !smoke
+    const stopReceiving = receiveDuringRun(collect && log === availableLog ? log : undefined, selected)
+    keepTimelines.current = collect
     const performance = sampling.filter(item => selected.includes(item.device) && ready.some(device =>
       device.key === item.device && device.platform === 'android' && !device.ambiguousIdentity &&
       !device.transientIdentity && device.androidAttachment === item.attachment))
@@ -361,9 +375,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         ...data,
         parallelism,
         requireAssertions,
-        captureFailures: !smoke && captureFailures,
-        ...(!smoke && performance.length && { performance }),
-        ...(!smoke && checkpoints.length > 0 &&
+        ...(hasLinks ? { linkConfirmed: true } : { captureFailures: collect && captureFailures }),
+        ...(collect && performance.length && { performance }),
+        ...(collect && checkpoints.length > 0 &&
           (checkpoints.length === 1 ? { checkpoint: checkpoints[0] } : { checkpoints })),
       })
       if (result.error === 'NOT_FOUND' && group.connections && retryOf === undefined) {
@@ -464,7 +478,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   )
   const canRun = !busy && !editing && steps.length > 0 && !!devices.length && bindings.ready && !missing.length
   const runName = (key: string) => runNames.get(key) ?? key
-  const tapReview = { active, targets, steps, change, suggestions: suggestions.current, name, readOnly: !!selection }
+  const tapReview = { active, targets, steps, change, suggestions: suggestions.current, name, readOnly: !!selection,
+    projectAt: () => script.project }
 
   return (
     <div className={Style.panel} data-automation>
@@ -519,7 +534,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             </button>
             </>
           )}
-          {active && <PageMapButton pages={pages} targets={ready.filter(target => devices.includes(target.key))}
+          {active && !hasLinks && <PageMapButton pages={pages} targets={ready.filter(target => devices.includes(target.key))}
             name={name} script={script} disabled={busy || editing} />}
           <button type="button" data-action="flow-history" aria-haspopup="dialog" disabled={busy}
             onClick={() => setShowHistory(true)}>
@@ -556,7 +571,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               {t('flowStart')}
             </button>
           )}
-          {active && <WorkflowPerformancePicker targets={ready.filter(target => devices.includes(target.key))}
+          {active && !hasLinks && <WorkflowPerformancePicker targets={ready.filter(target => devices.includes(target.key))}
             name={name} disabled={busy} selected={sampling} onChange={setSampling} />}
         </div>
         {!!keys.length && (
@@ -717,6 +732,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             aria-pressed={panel === 'project'}
             onClick={() => {
               setInitialControl(undefined)
+              setInitialLinks(false)
               setPanel(panel === 'project' ? undefined : 'project')
             }}
           >
@@ -759,13 +775,20 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           <p data-flow="unverified">{t('flowNoAssertions')}</p>
         )}
         {panel === 'project' ? (
-          <ProjectEditor script={script} initialControl={initialControl} change={replace} close={() => setPanel(undefined)} />
+          <ProjectEditor script={script} initialControl={initialControl} initialLinks={initialLinks}
+            change={replace} close={() => setPanel(undefined)} />
         ) : panel === 'json' ? (
           <WorkflowJson active={active} script={script} change={replace} imported={load} close={() => setPanel(undefined)} />
         ) : (
           <WorkflowSteps steps={steps} controls={Object.keys(script.project?.controls ?? {})}
             change={change} suggestions={suggestions.current}
+            editLinks={() => {
+              setInitialLinks(true)
+              setInitialControl(undefined)
+              setPanel('project')
+            }}
             editControl={control => {
+              setInitialLinks(false)
               setInitialControl(control)
               setPanel('project')
             }} />
@@ -773,10 +796,13 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       </fieldset>
       {active && !editing && !!names.length && !running && (
         <fieldset disabled={busy} className={Style.editor}>
-          <WorkflowVariables kind="run" bindings={bindings} name={name} />
+          <LinkVariables.Provider value={privateNames}>
+            <WorkflowVariables kind="run" bindings={bindings} name={name} />
+          </LinkVariables.Provider>
         </fieldset>
       )}
       <div ref={runArea} className={Style.execution}>
+        {hasLinks && !editing && <p data-flow="link-privacy">{t('flowLinkPrivacy')}</p>}
         {!busy && !editing && <ControlPreview script={script} name={name}
           targets={ready.filter(target => devices.includes(target.key))} />}
         {!busy && !editing && !!missing.length && <ProjectIssues issues={missing} name={name} environment={!!selection} />}
@@ -797,9 +823,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               ))}
             </select>
           </label>
-          {active && !running && !!steps.length && <CheckpointPicker steps={steps} selected={checkpoints}
+          {active && !running && !hasLinks && !!steps.length && <CheckpointPicker steps={steps} selected={checkpoints}
             disabled={busy || editing} change={setCheckpoints} />}
-          {!running && steps.some(isAssertion) && (
+          {!running && !hasLinks && steps.some(isAssertion) && (
             <label className={Style.capture}>
               <input
                 type="checkbox"
@@ -811,7 +837,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               {t('flowCaptureFailure')}
             </label>
           )}
-          {!running && !!steps.length && availableLog && (
+          {!running && !hasLinks && !!steps.length && availableLog && (
             <label className={Style.capture}>
               <input
                 type="checkbox"
@@ -879,15 +905,17 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             />
             {!!timelines.length && <WorkflowPerformance timelines={timelines} steps={steps} name={runName} />}
             {active && runInfo && !report.passed && (
-              <RetryFailures
-                report={report}
-                review={tapReview}
-                runInfo={runInfo}
-                targets={targets}
-                name={runName}
-                names={names}
-                retry={(selected, data) => void run(selected, data, runInfo.id)}
-              />
+              <LinkVariables.Provider value={privateNames}>
+                <RetryFailures
+                  report={report}
+                  review={tapReview}
+                  runInfo={runInfo}
+                  targets={targets}
+                  name={runName}
+                  names={names}
+                  retry={(selected, data) => void run(selected, data, runInfo.id)}
+                />
+              </LinkVariables.Provider>
             )}
           </>
         )}

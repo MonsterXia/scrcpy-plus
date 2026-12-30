@@ -6,6 +6,8 @@ import { appliesTo } from './phone'
 import { isRecord } from './protocol'
 
 export function smokeMatches(script: Workflow, app: string, row: DeploymentRow) {
+  // The automatic post-install smoke check has no link confirmation.
+  if (script.steps.some(step => step.action === 'open_link')) return false
   if (!script.steps.length || !row.expected || mappedApp(script.project, app, row.platform) !== row.expected) return false
   return script.steps.every(step => {
     if (!appliesTo(step, row.platform) || (step.action !== 'open_app' && step.action !== 'assert_app')) return true
