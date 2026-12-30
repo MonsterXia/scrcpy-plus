@@ -16,6 +16,8 @@
 | [macOS 13 及以上 · Apple Silicon DMG](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/Scrcpy-Plus-1.0.5-mac-arm64.dmg) | 将应用拖入「应用程序」目录。应用与 DMG 均已通过 Developer ID 签名和公证。ZIP 用于应用内更新。 |
 | [独立 CLI/MCP · TGZ](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/scrcpy-plus-cli-1.0.5.tgz) | 需要 Node.js 22.12 或更高版本，以及同机运行的匹配桌面应用。 |
 
+**[中文使用手册](docs/scrcpy-plus/user-guide.zh-CN.md)** 对应主干 `afed1f80`，适用于 Windows x64 和运行 macOS 13 及以上系统的 Apple 芯片 Mac。1.0.5 稳定版可通过 USB 投屏，Android 和鸿蒙需允许调试，iPhone 需信任电脑并运行已签名的 WebDriverAgent。首次引导、订单页演示、测试项目和 AI 助手请使用手册对应的源码构建。
+
 使用 1.0.5-dev.7 时，可在应用菜单中选择「检查更新」升级。只需稳定版时，关闭「接收预发布更新」即可。使用 dev.6 或更早版本时，请手动安装 1.0.5。Intel Mac 安装包仅在[历史发行](https://github.com/MonsterXia/scrcpy-plus/releases)中保留。
 
 Scrcpy Plus 作为本项目的正式延续，仓库已迁移至 `MonsterXia/scrcpy-plus`，检查更新与问题反馈使用新地址。已有 Harmony 用户请手动安装 Plus，不提供自动配置迁移；已有 Plus 的配置与应用标识保持不变。保留全部发行历史，下方继承的鸿蒙文档描述历史版本。详见[迁移记录](docs/maintenance/scrcpy-plus-rename.md)。
@@ -239,7 +241,8 @@ Echo 和其他第三方材料保留各自条款。[桌面包元数据](package.j
 
 本地包保留以下上游项目的来源和署名信息，包括 [hdckit](https://github.com/liriliri/hdckit)（HDC 客户端）、[Luna](https://github.com/liriliri/luna)（UI 组件）和 [Licia](https://github.com/liriliri/licia)（工具库）。
 
-- [Scrcpy Plus 1.0.5 安装与升级](docs/releases/1.0.5.md) · [Scrcpy Harmony 1.0.4 用户指南](docs/user-guide.md)
+- [Scrcpy Plus 中文使用手册](docs/scrcpy-plus/user-guide.zh-CN.md) · [1.0.5 安装与升级](docs/releases/1.0.5.md)
+- 历史指南涵盖[早期 1.0.5 工作台](docs/user-guide-1.0.5.md)和 [Scrcpy Harmony 1.0.4](docs/user-guide.md)
 - [构建指南](docs/build-guide.md)：从干净检出准备依赖，在 Windows/macOS 构建与启动 Electron。
 - [仓库结构指南](docs/repository-guide.md)：源码布局、生成产物与本地构建流程。
 - [本地依赖维护](vendor/README.md)：修改本地包、保留来源与更新上游快照。
