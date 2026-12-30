@@ -156,7 +156,7 @@ test('every modified or added server file identifies the change at the top and i
   const modified = ['build_without_gradle.sh', ...[
     'Server', 'audio/AudioDirectCapture', 'control/Controller', 'device/DesktopConnection', 'video/CameraCapture', 'video/SurfaceEncoder',
   ].map(name => base + name + '.java')]
-  const added = [base + 'WorkspaceApps.java', base + 'control/FingerTouch.java']
+  const added = [base + 'WorkspaceApps.java', base + 'WorkspaceSelection.java', base + 'control/FingerTouch.java']
   const changed = [...modified, ...added].sort()
   const patch = {
     before: Object.fromEntries(modified.map(name => [name, 'old'])),

@@ -3,6 +3,7 @@ import { AutomationFault, invalid, isRecord } from '../../common/automation/prot
 import { parseEnvironment } from '../../common/automation/projectEnvironment'
 import { parseDataset } from '../../common/automation/projectDataset'
 import type { LibraryStore } from './workflowLibrary'
+import { workflowSuites } from './workflowSuites'
 
 const maxItems = 30
 
@@ -41,6 +42,8 @@ export function projectEnvironments(store: LibraryStore, request: Record<string,
     }
     // Keep missing references visible for rebinding, but never save one.
     if (next.datasetId && !datasets.some(item => item.id === next.datasetId)) invalid()
+    if (next.suiteId && !workflowSuites(store, { command: 'suite-list' }).suites.some(item => item.id === next.suiteId))
+      invalid()
     // Commit the optional dataset and its link together. Legacy profiles
     // without datasets keep their original on-disk shape.
     store.set('environments', datasets.length ? { version: 2, profiles: environments, datasets } : environments)

@@ -10,6 +10,7 @@ export interface ProjectEnvironment {
   apps: WorkflowProject['apps']
   groupId?: string
   datasetId?: string
+  suiteId?: string
 }
 
 export function isEnvironmentId(value: unknown): value is string {
@@ -17,8 +18,9 @@ export function isEnvironmentId(value: unknown): value is string {
 }
 
 export function parseEnvironment(value: unknown): ProjectEnvironment {
-  if (!isRecord(value) || Object.keys(value).some(k => !['id', 'name', 'apps', 'groupId', 'datasetId'].includes(k)) ||
+  if (!isRecord(value) || Object.keys(value).some(k => !['id', 'name', 'apps', 'groupId', 'datasetId', 'suiteId'].includes(k)) ||
     !isEnvironmentId(value.id) ||
+    (value.suiteId !== undefined && !isEnvironmentId(value.suiteId)) ||
     (value.groupId !== undefined && !isEnvironmentId(value.groupId)) ||
     (value.datasetId !== undefined && !isEnvironmentId(value.datasetId)) ||
     typeof value.name !== 'string' || !value.name.trim() || value.name.length > 64 || /[\r\n\0]/.test(value.name)) invalid()
@@ -28,6 +30,7 @@ export function parseEnvironment(value: unknown): ProjectEnvironment {
     id: value.id, name: value.name.trim(), apps,
     ...(value.groupId && { groupId: value.groupId }),
     ...(value.datasetId && { datasetId: value.datasetId }),
+    ...(value.suiteId && { suiteId: value.suiteId }),
   }
 }
 

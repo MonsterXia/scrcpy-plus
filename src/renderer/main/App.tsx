@@ -141,7 +141,8 @@ export default observer(function App() {
       <Panel id="settings" active={panel === 'settings'}>
         <SettingsContent />
       </Panel>
-      <Panel id="devices" active={panel === 'devices'}>
+      {/* Both entrances must keep the same editor, session poller and run controller. */}
+      <Panel id={panel === 'projects' ? 'projects' : 'devices'} active={panel === 'devices' || panel === 'projects'}>
         <Devices primary={primary} projectJump={projectJump} shortcut={shortcut} />
       </Panel>
       <Panel id="overview" active={panel === 'overview'}>

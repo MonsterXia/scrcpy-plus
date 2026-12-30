@@ -58,6 +58,7 @@ import { receiveDuringRun, workflowLogFor, type WorkflowLog } from '../deviceLog
 
 interface Props {
   active: boolean
+  projectPage?: boolean
   projectJump?: HomeProject
   targets: ITarget[]
   emulators?: ITarget[]
@@ -76,7 +77,9 @@ const errorMessages = {
   uncertain: () => t('flowUncertain'),
 }
 
-export default observer(function AutomationPanel({ active, targets: phones, emulators = [], initial, sessions, setBusy, projectJump }: Props) {
+export default observer(function AutomationPanel({
+  active, projectPage, targets: phones, emulators = [], initial, sessions, setBusy, projectJump,
+}: Props) {
   const ready = phones.filter(
     (d) =>
       d.state === 'ready' && d.transport !== 'receiver' && (d.platform !== 'ios' || d.transport === 'usb'),
@@ -176,11 +179,13 @@ export default observer(function AutomationPanel({ active, targets: phones, emul
   const [error, setError] = useState<keyof typeof errorMessages | { skipped: number }>()
   const revision = useRef(0)
   const libraryButton = useRef<HTMLButtonElement>(null)
+  const projectButton = useRef<HTMLButtonElement>(null)
+  const dataArea = useRef<HTMLFieldSetElement>(null)
   const draftButton = useRef<HTMLButtonElement>(null)
   const runArea = useRef<HTMLDivElement>(null)
   const names = variableNames(steps)
   const bindings = useWorkflowBindings(targets, devices, names, selection?.preset)
-  const [suites, showSuites] = useState(false)
+  const [suites, showSuites] = useState<'library' | 'environment'>()
   const [suiteRunning, setSuiteRunning] = useState(false)
   const busy = !!(running || recording || pending || group.loading || suiteRunning)
   const editing = panel === 'json' || panel === 'project'
@@ -478,9 +483,28 @@ export default observer(function AutomationPanel({ active, targets: phones, emul
   const canRun = !busy && !editing && steps.length > 0 && !!devices.length && bindings.ready && !missing.length
   const runName = (key: string) => runNames.get(key) ?? key
   const tapReview = { active, targets, steps, change, suggestions: suggestions.current, name, readOnly: !!selection }
+  const hasApps = !!script.project && !!Object.keys(script.project.apps).length
+  const canDeploy = hasApps && !busy && !editing && !hasEmulators && !!selectedPhones.length
+  const deploy = () => setDeployment(selectedPhones.map(key => ({ ...ready.find(d => d.key === key)! })))
+  const blocked = !!selection || busy || editing
 
   return (
     <div className={Style.panel} data-automation>
+      {projectPage && <div className={Style.projectNav} data-project-nav="" role="group" aria-label={t('workspaceProjects')}>
+        <button type="button" data-project-link="library" disabled={blocked}
+          onClick={() => { setPanel('library'); libraryButton.current?.focus() }}>{t('flowLibrary')}</button>
+        <button type="button" data-project-link="project" disabled={blocked || panel === 'library'}
+          onClick={() => { setInitialControl(undefined); setPanel('project'); projectButton.current?.focus() }}>
+          {t('projectWorkspaceSettings')}
+        </button>
+        <button type="button" data-project-link="deploy" aria-haspopup="dialog"
+          disabled={!canDeploy} onClick={deploy}>{t('deployTitle')}</button>
+        <button type="button" data-project-link="data" disabled={!names.length || busy || editing}
+          onClick={() => dataArea.current?.focus()}>{t('projectRunData')}</button>
+        <button type="button" data-project-link="history" aria-haspopup="dialog" disabled={busy}
+          onClick={() => setShowHistory(true)}>{t('historyTitle')}</button>
+        <p role="status">{t(editing ? 'projectEditHint' : 'projectPrerequisites')}</p>
+      </div>}
       <section className={Style.targets}>
         <div className={Style.bar}>
           <h2>
@@ -499,17 +523,18 @@ export default observer(function AutomationPanel({ active, targets: phones, emul
               {selectLabel}
             </button>
           )}
-          {!!script.project && !!Object.keys(script.project.apps).length && (
+          {hasApps && (
             <button type="button" data-action="flow-environments" aria-haspopup="dialog"
               disabled={busy || editing}
               onClick={() => showEnvironments(true)}>
               {t('environmentTitle')} · <span data-flow="active-environment">{selection?.profile.name ?? t('environmentBase')}</span>
             </button>
           )}
-          {!!script.project && !!Object.keys(script.project.apps).length && (
+          {selection?.profile.suiteId && <button type="button" data-action="flow-environment-suite" aria-haspopup="dialog"
+            disabled={busy || editing || !selectedPhones.length} onClick={() => showSuites('environment')}>{t('suiteDefault')}</button>}
+          {hasApps && (
             <button type="button" data-action="flow-deploy" aria-haspopup="dialog"
-              disabled={busy || editing || hasEmulators || !devices.length}
-              onClick={() => setDeployment(devices.map(key => ({ ...ready.find(d => d.key === key)! })))}>
+              disabled={!canDeploy} onClick={deploy}>
               {t('deployTitle')}
             </button>
           )}
@@ -658,8 +683,10 @@ export default observer(function AutomationPanel({ active, targets: phones, emul
       )}
       {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
       {suites && <WorkflowSuiteDialog active={active} targets={phones} devices={selectedPhones} name={name}
+        environment={suites === 'environment' && selection?.profile.suiteId ? selection.profile : undefined}
+        preset={suites === 'environment' ? selection?.preset : undefined}
         groupConnections={group.connections} parallelism={parallelism} requireAssertions={requireAssertions}
-        close={() => showSuites(false)} setRunning={value => {
+        close={() => showSuites(undefined)} setRunning={value => {
           if (value) {
             clearResults()
             bindings.clear()
@@ -740,6 +767,7 @@ export default observer(function AutomationPanel({ active, targets: phones, emul
           <button
             type="button"
             data-action="flow-project"
+            ref={projectButton}
             disabled={panel === 'json'}
             aria-pressed={panel === 'project'}
             onClick={() => {
@@ -763,7 +791,7 @@ export default observer(function AutomationPanel({ active, targets: phones, emul
           <WorkflowExample steps={steps} load={load} close={() => setPanel(undefined)} />
         )}
         {panel === 'library' && <WorkflowLibrary active={active} script={script} groupId={group.groupId} change={load}
-          projectJump={libraryJump} busy={busy} openSuites={() => showSuites(true)} />}
+          projectJump={libraryJump} busy={busy} openSuites={() => showSuites('library')} />}
         {panel === 'drafts' && active && (
           <WorkflowDrafts
             close={(saved) => {
@@ -799,7 +827,7 @@ export default observer(function AutomationPanel({ active, targets: phones, emul
         )}
       </fieldset>
       {active && !editing && !!names.length && !running && (
-        <fieldset disabled={busy} className={Style.editor}>
+        <fieldset ref={dataArea} tabIndex={-1} aria-label={t('projectRunData')} disabled={busy} className={Style.editor}>
           <WorkflowVariables kind="run" bindings={bindings} name={name} />
         </fieldset>
       )}

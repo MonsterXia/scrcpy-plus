@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget, MirrorLayout, MirrorSession } from 'common/types'
@@ -73,7 +73,8 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
   useEffect(() => {
     if (projectJump) setEditor(previous => ({ visible: true, initial: previous?.initial ?? [], jump: projectJump }))
   }, [projectJump])
-  const automation = !!editor?.visible
+  const projectPage = store.panel === 'projects'
+  const automation = projectPage || !!editor?.visible
   const [workflowBusy, setWorkflowBusy] = useState(false)
   const [profilesReady, setProfilesReady] = useState(false)
   const [editing, setEditing] = useState<{ profile: Profile; original: string }>()
@@ -96,7 +97,7 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
   const [layout, setLayout] = useState<MirrorLayout>('independent')
   const alive = useRef(false), operation = useRef(false), revision = useRef(0)
   const lastStopId = useRef('')
-  const activePanel = store.panel === 'devices'
+  const activePanel = store.panel === 'devices' || projectPage
   // A session can outlive its device. Only identify hardware still present and ready.
   const connected = new Map(store.targets.filter(ready).map(device => [device.key, device]))
   const discovered = store.targets.filter(device => device.transport !== 'receiver')
@@ -128,6 +129,14 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
   const readyCount = selectable.length + temporaryAndroidAvailable.filter(temporaryAndroidAttachment).length
   const usbWaiting = sessions.some(androidUsbWait)
   const selection = selected.filter(key => selectable.includes(key))
+  const openProjects = useEffectEvent(() => {
+    // Import mirror picks only on first entry. A new initial array resets
+    // the workflow's own checked devices, even if its contents look identical.
+    setEditor(previous => previous ? { ...previous, visible: true } : { visible: true, initial: selection })
+  })
+  useEffect(() => {
+    if (projectPage) openProjects()
+  }, [projectPage])
   // While the previous window is closing, keep the checkmark for the next
   // explicit attempt, but never submit that device to other batch actions.
   const selectionScope = JSON.stringify([...connected.keys()].filter(key =>
@@ -258,15 +267,18 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
   return <div className={Style.page} data-mirror-workspace data-automation-open={automation}>
     <header className={Style.heading}>
       <div><h1 data-search-target={automation ? 'automation' : undefined} tabIndex={-1}>
-        {t(automation ? 'flowHeading' : 'plusDevices')}
-      </h1><p>{t(automation ? 'flowHint' : 'plusDevicesHint')}</p></div>
+        {t(projectPage ? 'workspaceProjects' : automation ? 'flowHeading' : 'plusDevices')}
+      </h1><p>{t(projectPage ? 'projectWorkspaceHint' : automation ? 'flowHint' : 'plusDevicesHint')}</p></div>
       <div className={Style.rowActions}>
       {!automation && <button type="button" data-action="package-analysis" data-search-target="package" onClick={() => setAnalysis(true)}>
         {t('pkgTitle')}
       </button>}
       <button type="button" data-action="automation" data-search-target={automation ? 'package' : 'automation'}
         aria-pressed={automation} disabled={!!busy || workflowBusy}
-        onClick={() => setEditor(editor?.visible ? { ...editor, visible: false } : { visible: true, initial: selection })}>
+        onClick={() => {
+          if (projectPage) store.selectPanel('devices')
+          setEditor(automation && editor ? { ...editor, visible: false } : { visible: true, initial: selection })
+        }}>
         {t(automation ? 'flowDevices' : 'flowTitle')}
       </button>
       <button type="button" className={Style.quiet} data-action="refresh-devices" disabled={!!busy || workflowBusy}
@@ -288,7 +300,8 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
     {activePanel && sync && layout === 'merged' && <TapGroupDialog sessions={sessions}
       initial={sync.key} close={() => setSync(undefined)} />}
     {editor && <div hidden={!automation}>
-      <AutomationPanel active={automation && activePanel} targets={store.targets} emulators={emulators} initial={editor.initial}
+      <AutomationPanel active={automation && activePanel} projectPage={projectPage}
+        targets={store.targets} emulators={emulators} initial={editor.initial}
         sessions={sessions} setBusy={setWorkflowBusy} projectJump={editor.jump} />
     </div>}
     {!automation && <>

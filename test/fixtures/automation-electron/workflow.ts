@@ -22,7 +22,8 @@ export function simulate(inventory: ITarget[], audit: {
   const devices = inventory.filter((d) => d.state === 'ready')
   const timeline = process.env.PLUS_VERIFY_SCENE === 'run-timeline'
   const mapping = process.env.PLUS_VERIFY_SCENE === 'page-map'
-  const environments = process.env.PLUS_VERIFY_SCENE === 'project-environments'
+  const environmentSuite = process.env.PLUS_VERIFY_SCENE === 'environment-suite'
+  const environments = environmentSuite || process.env.PLUS_VERIFY_SCENE === 'project-environments'
   const dataset = process.env.PLUS_VERIFY_SCENE === 'environment-data'
   if (dataset) Object.assign(globalThis, { datasetInventory: inventory })
   const typed = new Set<string>()
@@ -167,6 +168,12 @@ export function simulate(inventory: ITarget[], audit: {
       c.signal.throwIfAborted()
       audit.commands.push(['checkpoint', id])
       let png = translatedDevices.has(id) ? shifted : screenshot
+      // The test build moves its button after its reference capture. Development stays unchanged.
+      if (environmentSuite && foreground.get(id) === 'com.demo.test.android') {
+        const count = reads.get(id) ?? 0
+        if (count) png = shifted
+        reads.set(id, count + 1)
+      }
       if (pages) {
         const index = reads.get(id) ?? 0
         reads.set(id, index + 1)
@@ -238,7 +245,8 @@ export function simulate(inventory: ITarget[], audit: {
       if (!device) throw Error('Unexpected device')
       const { key, platform } = device
       const translated = translatedDevices.has(key)
-      audit.commands.push(op === 'apps.start' ? [op, key, String(params.bundle)] : [op, key])
+      audit.commands.push(op === 'apps.start' || (environmentSuite && op === 'apps.info')
+        ? [op, key, String(params.bundle)] : [op, key])
       if (environments) {
         const bundles = ['dev', 'test'].map(stage => `com.demo.${stage}.${platform}`)
         const top = foreground.get(key)
@@ -248,8 +256,10 @@ export function simulate(inventory: ITarget[], audit: {
             if (params.matchLabel) return params.matchLabel === 'Demo' ? bundles : []
             return params.withAndroidUser ? { bundles, androidUserId: 10 } : bundles
           case 'apps.info':
-            return { bundleName: params.bundle, label: 'Demo', mainAbility: platform === 'android'
-              ? params.bundle + '/.MainActivity' : 'EntryAbility' }
+            if (environmentSuite && !bundles.includes(String(params.bundle))) throw Error('Unexpected package')
+            return { bundleName: params.bundle, label: 'Demo',
+              ...(environmentSuite && { versionName: params.bundle === bundles[0] ? '6.6.5-dev' : '6.6.5-test' }),
+              mainAbility: platform === 'android' ? params.bundle + '/.MainActivity' : 'EntryAbility' }
           case 'apps.start':
             if (typeof params.bundle !== 'string' || !bundles.includes(params.bundle)) throw Error('Unexpected launch')
             foreground.set(key, params.bundle)

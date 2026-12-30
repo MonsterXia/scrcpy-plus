@@ -41,3 +41,7 @@ to cancel unfinished touch input when the control channel ends:
 
   server/src/main/java/com/genymobile/scrcpy/control/Controller.java
   server/src/main/java/com/genymobile/scrcpy/control/FingerTouch.java
+
+Added by Scrcpy Plus to read a single foreground text selection for the desktop:
+
+  server/src/main/java/com/genymobile/scrcpy/WorkspaceSelection.java

@@ -37,6 +37,8 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
   const screen = { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1440, height: 900 } }) }
   const api = load('src/main/window/nativeMirror.ts', {
     '../../common/automation/workflowEmulator': loadAutomation('src/common/automation/workflowEmulator.ts'),
+    './selectionCopy': load('src/main/window/selectionCopy.ts', {}),
+    './mergedMirrors': { pinMergedTile: provisioning.pinMergedTile },
     '../lib/devices/androidTarget': loadAutomation('src/main/lib/devices/androidTarget.ts'),
     'common/deviceIdentity': loadAutomation('src/common/deviceIdentity.ts'),
     './screencastBounds': load('src/main/window/screencastBounds.ts', { electron: { screen } }),
@@ -51,7 +53,7 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
     },
     '../lib/ios-provisioning/manager': require('./load-ios.cjs')('src/main/lib/ios-provisioning/manager.ts'),
     '../lib/ios-provisioning': { setIosProvisioningBusy() {}, prepareManagedIos: async () => {}, cancelIosSetup() {}, iosSetup: async (_udid, action) => ({phase:'idle', action:action.action}), ...provisioning },
-    electron: { dialog: provisioning.dialog, ipcMain: { handle: (key, handler) => handlers.set(key, handler) }, screen },
+    electron: { clipboard: provisioning.clipboard, dialog: provisioning.dialog, ipcMain: { handle: (key, handler) => handlers.set(key, handler) }, screen },
     'share/main/lib/window': {
       sendTo(...args) { notifications.push(args) },
       create(options) {

@@ -31,7 +31,11 @@ interface BatchOptions extends RunContext {
     step(device: string, index: number, start: number, end: number, state: 'ok' | 'failed' | 'cancelled'): void
     stop(device: string): void
   }
-  checkpoints?: { groups: ReadonlyMap<number, WorkflowCheckpoint>; read: ReadCheckpoint }
+  checkpoints?: {
+    groups: ReadonlyMap<number, WorkflowCheckpoint>
+    read: ReadCheckpoint
+    selected?: (device: string, step: number) => boolean
+  }
   progress?: (deviceIndex: number, completed: number) => void
 }
 interface ScriptOptions extends BatchOptions, PhonePresentation {
@@ -199,7 +203,9 @@ async function executeBatch(
           elapsedMs: 0,
           ok: false,
         }
-        const frame = checkpoints?.groups.get(entry.index)?.frames[index]
+        // An environment may bind this step on one platform only.
+        const frame = checkpoints?.selected && !checkpoints.selected(device, entry.index)
+          ? undefined : checkpoints?.groups.get(entry.index)?.frames[index]
         const phases: Partial<Pick<StepTiming, 'delayStart' | 'delayEnd' | 'actionStart'>> = {}
         try {
           if (!phone) {

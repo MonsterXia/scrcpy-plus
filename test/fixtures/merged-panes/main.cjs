@@ -176,6 +176,7 @@ async function exercise() {
   }
 
   await check('initial', [a, b, h, i], undefined, true)
+  await require('./selection.cjs')({ a, b, h, i, report, mouse, center, until, capturePane, labels })
   await drag(a, h)
   await check('drag-right', [b, h, a, i], a, true)
   move(a, 'Left')
