@@ -71,7 +71,7 @@ const named = bindNamed({
   cancelAppLink: invoke<(id: string) => void>,
   runWorkspaceShortcut: invoke<Desktop.IpcRunWorkspaceShortcut>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
-  openWirelessMirror: invoke<Desktop.IpcOpenWirelessMirror>,
+  openTemporaryAndroidMirror: invoke<Desktop.IpcOpenTemporaryAndroidMirror>,
   openIosMirror: invoke<Desktop.IpcOpenIosMirror>,
   runDeviceFiles: (channel: string): RunDeviceFiles => {
     const send = invoke<RunDeviceFiles<string>>(channel)

@@ -381,7 +381,7 @@ for (const platform of ['android', 'ios']) test(platform + ' borderless controls
 
 test('wireless Android keeps manual controls, blocks file drops and requires a fresh selection', async t => {
   const f = await fixture(t, 'android', 'network', {}, { state: 'running',
-    wireless: { endpoint: '192.0.2.8:5555', attachment: 9 } })
+    temporaryAndroid: { transport: 'network', endpoint: '192.0.2.8:5555', attachment: 9 } })
   const panel = f.host.querySelector('#android-mirror-tools')
   assert.deepEqual([...panel.querySelectorAll('button[aria-label]')].map(b => b.getAttribute('aria-label')),
     ['back', 'home', 'volumeUp', 'volumeDown', 'alwaysOnTop'])

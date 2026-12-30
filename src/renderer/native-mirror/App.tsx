@@ -68,7 +68,7 @@ export default observer(function App() {
   const touchCrop = useRef<string | undefined>(undefined)
   const lastPoint = useRef({ x: 0, y: 0 })
   const android = info?.target.platform === 'android'
-  const wireless = !!info?.wireless
+  const temporaryAndroid = !!info?.temporaryAndroid
   const iosUsb = info?.target.platform === 'ios' && info.target.transport === 'usb'
   const interactive = android || iosUsb
   const canType = interactive && status === 'running' && !setupDialog && !cleanupOnly && error !== 'plusNativeDecodeError'
@@ -331,10 +331,10 @@ export default observer(function App() {
         id = value.id
         usbInput = value.target.platform === 'ios' && value.target.transport === 'usb'
         androidInput = value.target.platform === 'android'
-        androidUsb = androidInput && value.target.transport === 'usb' && !value.wireless
+        androidUsb = androidInput && value.target.transport === 'usb' && !value.temporaryAndroid
         setInfo(value)
         if (androidUsb && (value.state === 'waiting' || pendingWait === id)) return waitForUsb()
-        if (!value.wireless) frames = new AutomationFrameSource(main, () => canvas.current)
+        if (!value.temporaryAndroid) frames = new AutomationFrameSource(main, () => canvas.current)
         if (value.quality) setQuality(value.quality)
         setPreferenceStatus(value.preferenceStatus)
         connectionState = value.state
@@ -393,7 +393,7 @@ export default observer(function App() {
       .catch(() => notify(t('mirrorPreferenceResetFailed'), { icon: 'error' }))
       .finally(() => setResetting(false))
   }
-  if (info && (cleanupOnly || (android && !wireless && info.target.transport === 'usb' && status === 'waiting'))) {
+  if (info && (cleanupOnly || (android && !temporaryAndroid && info.target.transport === 'usb' && status === 'waiting'))) {
     const stopping = status === 'stopping'
     const stop = () => {
       setCleanupOnly(true)
@@ -433,7 +433,7 @@ export default observer(function App() {
     onDrop={event => {
       if (!android || event.defaultPrevented || !event.dataTransfer.files.length) return
       event.preventDefault()
-      if (wireless || waitingForUsb.current) return
+      if (temporaryAndroid || waitingForUsb.current) return
       const apks = Array.from(event.dataTransfer.files).filter(file => file.name.toLowerCase().endsWith('.apk'))
       if (!apks.length) notify(t('apkDropUnsupported'), { icon: 'error' })
       else if (status !== 'running') notify(t('apkDropNotConnected'), { icon: 'error' })
@@ -444,7 +444,7 @@ export default observer(function App() {
       onClose={() => setSetupDialog(undefined)} onReady={() => { setSetupDialog(undefined); void reconnect() }} />}
     {!setupDialog && (!interactive || status !== 'running' || decoding) && <div className={!interactive && status === 'running' && !decoding ? undefined : StatusStyle.statusOverlay}>
       {interactive || status !== 'running' || decoding ? <StatusCard title={statusTitle}
-        description={wireless && failed ? t('plusWirelessReselect') : android && failed && quality.failure ?
+        description={temporaryAndroid && failed ? t(info?.temporaryAndroid?.transport === 'emulator' ? 'plusEmulatorReselect' : 'plusWirelessReselect') : android && failed && quality.failure ?
           t(quality.failure === 'timeout' ? 'androidQualityTimeout' : 'androidQualityFailed', { name: presetLabel(quality.requested) }) :
           decoding ? t('plusNativeDecodeError') : failed || status === 'authorizing' || status === 'waiting' ? statusLabel(status, connectionIssue, presented.current) : t('plusConnectionWaiting')}
         busy={!failed} setup={setup}
@@ -455,7 +455,7 @@ export default observer(function App() {
           {android && failed && quality.requested !== 'default' && <button className={StatusStyle.retryButton}
             type="button" disabled={resetting} onClick={resetPreference}>{t('mirrorPreferenceReset')}</button>}
         </>}
-        onRetry={failed && !wireless ? () => connectionIssue === 'ios-wda-stalled' ? setSetupDialog('recovery') : void reconnect() : undefined} /> :
+        onRetry={failed && !temporaryAndroid ? () => connectionIssue === 'ios-wda-stalled' ? setSetupDialog('recovery') : void reconnect() : undefined} /> :
         <div className={Style.receiverStatus} role={failed ? 'alert' : 'status'}>
           <strong>{info?.target.name || t('screencast')}</strong>
           <p>{statusLabel(status, connectionIssue, presented.current)}</p>
@@ -465,9 +465,9 @@ export default observer(function App() {
     {error === 'plusNativeInputError' && status === 'running' && <div className={Style.inputNotice} role="alert">
       <StatusIcon />
       <span>{t('plusNativeInputError')}</span>
-      {wireless ? <span>{t('plusWirelessReselect')}</span> : <button className={StatusStyle.retryButton} type="button" onClick={() => void reconnect(true)}>{t('plusReconnectControl')}</button>}
+      {temporaryAndroid ? <span>{t(info?.temporaryAndroid?.transport === 'emulator' ? 'plusEmulatorReselect' : 'plusWirelessReselect')}</span> : <button className={StatusStyle.retryButton} type="button" onClick={() => void reconnect(true)}>{t('plusReconnectControl')}</button>}
     </div>}
-    {android && <Toolbar wireless={wireless} capture={reportFrame} quality={quality} qualityReset={qualityReset} paints={paints} toggle={toolsToggle}
+    {android && <Toolbar temporaryAndroid={temporaryAndroid} capture={reportFrame} quality={quality} qualityReset={qualityReset} paints={paints} toggle={toolsToggle}
       preferenceStatus={preferenceStatus} resetting={resetting} resetPreference={resetPreference}
       connected={status === 'running'} onKey={keyCode => send({ type: 'key', keyCode })} />}
     {iosUsb && <Toolbar capture={reportFrame} toggle={toolsToggle} mode={videoMode} busy={videoBusy || resetting}
