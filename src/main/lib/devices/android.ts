@@ -16,6 +16,7 @@ import type { DiagnosticStep, ITarget, MirrorDisplay, NativeMirrorInput } from '
 import { getUserDataPath, resolveResources } from 'share/main/lib/util'
 import { DisplayChangedBeforeInput, H264Stream, type NativeFrame } from './media'
 import { readAndroidOverview } from './androidOverview'
+import { readAndroidSelection, type Selection } from './androidSelection'
 import { closeAndroidChannel, readAndroidShellOutput, waitForAndroidOperation } from './androidShell'
 import { connectLocalAdb, discoverLocalAdb, watchEmulator } from './androidServer'
 import { AndroidConnectionChanged, androidAttachmentTarget, isLocalAdbUsbSerial, sameAdbIdentity,
@@ -862,6 +863,7 @@ export class AndroidMirror {
   private lease?: AndroidLease
   private acquiring?: Promise<AndroidLease>
   private installs = new Set<Promise<void>>()
+  private selection?: Promise<Selection>
   private lifetime = new AbortController()
   private mirrorAdb?: AndroidMirrorAdb
   private pendingServerPath?: string
@@ -939,7 +941,7 @@ export class AndroidMirror {
       this.client = await this.startupStep(() => AdbScrcpyClient.start(adb, serverPath,
         new AdbScrcpyOptions3_3_3({ scid, video: true, audio: false, control: true,
           // The device-side cleanup process restores the previous charging policy on disconnect.
-          stayAwake: true, cleanup: true,
+          stayAwake: true, cleanup: true, clipboardAutosync: false,
           videoCodec: 'h264', ...androidPresets[this.preset], tunnelForward: true })).then(async client => {
         // The metadata read starts in Tango's constructor, including for a
         // late client returned while its sockets are being closed.
@@ -950,7 +952,6 @@ export class AndroidMirror {
       this.check()
       const client = this.client
       void client.output.pipeTo(new WritableStream({ write() {} })).catch(() => {})
-      if (client.clipboard) void client.clipboard.pipeTo(new WritableStream({ write() {} })).catch(() => {})
       const video = await this.startupStep(() => client.videoStream); this.check()
       this.pendingServerPath = undefined // The running scrcpy server unlinks its JAR.
       this.waitingForPaint = () => state('connected')
@@ -1003,6 +1004,30 @@ export class AndroidMirror {
     connected?.()
   }
   get canInstallApks() { return !this.temporary && !this.closed && this.lease?.current() === true }
+  get canReadSelection() {
+    return this.target.platform === 'android' && this.target.transport === 'usb' && !this.target.ambiguousIdentity &&
+      !this.closed && !!this.lease?.verifyAttachment && this.lease.current() && !this.usbDisconnected &&
+      !!this.lastPainted && this.lastPainted === this.geometryEpoch
+  }
+  async readSelection(cancel: AbortSignal): Promise<Selection> {
+    const lease = this.lease
+    if (this.selection || !this.canReadSelection || !lease?.verifyAttachment) return { status: 'unavailable' }
+    const epoch = this.geometryEpoch
+    const signal = AbortSignal.any([cancel, this.lifetime.signal])
+    const verify = lease.verifyAttachment
+    const task = (async () => {
+      const user = await apkUser(lease.adb, signal)
+      const result = await readAndroidSelection(lease.adb, signal, verify)
+      await waitForAndroidOperation(signal, verify)
+      await apkUser(lease.adb, signal, user)
+      signal.throwIfAborted()
+      if (!this.canReadSelection || this.lease !== lease || epoch !== this.geometryEpoch) throw new AndroidConnectionChanged()
+      return result
+    })()
+    this.selection = task
+    try { return await task }
+    finally { this.selection = undefined }
+  }
   getInstallUser() {
     if (!this.canInstallApks || !this.lease) throw new Error('Android session unavailable')
     return apkUser(this.lease.adb, this.lifetime.signal)
@@ -1099,7 +1124,7 @@ export class AndroidMirror {
             error => console.warn('Could not remove Android mirror server', error))
       }
       // Dropped packages clean up their device-side staging files over this lease.
-      await Promise.allSettled(this.installs)
+      await Promise.allSettled([...this.installs, this.selection])
       await lease?.release()
       if (closeError && this.mirrorAdb?.hasOpenSockets) throw closeError
     })().catch(error => { this.closing = undefined; throw error })

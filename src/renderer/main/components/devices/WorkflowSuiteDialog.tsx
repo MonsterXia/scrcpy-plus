@@ -8,10 +8,14 @@ import { actionNames, platformName, reason, verdictLabel } from 'common/automati
 import { workflowRequirements } from 'common/automation/workflowProject'
 import { workflowVerdict } from 'common/automation/workflowVerdict'
 import { variableTarget } from 'common/automation/workflowRetry'
+import { datasetMatches } from 'common/automation/projectDataset'
+import type { ProjectEnvironment } from 'common/automation/projectEnvironment'
+import { sameItem, type EnvironmentCatalog, type EnvironmentReview, type SuiteChoice } from 'common/automation/environmentSuite'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import { WorkflowSuiteEditor, type PreparedSuite } from './WorkflowSuiteEditor'
 import { runWorkflowSuite, type SuiteCase, type SuiteResult } from './runWorkflowSuite'
-import { useWorkflowBindings, WorkflowVariables } from './WorkflowVariables'
+import { useWorkflowBindings, WorkflowVariables, type DatasetAssignment } from './WorkflowVariables'
+import { EnvironmentScope, scopeChoices, SelectBaselines, SuiteImages } from './EnvironmentSuiteView'
 import { stepSummary } from './WorkflowSteps'
 import { WorkflowRunButton, type TapReview } from './WorkflowRunButton'
 import { ProjectIssues } from './WorkflowProject'
@@ -19,6 +23,8 @@ import { ReproductionNotice } from './WorkflowReproduction'
 import Style from './WorkflowSuite.module.scss'
 
 export interface SuiteProps {
+  environment?: ProjectEnvironment
+  preset?: DatasetAssignment
   active: boolean
   targets: ITarget[]
   devices: string[]
@@ -30,13 +36,20 @@ export interface SuiteProps {
   close: () => void
 }
 const states = {
+  incomplete: () => t('suiteIncomplete'),
   pending: () => t('suitePending'), running: () => t('flowRunning'),
   executed: () => t('flowExecuted'), verified: () => t('flowVerified'), failed: () => t('flowFailed'),
   unknown: () => t('flowUnknown'), cancelled: () => t('flowCancelled'), skipped: () => t('suiteSkipped'),
   stale: () => t('suiteStale'),
 }
 
+function revoke(token?: string) {
+  if (token) void main.phoneWorkflow({ command: 'environment-review-cancel', token }).catch(() => {})
+}
+
 interface Plan {
+  review?: EnvironmentReview
+  profile?: ProjectEnvironment
   cases: SuiteCase[]
   identities: string[]
   labels: Map<string, string>
@@ -49,16 +62,20 @@ const Results = observer(function Results({ rows, plan, finished }: {
   const name = (device: string) => plan.labels.get(device) ?? device
   const labels = actionNames()
   return <div data-flow="suite-results" data-finished={finished} className={Style.stack} aria-live="polite">
-    {rows.map(({ item, status, report, runId, cleanupFailed, historyFailed }, i) => (
+    {plan.profile && plan.review && <EnvironmentScope review={plan.review} name={name} environment={plan.profile.name} />}
+    {rows.map(({ item, status, report, runId, cleanupFailed, historyFailed, visuals }, i) => (
       <section key={i} data-suite-result={status} data-run-id={runId} className={Style.item}>
-        <strong>{i + 1}. {item.name} · {states[status]()}</strong>
+        <strong>{i + 1}. {item.name} · {visuals && status === 'verified' ? t('suiteChecksPassed') : states[status]()}</strong>
         <code>{item.version.slice(0, 12)} {runId !== undefined && t('flowRunId', { id: runId })}</code>
+        {visuals && <SuiteImages visuals={visuals} name={name} />}
+        {plan.profile && status === 'stale' && <p role="alert">{t('suiteRecheck')}</p>}
         {status === 'unknown' && <p role="alert">{t('flowUncertain')}</p>}
         {historyFailed && <p role="alert">{t('historyWriteFailed')}</p>}
         {cleanupFailed && <p role="alert">{t('flowCleanup')}</p>}
         {!!report?.preflight?.length && <ProjectIssues name={name} issues={report.preflight} stopped />}
         {report?.results.map(row => <details key={row.device}>
-          <summary>{name(row.device)} · {verdictLabel(workflowVerdict(row, plan.cases[i].script.steps))}</summary>
+          <summary>{name(row.device)} · {visuals && workflowVerdict(row, plan.cases[i].script.steps) === 'executed'
+            ? t('flowExecuted') : verdictLabel(workflowVerdict(row, plan.cases[i].script.steps))}</summary>
           {row.steps.map(step => <p key={step.index}>
             {step.index}. {labels[step.action]} · {step.ok ? t('flowExecuted') : reason(step)}
           </p>)}
@@ -72,6 +89,25 @@ const Results = observer(function Results({ rows, plan, finished }: {
 export const WorkflowSuiteDialog = observer(function WorkflowSuiteDialog(props: SuiteProps) {
   const [prepared, setPrepared] = useState<PreparedSuite>()
   const [current, setCurrent] = useState<string>()
+  const [catalog, setCatalog] = useState<EnvironmentCatalog>()
+  const [failed, setFailed] = useState(false)
+  const environment = props.environment
+  useEffect(() => {
+    if (!environment) return
+    let live = true
+    void main.phoneWorkflow({ command: 'environment-suite', environment }).then(response => {
+      if (!live) return
+      if (response.environmentSuite) setCatalog(response.environmentSuite)
+      else setFailed(true)
+    }, () => { if (live) setFailed(true) })
+    return () => { live = false }
+  }, [environment])
+  if (environment) return catalog
+    ? <SuiteRun {...props} {...catalog} catalog={catalog} edit={props.close} />
+    : <Dialog visible={props.active} title={environment.name} onDismiss={props.close}
+        footer={<DialogFooter><button type="button" onClick={props.close}>{t('close')}</button></DialogFooter>}>
+        <p role="status">{t(failed ? 'suiteRecheck' : 'suiteReviewing')}</p>
+      </Dialog>
   if (!prepared) return props.active ? <WorkflowSuiteEditor close={props.close} current={current}
     prepare={next => { setCurrent(next.suite.id); setPrepared(next) }} /> : null
   return <SuiteRun {...props} {...prepared} edit={() => setPrepared(undefined)} />
@@ -79,27 +115,57 @@ export const WorkflowSuiteDialog = observer(function WorkflowSuiteDialog(props: 
 
 const SuiteRun = observer(function SuiteRun({
   active, targets, devices, name, groupConnections, parallelism, requireAssertions, setRunning,
-  close, cases, suite, edit,
-}: SuiteProps & PreparedSuite & { edit: () => void }) {
+  close, cases, suite, edit, environment, catalog, preset,
+}: SuiteProps & PreparedSuite & { edit: () => void; catalog?: EnvironmentCatalog }) {
   const [selected, setSelected] = useState(cases)
   const [plan, setPlan] = useState<Plan>()
   const [results, setResults] = useState<SuiteResult[]>()
   const [running, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [stopOnFailure, setStop] = useState(true)
+  const [choices, setChoices] = useState<SuiteChoice[]>(catalog?.choices ?? [])
+  const [checking, setChecking] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [ack, setAck] = useState(false)
+  const previewId = useRef(0)
   const controller = useRef<AbortController | undefined>(undefined)
   const steps = useMemo(() => selected.flatMap(entry => entry.script.steps), [selected])
   const names = variableNames(steps)
-  const bindings = useWorkflowBindings(targets, devices, names)
+  const bindings = useWorkflowBindings(targets, devices, names, preset && datasetMatches(preset.dataset, names) ? preset : undefined)
   const identities = devices.map(key => variableTarget(targets, key))
   const scope = JSON.stringify([identities, groupConnections])
   const participants = devices.flatMap(key => targets.filter(target => target.key === key))
+  const scoped = catalog ? scopeChoices(catalog, selected, [...new Set(participants.map(t => t.platform))], choices) : []
   const review: TapReview = { active, targets, name, steps, readOnly: true, suggestions: new WeakMap(), change: () => {} }
   const stale = plan && scope !== plan.scope
   const issues = selected.map(({ script }) => participants.flatMap(target =>
     workflowRequirements(script, target.key, target.platform, requireAssertions)))
-  const back = () => { setResults(undefined); setPlan(undefined) }
+  const back = () => { setResults(undefined); setPlan(undefined); setAck(false) }
+  const missing = plan?.review?.selections.some(c => !c.id)
+  const blocked = !!(plan?.review?.apps.some(app => !app.version) || (missing && !ack))
+  async function preview() {
+    if (checking || !identities.every(id => id !== undefined)) return
+    const next = { cases: selected, identities, scope, labels: new Map(devices.map(key => [key, name(key)])) }
+    if (!environment) return setPlan(next)
+    setChecking(true)
+    setFailed(false)
+    setAck(false)
+    const id = ++previewId.current
+    try {
+      const response = await main.phoneWorkflow({ command: 'environment-review', environment, suite,
+        devices, variableTargets: identities, items: selected.map(entry => entry.item), choices: scoped })
+      if (id !== previewId.current) revoke(response.environmentReview?.token)
+      else if (!response.environmentReview) setFailed(true)
+      else setPlan({ ...next, profile: environment, review: response.environmentReview })
+    } catch {
+      setFailed(true)
+    } finally {
+      setChecking(false)
+    }
+  }
   useEffect(() => () => controller.current?.abort(), [])
+  useEffect(() => () => revoke(plan?.review?.token), [plan?.review?.token])
+  useEffect(() => () => { previewId.current++ }, [active])
   useEffect(() => {
     if (!active) {
       bindings.clear()
@@ -107,7 +173,7 @@ const SuiteRun = observer(function SuiteRun({
     }
   }, [active])
   async function start() {
-    if (controller.current || !active || !plan || stale || !bindings.ready) return
+    if (controller.current || !active || !plan || stale || blocked || !bindings.ready) return
     const abort = new AbortController()
     controller.current = abort
     setRunning(true)
@@ -117,6 +183,7 @@ const SuiteRun = observer(function SuiteRun({
     try {
       await runWorkflowSuite({
         cases: plan.cases, suiteId: suite.id, devices, variableTargets: plan.identities, groupConnections,
+        review: plan.review, acknowledge: ack ? true : undefined,
         bindings: bindings.data, parallelism, requireAssertions, stopOnFailure, signal: abort.signal,
         request: command => main.phoneWorkflow(command), onChange: setResults,
       })
@@ -133,14 +200,12 @@ const SuiteRun = observer(function SuiteRun({
       <DialogFooter>
         {running && <button type="button" data-action="suite-cancel" data-tone="danger" disabled={stopping}
           onClick={() => { setStopping(true); controller.current?.abort() }}>{t(stopping ? 'flowCancelling' : 'flowCancel')}</button>}
-        {!plan && <button type="button" data-action="suite-preview" data-tone="primary" disabled={!ready}
-          onClick={() => {
-            if (!identities.every(id => id !== undefined)) return
-            setPlan({ cases: selected, identities, scope, labels: new Map(devices.map(key => [key, name(key)])) })
-          }}>{t('suitePreview')}</button>}
+        {!plan && <button type="button" data-action="suite-preview" data-tone="primary"
+          disabled={!ready || checking || (!!catalog && !scoped.length)} onClick={() => void preview()}>
+          {t(checking ? 'suiteReviewing' : catalog ? 'suiteLink' : 'suitePreview')}</button>}
         {plan && !results && <WorkflowRunButton suite review={review} devices={devices}
-          disabled={!ready || !!stale || issues.some(list => list.length > 0)} run={() => void start()} />}
-        {!running && <button type="button" data-action="suite-back" onClick={plan ? back : edit}>
+          disabled={!ready || !!stale || blocked || issues.some(list => list.length > 0)} run={() => void start()} />}
+        {!running && (plan || !environment) && <button type="button" data-action="suite-back" onClick={plan ? back : edit}>
           {t(plan ? 'suiteBack' : 'suiteEdit')}
         </button>}
         {!running && <button type="button" data-action="suite-close" onClick={close}>{t('close')}</button>}
@@ -149,7 +214,9 @@ const SuiteRun = observer(function SuiteRun({
       {plan && results ? <Results rows={results} plan={plan} finished={!running} /> :
         <div className={Style.stack} data-flow={plan ? 'suite-plan' : 'suite-subset'}>
           <strong>{t('flowTargets')} · {devices.map(name).join(', ') || t('suiteTargets')}</strong>
-          {!plan && <>
+          {!plan && <fieldset className={Style.stack} disabled={checking}>
+            {environment && <strong>{t('environmentTitle')} · {environment.name}</strong>}
+            {failed && <p role="alert">{t('suiteRecheck')}</p>}
             <button type="button" onClick={() => { bindings.clear(); setSelected(cases) }}>{t('flowSelectAll')}</button>
             {cases.map((entry, index) => <label key={index} className={Style.choice} data-suite-case={index}>
               <input type="checkbox" checked={selected.includes(entry)} onChange={() => {
@@ -164,14 +231,32 @@ const SuiteRun = observer(function SuiteRun({
               {t('suiteStop')}
             </label>
             {!!names.length && <WorkflowVariables kind="run" bindings={bindings} name={name} />}
-          </>}
+            {catalog && <SelectBaselines catalog={catalog} choices={scoped}
+              change={(current, next) => {
+                const sameGroup = (c: SuiteChoice) => sameItem(c.item, current.item) && c.platform === current.platform
+                setChoices([...choices.filter(c => !sameGroup(c)),
+                  ...scoped.filter(sameGroup).flatMap(c => c === current ? next : [c])])
+              }} />}
+          </fieldset>}
           {plan && <>
+            {plan.profile && plan.review && <>
+              <EnvironmentScope review={plan.review} name={name} environment={plan.profile.name} />
+              <p>{t('suiteImageHint')}</p>
+              {missing && <label className={Style.choice}>
+                <input type="checkbox" data-flow="suite-ack" checked={ack} onChange={e => setAck(e.currentTarget.checked)} />
+                {t('suiteAck')}
+              </label>}
+            </>}
             {stale && <p role="alert">{t('flowGroupChanged')}</p>}
             <p>{t(stopOnFailure ? 'suiteStop' : 'suiteContinue')} {t('suiteStartHint')}</p>
             {bindings.data.variableRows?.map(row => <p key={row.device}>{row.name} → {name(row.device)}</p>)}
             {plan.cases.map(({ script, item }, i) => (
               <section key={i} className={Style.item}>
                 <strong>{i + 1}. {item.name} · <code>{item.version.slice(0, 12)}</code></strong>
+                {catalog && <code>{t('suiteEffective')} · {catalog.cases.find(row => sameItem(row.item, item))?.effectiveVersion.slice(0, 12)}</code>}
+                {plan.review?.selections.filter(c => sameItem(item, c.item)).map(c =>
+                  <p key={JSON.stringify([c.device, c.index])}>{name(c.device)} · {t('suiteStep', { index: c.index })} · {
+                    c.id ? <code>{c.revision?.slice(0, 12)}</code> : t('suiteNoBaseline')}</p>)}
                 <p>{t('flowVariables')} · {variableNames(script.steps).join(', ') || '—'}</p>
                 {script.reproduction && <ReproductionNotice origin={script.reproduction} count={script.steps.length}
                   targets={participants.map(target => target.platform)} />}

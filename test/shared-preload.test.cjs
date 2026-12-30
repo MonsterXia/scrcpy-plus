@@ -69,7 +69,7 @@ test('desktop methods keep their IPC channels and Android tool routing', async (
   const tools = `screencap getBundles getBundleInfos installBundle startBundle stopBundle
     cleanBundleData cleanBundleCache uninstallBundle getProcesses createShell activateShell writeShell
     killShell dumpLayout getTopBundle getWebviews openDeviceLogs closeDeviceLogs pauseDeviceLogs resumeDeviceLogs`.split(/\s+/)
-  assert.deepEqual(Object.keys(bridge).sort(), [...fixedRequests.map(request => request.name), ...tools, 'analyzePackage'].sort())
+  assert.deepEqual(Object.keys(bridge).sort(), [...fixedRequests.map(request => request.name), ...tools, 'analyzePackage', 'nativeMirrorSelection'].sort())
   for (const { name, channel, args } of fixedRequests) {
     await checkInvoke(invoke, bridge[name], channel, args)
     await checkInvoke(invoke, bridge[name], channel, ['example', 23, { test: true }])
@@ -109,6 +109,44 @@ test('file drops resolve native File objects in preload and never trust a render
   assert.deepEqual(await bridge.analyzePackage('id', native), ['analyzePackage', 'id', '/picked/test.apk'])
   assert.equal((await bridge.analyzePackage('id', '/private/path.apk')).error, 'invalid')
   assert.equal((await bridge.analyzePackage('id', { path: '/private/path.apk' })).error, 'invalid')
+})
+
+test('reverse copy consumes one trusted click during dispatch and permits cancellation without a click', async () => {
+  setup()
+  const invoke = mock.fn(async (...args) => args)
+  const electron = { ipcRenderer: { invoke } }
+  let capture
+  const bridge = load('src/preload/main.ts', {
+    electron, 'share/preload/main': { default: {}, __esModule: true },
+    'share/preload/util': load('src/share/preload/util.ts', { electron }),
+  }, { window: {
+    HTMLButtonElement: window.HTMLButtonElement,
+    addEventListener(name, listener, first) { if (name === 'click' && first) capture = listener },
+  } }).default
+  const button = document.createElement('button')
+  const click = { target: button, isTrusted: true, eventPhase: 2 }
+  const copy = () => bridge.nativeMirrorSelection('copy')
+  assert.equal(await copy(), 'unavailable')
+  capture(click)
+  assert.equal(await copy(), 'unavailable')
+  button.dataset.copySelection = 'cancel'
+  capture(click)
+  assert.equal(await copy(), 'unavailable')
+  button.dataset.copySelection = 'copy'
+  button.disabled = true
+  capture(click)
+  assert.equal(await copy(), 'unavailable')
+  button.disabled = false
+  capture({ ...click, isTrusted: false })
+  assert.equal(await copy(), 'unavailable')
+  capture({ ...click, eventPhase: 0 })
+  assert.equal(await copy(), 'unavailable')
+  assert.equal(invoke.mock.callCount(), 0)
+  capture(click)
+  assert.deepEqual(await copy(), ['nativeMirrorSelection', 'copy'])
+  assert.equal(await copy(), 'unavailable')
+  assert.equal(invoke.mock.callCount(), 1)
+  assert.deepEqual(await bridge.nativeMirrorSelection('cancel'), ['nativeMirrorSelection', 'cancel'])
 })
 
 test('TCP bridge exposes only the supported server and socket operations', () => {

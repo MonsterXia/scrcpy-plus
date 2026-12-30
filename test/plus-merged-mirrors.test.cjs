@@ -477,6 +477,8 @@ test('spotlight skips offline tiles, preserves input and video ownership, and ne
   f.showMergedMirrors(() => sources)
   const order = f.mergedTapChoices()
   const pins = sources.flatMap(s => [f.pinMergedTile(s.deviceKey), f.pinMergedTile(s.deviceKey, 'video')])
+  const initialCopy = f.pinMergedTile(a.deviceKey, 'selection')
+  assert.ok(initialCopy())
   const roles = primary => {
     for (const s of sources) {
       assert.equal(s.view.webContents.role, primary ? s === primary ? 'primary' : 'thumbnail' : undefined)
@@ -490,12 +492,17 @@ test('spotlight skips offline tiles, preserves input and video ownership, and ne
   roles()
   const revision = a.view.webContents.revision
   f.pane(i, enlarge)
+  assert.equal(initialCopy(), false)
+  assert.equal(f.pinMergedTile(a.deviceKey, 'selection')(), false)
+  const paneCopy = f.pinMergedTile(i.deviceKey, 'selection')
+  assert.ok(paneCopy())
   f.pane(a, { ...enlarge, revision })
   f.pane(a, { action: 'restore' })
   f.pane(a, { action: 'layout', layout: 'column' })
   f.pane(i, { action: 'cycle', delta: 2 })
   roles(i)
   f.pane(i, { action: 'cycle', delta: -1 })
+  assert.equal(paneCopy(), false)
   roles(a)
   connected = true
   t.mock.timers.tick(250)

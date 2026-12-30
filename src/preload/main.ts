@@ -185,10 +185,27 @@ const named = bindNamed({
   automationFrameResult: invoke<(requestId: string, result: FrameResponse) => Promise<void>>,
 })
 
+// Only the trusted click currently being dispatched can start one read.
+// Never leave transient user activation available for a later page callback.
+let selectionClick: MouseEvent | undefined
+window.addEventListener('click', event => {
+  selectionClick = event.isTrusted && event.target instanceof window.HTMLButtonElement &&
+    event.target.matches('button[data-copy-selection="copy"]:enabled') ? event : undefined
+}, true)
+window.addEventListener('click', () => { selectionClick = undefined })
+const requestSelection = invoke<Desktop.IpcNativeMirrorSelection>('nativeMirrorSelection')
+const nativeMirrorSelection: Desktop.IpcNativeMirrorSelection = async action => {
+  if (action === 'cancel') return requestSelection(action)
+  if (action !== 'copy' || !selectionClick?.eventPhase) return 'unavailable'
+  selectionClick = undefined
+  return requestSelection(action)
+}
+
 export default {
   ...shared,
   ...deviceTools,
   ...named,
+  nativeMirrorSelection,
   // Earlier desktop probes called these HDC-only methods by their unqualified names.
   /** @deprecated Use getHarmonyTargets for HDC or getDevices for the combined list. */
   getTargets: named.getHarmonyTargets,

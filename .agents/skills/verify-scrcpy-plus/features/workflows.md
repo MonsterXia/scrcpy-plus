@@ -4,6 +4,8 @@
 
 ## Sub-features
 
+- `npm run verify:desktop -- workflows environment-suite` 在[两套模拟环境](../../../../test/fixtures/automation-electron/environment-suite.cjs)通过界面保存同一套件和独立基准，核对有效应用版本、检查点、缺失复核、通过与差异、单次历史和切换后恢复的关联。
+
 - `npm run verify:desktop -- workflows workflow-suites` 用[冒烟、登录、订单脚本](../../../../test/fixtures/automation-electron/workflow-suites.cjs)核对顺序、子集、失败策略、取消、脚本更新后禁用及单次运行记录。
 
 - `npm run verify:desktop -- workflows environment-data` 在[独立配置](../../../../test/fixtures/automation-electron/environment-data.cjs)创建组合和具名数据集，核对英文与中文的成员、行分配、切换与设备换代清空输入、报告和历史排除临时值。
