@@ -6,6 +6,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const { transformSync } = require('esbuild')
 function load(file, mocks = {}, globals = {}) {
+  if (file === 'src/main/lib/devices/index.ts') mocks['./androidTarget'] = load('src/main/lib/devices/androidTarget.ts')
   mocks = { '../ios-provisioning': { renewIos: async () => {}, disposeIosSetup() {} }, ...mocks }
   const module = { exports: {} }
   vm.runInNewContext(transformSync(fs.readFileSync(file, 'utf8'), { loader: 'ts', format: 'cjs' }).code,
@@ -205,6 +206,12 @@ function attachmentFixture(t, withUsb = false) {
         const devices = state.local
         await state.onList?.(readBrands)
         return devices
+      },
+      async watchEmulator(serial, transportId, identity, lost) {
+        if (state.watchError) throw Error('unavailable')
+        state.watch ??= new Map()
+        state.watch.set(serial, lost)
+        return () => state.watch.delete(serial)
       },
       async connectLocalAdb(serial, _connector, selected, wireless) {
         opens.push(selected)
@@ -663,13 +670,55 @@ function networkRow(serial = '192.0.2.10:5555', transportId = 74n) {
   return { serial, transportId, model: 'Phone', state: 'device', wireless: true }
 }
 
+test('same-name AVDs lose queued input on number reuse without disturbing a USB peer or the second AVD', async t => {
+  const f = attachmentFixture(t, true)
+  const row = { serial: 'emulator-5554', model: 'Phone', state: 'device', transportId: 74n, emulator: true }
+  f.state.local.push(row, { ...row, serial: 'emulator-5556', transportId: 75n })
+  const scan = () => f.android.discoverAndroid()
+  const { targets, temporaryAndroid: [one, two] } = await scan()
+  assert.deepEqual(Array.from(targets, target => target.key), ['android:a'])
+  for (const target of [one, two]) {
+    assert.equal(target.transport, 'emulator')
+    assert.equal(target.key, 'android:emulator:' + target.connectionId)
+    assert.ok(target.transientIdentity && !target.androidUsbSource)
+    await assert.rejects(f.acquireAndroidAdb(target), f.AndroidConnectionChanged)
+  }
+  const [a, b, usb] = [one, two, targets[0]].map(target => new f.AndroidMirror(target))
+  t.after(() => Promise.all([a.close(), b.close(), usb.close()]))
+  const [first, second, phone] = await Promise.all([a, b, usb].map(mirror => startPainted(mirror)))
+  const gate = Promise.withResolvers()
+  a.inputTail = gate.promise
+  const stale = a.input({ type: 'text', text: 'obsolete' }, first, undefined, assert.fail)
+  const lost = f.state.watch.get(one.connectionId)
+  lost()
+  gate.resolve()
+  await assert.rejects(stale, f.AndroidConnectionChanged)
+  const { temporaryAndroid: [fresh, same] } = await scan()
+  assert.notEqual(fresh.androidAttachment, one.androidAttachment)
+  assert.equal(same.androidAttachment, two.androidAttachment)
+  lost()
+  assert.equal(await f.android.isCurrentTemporaryAndroid(one.key, one.androidAttachment), false)
+  assert.equal(await f.android.isCurrentTemporaryAndroid(fresh.key, fresh.androidAttachment), true)
+  await assert.rejects(new f.AndroidMirror(one).start(assert.fail, () => {}), f.AndroidConnectionChanged)
+  await b.input({ type: 'text', text: 'second' }, second)
+  await usb.input({ type: 'text', text: 'phone' }, phone)
+  assert.equal(f.clients.find(client => client.serial === one.connectionId).calls.length, 0)
+  row.transportId++
+  assert.equal(await f.android.isCurrentTemporaryAndroid(fresh.key, fresh.androidAttachment), false)
+  f.state.watchError = true
+  const unguarded = (await scan()).temporaryAndroid[0]
+  assert.equal(unguarded.state, 'unavailable')
+  assert.equal(unguarded.androidAttachment, undefined)
+  assert.equal(f.authentications.length, 0)
+})
+
 test('wireless Android mirrors isolate two ports and the USB peer while denying ordinary tool leases', async t => {
   const f = attachmentFixture(t, true)
   const first = networkRow(), second = networkRow('192.0.2.10:5556', 75n)
   const opened = []
   f.state.onOpen = (...args) => opened.push(args)
   f.state.local.push(first, second)
-  const { targets, wireless } = await f.android.discoverAndroid()
+  const { targets, temporaryAndroid: wireless } = await f.android.discoverAndroid()
   assert.deepEqual(Array.from(targets, item => item.key), ['android:a'])
   assert.deepEqual(Array.from(wireless, item => item.key), [first, second].map(row => 'android:wireless:' + row.serial))
   for (const [i, device] of wireless.entries()) {
@@ -708,7 +757,7 @@ test('wireless Android mirrors isolate two ports and the USB peer while denying 
   f.devices.failed = true
   const next = await f.android.discoverAndroid()
   assert.equal(next.partial, true)
-  assert.equal(next.wireless[1].androidAttachment, wireless[1].androidAttachment)
+  assert.equal(next.temporaryAndroid[1].androidAttachment, wireless[1].androidAttachment)
   await two.input({ type: 'key', keyCode: 4 }, displays[2])
 })
 
@@ -716,13 +765,13 @@ test('a wireless selection observing a reassigned USB transport fences queued US
   const f = attachmentFixture(t, true)
   const endpoint = networkRow()
   f.state.local.push(endpoint)
-  const { targets: [phone], wireless: [wifi] } = await f.android.discoverAndroid()
+  const { targets: [phone], temporaryAndroid: [wifi] } = await f.android.discoverAndroid()
   const usb = new f.AndroidMirror(phone)
   const other = new f.AndroidMirror(wifi)
   t.after(() => Promise.all([usb.close(), other.close()]))
   const display = await startPainted(usb)
   const wirelessDisplay = await startPainted(other)
-  const checkWireless = () => f.android.isCurrentWirelessAndroid(wifi.key, wifi.androidAttachment)
+  const checkWireless = () => f.android.isCurrentTemporaryAndroid(wifi.key, wifi.androidAttachment)
   assert.equal(await checkWireless(), true)
   assert.ok(usb.canInstallApks)
   await usb.input({ type: 'touch', action: 'down', x: .2, y: .5 }, display)
@@ -745,7 +794,7 @@ test('a wireless selection observing a reassigned USB transport fences queued US
   f.state.local = [f.local, endpoint]
   const next = await f.android.discoverAndroid()
   assert.notEqual(next.targets[0].androidAttachment, phone.androidAttachment)
-  assert.equal(next.wireless[0].androidAttachment, wifi.androidAttachment)
+  assert.equal(next.temporaryAndroid[0].androidAttachment, wifi.androidAttachment)
   await other.input({ type: 'text', text: 'still active' }, wirelessDisplay)
   assert.deepEqual(f.clients[1].calls.map(call => call.content), ['still active'])
 })
@@ -812,7 +861,7 @@ async function usbWaitWithWireless(t) {
   const peer = f.devices.shift()
   const endpoint = networkRow()
   f.state.local = [endpoint]
-  const { wireless: [wifi] } = await handlers.getDevices()
+  const { temporaryAndroid: [wifi] } = await handlers.getDevices()
   await new Promise(setImmediate)
   assert.equal(mirrors.list()[0].state, 'waiting')
   assert.equal(automation.sessions.get(lease.sessionId).state, 'stopped')
@@ -849,7 +898,7 @@ for (const stage of ['adb', 'workspace']) test('USB wait keeps a new wireless wi
   const stale = handlers.getDevices()
   await reading.promise
   f.state.local = [endpoint, networkRow('192.0.2.11:5555', returning.transportId), sibling]
-  await devices.openWirelessMirror(context(), wifi.key, wifi.androidAttachment)
+  await devices.openTemporaryAndroidMirror(context(), wifi.key, wifi.androidAttachment)
   const independent = windows[1]
   const wirelessDisplay = await paint(independent)
   await send(independent, wirelessDisplay, 'waiting')
@@ -893,7 +942,7 @@ for (const first of [true, false]) test('wireless recheck preserves a USB identi
   // Only the wireless recheck sees two phones with the same serial, or
   // a visible row flagged ambiguous by the parser due to a hidden peer.
   f.state.local = first ? [returning, replacement, endpoint] : [{ ...replacement, ambiguous: true }, endpoint]
-  await devices.openWirelessMirror(context(), wifi.key, wifi.androidAttachment)
+  await devices.openTemporaryAndroidMirror(context(), wifi.key, wifi.androidAttachment)
   f.state.local = [replacement, endpoint]
   const display = await paint(windows[1])
   await handlers.getDevices()
@@ -913,12 +962,12 @@ test('a wireless recheck neither probes direct USB nor mistakes a failed read fo
     const f = attachmentFixture(t, true)
     const endpoint = networkRow()
     f.state.local = source === 'direct' ? [endpoint] : [f.local, endpoint]
-    const { targets: [phone], wireless: [wifi] } = await f.android.discoverAndroid()
+    const { targets: [phone], temporaryAndroid: [wifi] } = await f.android.discoverAndroid()
     const usb = new f.AndroidMirror(phone)
     t.after(() => usb.close())
     const display = await startPainted(usb)
     assert.equal(usb.usbSource, source)
-    const check = () => f.android.isCurrentWirelessAndroid(wifi.key, wifi.androidAttachment)
+    const check = () => f.android.isCurrentTemporaryAndroid(wifi.key, wifi.androidAttachment)
     let nativeReads = 0
     Object.defineProperty(f.devices, 'failed', { get() { nativeReads++; return true } })
     assert.equal(await check(), true)
@@ -936,7 +985,7 @@ test('a late wireless recheck cannot retire a USB owner opened after that read b
   const f = attachmentFixture(t)
   const endpoint = networkRow()
   f.state.local.push(endpoint)
-  const { targets: [phone], wireless: [wifi] } = await f.android.discoverAndroid()
+  const { targets: [phone], temporaryAndroid: [wifi] } = await f.android.discoverAndroid()
   const old = new f.AndroidMirror(phone)
   await startPainted(old)
   const reading = Promise.withResolvers(), resume = Promise.withResolvers()
@@ -946,7 +995,7 @@ test('a late wireless recheck cannot retire a USB owner opened after that read b
     await resume.promise
   }
   f.state.local = [endpoint]
-  const late = f.android.isCurrentWirelessAndroid(wifi.key, wifi.androidAttachment)
+  const late = f.android.isCurrentTemporaryAndroid(wifi.key, wifi.androidAttachment)
   await reading.promise
   await old.close()
   f.state.local = [{ ...f.local, transportId: 91n }, endpoint]
@@ -968,12 +1017,12 @@ test('wireless Android requires an exact selection and never probes or falls bac
   f.devices[0].serial = f.devices[0].raw.serialNumber = row.serial
   f.devices[0].raw.close = async () => { f.devices[0].closes++ }
   f.state.local = [row]
-  const { targets, wireless: [selected] } = await f.android.discoverAndroid()
+  const { targets, temporaryAndroid: [selected] } = await f.android.discoverAndroid()
   assert.notEqual(targets[0].key, selected.key)
   assert.notEqual(targets[0].androidAttachment, selected.androidAttachment)
-  assert.equal(await f.android.isCurrentWirelessAndroid(targets[0].key, targets[0].androidAttachment), false)
-  assert.equal(await f.android.isCurrentWirelessAndroid(selected.key, selected.androidAttachment), true)
-  assert.equal(await f.android.isCurrentWirelessAndroid(selected.key, targets[0].androidAttachment), false)
+  assert.equal(await f.android.isCurrentTemporaryAndroid(targets[0].key, targets[0].androidAttachment), false)
+  assert.equal(await f.android.isCurrentTemporaryAndroid(selected.key, selected.androidAttachment), true)
+  assert.equal(await f.android.isCurrentTemporaryAndroid(selected.key, targets[0].androidAttachment), false)
   for (const override of [{ transport: 'usb' }, { androidAttachment: undefined }, { connectionId: 'other' },
     { state: 'offline' }, { androidAttachment: targets[0].androidAttachment }]) {
     const mirror = new f.AndroidMirror({ ...selected, ...override })
@@ -984,7 +1033,7 @@ test('wireless Android requires an exact selection and never probes or falls bac
   await assert.rejects(new f.AndroidMirror(selected).start(assert.fail, () => {}), f.AndroidConnectionChanged)
   assert.equal(f.devices[0].connects, 0)
   assert.deepEqual(f.opens, [row.transportId])
-  assert.equal(await f.android.isCurrentWirelessAndroid(selected.key, selected.androidAttachment), false)
+  assert.equal(await f.android.isCurrentTemporaryAndroid(selected.key, selected.androidAttachment), false)
   f.state.openError = false
   const direct = await f.acquireAndroidAdb(targets[0].key)
   assert.equal(f.devices[0].connects, 1)
@@ -996,7 +1045,7 @@ test('wireless Android rejects queued manual input and stale cleanup on loss, am
   for (const mode of ['missing', 'failed', 'disconnect', 'offline', 'unauthorized', 'duplicate', 'conflict', 'hidden', 'changed', 'model']) {
     const f = attachmentFixture(t), row = networkRow()
     f.state.local = [row]
-    const scan = async () => (await f.android.discoverAndroid()).wireless[0]
+    const scan = async () => (await f.android.discoverAndroid()).temporaryAndroid[0]
     const target = await scan()
     const mirror = new f.AndroidMirror(target)
     const display = await startPainted(mirror)
@@ -1042,7 +1091,7 @@ test('wireless Android rejects queued manual input and stale cleanup on loss, am
 for (const end of ['disconnected', 'error']) test('wireless Android blocks queued input after video alone ends with ' + end, async t => {
   const f = attachmentFixture(t), states = []
   f.state.local = [networkRow()]
-  const { wireless: [target] } = await f.android.discoverAndroid()
+  const { temporaryAndroid: [target] } = await f.android.discoverAndroid()
   const mirror = new f.AndroidMirror(target)
   t.after(() => mirror.close())
   const display = await startPainted(mirror, state => states.push(state))
@@ -1067,13 +1116,13 @@ for (const end of ['disconnected', 'error']) test('wireless Android blocks queue
   mirror.framePainted(display.geometryEpoch)
   assert.equal(mirror.hasPaintedDisplay(display), false)
   assert.equal(client.closed, true)
-  assert.equal(await f.android.isCurrentWirelessAndroid(target.key, target.androidAttachment), true)
+  assert.equal(await f.android.isCurrentTemporaryAndroid(target.key, target.androidAttachment), true)
 })
 
 test('wireless Android rechecks an unobserved descriptor change before a startup cleanup shell', async t => {
   const f = attachmentFixture(t), row = networkRow()
   f.state.local = [row]
-  const { wireless: [target] } = await f.android.discoverAndroid()
+  const { temporaryAndroid: [target] } = await f.android.discoverAndroid()
   const mirror = new f.AndroidMirror(target)
   await startPainted(mirror)
   let cleanups = 0

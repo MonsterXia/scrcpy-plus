@@ -4,7 +4,8 @@ const platforms = { android: 'Android', harmony: 'HarmonyOS', ios: 'iOS' }
 
 export function createMirrorTarget<T extends ITarget>(target: T, openTitles: string[]): MirrorTarget<T> {
   const platform = target.platform === 'android' && target.transport === 'network'
-    ? `Android · Wi-Fi · ${target.connectionId}` : platforms[target.platform]
+    ? `Android · Wi-Fi · ${target.connectionId}` : target.platform === 'android' && target.transport === 'emulator'
+      ? `Android · AVD · ${target.connectionId}` : platforms[target.platform]
   const [name, model] = [target.name, target.model].map(value => {
     const text = value?.trim()
     return text === target.key || text === target.connectionId ? undefined : text

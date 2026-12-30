@@ -35,7 +35,7 @@ function load(cleanup = {}, windowAvailable = true) {
   }
   const devices = {
     sampleHarmonyProcess() {},
-    openWirelessMirror() {},
+    openTemporaryAndroidMirror() {},
     initIdentityHistory() {},
     getCurrentDevice: () => undefined,
     getMirrorPreferenceDevice: () => undefined,
@@ -123,7 +123,7 @@ function load(cleanup = {}, windowAvailable = true) {
           events.push(channel)
           return
         }
-        assert.ok(['openWirelessMirror', 'sampleHarmonyProcess'].includes(channel))
+        assert.ok(['openTemporaryAndroidMirror', 'sampleHarmonyProcess'].includes(channel))
         assert.equal(handler, devices[channel])
         events.push(channel)
       },
@@ -251,7 +251,7 @@ test('desktop entry consumes the profile before shared imports and wires startup
   assert.deepEqual(desktop.events.slice(1), [
     'updater', 'terminal', 'HDC', 'create UUID', 'create automation runtime',
     'attach automation lifecycle', 'prepare screencast', 'show window', 'sampleHarmonyProcess',
-    'openWirelessMirror', 'mirrorStartup', 'shortcuts', 'GUI workspace',
+    'openTemporaryAndroidMirror', 'mirrorStartup', 'shortcuts', 'GUI workspace',
     'Android and Harmony files', 'WDA tools', 'screenshot OCR', 'package analysis', 'devices', 'Android tools', 'menu',
   ])
   assert.equal(await desktop.start(), desktop.server)
