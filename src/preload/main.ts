@@ -17,6 +17,7 @@ import type { IpcProjectDeployment } from 'common/automation/deployment'
 import type { AnalyzePackage } from 'common/packageAnalysis'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
 import type { IpcExplore } from 'common/automation/exploration'
+import type { IpcPhoneNotifications } from 'common/phoneNotifications'
 import type { CompareMirror, FrameResponse, FrameState } from 'common/automation/frames'
 import type { IpcIosSetup } from 'common/iosProvisioning'
 import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreenshot } from 'common/iosWdaTools'
@@ -51,6 +52,7 @@ const named = bindNamed({
   getSettingsStore: invoke<IpcGetStore>,
   mcpSetup: invoke<IpcMcpSetup>,
   exploreShop: invoke<IpcExplore>,
+  phoneNotifications: invoke<IpcPhoneNotifications>,
   testMcp: invoke<IpcMcpTest>,
   phoneWorkflow: invoke<IpcPhoneWorkflow>,
   projectDeployment: invoke<IpcProjectDeployment>,
@@ -76,6 +78,8 @@ const named = bindNamed({
   cancelAppLink: invoke<(id: string) => void>,
   runWorkspaceShortcut: invoke<Desktop.IpcRunWorkspaceShortcut>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
+  pairWirelessAndroid: invoke<Desktop.IpcPairWirelessAndroid>,
+  cancelWirelessAndroidPair: invoke<Desktop.IpcCancelWirelessAndroidPair>,
   connectWirelessAndroid: invoke<Desktop.IpcConnectWirelessAndroid>,
   openTemporaryAndroidMirror: invoke<Desktop.IpcOpenTemporaryAndroidMirror>,
   openIosMirror: invoke<Desktop.IpcOpenIosMirror>,

@@ -9,10 +9,15 @@ export const navigationGroups = [
 ] as const
 
 type SidebarPage = (typeof navigationGroups)[number]['pages'][number]
-const mainPages = ['devices', 'settings', 'overview', 'home'] as const
+const mainPages = ['devices', 'settings', 'overview', 'home', 'tools', 'projects'] as const
 type MainPage = (typeof mainPages)[number]
 export type ToolPage = Exclude<SidebarPage, MainPage>
 export type WorkspacePage = MainPage | ToolPage
+
+export const toolIcons = {
+  overview: 'phone', application: 'grid', files: 'file', screenshot: 'camera',
+  [deviceLogsPage]: 'list', shell: 'terminal', process: 'processor', layout: 'debug', webview: 'browser',
+} as const satisfies Record<SidebarPage, string>
 
 export interface HomeShortcut { destination: 'mirror' | 'workflow' }
 export interface HomePreferences {

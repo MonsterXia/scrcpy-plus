@@ -8,7 +8,8 @@ import { rememberDevice } from '../home/recents'
 import Panel from './Panel'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
-import { deviceLogsPage, hasIosTools, isToolPage, navigationGroups, type HomeShortcut, type WorkspacePage } from '../../workspace'
+import { hasIosTools, isToolPage, navigationGroups, toolIcons, type HomeShortcut, type WorkspacePage } from '../../workspace'
+import DeviceTools, { deviceToolRestriction } from './DeviceTools'
 import brandLight from '../../../assets/icon.png'
 import brandDark from '../../../assets/icon-dark.png'
 import StartMirrorIcon from './StartMirrorIcon'
@@ -20,18 +21,6 @@ import { pageLabel } from './pageLabel'
 import { ApplicationJump, connectionKey, type AppDestination } from '../application/appSearch'
 import useMainFeedback from './useMainFeedback'
 import Style from './Workspace.module.scss'
-
-const icons = {
-  overview: 'phone',
-  application: 'grid',
-  files: 'file',
-  screenshot: 'camera',
-  shell: 'terminal',
-  [deviceLogsPage]: 'list',
-  process: 'processor',
-  layout: 'debug',
-  webview: 'browser',
-} as const
 
 function groupLabel(id: (typeof navigationGroups)[number]['id']) {
   return t(id === 'devices' ? 'workspaceDevices' : 'workspaceDebugging')
@@ -76,8 +65,13 @@ export default observer(function Workspace({
   onShortcut: (shortcut: HomeShortcut) => void
 }>) {
   const { theme, panel, overviewTarget, toolDevice, ready } = store
+  const sharedPanel = panel === 'projects' ? 'panel-projects' : 'panel-devices'
   useMainFeedback(theme)
   const [jump, setJump] = useState<AppDestination>()
+  const [expanded, setExpanded] = useState(true)
+  useEffect(() => {
+    if (isToolPage(panel) || panel === 'overview') setExpanded(true)
+  }, [panel])
   useEffect(() => {
     if (jump && (panel !== 'application' || !overviewTarget || jump.connection !== connectionKey(overviewTarget))) {
       setJump(undefined)
@@ -86,10 +80,16 @@ export default observer(function Workspace({
 
   const ios = overviewTarget?.platform === 'ios' ? overviewTarget : null
   const needsTrust = ios !== null && !hasIosTools(ios)
+  // On the hub, shortcuts and cards must agree on the selected device.
+  const restricted = panel === 'tools' ? deviceToolRestriction(overviewTarget) : needsTrust ? t('iosToolsTrust') : undefined
   const mirrorDevice = needsTrust ? null : ios ?? toolDevice
   const visiblePage = ios && panel === 'files' ? 'shell' : panel
   const group = navigationGroups.find(({ pages }) => pages.some((page) => page === visiblePage))
   const label = (page: WorkspacePage) => pageLabel(page, !!ios, toolDevice?.platform === 'android')
+  function openTool(page: WorkspacePage) {
+    if (overviewTarget && !store.overviewTargetIsFallback) rememberDevice(overviewTarget, store.targets)
+    store.selectPanel(page)
+  }
 
   return (
     <div className={Style.workspace} data-theme={theme} data-workspace>
@@ -103,7 +103,7 @@ export default observer(function Workspace({
           className={Style.multiMirror}
           data-navigation="devices"
           aria-current={panel === 'devices' ? 'page' : undefined}
-          aria-controls="panel-devices"
+          aria-controls={sharedPanel}
           aria-label={t('plusDevices')}
           title={t('plusDevices')}
           onClick={() => store.selectPanel('devices')}
@@ -125,36 +125,64 @@ export default observer(function Workspace({
             </svg>
             <span className={Style.navLabel}>{label('home')}</span>
           </button>
-          {navigationGroups.map(({ id, pages }) => (
-            <div className={Style.group} key={id}>
-              <div className={Style.groupTitle}>{groupLabel(id)}</div>
-              {pages.filter(page => !ios || page !== 'files').map((page) => {
-                const title = label(page)
-                const disabled = needsTrust && page !== 'overview'
-                const icon = ios && page === 'shell' ? 'file' : icons[page]
-                return (
-                  <button
-                    key={page}
-                    type="button"
-                    className={Style.navItem}
-                    data-navigation={page}
-                    aria-current={visiblePage === page ? 'page' : undefined}
-                    aria-controls={`panel-${page}`}
-                    aria-label={title}
-                    title={disabled ? t('iosToolsTrust') : title}
-                    disabled={disabled}
-                    onClick={() => {
-                      if (overviewTarget && !store.overviewTargetIsFallback) rememberDevice(overviewTarget, store.targets)
-                      store.selectPanel(page)
-                    }}
-                  >
-                    <span className={`icon-${icon}`} aria-hidden="true" />
-                    <span className={Style.navLabel}>{title}</span>
-                  </button>
-                )
-              })}
-            </div>
-          ))}
+          <button type="button" className={Style.navItem} data-navigation="projects"
+            aria-current={panel === 'projects' ? 'page' : undefined} aria-controls={sharedPanel}
+            aria-label={label('projects')} title={label('projects')} onClick={() => store.selectPanel('projects')}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="4" y="4" width="16" height="17" rx="2" />
+              <rect x="8" y="2" width="8" height="5" rx="1" fill="var(--workspace-bg)" />
+              <path d="m8 14 3 3 5-6" />
+            </svg>
+            <span className={Style.navLabel}>{label('projects')}</span>
+          </button>
+          <div className={Style.toolEntry} data-active={!!group}>
+            <button type="button" className={Style.navItem} data-navigation="tools"
+              aria-current={panel === 'tools' ? 'page' : undefined} aria-controls="panel-tools"
+              aria-label={label('tools')} title={label('tools')} onClick={() => store.selectPanel('tools')}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="6" width="18" height="14" rx="2" />
+                <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 12h18M8 11v3m8-3v3" />
+              </svg>
+              <span className={Style.navLabel}>{label('tools')}</span>
+            </button>
+            <button type="button" className={Style.toggle} data-action="toggle-tools"
+              aria-expanded={expanded} aria-controls="device-tool-links"
+              title={t('toolsToggle')} aria-label={t('toolsToggle')} onClick={() => setExpanded(!expanded)}>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.6" />
+              </svg>
+            </button>
+          </div>
+          <div id="device-tool-links" className={Style.toolLinks} hidden={!expanded}>
+            {navigationGroups.map(({ id, pages }) => (
+              <div className={Style.group} key={id}>
+                {pages.filter(page => !ios || page !== 'files').map((page) => {
+                  const title = label(page)
+                  const disabled = !!restricted && page !== 'overview'
+                  const icon = ios && page === 'shell' ? 'file' : toolIcons[page]
+                  return (
+                    <button
+                      key={page}
+                      type="button"
+                      className={Style.navItem}
+                      data-navigation={page}
+                      aria-current={visiblePage === page ? 'page' : undefined}
+                      aria-controls={`panel-${page}`}
+                      aria-label={title}
+                      title={disabled ? restricted : title}
+                      disabled={disabled}
+                      onClick={() => openTool(page)}
+                    >
+                      <span className={`icon-${icon}`} aria-hidden="true" />
+                      <span className={Style.navLabel}>{title}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
         </nav>
 
         <div className={Style.sidebarFooter}>
@@ -194,6 +222,9 @@ export default observer(function Workspace({
           <ApplicationJump.Provider value={panel === 'application' ? jump : undefined}>
             <Panel id="home" active={panel === 'home'}>
               {panel === 'home' && <Home onProject={onProject} onApp={setJump} onShortcut={onShortcut} />}
+            </Panel>
+            <Panel id="tools" active={panel === 'tools'}>
+              {panel === 'tools' && <DeviceTools open={openTool} />}
             </Panel>
             {children}
           </ApplicationJump.Provider>

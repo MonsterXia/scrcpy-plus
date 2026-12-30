@@ -6,6 +6,10 @@ export function pageLabel(page: WorkspacePage, ios: boolean, android: boolean) {
   switch (page) {
     case 'home':
       return t('workspaceHome')
+    case 'tools':
+      return t('workspaceDeviceTools')
+    case 'projects':
+      return t('workspaceProjects')
     case 'devices':
       return t('plusDevices')
     case 'files':

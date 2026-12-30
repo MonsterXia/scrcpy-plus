@@ -84,6 +84,18 @@
     }
   }
 }
+.projectNav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--workspace-bg);
+  border: 1px solid var(--workspace-line);
+  border-radius: 12px;
+  padding: 14px;
+  p { flex-basis: 100%; margin: 0; }
+}
+.editor:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 3px; }
 .bar,
 .add,
 .saved,

@@ -1,6 +1,6 @@
 # 多设备自动化
 
-用户可以在多端投屏里录制操作，保存为测试脚本，再选多台设备并行回放并查看逐步结果。
+用户可以从「测试项目」或「多端投屏」中的「自动化」打开同一份脚本，录制操作、保存脚本，再选多台设备并行回放并查看逐步结果。
 
 ## Sub-features
 
@@ -10,7 +10,7 @@
 
 - `npm run verify:desktop -- workflows environment-data` 在[独立配置](../../../../test/fixtures/automation-electron/environment-data.cjs)创建组合和具名数据集，核对英文与中文的成员、行分配、切换与设备换代清空输入、报告和历史排除临时值。
 
-- 可单独运行 `npm run verify:desktop -- workflows project-environments`。在[测试环境](../../../../test/fixtures/automation-electron/project-environments.cjs)中核对英文浅色和中文深色的三端标识、两种 Android 资源、缺项阻断、切换前取消、恢复原始脚本与本机环境。模拟应用同名，记录启动请求和点击回执，不执行安装。
+- 可单独运行 `npm run verify:desktop -- workflows project-environments`。在[测试环境](../../../../test/fixtures/automation-electron/project-environments.cjs)中核对英文浅色和中文深色的一级导航、草稿保留、三端标识、两种 Android 资源、缺项阻断、切换前取消、恢复原始脚本与本机环境。模拟应用同名，记录启动请求和点击回执，不执行安装。
 
 - `automation-ready` 继承已选择的设备，排除未授权设备，空脚本无法运行。
 - `recording` 在模拟投屏窗口点击和键入，确认录制计数、停止、追加文字断言和文本变量。
@@ -33,16 +33,19 @@
 
 ## How to get to it (user POV)
 
+从侧栏打开「测试项目」，可定位脚本库、项目、部署、运行数据和历史。也可在「多端投屏」里打开「自动化」并编辑 JSON。先按 Enter 切到「测试项目」，再在侧栏的「多端投屏」按钮上按空格，原先的编辑器仍展开，未应用的内容会保留。
+
 在「多端投屏」页勾选一台设备，打开「自动化」，点「录制操作」。在新窗口操作，回到主窗口点「完成录制」。添加断言，在「脚本库」命名保存，再选两台设备，填写变量，点「运行 / 回放」。展开结果或复制报告。可在执行长步骤时点「停止运行」。通过「编辑 JSON」导入已有脚本。也可以点「只读示例」载入文字检查。要保留本次失败画面，运行前勾选「本次断言失败时截图」。在结果区点「导出 HTML」预览，或在「重跑失败设备」勾选设备并确认后重跑。
 
 ## Driving it with Playwright
 
 Preconditions:
 
-- 先完成 [Launch](../SKILL.md#launch)，需要两台可用模拟设备、一台待授权设备、仓库中的 `test/fixtures/automation-electron` 和 `docs/scrcpy-plus/automation/sp-check.json`。
+- 先完成 [Launch](../SKILL.md#launch)，需要仓库中的 `test/fixtures/automation-electron` 和 `docs/scrcpy-plus/automation/sp-check.json`。默认场景使用两台可用模拟设备、一台待授权设备。`project-environments` 使用 Android、iPhone 和鸿蒙三台可用模拟设备。
 
-运行 `npm run verify:desktop -- workflows`，限定 `#panel-devices[aria-hidden="false"] [data-automation]`。以下 `flow-*` 按钮均按 `data-action` 定位。
+运行 `npm run verify:desktop -- workflows`，在多端投屏中限定 `#panel-devices[aria-hidden="false"] [data-automation]`，切到测试项目后改用 `#panel-projects[aria-hidden="false"] [data-automation]`。以下 `flow-*` 按钮均按 `data-action` 定位。
 
+- **测试项目导航**　在 `project-environments` 的英文首次导入和中文恢复基础脚本后，分别填入未应用的 JSON。对 `[data-navigation="projects"]` 按 Enter，核对 `projects-en` 和 `projects-zh` 的标题及 `[data-project-nav]` 五个入口。编辑时仅历史入口可用。对 `[data-navigation="devices"]` 按空格，核对 `projects-draft-en` 和 `projects-draft-zh`。两次切换都应只有一个编辑器，文本框节点、草稿与勾选保持不变。隔离配置的 `main.json` 中 `panel` 依次保存为 `projects` 和 `devices`，模拟设备没有收到额外命令。
 - **录制**　在设备列表勾选 Pixel 后点击 `[data-action="automation"]`。`automation-ready` 应继承 Pixel、排除待授权设备。监听新窗口并点 `flow-record`，在新窗口点 `Continue` 并填写测试文字。等 `recording` 显示两步，点 `flow-finish`。
 - **编辑点击**　打开「编辑」，检查 1080 × 2400 上的原始比例和方向。拒绝越界坐标、空目标和小数延迟，检查 Tab、Esc、取消和撤销。在 `tap-suggestion` 核对推荐的 `Continue` 和 `Button`。先使用推荐再保留坐标，保存后验证比例不变，撤销后重新选择推荐并设置 25 毫秒。模拟按钮和取消按钮上移 200 像素后，只接受新中心 (540, 1600)。
 - **保存与加载**　追加 `assert_text` 断言 `Ready`，打开 `flow-library`，以 `Smoke test` 保存。`library-saved` 应有同名行，磁盘重读结果包含点击、输入变量 `input1` 和文字断言，没有输入原文、运行绑定或设备键。清空、载入后复制 JSON，`script-copied` 应显示成功提示，复制内容应与保存的脚本相同。
