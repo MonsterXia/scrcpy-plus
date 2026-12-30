@@ -1018,6 +1018,7 @@
   "flowPauseHint": "毫秒，1 至 30000",
   "flowInvalidStep": "请检查步骤参数。变量名须以英文字母开头，只能含字母、数字或下划线。",
   "flowLimit": "每个脚本最多 100 步。",
+  "flowLinkVariableLimit": "每个脚本的链接和文字输入合计最多使用 100 个不同的变量。",
   "flowSwipeUp": "向上",
   "flowSwipeDown": "向下",
   "flowSwipeLeft": "向左",

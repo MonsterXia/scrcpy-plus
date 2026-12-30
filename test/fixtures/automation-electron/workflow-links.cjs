@@ -142,6 +142,16 @@ module.exports = async function workflowLinks({ app, page, targets, act, capture
     if (failed) assert.equal(await flow.locator('[data-retry-device]').count(), 0)
     await outcome.scrollIntoViewIfNeeded()
     await capture(name, { verified: last.verified, failed: last.failed, receipt, state })
+    await act(button('html'))
+    const html = dialog.locator('[data-flow="preview"]')
+    const exported = await html.innerText()
+    assert.ok(exported.includes(receipt === 'unknown' ? strings.appLinkUnknown : strings.appLinkAccepted))
+    assert.ok(exported.includes({ matched: strings.appLinkMatched, wrongApp: strings.appLinkWrong,
+      unavailable: strings.appLinkUnavailable }[state]))
+    assert.ok(!/fixture661|notes:\/\/|token|org\.example\./.test(exported))
+    await capture(name + '-html')
+    await act(button('html-cancel'))
+    await dialog.waitFor({ state: 'detached' })
   }
 
   await (await app.browserWindow(page)).evaluate(win => win.setSize(760, 640))

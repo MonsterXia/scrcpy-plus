@@ -1018,6 +1018,7 @@
   "flowPauseHint": "1 to 30000 ms",
   "flowInvalidStep": "Check the step value. Variable names start with a letter and use letters, digits or underscores.",
   "flowLimit": "A script can contain up to 100 steps.",
+  "flowLinkVariableLimit": "A script can use up to 100 distinct variables across links and text entry.",
   "flowSwipeUp": "Up",
   "flowSwipeDown": "Down",
   "flowSwipeLeft": "Left",

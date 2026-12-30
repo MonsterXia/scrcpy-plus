@@ -1,33 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { AutomationFault, checkContext, isRecord, type AutomationContext } from '../common/automation/protocol'
 import type { StepReport, WorkflowStep } from '../common/automation/workflow'
-import { resolveLink } from '../common/automation/workflowLink'
+import { linkOutcome, resolveLink } from '../common/automation/workflowLink'
 import type { PhoneLease, PhoneRequest, WorkflowTarget } from './phoneSession'
 import { StepFailure } from './phoneSteps'
 
 type Summary = NonNullable<StepReport['link']>
-
-// Never copy a service response into a report. In particular, a device can
-// echo the entire address, including credentials, in a diagnostic field.
-function summary(reply: unknown, bundle: string): Summary {
-  if (isRecord(reply)) {
-    if (reply.receipt === 'accepted') {
-      const state = reply.state
-      if (state === 'matched') return { receipt: 'accepted', state: reply.foreground === bundle ? state : 'unavailable' }
-      if (state === 'wrongApp' || state === 'browser' || state === 'chooser' || state === 'timeout' ||
-          state === 'unavailable' || state === 'cancelled' || state === 'disconnected')
-        return { receipt: 'accepted', state }
-    }
-    if (reply.receipt === 'rejected' || reply.receipt === 'unmatched')
-      return { receipt: reply.receipt, state: reply.receipt }
-    if (reply.receipt === 'unsent' || reply.receipt === 'unknown') {
-      const state = reply.state
-      return { receipt: reply.receipt, state: state === 'cancelled' || state === 'timeout' ||
-        state === 'disconnected' || (reply.receipt === 'unsent' && state === 'unmatched') ? state : 'unavailable' }
-    }
-  }
-  return { receipt: 'unknown', state: 'unavailable' }
-}
 
 export async function dispatchLink(
   step: Extract<WorkflowStep, { action: 'open_link' }>, bundle: string, variables: Record<string, string>,
@@ -41,7 +19,9 @@ export async function dispatchLink(
   let result: Summary
   try {
     const reply = await call('apps.link', { device, platform, bundle, ...link, url, marker: step.marker }, context)
-    result = summary(reply, bundle)
+    result = linkOutcome(reply)
+    if (result.state === 'matched' && (!isRecord(reply) || reply.foreground !== bundle))
+      result = { receipt: result.receipt, state: 'unavailable' }
   } catch (error) {
     if (error instanceof AutomationFault && error.outcome === 'not-started' && error.code !== 'OUTCOME_UNKNOWN') throw error
     result = { receipt: 'unknown', state: 'unavailable' }

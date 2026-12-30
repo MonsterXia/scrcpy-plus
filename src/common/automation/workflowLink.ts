@@ -1,9 +1,26 @@
 // SPDX-License-Identifier: MIT
 import { previewLink } from '../appLinks'
-import type { WorkflowStep } from './workflow'
+import type { StepReport, WorkflowStep } from './workflow'
 import { appliesTo, phonePlatforms } from './phone'
-import { invalid } from './protocol'
+import { invalid, isRecord } from './protocol'
 import { isVariableName } from './workflowVariables'
+
+// Both reporting boundaries keep only known outcomes. Diagnostic fields
+// can contain the complete address, even on a rejected or failed launch.
+export function linkOutcome(reply: unknown): NonNullable<StepReport['link']> {
+  if (isRecord(reply)) {
+    const { receipt, state } = reply
+    if (receipt === 'accepted' && (state === 'matched' || state === 'wrongApp' || state === 'browser' ||
+        state === 'chooser' || state === 'timeout' || state === 'unavailable' ||
+        state === 'cancelled' || state === 'disconnected')) return { receipt, state }
+    if (receipt === 'rejected' || receipt === 'unmatched') return { receipt, state: receipt }
+    if (receipt === 'unsent' || receipt === 'unknown') {
+      return { receipt, state: state === 'cancelled' || state === 'timeout' ||
+        state === 'disconnected' || (receipt === 'unsent' && state === 'unmatched') ? state : 'unavailable' }
+    }
+  }
+  return { receipt: 'unknown', state: 'unavailable' }
+}
 
 // Only a non-sensitive route and query names may be saved. A placeholder
 // always occupies an entire value, never an authority, path or query name.

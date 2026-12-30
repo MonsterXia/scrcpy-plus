@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import { phonePlatforms } from 'common/automation/phone'
-import { desktopAccess, maxSteps, parseStep, type WorkflowStep } from 'common/automation/workflow'
+import { desktopAccess, maxSteps, parseStep, variableNames, type WorkflowStep } from 'common/automation/workflow'
 import { platformName } from 'common/automation/workflowLabels'
 import { validLinkTemplate } from 'common/automation/workflowLink'
 import type { ProjectEditorProps } from './WorkflowProject'
@@ -36,6 +36,7 @@ export const LinkEditor = observer(function LinkEditor({ script, change, close }
     }
     const steps = [...links, ...script.steps.filter(step => step.action !== 'open_link')]
     if (steps.length > maxSteps) return setError('limit')
+    if (variableNames(steps).length > maxSteps) return setError('variables')
     if (links.length || previous.length) change({ ...script, steps })
     close()
   }
@@ -72,6 +73,7 @@ export const LinkEditor = observer(function LinkEditor({ script, change, close }
         })}
       </div>
       {error === 'limit' && <p role="alert">{t('flowLimit')}</p>}
+      {error === 'variables' && <p role="alert">{t('flowLinkVariableLimit')}</p>}
       <div className={Style.bar}>
         <button type="submit" data-action="flow-links-apply" className={Style.primary}>{t('flowProjectApply')}</button>
         <button type="button" onClick={close}>{t('cancel')}</button>

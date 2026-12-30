@@ -11,6 +11,36 @@ const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
 const fixture = require('./helpers/workflow-fixture.cjs')
 const { PNG } = require('pngjs')
 
+test('link preview and saved HTML preserve the receipt and page verdict without retaining untrusted data', async () => {
+  const secret = 'notes://private.example/page?token=synthetic-query'
+  const steps = [{ action: 'open_link', app: 'privateAlias', url: secret, marker: 'privateMarker' }]
+  const results = [
+    ['accepted', 'matched'], ['accepted', 'wrongApp'], ['unknown', 'unavailable'], [secret, secret],
+  ].map(([receipt, state], i) => ({
+    device: 'device-key-' + i, passed: i === 0, elapsedMs: 20, skipped: 0,
+    steps: [{ index: 1, action: 'open_link', ok: i === 0, elapsedMs: 20, message: secret,
+      outcome: i < 2 ? 'completed' : 'unknown', link: { receipt, state, foreground: secret, detail: secret } }],
+  }))
+  const exporter = new WorkflowExport()
+  exporter.capture({ results, elapsedMs: 25 }, steps, { id: 7 })
+  const { preview } = await exporter.handle('preview-report', 7)
+  let saved
+  const response = await exporter.handle('save-report', 7, async html => { saved = html; return true })
+  assert.equal(response.exportStatus, 'saved')
+  const labels = preview.devices.map(row => row.steps[0].result)
+  assert.match(labels[0], /accepted.*page text verified/)
+  assert.match(labels[1], /accepted.*Another app/)
+  assert.match(labels[2], /No reliable receipt.*Cannot verify this page/)
+  assert.equal(labels[3], labels[2])
+  for (const label of labels) assert.ok(saved.includes(label))
+  for (const row of [1, 2]) {
+    const { issueText } = await exporter.issue({ command: 'preview-issue', runId: 7, row, description: '' })
+    assert.ok(issueText.includes(labels[row]))
+    assert.doesNotMatch(issueText, /device-key|private|synthetic-query|notes:|token=/)
+  }
+  assert.doesNotMatch(JSON.stringify([preview, saved]), /device-key|private|synthetic-query|notes:|token=/)
+})
+
 test('a checkpoint stays available for comparison but out of the preview and file', async () => {
   const metadata = { width: 2, height: 4, sequence: 2, rotation: 0, generation: 1, capturedAt: Date.now() }
   const png = PNG.sync.write(new PNG({ ...metadata, fill: true }))

@@ -167,10 +167,10 @@ test('smoke confirmation respects strict coverage and coordinate review before h
   }, { main, getComputedStyle }).default
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   t.after(() => React.act(async () => root.unmount()))
-  const render = requireAssertions => React.act(async () => root.render(React.createElement(Dialog, {
-    project, targets, script: { version: 1, steps, project }, close() {}, requireAssertions,
+  const render = (requireAssertions, activeSteps = steps) => React.act(async () => root.render(React.createElement(Dialog, {
+    project, targets, script: { version: 1, steps: activeSteps, project }, close() {}, requireAssertions,
     // Even during an empty live refresh the original Android tap requires review.
-    review: { active: true, targets: [], steps, name: key => key, suggestions: new WeakMap() },
+    review: { active: true, targets: [], steps: activeSteps, name: key => key, suggestions: new WeakMap() },
     smoke: (id, devices) => calls.push([id, ...devices]),
   })))
   const click = selector => React.act(async () => document.querySelector(selector).click())
@@ -179,6 +179,9 @@ test('smoke confirmation respects strict coverage and coordinate review before h
   await click('[data-action="deploy-confirm"]')
   const confirm = '[data-action="deploy-smoke"]'
   assert.ok(document.querySelector(confirm).disabled)
+  await render(false, [{ action: 'open_link', app: 'demo', url: 'notes://reader?key={token}', marker: 'Reader' }])
+  assert.ok(document.querySelector(confirm).disabled)
+  assert.ok(!document.querySelector('[data-bindings="run"]'))
   await render(false)
   await click(confirm)
   assert.deepEqual(calls, [])

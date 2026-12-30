@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `npm run verify:desktop -- workflows workflow-links` 在[三端模拟场景](../../../../test/fixtures/automation-electron/workflow-links.cjs)中检查起始链接编辑、运行前确认、系统回执和目的页面断言，核对复制报告与本地历史不含运行变量值。
+- `npm run verify:desktop -- workflows workflow-links` 在[三端模拟场景](../../../../test/fixtures/automation-electron/workflow-links.cjs)中检查起始链接编辑、运行前确认、系统回执和目的页面断言，核对 HTML 预览中保留两项结论，复制报告与本地历史不含运行变量值。
 
 - `npm run verify:desktop -- workflows environment-suite` 在[两套模拟环境](../../../../test/fixtures/automation-electron/environment-suite.cjs)通过界面保存同一套件和独立基准，核对有效应用版本、检查点、缺失复核、通过与差异、单次历史和切换后恢复的关联。
 
