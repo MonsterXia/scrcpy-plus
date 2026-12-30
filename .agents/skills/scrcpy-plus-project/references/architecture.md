@@ -208,6 +208,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
 
+[测试环境](../../../../docs/scrcpy-plus/automation/workflows.md#切换测试环境)由 `WorkflowEnvironments.tsx` 经 `phoneWorkflow` 的 `environment-list` 和 `environment-save` 管理，`main/automation/projectEnvironments.ts` 在本机脚本库单独保存配置。`common/automation/projectEnvironment.ts` 从原始项目按别名解析标识和两类 Android 资源 ID。`AutomationPanel.tsx` 在确认后把相同快照交给预检、部署和回放，保留原稿。
+
 [测试项目](../../../../docs/scrcpy-plus/automation/workflows.md#一份测试项目启动三端应用)随版本 1 脚本保存。`common/automation/workflowProject.ts` 校验三端标识，`automation/projectPreflight.ts` 在取得首个会话前统一检查所选平台、能力和缺失的应用映射。`WorkflowProject.tsx` 编辑项目，`phone.ts` 按本轮会话平台选择应用，启动和前台断言共用精确标识。`WorkflowControls.tsx` 编辑及预览 `project.controls`。`phone.ts` 在租约所属平台解析控件别名，资源 ID 复用 Android 前台及指纹校验，文字和类型通过 `phoneSteps.mappedControlId` 两次核对 `phoneControlLayout` 的完整控件区域。缺少控件映射在该设备的原步骤处停止。`LayoutComparison.tsx` 用主窗口 `phoneWorkflow` 的 `compare-layout` 和 `cancel-layout` 核对[同页布局](../../../../docs/scrcpy-plus/automation/workflows.md#对比同一页面的控件布局)。`main/automation/layoutComparison.ts` 只读设备、前台应用及层级。`automation/projectLayout.ts` 在同一份层级里查找锚点和所选控件，返回本次核对的名称、中心比例或待核实原因，不启动投屏或执行脚本。iOS 适配器沿用 WebDriverAgent 的临时采集流程。
 
 [核对预期入口](../../../../docs/scrcpy-plus/automation/workflows.md#核对预期入口) 使用可选 `project.entries`。`EntryEditor.tsx` 复用应用、锚点和控件别名，`WorkflowEntries.tsx` 使用主窗口 `phoneWorkflow` 下的 `check-entries` 和 `cancel-layout`，通过 `LayoutComparison` 按页筛选适用设备和入口，各端独立确认方向与证据。例外只适用于可信缺席。复核仅留在当前对话框。CLI、分享导入、MCP 和脚本库共用项目解析器，脚本运行不会触发核对。
@@ -336,7 +338,7 @@ Android 和鸿蒙只在前台投屏时请求保持亮屏。`devices/android.ts` 
 
 桌面 `phoneWorkflow` 的 `run`、MCP 的 `phone_test` 和 `phone_replay` 可在运行参数传 `requireAssertions`，CLI 对应 `workflow run --require-assertions`。这是可选的整批预检，不写入脚本。`common/automation/workflowProject.ts` 的 `workflowRequirements` 供编辑器和 `automation/projectPreflight.ts` 复用，按平台检查映射与业务断言。主进程或独立客户端使用本轮设备清单核对全部目标，缺少适用断言时返回 `missing-assertion`，不申请会话。见[严格断言](../../../../docs/scrcpy-plus/automation/workflows.md#要求每台设备都执行断言)。
 
-桌面「安装项目应用」从 `AutomationPanel.tsx` 冻结所选目标，`DeploymentDialog.tsx` 通过 preload 的 `projectDeployment` 调用 `mcpDesktop.ts` 注册的主窗口 IPC。`src/main/lib/deployment/` 使用 `parseProject`、`mappedApp`、原生选包、受限 ZIP 元数据和一次性预览 ID。Android 上传及安装前复核连接与当前用户。鸿蒙 HAP 在 HDC 安装派发前复核连接代次，并在同一连接回读应用和版本。iPhone 接收用户已签名的 IPA，借助配套的 `native/ios-device/workspace.py` 对指定 Bundle ID 做配对查询，在连接应用服务、AFC 上传及安装派发前核对 USB 连接编号。安装路径和逐台结果只在本次会话使用。详见[项目部署](../../../../docs/scrcpy-plus/automation/deployment.md)。
+桌面「安装项目应用」从 `AutomationPanel.tsx` 冻结所选目标，`DeploymentDialog.tsx` 通过 preload 的 `projectDeployment` 调用 `mcpDesktop.ts` 注册的主窗口 IPC。`src/main/lib/deployment/` 使用 `parseProject`、`mappedApp`、原生选包、受限 ZIP 元数据和一次性预览 ID。Android 上传及安装前复核连接与当前用户。鸿蒙 HAP 在 HDC 安装派发前复核连接代次，并在同一连接回读应用和版本。iPhone 接收用户已签名的 IPA，借助配套的 `native/ios-device/workspace.py` 对指定 Bundle ID 做配对查询，在连接应用服务、AFC 上传及安装派发前核对 USB 连接编号。默认安装路径与逐台结果仅在会话内使用。启用测试环境后，主进程在 `data/project-packages.json` 按环境 UUID、别名、平台与标识记录路径和摘要。打开部署时通过 `restore` 复核内容与目标，重新生成一次性预览。详见[项目部署](../../../../docs/scrcpy-plus/automation/deployment.md)。
 
 部署结束后，`DeploymentDialog` 只预选 `smokeEvidence` 核实的设备。主窗口确认 `phoneWorkflow` 的 `run.deploymentId` 后，`ProjectDeployment.takeSmoke` 一次性移交原计划。`deploymentSmoke.ts` 复用工作流执行器，按原连接、系统用户、标识、版本和构建号逐台复查，`WorkflowRetry` 只为当前失败重跑保留同一计划。选择开启历史时，`workflowHistory.ts` 另投影部署序号、平台、版本、应用摘要和逐步状态，排除应用标识、设备标识和输入值。
 

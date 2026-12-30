@@ -12,6 +12,7 @@ import type { VisualCommand, VisualRecord } from './visualHistory'
 import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
 import type { ProjectFileCommand, ProjectPreview } from './projectFiles'
+import type { ProjectEnvironment } from './projectEnvironment'
 import type { RepairPreview } from './workflowRepair'
 import type { ReviewCommand, ReviewFinding, ReviewPreview } from './checkpointReview'
 import type { AnalysisEvidence, FailureAnalysis } from './failureAnalysis'
@@ -78,6 +79,8 @@ export type WorkflowVariableRow = {
   values: Record<string, string>
 }
 export type WorkflowCommand =
+  | { command: 'environment-list' }
+  | { command: 'environment-save'; environment: ProjectEnvironment; previous?: ProjectEnvironment }
   | LayoutCommand
   | ReviewCommand
   | {
@@ -197,6 +200,7 @@ export interface RunTiming {
   rows: (DeviceTiming | null)[]
 }
 export interface WorkflowResponse {
+  environments?: ProjectEnvironment[]
   pageTrace?: PageTrace
   timing?: RunTiming
   orientations?: (NonNullable<Point['orientation']> | null)[]

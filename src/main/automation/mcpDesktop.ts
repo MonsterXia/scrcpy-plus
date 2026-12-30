@@ -127,7 +127,7 @@ export function initMcpDesktop(
       activity: activity.slice(),
     }
   })
-  const deployment = desktopDeployment(contents)
+  const deployment = desktopDeployment(contents, new JsonFileStore(getUserDataPath('data/project-packages.json')))
   const flows = new DesktopWorkflow({
     deployment,
     createSampler,

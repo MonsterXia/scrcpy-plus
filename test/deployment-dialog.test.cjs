@@ -99,6 +99,49 @@ test('changing project app discards its APK confirmation and finished rows canno
   assert.deepEqual(project, original)
 })
 
+test('an environment rechecks local packages for each alias and discards a late preview after close', async t => {
+  const createRoot = setup()
+  const project = { apps: {
+    first: { android: 'org.example.one' }, second: { android: 'org.example.two' },
+  } }
+  const environment = '770284ea-ecb6-42db-80bb-8131bb70556f'
+  const targets = [{ key: 'android:fixture', name: 'Test', platform: 'android' }]
+  const requests = []
+  const finish = Promise.withResolvers()
+  const main = {
+    async projectDeployment(value) {
+      requests.push(value)
+      if (value.command === 'discard') return {}
+      if (value.app === 'second') await finish.promise
+      return { preview: { id: value.app, state: 'preview', rows: [{
+        key: targets[0].key, platform: 'android', file: value.app + '.apk',
+        expected: project.apps[value.app].android, status: 'ready',
+      }] } }
+    },
+  }
+  const Dialog = load('src/renderer/main/components/devices/DeploymentDialog.tsx', {
+    'common/util': { t: key => key },
+  }, { main, getComputedStyle }).default
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  await React.act(async () => root.render(React.createElement(Dialog, { project, environment, targets, close() {} })))
+  const confirm = () => document.querySelector('[data-action="deploy-confirm"]')
+  assert.equal(confirm().disabled, false)
+  assert.ok(document.body.textContent.includes('first.apk'))
+  await React.act(async () => {
+    const select = document.querySelector('select')
+    select.value = 'second'
+    select.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  assert.equal(confirm().disabled, true)
+  assert.equal(document.body.textContent.includes('first.apk'), false)
+  await React.act(async () => root.unmount())
+  await React.act(async () => finish.resolve())
+  assert.deepEqual(requests.map(r => [r.command, r.app ?? r.id, r.environment]), [
+    ['restore', 'first', environment], ['discard', 'first', undefined],
+    ['restore', 'second', environment], ['discard', 'second', undefined],
+  ])
+})
+
 test('smoke confirmation respects strict coverage and coordinate review before handoff', async t => {
   const createRoot = setup()
   const metadata = { identifier: 'org.example.test', version: '2', versionCode: '20' }

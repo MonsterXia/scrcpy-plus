@@ -12,6 +12,7 @@ import { stepSummary } from './WorkflowSteps'
 import Style from './AutomationPanel.module.scss'
 
 export interface TapReview {
+  readOnly?: boolean
   active: boolean
   targets: ITarget[]
   name: (device: string) => string
@@ -120,7 +121,7 @@ const TapRisks = observer(function TapRisks({ review, devices, taps, close, proc
             <section key={index} className={Style.suggestion} data-tap-risk={index + 1}>
               <div className={Style.bar}>
                 <strong>{t('flowRiskStep', { index: index + 1, point: stepSummary(step) })}</strong>
-                <button type="button" data-action="flow-risk-edit" onClick={() => setEditing(index)}>
+                <button type="button" data-action="flow-risk-edit" disabled={review.readOnly} onClick={() => setEditing(index)}>
                   {t('flowRiskEdit', { index: index + 1 })}
                 </button>
               </div>
