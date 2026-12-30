@@ -28,7 +28,7 @@
 
 [Watch or download WebM](walkthrough.webm) · [Offline player](watch.html) · [English captions](en.vtt) · [Chinese captions](zh.vtt) · [Chapters](chapters.vtt) · [Cover](cover.png)
 
-GitHub shows the HTML source. For chapter and transcript navigation, keep all six files together and open `watch.html` locally in a browser with VP8 WebM support. Choose **English** or **中文**. The silent video includes captions in both languages and shows where each click lands.
+GitHub shows the HTML source. For chapter and transcript navigation, keep all six files together and open `watch.html` locally in a browser with VP8 WebM support. Choose **English** or **中文**. The silent video includes captions in both languages and highlights key clicks.
 
 Recorded on Windows x64 from [development build `d277dec8`](https://github.com/MonsterXia/scrcpy-plus/tree/d277dec8a252a1e9fba7dabb312536b1c9ed251f). The version field is 1.0.5. The windows, workflow, comparison and export run in the desktop app. The device responses and trail screens are simulated, including the iOS delay. Check the [release notes](../../releases/1.0.5.md) for shipped features.
 
