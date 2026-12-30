@@ -78,6 +78,9 @@ export async function openHarmonyLink(request: LinkRequest, cancel: AbortSignal)
   const { key, connectionGeneration, app, url, marker } = request
   let receipt: LinkResult['receipt'] = 'unsent'
   let foreground: string | undefined
+  const expired = (): LinkResult => ({
+    receipt, foreground, state: foreground && foreground !== app ? 'wrongApp' : 'timeout',
+  })
   if (!validLinkRequest(request) || request.platform !== 'harmony' || !isHarmonyBundleName(app))
     return { receipt, state: 'unavailable' }
   const deadline = Date.now() + 15000
@@ -105,9 +108,10 @@ export async function openHarmonyLink(request: LinkRequest, cancel: AbortSignal)
     if (receipt !== 'accepted') return { receipt, state: receipt }
     while (Date.now() < deadline) {
       const before = await readForegroundBundle(read)
-      if (before.name && before.pid) {
-        foreground = before.name
-        if (before.name !== app) return { receipt, state: 'wrongApp', foreground }
+      // aa may acknowledge before the foreground switches. Keep observing
+      // until the deadline, without reading any other app's layout.
+      foreground = before.pid && before.name ? before.name : undefined
+      if (foreground === app) {
         const xml = await dumpWindowHierarchy(key, {
           deviceKey: key, clientId: 'app-links', signal, deadline, shell: read,
           wait: operation => waitForRead(signal, operation),
@@ -116,16 +120,17 @@ export async function openHarmonyLink(request: LinkRequest, cancel: AbortSignal)
         signal.throwIfAborted()
         if (matchesPage(xml, app, marker)) {
           const after = await readForegroundBundle(read)
+          foreground = after.pid && after.name ? after.name : undefined
           if (after.name === app && after.pid === before.pid && Date.now() < deadline)
             return { receipt, state: 'matched', foreground }
         }
       }
       await delay(250, undefined, { signal })
     }
-    return { receipt, state: 'timeout', foreground }
+    return expired()
   } catch (error) {
     if (cancel.aborted) return { receipt, state: 'cancelled', foreground }
     if (error instanceof HdcConnectionChanged) return { receipt, state: 'disconnected' }
-    return { receipt, state: timeout.aborted ? 'timeout' : 'unavailable', foreground }
+    return timeout.aborted ? expired() : { receipt, state: 'unavailable', foreground }
   }
 }

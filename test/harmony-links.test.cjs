@@ -144,6 +144,15 @@ test('unmatched, rejected and unconfirmed replies cannot trigger a retry, disclo
   assert.ok(!f.calls.includes('activity') && !f.calls.includes('xml'))
 })
 
+test('the previous foreground may outlast the receipt without reading its layout or resending the URI', async t => {
+  const f = fixture(t)
+  let reads = 0
+  f.raw.activity = () => ++reads < 4 ? activity.replace(app, 'previous.app') : activity
+  assert.deepEqual(await f.run(), { receipt: 'accepted', state: 'matched', foreground: app })
+  assert.equal(f.launches.length, 1)
+  assert.deepEqual(f.calls.slice(3), ['activity', 'activity', 'activity', 'activity', 'xml', 'activity'])
+})
+
 test('wrong app, unstable PID, hidden text and another bundle never satisfy the expected page', async t => {
   const f = fixture(t)
   f.raw.activity = activity.replace(app, 'another.app')
