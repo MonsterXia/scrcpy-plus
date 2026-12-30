@@ -1,4 +1,10 @@
 {
+  "appLinkChecking": "Checking this connection and link support…",
+  "appLinkHarmonyHint": "HarmonyOS chooses the handler. Select the app you expect to see. An authorized HDC connection, a matching app and a readable UI Test layout are required.",
+  "appLinkHarmonyWeb": "Available on this device · URI and HTTP(S) with viewData",
+  "appLinkHarmonyUri": "This device supports custom URI schemes only. HTTP(S) needs viewData.",
+  "appLinkHarmonyUnavailable": "Cannot confirm aa URI support. Check HDC and the device version, then reopen this dialog.",
+  "appLinkHarmonyConfirm": "Open once on {{name}} and check for {{app}}?\n{{url}}\nHarmonyOS may send the full link to a different app or browser. Only use authorized test data.",
   "appLinks": "App links",
   "appLinkDevice": "Device · {{name}}",
   "appLinkAndroidHint": "Android opens a browsable link in the selected package. Only the current user is available. To switch users, change users on the device and refresh Applications.",

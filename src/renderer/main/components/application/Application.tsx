@@ -203,9 +203,9 @@ export default observer(function Application() {
     <div className={Style.surface} ref={surface} inert={blocked} aria-hidden={blocked || undefined}>
       <header className={Style.heading}>
         <div><h1>{t('application')}</h1><p>{t('applicationDescription')}</p></div>
-        {android && <button type="button" data-app-links className={Style.links}
+        <button type="button" data-app-links className={Style.links}
           disabled={!catalog.scope || catalog.busy || !catalog.entries.length || acting}
-          onClick={() => setLinks(true)}>{t('appLinks')}</button>}
+          onClick={() => setLinks(true)}>{t('appLinks')}</button>
         <button className={Style.primary} type="button" data-action="add" disabled={!device || !installScope}
           onClick={() => {
             if (device && installScope) void installBundles(device, undefined, installScope)
@@ -261,7 +261,7 @@ export default observer(function Application() {
       </div>
       <footer className={Style.footer}>{t(android ? 'androidApplicationDropHint' : 'applicationDropHint')}</footer>
     </div>
-    {links && active && store.toolDevice && catalog.scope?.platform === 'android' &&
+    {links && active && store.toolDevice && catalog.scope &&
       <AppLinks device={store.toolDevice} scope={catalog.scope} current={catalog.capture()}
         entries={catalog.entries} selected={selected?.bundleName} close={() => setLinks(false)} />}
     {detail && <BundleInfoModal visible android={android} bundleInfo={detail} busy={!!pending || acting}
