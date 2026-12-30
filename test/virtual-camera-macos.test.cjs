@@ -19,7 +19,8 @@ test('camera bundles use a shared team, separate sandbox entitlements and the ex
   assert.equal(ext.CFBundleExecutable, 'CameraExtension')
   assert.equal(ext.CFBundlePackageType, 'SYSX')
   assert.equal(ext.CameraTeamIdentifier, team)
-  assert.equal(ext.CMIOExtension.CMIOExtensionMachServiceName, team + '.' + ext.CFBundleIdentifier)
+  const service = ext.CMIOExtension.CMIOExtensionMachServiceName
+  assert.equal(service, team + '.' + ext.CFBundleIdentifier)
   assert.ok(app.NSCameraUsageDescription)
   for (const info of [app, ext]) {
     assert.equal(info.LSMinimumSystemVersion, '13.0')
@@ -27,7 +28,7 @@ test('camera bundles use a shared team, separate sandbox entitlements and the ex
   }
   const sandbox = {
     'com.apple.security.app-sandbox': true,
-    'com.apple.security.application-groups': [team + '.' + host],
+    'com.apple.security.application-groups': [service],
   }
   assert.deepEqual(load('Extension/Extension.entitlements'), sandbox)
   assert.deepEqual(load('Host/Host.entitlements'), {

@@ -5,6 +5,11 @@ set -euo pipefail
 
 out=${1:?Pass a new output directory}
 team=${CAMERA_TEAM_ID:-UNSIGNED00}
+case "${2:-}" in
+  '') architectures=("$(uname -m)") ;;
+  --universal) architectures=(arm64 x86_64) ;;
+  *) echo "Expected an output directory and optional --universal." >&2; exit 1 ;;
+esac
 if [[ ! "$team" =~ ^[A-Z0-9]{10}$ ]]; then
   echo "CAMERA_TEAM_ID must contain 10 uppercase letters or digits." >&2
   exit 1
@@ -28,14 +33,33 @@ bundle Host "$host"
 bundle Extension "$extension"
 
 compile() {
-  xcrun --sdk macosx swiftc -swift-version 5 -target "$(uname -m)-apple-macos13.0" \
+  local arch="$1"
+  shift
+  xcrun --sdk macosx swiftc -swift-version 5 -target "$arch-apple-macos13.0" \
     -framework Foundation -framework CoreMediaIO -framework CoreMedia -framework CoreVideo \
     -framework CoreAudio -framework Security -framework AVFoundation Shared.swift "$@"
 }
-compile -O -framework SystemExtensions -framework AppKit Host/*.swift -o "$host/MacOS/CameraHost"
-compile -O Extension/*.swift -o "$extension/MacOS/CameraExtension"
-compile -parse-as-library Host/Writer.swift Tests/WriterTest.swift -o "$out/WriterTest"
-compile -parse-as-library Host/Writer.swift Extension/Frames.swift Extension/Camera.swift Tests/ExtensionTest.swift \
+binary() {
+  local file="$1" arch
+  local -a slices=()
+  shift
+  for arch in "${architectures[@]}"; do
+    local slice="$out/$(basename "$file")-$arch"
+    compile "$arch" -module-name "$(basename "$file")" -O "$@" -o "$slice"
+    slices+=("$slice")
+  done
+  if [[ ${#slices[@]} == 1 ]]; then
+    cp "${slices[0]}" "$file"
+  else
+    xcrun lipo -create "${slices[@]}" -output "$file"
+  fi
+  xcrun lipo "$file" -verify_arch "${architectures[@]}"
+  xcrun lipo -info "$file"
+}
+binary "$host/MacOS/CameraHost" -framework SystemExtensions -framework AppKit Host/*.swift
+binary "$extension/MacOS/CameraExtension" Extension/*.swift
+compile "$(uname -m)" -parse-as-library Host/Writer.swift Tests/WriterTest.swift -o "$out/WriterTest"
+compile "$(uname -m)" -parse-as-library Host/Writer.swift Extension/Frames.swift Extension/Camera.swift Tests/ExtensionTest.swift \
   -o "$out/ExtensionTest"
 "$out/WriterTest"
 "$out/ExtensionTest"

@@ -40,14 +40,14 @@ native\virtual-camera\windows\build.cmd .device-regression\camera-win
 bash native/virtual-camera/macos/build.sh .device-regression/camera-mac
 ```
 
-[构建脚本](../../native/virtual-camera/macos/build.sh)按本机架构编译宿主和 [Core Media I/O 相机扩展](https://developer.apple.com/documentation/coremediaio/creating-a-camera-extension-with-core-media-i-o)，校验属性列表和中英文资源。扩展位于 `Scrcpy Plus Camera.app/Contents/Library/SystemExtensions`。构建不提供发行签名，不启动宿主或扩展，只运行两个测试程序。
+[构建脚本](../../native/virtual-camera/macos/build.sh)按本机架构编译宿主和 [Core Media I/O 相机扩展](https://developer.apple.com/documentation/coremediaio/creating-a-camera-extension-with-core-media-i-o)，校验属性列表和中英文资源。在命令末尾加 `--universal` 可同时编译并校验 arm64 和 x86_64 两种架构，专用 CI 采用此选项。扩展位于 `Scrcpy Plus Camera.app/Contents/Library/SystemExtensions`。构建不提供发行签名，不启动宿主或扩展，只在本机架构运行两个测试程序。
 
 - `WriterTest` 使用管道、合成帧和单槽队列检查方向、颜色、拒绝、撤权、忙碌、超时、EOF 和停止失败。
 - `ExtensionTest` 在内存中把写入端生成的真实样本交给扩展帧缓存，验证首尾色块和停止时的黑帧，再检查写入者筛选、隔离拷贝、时间戳与迟到帧。测试替代签名核验和系统传输，不查询实际相机。
 
 ### 授权部署与移除
 
-1. 默认的团队标识 `UNSIGNED00` 仅供编译检查。授权部署前由维护者通过 `CAMERA_TEAM_ID` 指定获批的十位开发团队标识重新构建，核对宿主 `com.monsterxia.scrcpyplus.camera`、扩展 `com.monsterxia.scrcpyplus.camera.extension`、应用组和 Mach 服务名。用输出目录的 `Host.entitlements` 和 `Extension.entitlements` 逐一核对沙箱和授权配置。只有宿主声明安装扩展和访问相机的权限。由获授权的发布者准备匹配的描述文件和同团队签名，按分发渠道满足强化运行时及公证要求。不要通过关闭系统保护加载测试产物。
+1. 默认的团队标识 `UNSIGNED00` 仅供编译检查。授权部署前由维护者通过 `CAMERA_TEAM_ID` 指定获批的十位开发团队标识重新构建，核对宿主 `com.monsterxia.scrcpyplus.camera` 和扩展 `com.monsterxia.scrcpyplus.camera.extension`。按 [Apple 验证要求](https://developer.apple.com/videos/play/wwdc2022/10022/?time=685)，宿主和扩展共用的应用组与 Mach 服务名均为 `<团队标识>.com.monsterxia.scrcpyplus.camera.extension`。用输出目录的 `Host.entitlements` 和 `Extension.entitlements` 逐一核对沙箱和授权配置。只有宿主声明安装扩展和访问相机的权限。由获授权的发布者准备匹配的描述文件和同团队签名，按分发渠道满足强化运行时及公证要求。不要通过关闭系统保护加载测试产物。
 2. 管理员确认来源和权限后，将受保护的宿主放在 `/Applications/Scrcpy Plus Camera.app`，避免普通用户可替换其中的可执行文件。在「应用程序」打开它，点「启用」。如需替换旧扩展，先确认再按系统提示批准。等待[系统请求结果](https://developer.apple.com/documentation/systemextensions/ossystemextensionrequestdelegate)，如提示重启则完成重启。启用后未共享时相机仍可见，输出黑色。
 3. 回到 Scrcpy Plus，按上文选源并同意。第一次共享时 macOS 可能询问相机权限。拒绝或撤销后，在「系统设置 → 隐私与安全性 → 相机」检查 Scrcpy Plus Camera、Scrcpy Plus 和会议软件各自的权限。写入端拒绝访问或失去授权后需重新启动共享。会议软件自身失去访问权时仍需主动停止共享，其他获准应用可能仍在接收。
 4. 卸载时先停止共享，关闭接收应用，在独立宿主点「移除」并确认。按提示重启或等待系统确认移除。核实相机列表已无该来源后，退出并移除宿主。请求失败时保留宿主供重试。
