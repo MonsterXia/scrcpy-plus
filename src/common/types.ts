@@ -46,6 +46,8 @@ export interface DeviceDiscovery {
 export interface MirrorSession {
   id: string
   deviceKey: string
+  /** Ephemeral GUI evidence, scoped to the current USB attachment. */
+  firstMirror?: { phase: 'painted' | 'operated'; generation: number }
   temporaryAndroid?: { transport: 'network' | 'emulator'; endpoint: string; attachment: number }
   name: string
   brand?: string

@@ -115,8 +115,9 @@ export class AutomationController {
     const navigation = (details: { isMainFrame: boolean; isSameDocument: boolean }) => { if (details.isMainFrame && !details.isSameDocument) state('starting', 'navigation') }
     contents.on('render-process-gone', crash)
     contents.on('did-start-navigation', navigation)
+    const presentation = () => this.sessions.get(id).state === 'running' ? this.presentations.get(id) : undefined
     return {
-      state,
+      state, presentation,
       get guiSignal() { return guiLifetime.signal },
       hasGui: () => this.sessions.hasGui(id),
       inUse: () => this.sessions.inUse(id),
@@ -150,9 +151,9 @@ export class AutomationController {
       input: (phase, operation) => {
         // A decoder reset can retire the canvas without changing the codec
         // or dimensions. Carry its identity through both device queues.
-        const presentation = this.sessions.get(id).state === 'running' ? this.presentations.get(id) : undefined
+        const submitted = presentation()
         return this.gui(target.key, phase, () => operation(() => {
-          if (!presentation || presentation !== this.presentations.get(id))
+          if (!submitted || submitted !== this.presentations.get(id))
             throw new DisplayChangedBeforeInput('Frame presentation changed before input')
         }))
       },

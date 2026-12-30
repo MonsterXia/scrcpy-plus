@@ -1,12 +1,12 @@
 import { mirrorRecording } from '../../automation/mirrorRecording'
 import { reportActions } from '../../automation/reportActions'
 import { handleMappedKeys, isMappedTouch } from '../../window/mappedKeys'
-import { reportSource } from '../../window/screencast'
+import { firstMirrorInput, reportSource } from '../../window/screencast'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
 import { checkContext } from '../../../common/automation/protocol'
 import { toHierarchyXml } from './layoutXml'
 import type { DeviceClient } from './serverPort'
-import { ipcMain } from 'electron'
+import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { IpcGetDisplaySize } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { UiTestDriverPool } from './uitestDriverPool'
@@ -81,6 +81,15 @@ export function inputSystemKey(key: string, code: number, generation?: number, c
   })
 }
 
+function guiConfirmation(event: IpcMainInvokeEvent, report?: () => void, phase?: 'down' | 'move' | 'up' | 'cancel') {
+  const operated = firstMirrorInput(event, phase)
+  if (!operated) return report
+  return () => {
+    report?.()
+    operated()
+  }
+}
+
 export function init(c: DeviceClient) {
   client = c
   drivers = new UiTestDriverPool(c)
@@ -98,12 +107,17 @@ export function init(c: DeviceClient) {
   handleEvent('dumpWindowHierarchy', dumpWindowHierarchy)
   handleEvent('getDisplaySize', getDisplaySize)
   initCaptureIpc(key => drivers.current().bindTarget(key))
-  ipcMain.handle('screencastMappedKeys', (event, request) =>
-    handleMappedKeys(event, request, display => bindMappedCapture(event, display, reportSource(event).connected)))
+  ipcMain.handle('screencastMappedKeys', async (event, request) => {
+    const operated = request?.action === 'up' ? firstMirrorInput(event) : undefined
+    const reply = await handleMappedKeys(event, request, display => bindMappedCapture(event, display, reportSource(event).connected))
+    if (reply.status === 'released') operated?.()
+    return reply
+  })
   ipcMain.handle('screencastKey', (event, code: number) => {
     if (isMappedTouch(event.sender)) throw new Error('A mapped touch is active')
     const target = captureInputTarget(event)
-    return inputSystemKey(target.key, code, target.connectionGeneration, reportActions.harmonyKey(event.sender, code))
+    const confirmed = guiConfirmation(event, reportActions.harmonyKey(event.sender, code))
+    return inputSystemKey(target.key, code, target.connectionGeneration, confirmed)
   })
   for (const channel of ['touchDown', 'touchMove', 'touchUp'] as const) {
     ipcMain.handle(channel, (event, key, x, y, display) => {
@@ -114,7 +128,8 @@ export function init(c: DeviceClient) {
         throw new Error('Invalid touch coordinates')
       }
       const phase = display === 'cancel' ? 'cancel' : channel === 'touchDown' ? 'down' : channel === 'touchUp' ? 'up' : 'move'
-      const confirmed = reportActions.touch(event.sender, phase, (x + .5) / display?.width, (y + .5) / display?.height)
+      const report = reportActions.touch(event.sender, phase, (x + .5) / display?.width, (y + .5) / display?.height)
+      const confirmed = guiConfirmation(event, report, phase)
       return mirrorRecording.observe(key, () => withCaptureTouch(event, key, channel, x, y, confirmed),
         (capture, time, layout) => capture.harmonyTouch(channel, x, y, time, display, layout))
     })
@@ -123,7 +138,8 @@ export function init(c: DeviceClient) {
   ipcMain.handle('screencastInput', (event, id, action) => {
     if (isMappedTouch(event.sender)) throw new Error('A mapped touch is active')
     validateScreencastInput(action)
-    const confirmed = reportActions.harmonyInput(event.sender, action)
+    const confirmed = action.type === 'text' && !action.text
+      ? undefined : guiConfirmation(event, reportActions.harmonyInput(event.sender, action))
     return withCaptureInput(event, id, (key, signal) =>
       mirrorRecording.observe(key, () => sendScreencastInput(key, action, client.options, signal),
         (capture, time, layout) => capture.harmonyInput(action, time, layout), action.type === 'text' ? action.text : undefined).then(() => confirmed?.()))

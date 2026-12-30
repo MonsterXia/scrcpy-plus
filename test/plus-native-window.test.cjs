@@ -700,6 +700,125 @@ function managedMirror(t, phone) {
   return { ...f, controller, client, present }
 }
 
+test('first Android mirror requires a live GUI draw and a completed manual gesture on that presentation', async t => {
+  const phone = { ...target(), transport: 'usb', state: 'ready', androidAttachment: 17, connectionGeneration: 42 }
+  const f = managedMirror(t, phone)
+  await f.nativeMirrors.start(phone)
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const backend = f.backends[0]
+  const progress = () => f.nativeMirrors.list()[0].firstMirror
+  const display = { ...androidDisplay, width: 390, height: 844 }
+  const touch = action => f.invoke('nativeMirrorInput', win, { type: 'touch', action, x: .2, y: .5, display })
+  const press = () => f.invoke('nativeMirrorInput', win, { type: 'key', keyCode: 4, display })
+  let painted
+  backend.framePainted = epoch => { painted = epoch }
+  backend.hasPaintedDisplay = value => !!painted && value?.geometryEpoch === painted
+  backend.frame({ data: config, config: true })
+  backend.frame({ data: key, ...display, timestamp: 1 })
+  await f.invoke('nativeMirrorAck', win, 1)
+  await f.invoke('nativeMirrorAck', win, 2, true)
+  assert.equal(progress(), undefined)
+  await f.invoke('nativeMirrorAck', win, 1, true)
+  await f.present()
+  assert.deepEqual({ ...progress() }, { phase: 'painted', generation: 17 })
+  await f.nativeMirrors.inputBackend(phone.key, display)({ type: 'key', keyCode: 4 }, new AbortController().signal)
+  await touch('up')
+  await touch('down')
+  await touch('cancel')
+  assert.equal(progress().phase, 'painted')
+  await touch('down')
+  const normal = backend.input
+  backend.input = async () => {} // A dropped move has no dispatch receipt.
+  await touch('move')
+  backend.input = normal
+  await touch('up')
+  assert.equal(progress().phase, 'painted')
+  backend.input = async (...args) => { await normal.call(backend, ...args); throw Error('input failed') }
+  await assert.rejects(press(), /input failed/)
+  assert.equal(progress().phase, 'painted')
+  backend.input = normal
+  await touch('down')
+  await touch('move')
+  assert.equal(progress().phase, 'painted')
+  await touch('up')
+  assert.deepEqual({ ...progress() }, { phase: 'operated', generation: 17 })
+  await f.invoke('automationFrameState', win, { state: 'starting' })
+  assert.equal(progress(), undefined)
+  await f.present()
+  assert.equal(progress().phase, 'painted')
+  await press()
+  assert.equal(progress().phase, 'operated')
+  // A lease retains the painted canvas, not the previous GUI's activity.
+  win.hide = () => {}
+  const { leaseId } = await f.controller.start(phone.key, f.client())
+  await f.nativeMirrors.stop(f.nativeMirrors.list()[0].id, 'gui')
+  assert.equal(progress(), undefined)
+  f.nativeMirrors.getSources()[0].claimGui()
+  await f.controller.sessions.releaseLease(leaseId, f.client())
+  assert.equal(progress().phase, 'painted')
+  await f.invoke('nativeMirrorOpen', win, true)
+  await f.invoke('nativeMirrorAck', win, 1, true)
+  assert.equal(progress(), undefined)
+})
+
+test('first iPhone mirror waits for PNG paint, discards stale input and isolates USB lifetimes', async t => {
+  const phone = { ...usbIphone('01234567'), connectionGeneration: 16 }
+  const f = fixture()
+  t.after(() => f.nativeMirrors.dispose())
+  await f.nativeMirrors.start(phone, true, true)
+  const win = f.windows[0]
+  await f.invoke('nativeMirrorOpen', win)
+  const progress = () => f.nativeMirrors.list()[0].firstMirror
+  const png = () => f.backends.at(-1).frame({ format: 'png', data: Uint8Array.of(137), timestamp: 1 })
+  const type = geometryEpoch => f.invoke('nativeMirrorInput', win, {
+    type: 'text', text: 'never retained', display: { ...androidDisplay, geometryEpoch },
+  })
+  const backend = f.backends[0]
+  png()
+  await f.invoke('nativeMirrorAck', win, 1)
+  assert.equal(progress(), undefined)
+  await f.invoke('nativeMirrorAck', win, 1, 'png')
+  assert.deepEqual({ ...progress() }, { phase: 'painted', generation: 16 })
+  backend.input = async () => {}
+  await type(1)
+  assert.equal(progress().phase, 'painted')
+  const waiting = Promise.withResolvers(), finish = Promise.withResolvers()
+  backend.input = async (_input, _display, accepted) => { waiting.resolve(); await finish.promise; accepted() }
+  const late = type(1)
+  await waiting.promise
+  backend.inputRevision = Symbol()
+  assert.equal(progress(), undefined)
+  png()
+  await f.invoke('nativeMirrorAck', win, 2, 'png')
+  finish.resolve()
+  await late
+  assert.equal(progress().phase, 'painted')
+  await type(2)
+  assert.deepEqual({ ...progress() }, { phase: 'operated', generation: 16 })
+  await f.nativeMirrors.reconcileIos([])
+  assert.equal(progress(), undefined)
+  await f.nativeMirrors.reconcileIos([{ ...phone, connectionGeneration: 18 }])
+  png()
+  await f.invoke('nativeMirrorAck', win, 2, 'png')
+  assert.equal(progress(), undefined)
+  await f.invoke('nativeMirrorAck', win, 3, 'png')
+  assert.deepEqual({ ...progress() }, { phase: 'painted', generation: 18 })
+})
+
+test('first mirror omits hidden automation sessions and invalid device generations', async t => {
+  const f = fixture()
+  t.after(() => f.nativeMirrors.dispose())
+  for (const generation of [1, 0, undefined, -1, .5]) {
+    await f.nativeMirrors.start({ ...usbIphone(String(f.windows.length)), connectionGeneration: generation }, generation !== 1, true)
+    const win = f.windows.at(-1)
+    await f.invoke('nativeMirrorOpen', win)
+    f.backends.at(-1).frame({ format: 'png', data: Uint8Array.of(137), timestamp: 1 })
+    await f.invoke('nativeMirrorAck', win, 1, 'png')
+    assert.equal('firstMirror' in f.nativeMirrors.list().at(-1), false)
+  }
+})
+
 test('failed last iPhone release cannot revive its backend, GUI or lease through discovery', async t => {
   const phone = usbIphone('01234567')
   const f = managedMirror(t, phone)
