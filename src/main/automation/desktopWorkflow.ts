@@ -243,7 +243,7 @@ export class DesktopWorkflow {
           fields(value)
           return projectEnvironments(this.deps.store, value)
         case 'environment-save':
-          fields(value, 'environment', 'previous')
+          fields(value, 'environment', 'previous', 'dataset')
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           return projectEnvironments(this.deps.store, value)
         case 'regression-library': {

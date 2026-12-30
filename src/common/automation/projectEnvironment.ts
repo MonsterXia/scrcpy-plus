@@ -8,6 +8,8 @@ export interface ProjectEnvironment {
   id: string
   name: string
   apps: WorkflowProject['apps']
+  groupId?: string
+  datasetId?: string
 }
 
 export function isEnvironmentId(value: unknown): value is string {
@@ -15,12 +17,18 @@ export function isEnvironmentId(value: unknown): value is string {
 }
 
 export function parseEnvironment(value: unknown): ProjectEnvironment {
-  if (!isRecord(value) || Object.keys(value).some(k => !['id', 'name', 'apps'].includes(k)) ||
+  if (!isRecord(value) || Object.keys(value).some(k => !['id', 'name', 'apps', 'groupId', 'datasetId'].includes(k)) ||
     !isEnvironmentId(value.id) ||
+    (value.groupId !== undefined && !isEnvironmentId(value.groupId)) ||
+    (value.datasetId !== undefined && !isEnvironmentId(value.datasetId)) ||
     typeof value.name !== 'string' || !value.name.trim() || value.name.length > 64 || /[\r\n\0]/.test(value.name)) invalid()
   const { apps } = parseProject({ apps: value.apps })
   if (!Object.keys(apps).length) invalid()
-  return { id: value.id, name: value.name.trim(), apps }
+  return {
+    id: value.id, name: value.name.trim(), apps,
+    ...(value.groupId && { groupId: value.groupId }),
+    ...(value.datasetId && { datasetId: value.datasetId }),
+  }
 }
 
 // Always resolve from the original declaration, even after a switch. A→B→A

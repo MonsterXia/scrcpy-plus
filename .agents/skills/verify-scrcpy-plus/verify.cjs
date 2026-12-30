@@ -26,7 +26,7 @@ const targets = [
 function inventoryFor(feature, scene) {
   if (feature === 'merged-video') return mergedVideo.targets
   if (feature === 'comparison') return comparison.targets
-  if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline', 'project-environments'].includes(scene)) return [
+  if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline', 'project-environments', 'environment-data'].includes(scene)) return [
     ...targets.slice(0, 2),
     { key: 'harmony-demo', name: 'Harmony fixture', platform: 'harmony', state: 'ready', transport: 'usb', connectionGeneration: 1 },
   ]
@@ -1100,7 +1100,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 }
 
 async function verify(feature, only) {
-  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline', 'page-map', 'project-environments']
+  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline', 'page-map', 'project-environments', 'environment-data']
   if (only !== undefined) assert.ok(feature === 'workflows' && workflowScenes.includes(only))
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')

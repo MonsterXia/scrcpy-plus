@@ -37,7 +37,7 @@ import { WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowGroupView } from './WorkflowGroupView'
 import { useWorkflowGroup } from './useWorkflowGroup'
 import { WorkflowJson } from './WorkflowJson'
-import { useWorkflowBindings, WorkflowVariables, type WorkflowBindings } from './WorkflowVariables'
+import { useWorkflowBindings, WorkflowVariables, type WorkflowBindings, type DatasetAssignment } from './WorkflowVariables'
 import { WorkflowResults } from './WorkflowResults'
 import { WorkflowPerformance } from './WorkflowPerformance'
 import { RunTimeline } from './RunTimeline'
@@ -79,7 +79,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   )
   const keys = ready.map((device) => device.key)
   const [draft, setScript] = useState<Workflow>({ version: 1, steps: [] })
-  const [selection, setSelection] = useState<{ profile: ProjectEnvironment; script: Workflow }>()
+  const [selection, setSelection] = useState<{
+    profile: ProjectEnvironment; script: Workflow; preset?: DatasetAssignment; originalGroup?: string
+  }>()
   const [environments, showEnvironments] = useState(false)
   const script = selection?.script ?? draft
   const group = useWorkflowGroup(active, initial, keys, targets, sessions, !script.reproduction)
@@ -168,7 +170,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const draftButton = useRef<HTMLButtonElement>(null)
   const runArea = useRef<HTMLDivElement>(null)
   const names = variableNames(steps)
-  const bindings = useWorkflowBindings(targets, devices, names)
+  const bindings = useWorkflowBindings(targets, devices, names, selection?.preset)
   const busy = !!(running || recording || pending || group.loading)
   const editing = panel === 'json' || panel === 'project'
   const labels = deviceLabels(targets)
@@ -195,7 +197,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     bindings.clear()
     if (next.reproduction) setSelected([])
   }
-  function activate(next: Workflow, profile?: ProjectEnvironment) {
+  function activate(next: Workflow, profile?: ProjectEnvironment, preset?: DatasetAssignment) {
     reset()
     clearResults()
     bindings.clear()
@@ -209,7 +211,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     setSampling([])
     setLog(undefined)
     setPanel(undefined)
-    setSelection(profile ? { profile, script: next } : undefined)
+    const originalGroup = selection ? selection.originalGroup : group.groupId
+    if (!profile) void group.load(originalGroup, undefined, !draft.reproduction)
+    setSelection(profile ? { profile, script: next, preset, originalGroup } : undefined)
     showEnvironments(false)
   }
   const load = (next: Workflow, groupId?: string) => {
@@ -605,7 +609,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       )}
       {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
       {environments && active && <WorkflowEnvironments source={draft} current={script} active={selection?.profile}
-        apply={activate} close={() => showEnvironments(false)} />}
+        group={group} name={name} apply={activate} close={() => showEnvironments(false)} />}
       {deployment && script.project && active && (
         <DeploymentDialog key={selection?.profile.id} environment={selection?.profile.id}
           targets={deployment} project={script.project} script={script} close={() => setDeployment(undefined)}
@@ -742,7 +746,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       <div ref={runArea} className={Style.execution}>
         {!busy && !editing && <ControlPreview script={script} name={name}
           targets={ready.filter(target => devices.includes(target.key))} />}
-        {!busy && !editing && !!missing.length && <ProjectIssues issues={missing} name={name} />}
+        {!busy && !editing && !!missing.length && <ProjectIssues issues={missing} name={name} environment={!!selection} />}
         {historyFailed && <p role="alert">{t('historyWriteFailed')}</p>}
         <div className={Style.bar}>
           <label>

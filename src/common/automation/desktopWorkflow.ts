@@ -13,6 +13,7 @@ import type { HistoryLimit, WorkflowHistory } from './workflowHistory'
 import type { WorkflowDraft } from './workflowDraft'
 import type { ProjectFileCommand, ProjectPreview } from './projectFiles'
 import type { ProjectEnvironment } from './projectEnvironment'
+import type { ProjectDataset } from './projectDataset'
 import type { RepairPreview } from './workflowRepair'
 import type { ReviewCommand, ReviewFinding, ReviewPreview } from './checkpointReview'
 import type { AnalysisEvidence, FailureAnalysis } from './failureAnalysis'
@@ -80,7 +81,7 @@ export type WorkflowVariableRow = {
 }
 export type WorkflowCommand =
   | { command: 'environment-list' }
-  | { command: 'environment-save'; environment: ProjectEnvironment; previous?: ProjectEnvironment }
+  | { command: 'environment-save'; environment: ProjectEnvironment; previous?: ProjectEnvironment; dataset?: ProjectDataset }
   | LayoutCommand
   | ReviewCommand
   | {
@@ -201,6 +202,7 @@ export interface RunTiming {
 }
 export interface WorkflowResponse {
   environments?: ProjectEnvironment[]
+  datasets?: ProjectDataset[]
   pageTrace?: PageTrace
   timing?: RunTiming
   orientations?: (NonNullable<Point['orientation']> | null)[]
