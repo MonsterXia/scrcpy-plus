@@ -210,11 +210,12 @@ module.exports = async function environmentSuite({ app, page, targets, act, capt
   await appearance('en-US', 'light')
   await act(panel.locator('[data-action="automation"]'))
   await act(button('history'))
-  // The full workflow run shares its temporary profile with workflow-links.
-  // Enable history without shrinking the preceding scene's saved evidence.
+  // A full workflow pass shares history with the preceding link checks.
+  // Enable summaries in isolation without trimming earlier scenarios' results.
   const prior = (await disk('phone-workflow-history')).history?.entries ?? []
-  await act(field('history-limit'), 'selectOption', '200')
-  await waitFor(async () => (await disk('phone-workflow-history')).history?.limit === 200, 'suite history enabled')
+  const limit = field('history-limit')
+  if (await limit.inputValue() === '0') await act(limit, 'selectOption', '20')
+  await waitFor(async () => (await disk('phone-workflow-history')).history?.limit >= 20, 'suite history enabled')
   assert.deepEqual((await disk('phone-workflow-history')).history.entries, prior)
   await act(action('history-close'))
   const suite = await saveSuite()

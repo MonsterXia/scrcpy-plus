@@ -8,6 +8,7 @@ import type { PhonePlatform } from '../common/automation/phone'
 import type { PhoneRole } from './clientIdentity'
 import type { Recording } from '../common/automation/recording'
 import { defaultWaitMs, type StepReport, type WorkflowStep } from '../common/automation/workflow'
+import { workflowEmulatorSerial } from '../common/automation/workflowEmulator'
 import { dispatchLink } from './workflowLink'
 import { mappedApp, mappedControl, type WorkflowProject } from '../common/automation/workflowProject'
 import { assertText, mappedControlId, pointerParams, recordedAction, StepFailure } from './phoneSteps'
@@ -95,6 +96,7 @@ export class PhoneController {
     private options: PhonePresentation & {
       onIdle?: () => void
       role?: PhoneRole
+      workflowPreview?: boolean
     } = {},
   ) {
     this.session = new PhoneSession(call, platforms, options.role ?? 'interactive')
@@ -176,7 +178,7 @@ export class PhoneController {
     const start = Date.now()
     return this.exclusive(deadline, signal, async (context) => {
       if (name === 'phone_list')
-        return p.statusOnly ? this.call('doctor', {}, context) : this.session.list(context)
+        return p.statusOnly ? this.call('doctor', {}, context) : this.session.list(context, this.options.workflowPreview)
       const previous = this.latest
       this.latest = undefined
       const needsScreen = ['phone_tap', 'phone_swipe', 'phone_type'].includes(name)
@@ -255,6 +257,8 @@ export class PhoneController {
           return this.waitForCondition(lease, step, options, childContext(c, step.timeoutMs ?? defaultWaitMs))
         case 'pause':
           await pause(step.ms, c)
+          // Even a final pause can outlive the selected AVD and its lease.
+          if (workflowEmulatorSerial(device)) await this.session.ensure(device, c, true, options.target)
           return returnScreen ? this.observe(lease, p, c) : undefined
         case 'assert_text':
         case 'assert_not_text': {

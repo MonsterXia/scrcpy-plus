@@ -82,7 +82,7 @@ export const WorkflowResults = observer(function WorkflowResults({
   const { steps } = script
   const latestCopy = useRef(0)
   const [copyResult, setCopyResult] = useState<{ runId?: number; ok: boolean }>()
-  const numbered = !!runInfo?.issueId || report.results.some(row => row.smoke)
+  const numbered = !!runInfo?.issueId || report.results.some(row => row.smoke || row.source === 'emulator')
   const copied = copyResult?.runId === runInfo?.id ? copyResult?.ok : undefined
   const labels = actionNames()
   const checks = steps.some(isAssertion)
@@ -150,12 +150,16 @@ export const WorkflowResults = observer(function WorkflowResults({
       {rows.map(({ row, verdict, advice }, index) => (
         <details
           key={row.device}
+          data-source={row.source}
           open={!row.passed}
           data-result={verdict === 'untested' ? 'untested' : verdict === 'verified' ? 'pass' :
             verdict === 'executed' ? 'executed' : verdict === 'notApplicable' ? 'skipped' : 'fail'}
         >
           <summary>
-            <strong title={row.device}>{name(row.device)}</strong>
+            <strong title={row.source === 'emulator' ? undefined : row.device}>
+              {row.source && <>{t(row.source === 'emulator' ? 'plusEmulator' : 'flowPhysicalDevice')} · </>}
+              {name(row.device)}
+            </strong>
             <span className={verdict === 'verified' ? Style.success : !row.passed && !row.noApplicableSteps ? Style.danger : undefined}>
               {verdictLabel(verdict)}
             </span>

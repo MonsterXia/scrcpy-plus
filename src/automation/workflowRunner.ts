@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { AutomationFault, checkContext, FrameGenerationChanged, isRecord, MAX_IMAGE_BYTES } from '../common/automation/protocol'
 import type { DeviceReport, StepReport, WorkflowReport, WorkflowRun } from '../common/automation/workflow'
+import { workflowEmulatorSerial } from '../common/automation/workflowEmulator'
 import type { DeviceTiming, FailureImage, MissingImage, ReadCheckpoint, StepTiming, WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
 import { appliesTo, phonePlatforms, type PhonePlatform } from '../common/automation/phone'
 import { PhoneController, type PhonePresentation, type StepObserver } from './phone'
@@ -45,6 +46,13 @@ interface Result extends DeviceReport {
   screen?: Record<string, unknown>
 }
 
+// Describe the requested selection even if a temporary key expires in the
+// queue or preflight blocks the batch. Only service discovery authorizes it.
+export function workflowSource(devices: string[], device: string): Pick<DeviceReport, 'source'> {
+  if (!devices.some(workflowEmulatorSerial)) return {}
+  return { source: workflowEmulatorSerial(device) ? 'emulator' : 'device' }
+}
+
 function failedStep(error: unknown): Pick<StepReport, 'code' | 'message' | 'outcome' | 'waitReason'> {
   if (error instanceof WaitFailure)
     return { code: error.code, waitReason: error.waitReason, message: error.message, outcome: 'not-started' }
@@ -78,7 +86,7 @@ export async function runWorkflow(run: WorkflowRun, options: ScriptOptions): Pro
       preflight: plan.issues,
       passed: false, total: run.devices.length, succeeded: 0, elapsedMs: Date.now() - start,
       results: run.devices.map(device => ({
-        device, passed: false, elapsedMs: 0, steps: [], skipped: run.script.steps.length,
+        device, ...workflowSource(run.devices, device), passed: false, elapsedMs: 0, steps: [], skipped: run.script.steps.length,
       })),
     }
     targets = plan.targets
@@ -176,6 +184,7 @@ async function executeBatch(
     if (timing) options.timings?.set(device, timing)
     const result: Result = {
       device,
+      ...workflowSource(devices, device),
       passed: false,
       elapsedMs: 0,
       steps: [],
@@ -203,7 +212,7 @@ async function executeBatch(
             checkContext({ clientId: '', deadline, signal })
             phone = controller(device)
             // Keep the initial attachment through acquisition. An excluded device takes no lease.
-            if (pinTarget || options.pages?.device === device) {
+            if (pinTarget || result.source === 'emulator' || options.pages?.device === device) {
               target ??= await phone.workflowTarget(device, deadline, signal)
               result.platform = target.platform
               while (last >= 0 && !appliesTo(steps[last], result.platform)) last--

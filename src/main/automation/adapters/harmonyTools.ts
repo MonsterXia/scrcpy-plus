@@ -1,3 +1,4 @@
+import { operationTargets } from '../workflowDevices'
 import { listShellDirectory } from './directoryListing'
 import { automationAppInfo } from './applicationInfo'
 import { workspaceArtifact } from './workspaceArtifacts'
@@ -41,8 +42,9 @@ export function createDeviceToolHandlers(
   const names = new Set([...Object.keys(harmony), ...Object.keys(android), ...Object.keys(iosUsb)])
   return Object.fromEntries([...names].map(name => [name, async (params: Record<string, unknown>, context: AutomationContext) => {
     const discovery = await waitForRead(context, deps.discover)
-    context.checkWorkflowTarget?.(discovery.targets)
-    const device = discovery.targets.find(item => item.key === params.device)
+    const targets = operationTargets(discovery, params.device, name, context)
+    context.checkWorkflowTarget?.(targets)
+    const device = targets.find(item => item.key === params.device)
     if (!device) throw new AutomationFault(discovery.errors.length ? 'UNAVAILABLE' : 'NOT_FOUND', 'Device is not available')
     if (params.androidUserId !== undefined && device.platform !== 'android')
       throw new AutomationFault('INVALID_ARGUMENT', 'androidUserId requires an Android device')

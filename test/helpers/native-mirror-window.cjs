@@ -36,6 +36,7 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
   const { reportActions } = loadAutomation('src/main/automation/reportActions.ts')
   const screen = { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1440, height: 900 } }) }
   const api = load('src/main/window/nativeMirror.ts', {
+    '../../common/automation/workflowEmulator': loadAutomation('src/common/automation/workflowEmulator.ts'),
     './selectionCopy': load('src/main/window/selectionCopy.ts', {}),
     './mergedMirrors': { pinMergedTile: provisioning.pinMergedTile },
     '../lib/devices/androidTarget': loadAutomation('src/main/lib/devices/androidTarget.ts'),

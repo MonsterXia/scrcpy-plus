@@ -3,6 +3,7 @@ import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget, MirrorLayout, MirrorSession } from 'common/types'
 import type { HomeProject } from 'common/automation/desktopWorkflow'
+import { selectWorkflowEmulator } from 'common/automation/workflowEmulator'
 import { mirrorStartAction } from 'common/mirrorSession'
 import store from '../../store'
 import { rememberDevice } from '../home/recents'
@@ -102,9 +103,13 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
   const discovered = store.targets.filter(device => device.transport !== 'receiver')
   const labels = deviceLabels(discovered)
   const favorite = (key: string) => Number(!!labels.get(key)?.favorite)
-  // Temporary ADB belongs only to individual rows, never to layout, group or tool inputs.
+  // Temporary ADB stays outside ordinary selection, layouts and device tools.
   const sessions = allSessions.filter(session => !session.temporaryAndroid)
   const temporaryAndroid = store.temporaryAndroid ?? []
+  // A workflow alias expires with its attachment. Never fall back to a reusable
+  // mirror key or carry a selection across visits to the automation panel.
+  const emulators = automation && activePanel ? temporaryAndroid.flatMap(device =>
+    selectWorkflowEmulator(device) ?? []) : []
   const temporaryAndroidByKey = new Map(temporaryAndroid.filter(temporaryAndroidAttachment).map(device => [device.key, device]))
   const sessionRows = allSessions.map((session): MirrorSession => {
     if (!session.temporaryAndroid || session.state === 'stopping' || session.state === 'error') return session
@@ -295,7 +300,8 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
     {activePanel && sync && layout === 'merged' && <TapGroupDialog sessions={sessions}
       initial={sync.key} close={() => setSync(undefined)} />}
     {editor && <div hidden={!automation}>
-      <AutomationPanel active={automation && activePanel} projectPage={projectPage} targets={store.targets} initial={editor.initial}
+      <AutomationPanel active={automation && activePanel} projectPage={projectPage}
+        targets={store.targets} emulators={emulators} initial={editor.initial}
         sessions={sessions} setBusy={setWorkflowBusy} projectJump={editor.jump} />
     </div>}
     {!automation && <>

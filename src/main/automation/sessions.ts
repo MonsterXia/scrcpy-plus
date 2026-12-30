@@ -1,4 +1,5 @@
 import { clientRole, type ClientIdentity } from '../../automation/clientIdentity'
+import { workflowEmulatorSerial } from '../../common/automation/workflowEmulator'
 import { bindWorkflowTarget } from '../../common/automation/workflowRetry'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -52,6 +53,7 @@ export class AutomationSessions {
   }
   get(id: string): SessionInfo { return { ...this.entry(id).info } }
   list(): SessionInfo[] { this.prune(); return [...this.entries.values()].map(entry => ({ ...entry.info })) }
+  workspaceList() { return this.list().filter(row => !workflowEmulatorSerial(row.deviceKey)) }
   forDevice(key: string): string | undefined { return this.devices.get(key) }
   hasGui(id: string) { return this.entry(id).gui }
   inUse(id: string) {
@@ -89,7 +91,7 @@ export class AutomationSessions {
   canRecord(device: string) {
     const id = this.devices.get(device)
     const entry = id && this.entries.get(id)
-    return !!entry && entry.gui && !this.workflow(device) && !['error','disconnected','stopping','stopped'].includes(entry.info.state)
+    return !workflowEmulatorSerial(device) && !!entry && entry.gui && !this.workflow(device) && !['error','disconnected','stopping','stopped'].includes(entry.info.state)
   }
   register(target: ITarget, controls: SessionControls, gui = true) {
     const existing = this.devices.get(target.key)
