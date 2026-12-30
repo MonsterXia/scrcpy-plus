@@ -50,10 +50,17 @@ async function setup(ready = async () => true) {
   return { handle, store, calls, inventory, suite: { id: randomUUID(), name: 'Regression', items } }
 }
 
-for (const mode of ['missing label', 'disconnected', 'unauthorized']) {
+for (const mode of ['missing label', 'missing mapped label', 'disconnected', 'unauthorized']) {
   test('continuation distinguishes a missing control from a lost device: ' + mode, async () => {
     const { handle, suite, inventory } = await setup()
-    await handle({ command: 'save', name: 'Tap', script: { version: 1, steps: [{ action: 'tap', label: 'Login' }] } })
+    const missing = mode.startsWith('missing')
+    inventory[0].capabilities = Object.fromEntries(['sessions.start', 'screen.capture', 'layout.dump', 'input.tap']
+      .map(op => [op, { available: true, supported: true }]))
+    const script = mode === 'missing mapped label'
+      ? { version: 1, project: { apps: {}, controls: { login: { android: { label: 'Login' } } } },
+          steps: [{ action: 'tap', control: 'login' }] }
+      : { version: 1, steps: [{ action: 'tap', label: 'Login' }] }
+    await handle({ command: 'save', name: 'Tap', script })
     const { saved, versions } = await handle(list)
     suite.items[1] = { name: 'Tap', folder: '', version: versions[3] }
     assert.ok((await handle(save(suite))).suites)
@@ -70,9 +77,9 @@ for (const mode of ['missing label', 'disconnected', 'unauthorized']) {
         return handle(command)
       },
     })
-    assert.equal(results[1].report.results[0].steps[0].code, mode === 'missing label' ? 'NOT_FOUND' : 'UNAVAILABLE')
-    assert.deepEqual(results.map(row => row.status), ['executed', 'failed', mode === 'missing label' ? 'executed' : 'skipped'])
-    assert.equal(dispatched.length, mode === 'missing label' ? 3 : 2)
+    assert.equal(results[1].report.results[0].steps[0].code, missing ? 'NOT_FOUND' : 'UNAVAILABLE')
+    assert.deepEqual(results.map(row => row.status), ['executed', 'failed', missing ? 'executed' : 'skipped'])
+    assert.equal(dispatched.length, missing ? 3 : 2)
   })
 }
 
