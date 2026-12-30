@@ -11,6 +11,7 @@ import { actionNames, targetSummary } from 'common/automation/workflowLabels'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
 import Style from './WorkflowDrafts.module.scss'
+import { draftSaved } from './draftLibrary'
 
 interface Props {
   close: (saved?: boolean) => void
@@ -159,7 +160,7 @@ const Review = observer(function Review({
   const [name, setName] = useState('')
   const [pending, setPending] = useState(false)
   const [reject, setReject] = useState(false)
-  const [error, setError] = useState<'busy' | 'failed' | 'expired'>()
+  const [error, setError] = useState<'busy' | 'failed'>()
   const [expired, setExpired] = useState(() => Date.now() >= draft.expiresAt)
   useEffect(() => {
     const timer = setTimeout(
@@ -195,15 +196,12 @@ const Review = observer(function Review({
             }
           : { command: 'reject-draft', id }
       )
-      if (result.error || !result.drafts) {
-        setError(
-          result.error === 'BUSY'
-            ? 'busy'
-            : result.error === 'NOT_FOUND'
-            ? 'expired'
-            : 'failed'
-        )
-      } else close(save)
+      if (result.error === 'NOT_FOUND') setExpired(true)
+      else if (result.error || !result.drafts) setError(result.error === 'BUSY' ? 'busy' : 'failed')
+      else {
+        if (save) draftSaved()
+        close(save)
+      }
     } catch {
       setError('failed')
     } finally {
@@ -312,7 +310,7 @@ const Review = observer(function Review({
         </div>
         {(expired || error) && (
           <p role="alert">
-            {expired || error === 'expired'
+            {expired
               ? t('draftExpired')
               : error === 'busy'
               ? t('draftConflict')
@@ -321,7 +319,7 @@ const Review = observer(function Review({
         )}
       </div>
       <ConfirmDialog
-        visible={reject}
+        visible={reject && !expired}
         title={t('draftReject')}
         message={t('draftDiscard')}
         confirmLabel={t('draftReject')}

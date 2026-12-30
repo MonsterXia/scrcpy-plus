@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PropsWithChildren } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import store from '../../store'
@@ -66,6 +66,11 @@ function SettingsSection({ title, children }: PropsWithChildren<{ title: string 
 
 export default observer(function SettingsContent() {
   const { settings } = store
+  const assistant = store.panel === 'assistant'
+  const page = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (page.current) page.current.scrollTop = 0
+  }, [assistant])
   const savedPath = settings.hdcPath
   const [draft, setDraft] = useState<string | null>(null)
   const path = draft ?? savedPath
@@ -129,8 +134,23 @@ export default observer(function SettingsContent() {
     }
   }
 
+  // The keyed region can move past Appearance without remounting its owner.
+  const card = (
+    <div key="mcp" data-search-target="mcp" tabIndex={-1} role="region" aria-label={t('mcpTitle')}>
+      <McpSettings active={assistant || store.panel === 'settings'} assistant={assistant} />
+    </div>
+  )
+  if (assistant) return (
+    <div ref={page} className={Style.page} data-assistant>
+      <header className={Style.heading}>
+        <h1>{t('workspaceAssistant')}</h1>
+        <p>{t('assistantHint')}</p>
+      </header>
+      {card}
+    </div>
+  )
   return (
-    <div className={Style.page} data-settings>
+    <div ref={page} className={Style.page} data-settings>
       <header className={Style.heading}>
         <h1>{t('settings')}</h1>
         <p>{t('workspaceSettingsHint')}</p>
@@ -159,9 +179,7 @@ export default observer(function SettingsContent() {
         })}
       </SettingsSection>
 
-      <div data-search-target="mcp" tabIndex={-1} role="region" aria-label={t('mcpTitle')}>
-        <McpSettings active={store.panel === 'settings'} />
-      </div>
+      {card}
 
       <SettingsSection title={t('phoneInbox')}>
         {store.panel === 'settings' && <PhoneNotifications />}

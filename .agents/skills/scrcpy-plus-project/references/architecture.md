@@ -414,6 +414,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 `src/automation/phoneHit.ts` 统一控件边界投影、中心像素和反向命中校验。编号点击、脚本的文字和资源 ID 点击、录制推荐、同步点击的按控件预览与确认都核对原中心、截图像素和设备取整后的落点。`phoneLayout.ts` 为此保留可见控件的边界，包括禁用控件。Android 的视频宽高只要有一轴不同，两个坐标都沿用服务端的矩阵转换和截断。`ios-layout.ts` 将 WDA 的异常可见性或启用标志记作 `availabilityUnknown`，这份布局仍可查看，但无法确认控件点击。文字可用类型消歧，同步跟随仍要求名称全局唯一。显式坐标和滑动沿用各自的输入路径。
 
+「AI 助手」与「设置」共用 `App.tsx` 中的一个 Panel、`SettingsContent` 和带固定 key 的 `McpSettings`。切换入口保留轮询和测试状态。助手只通过 `mcpSetup.pendingDrafts` 获取有效数量，点击「审核草稿」才挂载既有 `WorkflowDrafts` 对话框并核对剩余权限。保存后 `draftLibrary.ts` 仅递增当前窗口的版本号，已挂载的脚本库在返回时重读列表，保留搜索和名称。验证入口见[助手场景](../../verify-scrcpy-plus/features/assistant.md)。
+
 `src/main/index.ts` 为主窗口注册 `mcpDesktop.ts` 中的 `mcpSetup`、`testMcp` 和 `phoneWorkflow`，只接受该窗口主帧和预期 URL。`src/preload/main.ts` 向 `McpSettings.tsx` 提供同名桥接。`mcpConfig.ts` 根据当前可执行文件、profile 和设置生成 TOML 或 JSON，不接受任意命令。`mcpProbe.ts` 以同一命令启动短时子进程，验证握手、工具清单与同实例 doctor。打包版的 AI 客户端设置 `ELECTRON_RUN_AS_NODE=1` 启动 `app.asar/cli/mcp.cjs`，可在需要时通过 `src/automation/start.ts` 拉起桌面进程。`script/build-cli.mjs` 构建独立包和桌面复用的入口及声明。见 [MCP 文档](../../../../docs/scrcpy-plus/automation/mcp.md)。
 
 `main/automation/workflowRepair.ts` 在最近一次可核实的失败上处理主窗口 `phoneWorkflow` 的 `preview-repair`、`reject-repair` 和 `save-repair`。预览和另存时只读检查设备与控件。`WorkflowRepair.tsx` 使用 `common/automation/workflowRepair.ts` 限定用户主动复制的请求并验证回复，确认后仅新增脚本副本。见[复核找不到的点击目标](../../../../docs/scrcpy-plus/automation/workflows.md#复核找不到的点击目标)。

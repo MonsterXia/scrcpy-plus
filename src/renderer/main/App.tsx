@@ -87,7 +87,7 @@ const IosTool = observer(function IosTool({ device, page }: { device: ITarget; p
 const DeviceArea = observer(function DeviceArea({ revision }: { revision: number }) {
   const { panel, ready, overviewTarget, toolDevice } = store
   if (!ready) {
-    return panel === 'overview' || panel === 'settings' ? null : <PanelLoading />
+    return panel === 'overview' || panel === 'settings' || panel === 'assistant' ? null : <PanelLoading />
   }
 
   if (store.iosToolsInterrupted) {
@@ -138,7 +138,8 @@ export default observer(function App() {
   return (
     <Workspace onOpenSettings={openSettings} onProject={setProjectJump} onShortcut={setShortcut}
       feedback={<><DeviceFileRecoveryNotices /><ClosedRecordingResults /><CompatibilityHelp /></>}>
-      <Panel id="settings" active={panel === 'settings'}>
+      {/* Keep one MCP card, refresh timer and pending connection test across both routes. */}
+      <Panel id={panel === 'assistant' ? 'assistant' : 'settings'} active={panel === 'settings' || panel === 'assistant'}>
         <SettingsContent />
       </Panel>
       {/* Both entrances must keep the same editor, session poller and run controller. */}

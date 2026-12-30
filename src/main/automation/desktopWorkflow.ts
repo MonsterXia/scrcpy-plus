@@ -105,6 +105,10 @@ export class DesktopWorkflow {
     return this.drafts.submit(params, clientId)
   }
 
+  get pendingDrafts() {
+    return this.drafts.size
+  }
+
   reset() {
     this.environmentSuites.reset()
     this.visuals?.reset()

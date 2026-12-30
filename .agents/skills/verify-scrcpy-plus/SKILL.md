@@ -1,6 +1,6 @@
 ---
 name: verify-scrcpy-plus
-description: "验证 Scrcpy Plus 的 Electron 桌面主窗口。改动外观与启动恢复、MCP 客户端配置、设备概览、多端投屏或自动化录制回放后，用 Playwright 复现用户操作，核对持久化并保留证据。"
+description: "验证 Scrcpy Plus 的 Electron 桌面主窗口。改动外观与启动恢复、AI 助手、MCP 客户端配置、设备概览、多端投屏或自动化录制回放后，用 Playwright 复现用户操作，核对持久化并保留证据。"
 ---
 
 # Scrcpy Plus 桌面验证
@@ -34,18 +34,20 @@ npm run verify:desktop -- appearance
 - `profiles` 和 `groups` 重启后回到多端投屏，先核对空设备列表，再刷新模拟设备并验证保存的偏好或组合。
 - `quality` 重启后直接回到质量分析。临时运行应为空，本机历史保留上一次失败摘要。
 - `mcp` 第二次重启回到多端投屏，核对独立 stdio 连接、示例应用逐步授权、预算和人工接管。使用桌面离线示例，不查询设备。
+- `assistant` 重启后直接回到中文深色的 AI 助手，核对只读权限、模拟离线状态和三份待审草稿。
 - `startup` 用同一份临时配置连续启动七次。每次先核对多端投屏的空列表，再模拟设备到达，检查自动投屏规则、会话和布局。
 - 出错先看该次 `report.json` 的错误和最后动作。构建缺失或摘要不符时重建，窗口身份不符时停止。不要接管已有窗口。
 
 ## Drive
 
-运行 `npm run verify:desktop` 依次检查 doctor、appearance、mcp、notifications、overview、home、tools、mirrors、profiles、groups、startup、comparison、merged-video、workflows 和 quality，也可以只选一项。真机回归另见[测试应用和验证指南](../../../test/device-regression/README.md)。
+运行 `npm run verify:desktop` 依次检查 doctor、appearance、mcp、assistant、notifications、overview、home、tools、mirrors、profiles、groups、startup、comparison、merged-video、workflows 和 quality，也可以只选一项。真机回归另见[测试应用和验证指南](../../../test/device-regression/README.md)。
 
 [虚拟摄像头](features/virtual-camera.md)有两个单独运行的场景。在 Windows 上用 `npm run verify:desktop -- virtual-camera` 检查 Windows 界面。在 macOS 或 Windows 上用 `npm run verify:desktop -- virtual-camera-mac` 检查 macOS 界面，Windows 仅在临时测试页面模拟 Mac 平台标识。两者都复用输出控制器，模拟投屏和相机进程，不安装组件或访问系统摄像头。
 
 ```sh
 npm run verify:desktop -- appearance
 npm run verify:desktop -- mcp
+npm run verify:desktop -- assistant
 npm run verify:desktop -- notifications
 npm run verify:desktop -- overview
 npm run verify:desktop -- home
@@ -63,6 +65,8 @@ npm run verify:desktop -- quality
 按[各功能入口](features/README.md)检查操作和断言。用 `playwright-core` 的 `_electron` 和真实控件执行 `click`、`selectOption`、`check`、`fill`。优先使用可访问名称和 `data-*`。面板访问后会保留，限定 `[aria-hidden="false"]` 并等待新内容。扩展流程时用 `act` 记录动作、`capture` 保存结果，不调用 store、IPC setter 或测试接口代替点击。复制操作通过 `isolatedCopy` 在渲染进程接收本次点击的新写入，保持系统剪贴板不变。
 
 沿用 `script/check-ui-grid.mjs` 的启动前设备隔离和 `script/check-plus-ui.mjs` 的会话边界。仅在临时进程中替换设备发现和概览读取，`mirrors` 另模拟启动、停止、会话及布局 IPC。`workflows` 和 `quality` 使用模拟投屏窗口和设备操作，复用真实的编排、参数校验和本机存储。`quality` 另拦截外部文件、报告保存和设备工具请求。主进程 HDC 跟踪器连接本次监听的 `127.0.0.1` 随机端口，返回空列表。每个进程限时 45 秒，避免到达 60 秒的后台真机发现定时器。超时退出码 124 视为失败。不要延长时限来绕过隔离。
+
+`assistant` 保留 MCP 配置生成和偏好存储，模拟连接测试结果。重启后在 IPC 边界提供离线状态、活动样本和内存草稿。核对 `audit.tests`、`audit.commands` 和 `audit.activity`，独立 stdio 和脚本落盘另跑 `mcp`。
 
 `startup` 在临时进程内加载生产自动投屏控制器和 JSON 存储，复用组合编辑器的本机配置。模拟设备发现、投屏会话和窗口布局，记录启动和停止请求，拦截意外的脚本、同步和录制调用。重启后对照 `audit.commands`、`audit.unexpected`、可见成员状态和磁盘上的规则。
 
@@ -86,4 +90,4 @@ npm run verify:desktop -- quality
 
 单独执行一个工作流场景可运行 `npm run verify:desktop -- workflows project-environments`。只允许 `verify.cjs` 中列出的场景名，省略场景名时仍依次执行整个流程。
 
-[verify.cjs](verify.cjs) 是唯一可执行入口，参数为 `doctor`、`appearance`、`mcp`、`notifications`、`overview`、`home`、`tools`、`mirrors`、`profiles`、`groups`、`startup`、`comparison`、`merged-video`、`workflows`、`quality`、`virtual-camera` 或 `virtual-camera-mac`。调用方式见上文。它加载仓库自身的 Electron 和 Playwright，无需额外安装浏览器。变更入口时一并更新脚本和[功能索引](features/README.md)，分别用单场景和完整入口复核。
+[verify.cjs](verify.cjs) 是唯一可执行入口，参数为 `doctor`、`appearance`、`mcp`、`assistant`、`notifications`、`overview`、`home`、`tools`、`mirrors`、`profiles`、`groups`、`startup`、`comparison`、`merged-video`、`workflows`、`quality`、`virtual-camera` 或 `virtual-camera-mac`。调用方式见上文。它加载仓库自身的 Electron 和 Playwright，无需额外安装浏览器。变更入口时一并更新脚本和[功能索引](features/README.md)，分别用单场景和完整入口复核。

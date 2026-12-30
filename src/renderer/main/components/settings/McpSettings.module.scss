@@ -30,6 +30,22 @@
   }
 }
 
+.drafts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  gap: 10px;
+  border-radius: 10px;
+  background: var(--workspace-bg);
+  overflow-wrap: anywhere;
+
+  & > div:first-child { flex: 1 1 250px; }
+  & > div:first-child p { margin: 4px 0 0; }
+  & > [role='status'] { flex-basis: 100%; color: var(--workspace-success); }
+}
+
 .options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
