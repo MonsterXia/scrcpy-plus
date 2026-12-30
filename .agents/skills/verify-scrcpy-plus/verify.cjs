@@ -13,7 +13,10 @@ const { pathToFileURL } = require('node:url')
 const mergedVideo = require('../../../test/fixtures/automation-electron/merged-video.cjs')
 const comparison = require('../../../test/fixtures/automation-electron/comparison.cjs')
 const inspection = require('../../../test/fixtures/layout-inspection.cjs')
+const displayTest = require('../../../test/fixtures/mirror-displays.cjs')
+const mirrorScenes = ['restored', 'en-US', 'zh-CN']
 const startup = require('../../../test/fixtures/mirror-startup.cjs')
+const home = require('../../../test/fixtures/home.cjs')
 const root = path.resolve(__dirname, '../../..')
 const pkg = require('../../../package.json')
 const readJSON = async file => JSON.parse(await fs.readFile(file, 'utf8'))
@@ -24,9 +27,10 @@ const targets = [
 ].map(device => ({ ...device, transport: 'usb' }))
 
 function inventoryFor(feature, scene) {
+  if (feature === 'mcp' && scene === 'explore') return [{ ...targets[0], androidAttachment: 9 }, targets[2]]
   if (feature === 'merged-video') return mergedVideo.targets
   if (feature === 'comparison') return comparison.targets
-  if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline', 'project-environments'].includes(scene)) return [
+  if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline', 'project-environments', 'environment-data'].includes(scene)) return [
     ...targets.slice(0, 2),
     { key: 'harmony-demo', name: 'Harmony fixture', platform: 'harmony', state: 'ready', transport: 'usb', connectionGeneration: 1 },
   ]
@@ -61,7 +65,7 @@ function boot() {
     globalThis.overviewInventory = inventory
     Object.assign(handlers, inspection.simulate(audit))
   }
-  if (['mirrors', 'profiles', 'groups'].includes(feature)) {
+  if (['mirrors', 'profiles', 'groups', 'home'].includes(feature)) {
     globalThis.mirrorInventory = inventory
     handlers.openIosMirror = (_, key, generation, mode) => {
       audit.commands.push(['openIosMirror', key, generation, mode])
@@ -73,6 +77,7 @@ function boot() {
     }
     const sessions = new Map()
     let layout = 'independent'
+    if (feature === 'mirrors') handlers.mirrorDisplays = displayTest.simulate(app, sessions, () => layout, audit)
     if (feature === 'groups') {
       const { restoreGroup } = require(path.join(app.getAppPath(), 'restore-group.cjs'))
       audit.groupRequests = []
@@ -114,6 +119,7 @@ function boot() {
       },
     })
   }
+  if (feature === 'home') Object.assign(handlers, home.simulate(audit))
   let deviceRequest
   if (feature === 'workflows') {
     const mock = require(path.join(app.getAppPath(), 'workflow.cjs')).simulate(inventory, audit, app.getAppPath())
@@ -322,10 +328,11 @@ async function withWindow(run, panel, drive, readyName = 'ready-' + panel) {
       if (action === 'selectOption') await locator.selectOption(value)
       else if (action === 'check') await locator.check()
       else if (action === 'fill') await locator.fill(value)
+      else if (action === 'press') await locator.press(value)
       else await locator.click()
       step.completed = true
     }
-    const context = { ...run, app, page, audit, initialPolls, capture, act, exit }
+    const context = { ...run, app, page, audit, initialPolls, capture, act, exit, waitFor }
     await doctor(context, panel)
     await capture(readyName)
     try {
@@ -502,7 +509,7 @@ async function mcp({ page, disk, act, capture, profile, report }) {
   await checkJson('claude', 'simple', 'view,input,launch')
   await select(mode,'mode','automation')
   await checkJson('claude', 'automation', 'view,input,launch')
-  await test('mcp-automation', 16)
+  await test('mcp-automation', 17)
   await access(false)
   await checkJson('claude', 'automation', 'view')
   await test('mcp-automation-view', 10, 'Open apps')
@@ -660,6 +667,7 @@ async function mirrors(context) {
     await act(panel.locator('[data-layout="' + layout + '"]'))
     await panel.locator('[data-layout="' + layout + '"][aria-pressed="true"]:enabled').waitFor()
     await capture(layout)
+    if (layout === 'merged') await displayTest.drive(context, layout)
   }
   await stop(phone)
   await stop(pixel)
@@ -672,7 +680,6 @@ async function mirrors(context) {
     ['start', pixel], ['start', phone],
     ['layout', 'merged'], ['layout', 'independent'], ['stop', phone], ['stop', pixel]])
   await capture('stopped')
-  await require('../../../test/fixtures/mirror-guidance.cjs')(context, targets[1])
 }
 
 async function verifyReadOnlyExample({ page, flow, button, field, act, audit, capture, phone, pixel }) {
@@ -1100,11 +1107,11 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 }
 
 async function verify(feature, only) {
-  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline', 'page-map', 'project-environments']
+  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline', 'page-map', 'project-environments', 'environment-data']
   if (only !== undefined) assert.ok(feature === 'workflows' && workflowScenes.includes(only))
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
-  const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, groups: groups.drive,
+  const recipes = { doctor: async () => {}, appearance, mcp, overview, home: home.drive, mirrors, profiles: profiles.drive, groups: groups.drive,
     startup: startup.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
   assert.ok(Object.hasOwn(recipes, feature), 'Expected ' + Object.keys(recipes).join(' | '))
   const base = path.join(root, '.device-regression', 'evidence')
@@ -1135,6 +1142,13 @@ async function verify(feature, only) {
       if (feature === 'comparison') {
         await require('esbuild').build({
           entryPoints: [path.join(root, 'src/main/automation/tapGroup.ts')], outfile: path.join(scratch, 'tap.cjs'),
+          bundle: true, platform: 'node', format: 'cjs',
+        })
+      }
+      if (feature === 'mirrors') {
+        await require('esbuild').build({
+          entryPoints: [path.join(root, 'src/main/window/displayAssignments.ts'), path.join(root, 'src/main/lib/JsonFileStore.ts')],
+          outdir: scratch, entryNames: '[name]', outExtension: { '.js': '.cjs' },
           bundle: true, platform: 'node', format: 'cjs',
         })
       }
@@ -1176,12 +1190,24 @@ async function verify(feature, only) {
       })
       const run = { feature, report, evidence, scratch, profile, disk, hdc }
       if (!only) await withWindow(run, 'devices', recipes[feature])
+      if (feature === 'mirrors') {
+        const guidance = require('../../../test/fixtures/mirror-guidance.cjs')
+        for (const scene of mirrorScenes) {
+          const relaunch = { action: 'relaunch', panel: 'devices', scene }
+          report.steps.push(relaunch)
+          const drive = scene === 'restored' ? displayTest.restored : context => guidance(context, targets[1], scene)
+          await withWindow({ ...run, scene }, 'devices', drive, 'ready-mirrors-' + scene)
+          relaunch.completed = true
+        }
+      }
       if (feature === 'mcp') {
         const relaunch = { action: 'relaunch', panel: 'settings' }
         report.steps.push(relaunch)
         const drive = require('../../../test/fixtures/automation-electron/drafts.cjs')
         await withWindow(run, 'settings', drive, 'ready-drafts')
         relaunch.completed = true
+        const explore = require('../../../test/fixtures/automation-electron/explore.cjs')
+        await withWindow({ ...run, scene: 'explore' }, 'devices', explore, 'ready-explore')
       }
       if (feature === 'workflows') {
         for (const scene of only ? [only] : workflowScenes) {
@@ -1201,10 +1227,10 @@ async function verify(feature, only) {
           relaunch.completed = true
         }
       }
-      if (feature === 'profiles' || feature === 'groups') {
+      if (feature === 'profiles' || feature === 'groups' || feature === 'home') {
         const relaunch = { action: 'relaunch', panel: 'devices' }
         report.steps.push(relaunch)
-        const restore = feature === 'profiles' ? profiles.restored : groups.restored
+        const restore = { profiles, groups, home }[feature].restored
         await withWindow(run, 'devices', restore, 'ready-devices-relaunch')
         relaunch.completed = true
       }
@@ -1230,7 +1256,8 @@ async function verify(feature, only) {
     }
     assert.ok(report.cleaned)
     const relaunches = only ? 0 : feature === 'workflows' ? workflowScenes.length : feature === 'startup' ? Object.keys(startup.relaunches).length :
-      Number(['appearance', 'mcp', 'profiles', 'groups'].includes(feature))
+      feature === 'mirrors' ? mirrorScenes.length :
+      feature === 'mcp' ? 2 : Number(['appearance', 'profiles', 'groups', 'home'].includes(feature))
     assert.equal(report.instances.length, 1 + relaunches)
     assert.deepEqual(report.exits.map(exit => exit.pid), report.instances.map(instance => instance.childPid))
     assert.ok(report.steps.every(step => !step.action || step.completed), 'Unfinished verification action')
@@ -1253,7 +1280,7 @@ async function verify(feature, only) {
 async function main() {
   assert.ok(process.argv.length <= 4, 'Specify a scenario and optional workflow scene, or omit both to run all')
   if (process.argv[2]) return verify(process.argv[2], process.argv[3])
-  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows']) await verify(feature)
+  for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'home', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows']) await verify(feature)
 }
 
 if (process.versions.electron) boot()

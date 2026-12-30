@@ -39,6 +39,7 @@ const recordTool = {
 } as const
 const review = transportOperations['workflow.review']
 const analysis = transportOperations['workflow.analysis']
+const exploration = transportOperations['workflow.explore']
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 export function automationTools(policy: McpPolicy) {
   const step = stepSchema(policy.allow)
@@ -78,6 +79,16 @@ export function automationTools(policy: McpPolicy) {
       ]),
     ),
     phone_record: recordTool,
+    phone_explore: {
+      description: exploration.description,
+      readOnly: exploration.readOnly,
+      parameters: {
+        command: exploration.parameters.command,
+        ticket: { ...exploration.parameters.ticket, pattern: uuidPattern.source },
+        action: { ...exploration.parameters.action, enum: ['catalog', 'detail', 'home'] },
+      },
+      required: ['command'],
+    },
     phone_draft: {
       description: descriptions.phone_draft,
       readOnly: false,
@@ -139,6 +150,9 @@ export class PhoneAutomation {
   private readonly reviewNonce = randomUUID()
   private readonly analysisIdentity = createPhoneIdentity('workflow')
   private readonly analysisNonce = randomUUID()
+  private readonly explorationIdentity = createPhoneIdentity('workflow')
+  private readonly explorationNonce = randomUUID()
+  private connection?: 'ordinary' | 'exploration'
   private readingAnalysis = false
   private analysisOnly = false
   private readonly ids = { next: 1 }
@@ -184,7 +198,16 @@ export class PhoneAutomation {
     this.phones.delete(device)
   }
   close() {
+    if (this.shutdown.signal.aborted) return
     this.shutdown.abort()
+    // A killed adapter may never get here. The desktop also expires the grant.
+    if (this.connection === 'exploration') {
+      void this.call('workflow.explore', {
+        command: 'stop', nonce: this.explorationNonce, platforms: JSON.stringify(this.policy.platforms),
+      }, {
+        ...this.explorationIdentity, deadline: Date.now() + 2000, signal: new AbortController().signal,
+      }).catch(() => {})
+    }
     this.active = this.last = this.submission = undefined
     this.discovery.close()
     for (const device of this.phones.keys()) this.discard(device)
@@ -202,6 +225,32 @@ export class PhoneAutomation {
     // Never start the desktop or acquire a device lease to deliver a draft.
     return this.call('workflow.draft', draft, {
       ...this.draftIdentity,
+      deadline: Date.now() + duration,
+      signal: AbortSignal.any([signal, this.shutdown.signal]),
+    })
+  }
+
+  private explore(params: Record<string, unknown>, timeout: unknown, signal: AbortSignal) {
+    const { mode, allow, platforms } = this.policy
+    if (mode !== 'automation' || !allow.includes('view') || !allow.includes('input'))
+      throw new AutomationFault('UNAUTHORIZED', 'Exploration requires automation view and input access')
+    const { command, ticket, action } = params
+    const keys = command === 'step' ? ['command', 'ticket', 'action'] : ['command']
+    if (Object.keys(params).some(key => !keys.includes(key))) invalid('Unexpected exploration parameter')
+    if (command === 'step' && (typeof ticket !== 'string' || !uuidPattern.test(ticket)))
+      invalid('A step requires the current ticket')
+    // Forward bounded action names to the desktop so an unsafe attempt
+    // suspends the grant there, even if the client ignores the advertised enum.
+    const request = {
+      command, platforms: JSON.stringify(platforms), nonce: this.explorationNonce,
+      ...(command === 'step' && { ticket, action }),
+    }
+    const duration = validateParameters(exploration, request, timeout)
+    // Lock before the first await, including while waiting for approval.
+    // Re-pairing or a lost reply must never unlock general device tools.
+    this.connection = 'exploration'
+    return this.call('workflow.explore', request, {
+      ...this.explorationIdentity,
       deadline: Date.now() + duration,
       signal: AbortSignal.any([signal, this.shutdown.signal]),
     })
@@ -358,6 +407,15 @@ export class PhoneAutomation {
   }
 
   async run(name: string, params: Record<string, unknown>, timeout: unknown, signal: AbortSignal) {
+    const fresh = !this.connection
+    this.connection ??= 'ordinary'
+    if (name === 'phone_explore') {
+      if (this.connection !== 'exploration' && (!fresh || params.command !== 'pair'))
+        throw new AutomationFault('UNAUTHORIZED', 'Pair first on a new connection')
+      return this.explore(params, timeout, signal)
+    }
+    if (this.connection === 'exploration')
+      throw new AutomationFault('UNAUTHORIZED', 'This connection can only explore the approved test app')
     if (this.readingAnalysis) throw new AutomationFault('BUSY', 'Wait for the analysis read')
     if (this.analysisOnly && name !== 'phone_analyze_failure')
       throw new AutomationFault('UNAUTHORIZED', 'This connection can only analyze failures')

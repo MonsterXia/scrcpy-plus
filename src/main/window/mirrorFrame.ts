@@ -105,6 +105,7 @@ function present(original: MirrorWindow, sender: WebContents) {
         const [width, height] = original.getMinimumSize()
         place(original, original.getBounds(), width, height)
       }
+      original.syncMirrorDisplay?.()
       original.layoutViews?.()
       for (const member of members) {
         member.syncMirrorFrame?.()

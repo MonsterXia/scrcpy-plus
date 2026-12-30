@@ -89,6 +89,42 @@ function mirrorDesktop() {
   return { store, open, displays, api }
 }
 
+test('one-time display moves preserve previous independent window bounds across automatic saves and shutdown', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { open, store, displays, api } = mirrorDesktop()
+  Object.assign(displays.primary, { id: 1, label: 'Desk', scaleFactor: 1 })
+  Object.assign(displays.left, { id: 2, label: 'Side', scaleFactor: 1.5 })
+  displays.getAllDisplays = () => [displays.primary, displays.left]
+  const { createDisplayAssignments } = require('./helpers/load-automation.cjs')('src/main/window/displayAssignments.ts')
+  const controller = createDisplayAssignments(displays, api.mirrorsIn, store)
+  api.setDefaultOptions({ watchMirrorDisplay: controller.watch })
+  const owner = {}
+  function move(win) {
+    win.id = 1
+    win.getTitle = () => 'Mirror'
+    const { token } = controller.request(owner, { action: 'read' })
+    const response = controller.request(owner, { action: 'move', token, window: 1, display: 2, remember: false })
+    assert.equal(response.result, 'moved')
+    assert.ok(win.getBounds().x < 0)
+  }
+  const win = open('one')
+  const neutral = { x: 120, y: 50, width: 450, height: 660 }
+  win.setBounds(neutral)
+  // Preserve a pending manual placement without persisting the one-off move.
+  move(win)
+  t.mock.timers.tick(1010)
+  win.emit('close')
+  win.destroy()
+  const reopened = open('one')
+  assert.deepEqual({ ...reopened.getBounds() }, neutral)
+  move(reopened)
+  reopened.emit('will-move')
+  const manual = { ...neutral, x: -660 }
+  reopened.setBounds(manual)
+  reopened.destroy()
+  assert.deepEqual({ ...open('one').getBounds() }, manual)
+})
+
 test('same model windows retain independent sizes on a negative display in either order, including a pending save during merge', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const { open, store, displays } = mirrorDesktop()

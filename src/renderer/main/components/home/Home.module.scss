@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+.home {
+  height: 100%;
+  overflow: auto;
+  padding: 24px clamp(20px, 3vw, 36px);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+
+  header, li, h2 { display: flex; align-items: center; gap: 10px; }
+  header { justify-content: space-between; flex-wrap: wrap; margin-bottom: 24px; }
+  h1 { margin: 0; font-size: 22px; }
+  h2 { margin: 0; font-size: 15px; padding: 14px 16px; border-bottom: 1px solid var(--workspace-line); }
+  h2 span { color: var(--workspace-accent); }
+  p, small { color: var(--workspace-secondary); }
+  p { margin: 4px 0; }
+  p[role='alert'] { color: var(--workspace-danger); margin-bottom: 16px; }
+  button {
+    background: transparent;
+    color: var(--workspace-text);
+    border: 1px solid var(--workspace-line);
+    border-radius: 7px;
+    padding: 7px 12px;
+    &:enabled:hover { color: var(--workspace-accent); background: var(--workspace-hover); }
+  }
+  p button { margin-inline-start: 10px; }
+}
+.groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(288px, 100%), 1fr));
+  gap: 18px;
+  align-items: start;
+
+  section { min-width: 0; border: 1px solid var(--workspace-line); border-radius: 12px; }
+  section p { padding: 13px 16px; }
+  ul { margin: 0; padding: 6px; }
+  li { padding: 3px; }
+  li + li { border-top: 1px solid var(--workspace-line); }
+  li button { border: 0; }
+  .link { flex: 1; min-width: 0; text-align: left; padding: 9px; overflow-wrap: anywhere; }
+  .link:disabled { opacity: 1; color: var(--workspace-secondary); }
+  small { display: block; font-size: 12px; margin-top: 3px; }
+}

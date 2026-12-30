@@ -130,8 +130,10 @@ export const ProjectIssues = observer(function ProjectIssues({
   issues,
   name,
   stopped,
+  environment,
 }: {
   issues: ProjectIssue[]
+  environment?: boolean
   name: (device: string) => string
   stopped?: boolean
 }) {
@@ -141,7 +143,7 @@ export const ProjectIssues = observer(function ProjectIssues({
       {issues.map(({ device, key, reason }, index) => (
         <div key={index}>
           {reason === 'missing-app'
-            ? t('flowProjectMissing', { device: name(device), app: key })
+            ? t(environment ? 'environmentAppMissing' : 'flowProjectMissing', { device: name(device), app: key })
             : t(reason === 'missing-assertion' ? 'flowMissingAssertion' : 'flowProjectUnsupported', { device: name(device) })}
         </div>
       ))}

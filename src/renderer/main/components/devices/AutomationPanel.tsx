@@ -6,6 +6,7 @@ import type { ITarget, MirrorSession } from 'common/types'
 import { mirrorStartAction } from 'common/mirrorSession'
 import type {
   FailureImage,
+  HomeProject,
   RecordingStatus,
   RunStatus,
   WorkflowResponse,
@@ -37,7 +38,7 @@ import { WorkflowLibrary } from './WorkflowLibrary'
 import { WorkflowGroupView } from './WorkflowGroupView'
 import { useWorkflowGroup } from './useWorkflowGroup'
 import { WorkflowJson } from './WorkflowJson'
-import { useWorkflowBindings, WorkflowVariables, type WorkflowBindings } from './WorkflowVariables'
+import { useWorkflowBindings, WorkflowVariables, type WorkflowBindings, type DatasetAssignment } from './WorkflowVariables'
 import { WorkflowResults } from './WorkflowResults'
 import { WorkflowPerformance } from './WorkflowPerformance'
 import { RunTimeline } from './RunTimeline'
@@ -56,6 +57,7 @@ import { receiveDuringRun, workflowLogFor, type WorkflowLog } from '../deviceLog
 
 interface Props {
   active: boolean
+  projectJump?: HomeProject
   targets: ITarget[]
   initial: string[]
   sessions: MirrorSession[]
@@ -72,14 +74,16 @@ const errorMessages = {
   uncertain: () => t('flowUncertain'),
 }
 
-export default observer(function AutomationPanel({ active, targets, initial, sessions, setBusy }: Props) {
+export default observer(function AutomationPanel({ active, targets, initial, sessions, setBusy, projectJump }: Props) {
   const ready = targets.filter(
     (d) =>
       d.state === 'ready' && d.transport !== 'receiver' && (d.platform !== 'ios' || d.transport === 'usb'),
   )
   const keys = ready.map((device) => device.key)
   const [draft, setScript] = useState<Workflow>({ version: 1, steps: [] })
-  const [selection, setSelection] = useState<{ profile: ProjectEnvironment; script: Workflow }>()
+  const [selection, setSelection] = useState<{
+    profile: ProjectEnvironment; script: Workflow; preset?: DatasetAssignment; originalGroup?: string
+  }>()
   const [environments, showEnvironments] = useState(false)
   const script = selection?.script ?? draft
   const group = useWorkflowGroup(active, initial, keys, targets, sessions, !script.reproduction)
@@ -168,9 +172,25 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const draftButton = useRef<HTMLButtonElement>(null)
   const runArea = useRef<HTMLDivElement>(null)
   const names = variableNames(steps)
-  const bindings = useWorkflowBindings(targets, devices, names)
+  const bindings = useWorkflowBindings(targets, devices, names, selection?.preset)
   const busy = !!(running || recording || pending || group.loading)
   const editing = panel === 'json' || panel === 'project'
+  const [libraryJump, setLibraryJump] = useState<HomeProject>()
+  const [jumpBlocked, setJumpBlocked] = useState(false)
+  useEffect(() => {
+    setJumpBlocked(false)
+    if (panel !== 'library') setLibraryJump(undefined)
+  }, [panel, active])
+  // Consume each Home click once. Never queue a change for when editing or a run ends.
+  useEffect(() => {
+    if (!projectJump || !active) return
+    if (selection || running || pending || recording || (panel && panel !== 'library')) {
+      setJumpBlocked(true)
+      return
+    }
+    setLibraryJump(projectJump)
+    setPanel('library')
+  }, [projectJump])
   const labels = deviceLabels(targets)
   const name = (key: string) => {
     const item = labels.get(key)
@@ -195,7 +215,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     bindings.clear()
     if (next.reproduction) setSelected([])
   }
-  function activate(next: Workflow, profile?: ProjectEnvironment) {
+  function activate(next: Workflow, profile?: ProjectEnvironment, preset?: DatasetAssignment) {
     reset()
     clearResults()
     bindings.clear()
@@ -209,7 +229,9 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     setSampling([])
     setLog(undefined)
     setPanel(undefined)
-    setSelection(profile ? { profile, script: next } : undefined)
+    const originalGroup = selection ? selection.originalGroup : group.groupId
+    if (!profile) void group.load(originalGroup, undefined, !draft.reproduction)
+    setSelection(profile ? { profile, script: next, preset, originalGroup } : undefined)
     showEnvironments(false)
   }
   const load = (next: Workflow, groupId?: string) => {
@@ -598,6 +620,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             groupView.choose(item)
           }} />
       </section>
+      {jumpBlocked && <p role="status">{t('homeProjectSelect')}</p>}
       {!!notice && <p role="status">{notice}</p>}
       {!editing && script.reproduction && (
         <ReproductionNotice origin={script.reproduction} count={steps.length}
@@ -605,7 +628,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       )}
       {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
       {environments && active && <WorkflowEnvironments source={draft} current={script} active={selection?.profile}
-        apply={activate} close={() => showEnvironments(false)} />}
+        group={group} name={name} apply={activate} close={() => showEnvironments(false)} />}
       {deployment && script.project && active && (
         <DeploymentDialog key={selection?.profile.id} environment={selection?.profile.id}
           targets={deployment} project={script.project} script={script} close={() => setDeployment(undefined)}
@@ -699,7 +722,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         {panel === 'example' && (
           <WorkflowExample steps={steps} load={load} close={() => setPanel(undefined)} />
         )}
-        {panel === 'library' && <WorkflowLibrary active={active} script={script} groupId={group.groupId} change={load} />}
+        {panel === 'library' && <WorkflowLibrary active={active} script={script} groupId={group.groupId} change={load}
+          projectJump={libraryJump} busy={busy} />}
         {panel === 'drafts' && active && (
           <WorkflowDrafts
             close={(saved) => {
@@ -742,7 +766,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       <div ref={runArea} className={Style.execution}>
         {!busy && !editing && <ControlPreview script={script} name={name}
           targets={ready.filter(target => devices.includes(target.key))} />}
-        {!busy && !editing && !!missing.length && <ProjectIssues issues={missing} name={name} />}
+        {!busy && !editing && !!missing.length && <ProjectIssues issues={missing} name={name} environment={!!selection} />}
         {historyFailed && <p role="alert">{t('historyWriteFailed')}</p>}
         <div className={Style.bar}>
           <label>

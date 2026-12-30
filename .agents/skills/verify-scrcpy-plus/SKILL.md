@@ -32,17 +32,19 @@ npm run verify:desktop -- appearance
 - 等待首次发现与 HDC 轮询、启用的设置按钮、当前导航、可见标题及 `data/main.json` 的 `panel`。报告中每个实例的 `panel` 必须与 `expectedPanel` 一致。首次打开还核对设备行、零会话和未选择时禁用的批量按钮。
 - `appearance` 用原配置重启后须进入设置页并等到本地服务就绪。若首次读到服务尚未就绪，先保留 `service-starting` 快照，等待界面自行刷新。15 秒内仍未就绪则失败。
 - `profiles` 和 `groups` 重启后回到多端投屏，先核对空设备列表，再刷新模拟设备并验证保存的偏好或组合。
+- `mcp` 第二次重启回到多端投屏，核对独立 stdio 连接、示例应用逐步授权、预算和人工接管。使用桌面离线示例，不查询设备。
 - `startup` 用同一份临时配置连续启动七次。每次先核对多端投屏的空列表，再模拟设备到达，检查自动投屏规则、会话和布局。
 - 出错先看该次 `report.json` 的错误和最后动作。构建缺失或摘要不符时重建，窗口身份不符时停止。不要接管已有窗口。
 
 ## Drive
 
-运行 `npm run verify:desktop` 依次检查 doctor、appearance、mcp、overview、mirrors、profiles、groups、startup、comparison、merged-video 和 workflows，也可以只选一项。真机回归另见[测试应用和验证指南](../../../test/device-regression/README.md)。
+运行 `npm run verify:desktop` 依次检查 doctor、appearance、mcp、overview、home、mirrors、profiles、groups、startup、comparison、merged-video 和 workflows，也可以只选一项。真机回归另见[测试应用和验证指南](../../../test/device-regression/README.md)。
 
 ```sh
 npm run verify:desktop -- appearance
 npm run verify:desktop -- mcp
 npm run verify:desktop -- overview
+npm run verify:desktop -- home
 npm run verify:desktop -- mirrors
 npm run verify:desktop -- profiles
 npm run verify:desktop -- groups
@@ -78,4 +80,4 @@ npm run verify:desktop -- workflows
 
 单独执行一个工作流场景可运行 `npm run verify:desktop -- workflows project-environments`。只允许 `verify.cjs` 中列出的场景名，省略场景名时仍依次执行整个流程。
 
-[verify.cjs](verify.cjs) 是唯一可执行入口，参数为 `doctor`、`appearance`、`mcp`、`overview`、`mirrors`、`profiles`、`groups`、`startup`、`comparison`、`merged-video` 或 `workflows`。调用方式见上文。它加载仓库自身的 Electron 和 Playwright，无需额外安装浏览器。变更入口时一并更新脚本和[功能索引](features/README.md)，分别用单场景和完整入口复核。
+[verify.cjs](verify.cjs) 是唯一可执行入口，参数为 `doctor`、`appearance`、`mcp`、`overview`、`home`、`mirrors`、`profiles`、`groups`、`startup`、`comparison`、`merged-video` 或 `workflows`。调用方式见上文。它加载仓库自身的 Electron 和 Playwright，无需额外安装浏览器。变更入口时一并更新脚本和[功能索引](features/README.md)，分别用单场景和完整入口复核。

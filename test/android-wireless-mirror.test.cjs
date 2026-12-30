@@ -27,9 +27,9 @@ function inventory(t) {
     './android': {
       discoverAndroid: async () => {
         if (wireless instanceof Error) throw wireless
-        return { targets: [usb], wireless }
+        return { targets: [usb], temporaryAndroid: wireless }
       },
-      isCurrentWirelessAndroid: async (key, attachment) => Array.isArray(wireless) &&
+      isCurrentTemporaryAndroid: async (key, attachment) => Array.isArray(wireless) &&
         wireless.some(row => row.key === key && row.androidAttachment === attachment),
     },
     '../../window/nativeMirror': f,
@@ -37,13 +37,13 @@ function inventory(t) {
   })
   api.init()
   return { ...f, api, handlers, update: rows => { wireless = rows }, owner,
-    start: (attachment = 7) => api.openWirelessMirror(owner, wifi.key, attachment) }
+    start: (attachment = 7) => api.openTemporaryAndroidMirror(owner, wifi.key, attachment) }
 }
 
 test('the workspace alone receives wireless targets, and start checks the selected attachment again', async t => {
   const { api, handlers, update, start, owner, windows } = inventory(t)
   assert.deepEqual(await api.getDevices(), { targets: [usb], errors: [] })
-  assert.deepEqual((await handlers.getDevices()).wireless, [wifi])
+  assert.deepEqual((await handlers.getDevices()).temporaryAndroid, [wifi])
   assert.equal(api.getCurrentDevice(wifi.key), undefined)
   assert.equal(api.getMirrorPreferenceDevice(wifi.key), undefined)
   await assert.rejects(api.startSelected(wifi.key))
@@ -82,11 +82,23 @@ test('a disappearing, ambiguous, offline or replaced wireless endpoint retires o
   await handlers.getDevices()
   assert.equal(nativeMirrors.list().length, 1)
   await start(9)
-  const session = nativeMirrors.list().find(s => s.wireless)
-  assert.equal(session.wireless.attachment, 9)
+  const session = nativeMirrors.list().find(s => s.temporaryAndroid)
+  assert.equal(session.temporaryAndroid.attachment, 9)
   await handlers.stopMirrorSession(session.id)
   assert.equal(windows.at(-1).isDestroyed(), true)
   assert.equal(windows[0].isDestroyed(), false)
+})
+
+test('the instance number leads the window title even when the device model is long', async t => {
+  const { nativeMirrors, windows, invoke } = nativeWindow()
+  t.after(() => nativeMirrors.dispose())
+  for (const serial of ['emulator-5554', 'emulator-5556']) {
+    await nativeMirrors.start({ ...wifi, name: 'sdk_gphone64_x86_64', transport: 'emulator',
+      key: 'android:emulator:' + serial, connectionId: serial })
+    const info = await invoke('nativeMirrorInfo', windows.at(-1))
+    assert.ok(info.target.mirrorTitle.startsWith(serial + ' · Android · AVD'))
+    assert.equal(info.temporaryAndroid.transport, 'emulator')
+  }
 })
 
 test('wireless windows allow manual input only and cannot reconnect, install, record or join layouts', async t => {
@@ -101,7 +113,7 @@ test('wireless windows allow manual input only and cannot reconnect, install, re
   const call = (name, ...args) => invoke(name, win, ...args)
   const info = await call('nativeMirrorInfo')
   assert.ok(info.target.mirrorTitle.includes(endpoint))
-  assert.equal(info.wireless.endpoint, endpoint)
+  assert.equal(info.temporaryAndroid.endpoint, endpoint)
   assert.equal(nativeMirrors.getWindows().length, 0)
   assert.equal(nativeMirrors.getSources().length, 0)
   assert.equal(nativeMirrors.getSources(8).length, 0)

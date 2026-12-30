@@ -7,6 +7,17 @@ export function isLocalAdbUsbSerial(serial: string) {
   return /^[a-zA-Z0-9_.-]{1,128}$/.test(serial) && !/\._(?:tcp|udp|adb-)|^emulator-\d+$/i.test(serial)
 }
 
+export const emulatorPrefix = 'android:emulator:'
+const wirelessPrefix = 'android:wireless:'
+export function temporaryPrefix(key: string) {
+  if (key.startsWith(emulatorPrefix)) return emulatorPrefix
+  if (key.startsWith(wirelessPrefix)) return wirelessPrefix
+}
+
+export function temporaryAndroidKey(emulator: boolean, serial: string) {
+  return (emulator ? emulatorPrefix : wirelessPrefix) + serial
+}
+
 // An ADB server restart can reuse a transport ID and a serial or endpoint.
 // A change to any available device descriptor breaks continuity.
 export interface AdbIdentity {

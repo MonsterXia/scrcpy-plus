@@ -15,17 +15,20 @@ import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
 import type { IpcProjectDeployment } from 'common/automation/deployment'
 import type { AnalyzePackage } from 'common/packageAnalysis'
 import type { IpcMcpSetup, IpcMcpTest } from 'common/automation/mcp'
+import type { IpcExplore } from 'common/automation/exploration'
 import type { CompareMirror, FrameResponse, FrameState } from 'common/automation/frames'
 import type { IpcIosSetup } from 'common/iosProvisioning'
 import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreenshot } from 'common/iosWdaTools'
 import type { RunIosWorkspace } from 'common/iosWorkspace'
 import type * as Desktop from 'common/types'
+import type { HomeFavorite } from 'common/deviceIdentity'
 import type { IpcMirrorOpacity } from 'common/mirrorOpacity'
 import type { IpcMirrorFrame } from 'common/mirrorFrame'
 import type { IpcGetMergedArrangement, IpcMergedPane } from 'common/mergedPane'
 import type { CancelScreenshotRecognition, RecognizeScreenshot } from 'common/screenshotOcr'
 import type { IpcRestoreGroup } from 'common/mirrorGroup'
 import type { IpcMirrorStartup } from 'common/mirrorStartup'
+import type { IpcMirrorDisplays } from 'common/mirrorDisplays'
 import type { IpcGetStore, IpcSetStore } from 'share/common/types'
 import shared from 'share/preload/main'
 import { invoke } from 'share/preload/util'
@@ -42,9 +45,11 @@ function bindNamed<Factories extends Record<string, (name: string) => unknown>>(
 
 const named = bindNamed({
   getMainStore: invoke<IpcGetStore>,
+  getHomeFavorites: invoke<() => HomeFavorite[]>,
   setMainStore: invoke<IpcSetStore>,
   getSettingsStore: invoke<IpcGetStore>,
   mcpSetup: invoke<IpcMcpSetup>,
+  exploreShop: invoke<IpcExplore>,
   testMcp: invoke<IpcMcpTest>,
   phoneWorkflow: invoke<IpcPhoneWorkflow>,
   projectDeployment: invoke<IpcProjectDeployment>,
@@ -70,7 +75,7 @@ const named = bindNamed({
   cancelAppLink: invoke<(id: string) => void>,
   runWorkspaceShortcut: invoke<Desktop.IpcRunWorkspaceShortcut>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
-  openWirelessMirror: invoke<Desktop.IpcOpenWirelessMirror>,
+  openTemporaryAndroidMirror: invoke<Desktop.IpcOpenTemporaryAndroidMirror>,
   openIosMirror: invoke<Desktop.IpcOpenIosMirror>,
   runDeviceFiles: (channel: string): RunDeviceFiles => {
     const send = invoke<RunDeviceFiles<string>>(channel)
@@ -111,6 +116,7 @@ const named = bindNamed({
   stopMergedVideo: invoke<() => void>,
   restoreMirrorGroup: invoke<IpcRestoreGroup>,
   mirrorStartup: invoke<IpcMirrorStartup>,
+  mirrorDisplays: invoke<IpcMirrorDisplays>,
   compareMirror: invoke<CompareMirror>,
   getMirrorLayout: invoke<Desktop.IpcGetMirrorLayout>,
   getMergedArrangement: invoke<IpcGetMergedArrangement>,

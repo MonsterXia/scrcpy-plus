@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import { maxSaved, type SavedWorkflow, type WorkflowCommand, type WorkflowFolder } from 'common/automation/desktopWorkflow'
+import {
+  currentHomeProject, maxSaved, type HomeProject, type SavedWorkflow, type LibraryCommand, type WorkflowFolder,
+} from 'common/automation/desktopWorkflow'
 import type { Workflow } from 'common/automation/workflow'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
+import { rememberProject } from '../home/recents'
 import { WorkflowShare } from './WorkflowShare'
 import { RegressionDialog } from './RegressionDialog'
 import { deletionMessage, libraryPaths, parentOf, WorkflowLibraryEditor, type Entry, type Library } from './WorkflowLibraryEditor'
@@ -13,6 +16,8 @@ import Layout from './WorkflowLibrary.module.scss'
 
 interface Props {
   active: boolean
+  busy: boolean
+  projectJump?: HomeProject
   script: Workflow
   groupId?: string
   change: (script: Workflow, groupId?: string) => void
@@ -27,17 +32,26 @@ type Prompt =
   | { kind: 'delete'; entry: SavedWorkflow }
 
 const errors = {
+  select: () => t('homeProjectSelect'),
   read: () => t('flowUnavailable'),
   write: () => t('flowSaveError'),
   conflict: () => t('flowNameTaken'),
 }
 
-export const WorkflowLibrary = observer(function WorkflowLibrary({ active, script, groupId, change }: Props) {
-  const [library, setLibrary] = useState<Library>({ folders: [], saved: [] })
+function remember(projects: HomeProject[], name: string, folder = '') {
+  const reference = projects.find(item => item.name === name && item.folder === folder)
+  if (reference) rememberProject(reference)
+}
+
+export const WorkflowLibrary = observer(function WorkflowLibrary({ active, busy, script, groupId, change, projectJump }: Props) {
+  const [library, setLibrary] = useState<Library>({ folders: [], saved: [], projects: [] })
+  const currentJump = useRef<HomeProject>(undefined)
+  const [focus, setFocus] = useState<HomeProject>()
+  const loadButton = useRef<HTMLButtonElement>(null)
   const [folder, setFolder] = useState('')
   const [search, setSearch] = useState('')
   const [name, setName] = useState('')
-  const [pending, setPending] = useState(true)
+  const [pending, setPending] = useState(false)
   const [prompt, setPrompt] = useState<Prompt>()
   const [notice, setNotice] = useState<'flowSaved' | 'flowShareWritten' | 'flowShareImported'>()
   const [error, setError] = useState<keyof typeof errors>()
@@ -52,19 +66,29 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
     setSearch('')
     setName('')
   }
-  const update = async (request: WorkflowCommand, destination?: string) => {
+  const update = async (request: LibraryCommand, destination?: string, jump?: HomeProject) => {
     setError(undefined)
     setNotice(undefined)
     setPending(true)
     try {
-      const result = await main.phoneWorkflow(request)
+      const result = await main.phoneWorkflow({ ...request, includeProjects: true })
       if (!result.saved || !result.folders) {
         setError(result.error === 'BUSY' ? 'conflict' : request.command === 'list' ? 'read' : 'write')
         return
       }
-      setLibrary({ saved: result.saved, folders: result.folders })
+      const projects = result.projects ?? []
+      setLibrary({ saved: result.saved, folders: result.folders, projects })
       if (destination !== undefined) navigate(destination)
+      if (jump && currentJump.current === jump) {
+        if (currentHomeProject(projects, jump)) {
+          // Keep an unfinished Save field and its destination intact.
+          if (name) setSearch(jump.name)
+          else navigate(jump.folder)
+          setFocus(jump)
+        } else setError('select')
+      }
       if (request.command === 'save') {
+        remember(projects, request.name, request.folder)
         setNotice('flowSaved')
         setSearch('')
       }
@@ -76,8 +100,22 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
     }
   }
   useEffect(() => {
-    void update({ command: 'list' })
-  }, [])
+    if (projectJump && (pending || prompt)) {
+      setError('select')
+      return
+    }
+    currentJump.current = projectJump
+    void update({ command: 'list' }, undefined, projectJump)
+  }, [projectJump])
+  useEffect(() => {
+    if (!active) {
+      currentJump.current = undefined
+      setFocus(undefined)
+    } else if (focus && !busy && !pending) {
+      loadButton.current?.focus()
+      setFocus(undefined)
+    }
+  }, [active, focus, busy, pending])
   useEffect(() => {
     reset()
   }, [script, groupId])
@@ -147,9 +185,11 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({ active, scrip
             ) : (
               <>
                 <button type="button" data-action={directory ? 'flow-open-folder' : 'flow-load'}
+                  ref={!directory && focus?.name === item.name && focus.folder === parent ? loadButton : undefined}
                   onClick={() => {
                     navigate(directory ? item.id : parent)
                     if (!directory) {
+                      remember(library.projects ?? [], item.name, parent)
                       change(item.script, item.groupId)
                       setName(item.name)
                     }

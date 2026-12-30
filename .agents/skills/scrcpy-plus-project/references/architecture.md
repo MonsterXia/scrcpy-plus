@@ -64,7 +64,11 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 主窗口持有自身 BrowserWindow，设置广播与镜像布局 IPC 按进程注册。关闭时若存在鸿蒙投屏窗口或原生镜像会话，则隐藏主窗口；无会话时请求退出，应用已开始退出时放行关闭。投屏窗口按设备键登记实际文档。自动化可保留窗口；其余关闭路径在销毁前失效捕获 owner，直接销毁则在 `closed` 中补做清理。随后删除该设备的登记，按自动化所有权决定是否显示主窗。恢复位置与按首帧调整大小见 `src/main/window/screencastBounds.ts`。设备停止仍需异步确认，见 [捕获会话所有权](../../../../docs/maintenance/M2-3-capture-ownership.md)。
 
+主窗口的 `mirrorDisplays` 通过主文档校验后访问 `src/main/window/displayAssignments.ts`。窗口工厂登记独立或合并宿主，预览只返回窗口编号、标题、显示器和逻辑坐标。应用前重新核对该文档的一次性预览、成员、可用区域与保存状态。仅用主进程计算的坐标移动窗口。明确保存的分配按稳定设备身份或合并成员集合写入 `data/window.json`，不借用独立窗口的分配。
+
 ## IPC 边界
+
+[首页](../../../../docs/scrcpy-plus/home.md)在 `components/home`。本机最近设备与脚本引用存入 `main.json` 的 `homeRecents`。主窗口通过 `getHomeFavorites` 只投影既有应用收藏，`phoneWorkflow({ command: 'home-projects' })` 只返回脚本名称、文件夹 ID 和版本摘要。脚本库可用 `includeProjects: true` 取得随同次读取或保存返回的摘要。首页不请求完整脚本和绑定值。导航到应用沿用 `ApplicationJump`，导航到脚本沿用已挂载的 `Devices` 和 `AutomationPanel`。
 
 Android 应用详情的 [启动测量](../../../../docs/scrcpy-plus/android-launch.md) 通过 `android:measureApplication` 和 `android:cancelLaunch` 调用 `androidTools.ts`。主进程 `androidLaunch.ts` 用清单的连接代次和用户核对进程状态，复用应用启动和 UI Automator 层级读取。关闭抽屉、离开应用、切换连接或重载窗口都会取消检查。
 
@@ -211,6 +215,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 `devices/MirrorStartup.tsx` 通过主文档限定的 `mirrorStartup` IPC 预览、保存、停用或删除一条本机规则。`main/window/mirrorStartup.ts` 在应用 ready 时读取独立的 `data/mirror-startup.json`，只保存开关、成员的持久身份、原布局和可选的组合 UUID。旧组合在明确关联时才补 UUID。桌面 `getDevices` 发现回调传入清单，后台工具读取不触发。`common/mirrorStartup.ts` 交叉检查稳定身份、平台发现错误、连接代次或已授权 ADB USB 连接。iOS 保存与启动都通过 `verifyStartupIos` 复核 USB 代次、配对和 WDA 状态。`nativeMirror.ts` 的 `existingWdaOnly` 启动路径不准备或安装 Runner，默认以截图模式启动。活动中的 `WdaClient` 绑定本次 USB 代次。插拔后仅关闭路径可用同一 UDID 的唯一新代次复核 Runner 和精确会话后清理原资源。存储读取错误在编辑器里重试，不补触发已错过的启动。跳过手动打开过和已占用的会话，剩余成员全部就绪后在创建窗口前标记本轮已尝试。复用 `restoreGroup` 的逐成员复核，仅按原会话合并本轮成功的新窗口。投屏关闭、失败、再次发现或渲染进程重载均不重置本轮标记。
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
+
+[本机数据集](../../../../docs/scrcpy-plus/automation/workflows.md#关联组合与数据集)由 `common/automation/projectDataset.ts` 校验，`projectEnvironments.ts` 通过现有环境 IPC 一次写入普通数据、敏感列名和本机引用。没有数据集时仍兼容旧数组。`useWorkflowGroup.ts` 按连接代次和原成员顺序生成预览，`WorkflowVariables.tsx` 只为相同连接填入普通值，本轮输入走既有变量预检。
 
 [测试环境](../../../../docs/scrcpy-plus/automation/workflows.md#切换测试环境)由 `WorkflowEnvironments.tsx` 经 `phoneWorkflow` 的 `environment-list` 和 `environment-save` 管理，`main/automation/projectEnvironments.ts` 在本机脚本库单独保存配置。`common/automation/projectEnvironment.ts` 从原始项目按别名解析标识和两类 Android 资源 ID。`AutomationPanel.tsx` 在确认后把相同快照交给预检、部署和回放，保留原稿。
 
@@ -380,13 +386,15 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 自动化 Harmony 工具：`automation/adapters/harmonyTools.ts` 固定设备并注入 `DeviceOperationContext`；共享 hdc/{base,bundle,port,uitest,hilog} 业务接收显式 context。`hostCommand.ts` 管理单次 HDC 子进程，`layoutXml.ts` 有界 XML，`oneShotShell.ts` 退出标记与输出截断；日志/布局通过 blob 二进制响应交由客户端写文件。
 
-`src/mcp/index.ts` 经 stdio 暴露完整协议、九个简化工具或多设备自动化模式的十六个工具。`common/automation/mcp.ts` 定义配置、工具与权限映射，`mcp/options.ts` 校验启动参数。`src/automation/phoneSession.ts` 管理选机、临时租约和应用解析，`phoneLayout.ts` 解析 XML 和 XCTest JSON，筛选控件并生成编号列表。`src/mcp/phoneImage.ts` 为 MCP 在 PNG 上绘制编号。`src/automation/phone.ts` 负责动作前复核、一次派发与回执后的再观察。Android 短英文数字使用 scrcpy 直接注入，其余文本沿用粘贴。`main/automation/phoneClients.ts` 管理异常断开后的临时租约回收，`activity.ts` 在分发时按目标与会话生成临时代号，最多保留 30 条脱敏回执。`common/automation/activityClaim.ts` 校验客户端声明，`automation/client.ts` 按工具调用隔离可选的 `x-scrcpy-activity` 请求头。声明与桌面实际核验的画面分开显示，不参与鉴权。`McpActivityPanel` 通过主窗口 `mcpSetup` 读取列表，确认后以独立的 `clear-activity` 命令清空并重置代号。普通 CLI 协议命令与完整 MCP 仍使用持久客户端身份。
+`src/mcp/index.ts` 经 stdio 暴露完整协议、九个简化工具或多设备自动化模式的十七个工具。`common/automation/mcp.ts` 定义配置、工具与权限映射，`mcp/options.ts` 校验启动参数。`src/automation/phoneSession.ts` 管理选机、临时租约和应用解析，`phoneLayout.ts` 解析 XML 和 XCTest JSON，筛选控件并生成编号列表。`src/mcp/phoneImage.ts` 为 MCP 在 PNG 上绘制编号。`src/automation/phone.ts` 负责动作前复核、一次派发与回执后的再观察。Android 短英文数字使用 scrcpy 直接注入，其余文本沿用粘贴。`main/automation/phoneClients.ts` 管理异常断开后的临时租约回收，`activity.ts` 在分发时按目标与会话生成临时代号，最多保留 30 条脱敏回执。`common/automation/activityClaim.ts` 校验客户端声明，`automation/client.ts` 按工具调用隔离可选的 `x-scrcpy-activity` 请求头。声明与桌面实际核验的画面分开显示，不参与鉴权。`McpActivityPanel` 通过主窗口 `mcpSetup` 读取列表，确认后以独立的 `clear-activity` 命令清空并重置代号。普通 CLI 协议命令与完整 MCP 仍使用持久客户端身份。
 
 `src/automation/phoneHit.ts` 统一控件边界投影、中心像素和反向命中校验。编号点击、脚本的文字和资源 ID 点击、录制推荐、同步点击的按控件预览与确认都核对原中心、截图像素和设备取整后的落点。`phoneLayout.ts` 为此保留可见控件的边界，包括禁用控件。Android 的视频宽高只要有一轴不同，两个坐标都沿用服务端的矩阵转换和截断。`ios-layout.ts` 将 WDA 的异常可见性或启用标志记作 `availabilityUnknown`，这份布局仍可查看，但无法确认控件点击。文字可用类型消歧，同步跟随仍要求名称全局唯一。显式坐标和滑动沿用各自的输入路径。
 
 `src/main/index.ts` 为主窗口注册 `mcpDesktop.ts` 中的 `mcpSetup`、`testMcp` 和 `phoneWorkflow`，只接受该窗口主帧和预期 URL。`src/preload/main.ts` 向 `McpSettings.tsx` 提供同名桥接。`mcpConfig.ts` 根据当前可执行文件、profile 和设置生成 TOML 或 JSON，不接受任意命令。`mcpProbe.ts` 以同一命令启动短时子进程，验证握手、工具清单与同实例 doctor。打包版的 AI 客户端设置 `ELECTRON_RUN_AS_NODE=1` 启动 `app.asar/cli/mcp.cjs`，可在需要时通过 `src/automation/start.ts` 拉起桌面进程。`script/build-cli.mjs` 构建独立包和桌面复用的入口及声明。见 [MCP 文档](../../../../docs/scrcpy-plus/automation/mcp.md)。
 
 `main/automation/workflowRepair.ts` 在最近一次可核实的失败上处理主窗口 `phoneWorkflow` 的 `preview-repair`、`reject-repair` 和 `save-repair`。预览和另存时只读检查设备与控件。`WorkflowRepair.tsx` 使用 `common/automation/workflowRepair.ts` 限定用户主动复制的请求并验证回复，确认后仅新增脚本副本。见[复核找不到的点击目标](../../../../docs/scrcpy-plus/automation/workflows.md#复核找不到的点击目标)。
+
+`ExploreShop.tsx` 使用主窗口专属 `exploreShop` IPC 授权设备、应用、预算和单步确认。`exploration.ts` 通过 `workflow.explore` 接收已配对连接的提议，独立验证单次票据。离线示例使用渲染回执。`androidExploration.ts` 只访问获准的 USB 调试应用，逐次核对连接、用户、Activity、页面修订和应用回执，停止时释放本次 ADB 租约。详见[限时探索](../../../../docs/scrcpy-plus/automation/exploration.md)。
 
 失败分析从 `WorkflowIssue.tsx` 进入独立 `WorkflowAnalysis.tsx`。主窗口 `phoneWorkflow` 的 `analysis-preview`、`analysis-share`、`analysis-result` 和 `analysis-cancel` 经 `DesktopWorkflow` 转入 `issueAnalysis.ts`。`workflowExport.ts` 和 `analysisEvidence.ts` 以当前失败行、原编号、平台、日志快照及行签名为准，只生成勾选的脱敏证据。`reviewPairs.ts` 为分析和检查点分别管理独立配对。私有 `workflow.analysis` 仅给指定连接一次读取与一次带证据引用的分析提交。`PhoneAutomation` 在成功读取后将该连接限定为 `phone_analyze_failure`，直到断开。分析不进入脚本执行、报告导出或历史记录。
 
@@ -446,7 +454,7 @@ USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runt
 
 [Android USB 拔插恢复](../../../../docs/scrcpy-plus/android-usb-reconnect.md) 使用 `android.ts` 的 `androidUsbSource`、`androidAttachment` 和原传输证据。`devices/index.ts` 完成冲突标记后分设备调用 `nativeMirror.ts` 的 `reconcileAndroid`。确认丢失后关闭原后端及自动化租约，保留用户持有的窗口与合并视图。等待 60 秒期间，连续两份完整清单确认同一来源、同一身份的新代次才重载原生页面。原生页与多端投屏页用现有 `stopMirrorSession` 取消等待。首帧绘制由新后端确认。
 
-[已连接的无线 Android](../../../../docs/scrcpy-plus/android-wireless-mirroring.md) 仅供多端投屏页单独启动。`androidServer.ts` 从已有本机 ADB 服务的 `host:devices-l` 区分端点并核对 transport ID。`devices/index.ts` 仅在主窗口 `getDevices` 响应中单列 `wireless`，不放入通用设备表。主文档用 `openWirelessMirror(key, attachment)` 重新核验连接，`focusMirror` 需带同代次。`nativeMirror.ts` 隔离自动化、安装、录制和布局。传输失效即撤销租约，过期会话按 ID 停止，重连须重新选择。
+[本机 Android 模拟器](../../../../docs/scrcpy-plus/android-emulator.md)和[已连接的无线 Android](../../../../docs/scrcpy-plus/android-wireless-mirroring.md) 仅供多端投屏页单独启动。`androidServer.ts` 从已有本机 ADB 服务的 `host:devices-l` 区分端点和模拟器实例并核对 transport ID。模拟器另用 `host:track-devices-l` 监测服务重启和编号复用。`devices/index.ts` 仅在主窗口 `getDevices` 响应中单列 `temporaryAndroid`，不放入通用设备表。主文档用 `openTemporaryAndroidMirror(key, attachment)` 重新核验连接，`focusMirror` 需带同代次。`nativeMirror.ts` 隔离自动化、安装、录制和布局。传输失效即撤销租约，过期会话按 ID 停止，重连须重新选择。
 
 Android USB 投屏拖入 APK 时，`nativeMirror.ts` 以发送窗口、主文档和当前 `AndroidMirror` 实例校验批次。每个后端串行复用自己的 ADB 连接，通过 sync 上传独立临时文件，执行 `pm install --user … -r` 前再次核验批次，结束后清理临时文件。重连或切换画质会使旧批次失效，即使设备键和 ADB 连接未变也不例外。派发前失效返回 `connection-changed`，派发后断连且结果不明返回 `unconfirmed-after-disconnect`，已确认成功则返回 `installed-before-disconnect` 并刷新应用列表。三种情况均停止剩余文件。合并分栏沿用同一 WebContents。
 

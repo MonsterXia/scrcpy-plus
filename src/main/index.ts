@@ -32,6 +32,7 @@ import { initMirrorPin } from './window/mirrorPin'
 import { registerWorkspaceShortcuts } from './window/workspaceShortcuts'
 import { initMirrorOpacity } from './window/mirrorOpacity'
 import { initMirrorFrame } from './window/mirrorFrame'
+import { initMirrorDisplays } from './window/mirrorDisplays'
 import { requestMergedPane } from './window/mergedMirrors'
 import { initAndroidPlaybackPreferences } from './window/androidPlaybackPreferences'
 import { initMirrorPreferences, readMirrorPreference } from './window/mirrorPreferences'
@@ -44,7 +45,7 @@ logger.info('start')
 app.on('ready', () => {
   logger.info('app ready')
   devices.initIdentityHistory(getMainStore())
-  setDefaultOptions({ hasMirrorConflict: devices.hasIdentityConflict })
+  setDefaultOptions({ hasMirrorConflict: devices.hasIdentityConflict, watchMirrorDisplay: initMirrorDisplays() })
   initUpdater()
   initTerminal()
   void initHdc().catch(error => logger.error('Failed to initialize HDC', error))
@@ -79,7 +80,7 @@ app.on('ready', () => {
   initHarmonyToolDocument(webContents)
   registerAppLinks()
   registerHarmonyToolHandler('sampleHarmonyProcess', createHarmonyProcessSampler(devices.getCurrentDevice))
-  registerHarmonyToolHandler('openWirelessMirror', devices.openWirelessMirror)
+  registerHarmonyToolHandler('openTemporaryAndroidMirror', devices.openTemporaryAndroidMirror)
   const startup = createMirrorStartup({ ...workspaceMirrors, groups: getMainStore(), store: getMirrorStartupStore(),
     verifyIos: devices.verifyStartupIos })
   registerHarmonyToolHandler('mirrorStartup', (owner, request: StartupRequest) => startup.request(request, owner.signal))

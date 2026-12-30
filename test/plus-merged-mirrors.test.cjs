@@ -208,6 +208,13 @@ test('Android USB waiting and recovery retain the original merged view, column a
 test('borderless keeps the same live view, bounds dragging to a display and restores via keyboard', async () => {
   const f = fixture()
   const s = f.source('harmony'), original = s.window, contents = s.view.webContents
+  let restored = 0
+  original.syncMirrorDisplay = change => {
+    assert.equal(change, undefined)
+    assert.equal(original.mirrorHost, undefined)
+    assert.equal(original.presentation, undefined)
+    restored++
+  }
   const before = original.getBounds()
   original.setAlwaysOnTop(true)
   original.setOpacity(0.8)
@@ -246,6 +253,7 @@ test('borderless keeps the same live view, bounds dragging to a display and rest
   let stopped = false
   contents.emit('before-input-event', { preventDefault() { stopped = true } }, exit)
   assert.equal(stopped, true)
+  assert.equal(restored, 1)
   assert.equal(frame.isDestroyed(), true)
   assert.equal(original.visible, true)
   assert.equal(original.getOpacity(), 0.6)

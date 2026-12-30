@@ -2,6 +2,10 @@ import { useEffect, useState, type PropsWithChildren, type ReactNode } from 'rea
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
+import type { HomeProject } from 'common/automation/desktopWorkflow'
+import Home from '../home/Home'
+import { rememberDevice } from '../home/recents'
+import Panel from './Panel'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
 import { deviceLogsPage, hasIosTools, isToolPage, navigationGroups, type WorkspacePage } from '../../workspace'
@@ -38,6 +42,7 @@ function StartMirroring({ ready, device }: { ready: boolean; device: ITarget | n
     if (!device) return
     try {
       await main.showScreencast(device.key)
+      rememberDevice(device, store.targets)
     } catch {
       notify(t('commonErr'), { icon: 'error' })
     }
@@ -62,7 +67,8 @@ export default observer(function Workspace({
   children,
   feedback,
   onOpenSettings,
-}: PropsWithChildren<{ feedback?: ReactNode; onOpenSettings: () => void }>) {
+  onProject,
+}: PropsWithChildren<{ feedback?: ReactNode; onOpenSettings: () => void; onProject: (project: HomeProject) => void }>) {
   const { theme, panel, overviewTarget, toolDevice, ready } = store
   useMainFeedback(theme)
   const [jump, setJump] = useState<AppDestination>()
@@ -104,6 +110,15 @@ export default observer(function Workspace({
         </button>
 
         <nav className={Style.navigation} aria-label={t('workspaceNavigation')}>
+          <button type="button" className={Style.navItem} data-navigation="home"
+            aria-current={panel === 'home' ? 'page' : undefined} aria-controls="panel-home"
+            aria-label={label('home')} title={label('home')} onClick={() => store.selectPanel('home')}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+              <path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z" />
+            </svg>
+            <span className={Style.navLabel}>{label('home')}</span>
+          </button>
           {navigationGroups.map(({ id, pages }) => (
             <div className={Style.group} key={id}>
               <div className={Style.groupTitle}>{groupLabel(id)}</div>
@@ -122,7 +137,10 @@ export default observer(function Workspace({
                     aria-label={title}
                     title={disabled ? t('iosToolsTrust') : title}
                     disabled={disabled}
-                    onClick={() => store.selectPanel(page)}
+                    onClick={() => {
+                      if (overviewTarget && !store.overviewTargetIsFallback) rememberDevice(overviewTarget, store.targets)
+                      store.selectPanel(page)
+                    }}
                   >
                     <span className={`icon-${icon}`} aria-hidden="true" />
                     <span className={Style.navLabel}>{title}</span>
@@ -168,6 +186,9 @@ export default observer(function Workspace({
         <div>{feedback}</div>
         <div className={Style.content}>
           <ApplicationJump.Provider value={panel === 'application' ? jump : undefined}>
+            <Panel id="home" active={panel === 'home'}>
+              {panel === 'home' && <Home onProject={onProject} onApp={setJump} />}
+            </Panel>
             {children}
           </ApplicationJump.Provider>
         </div>

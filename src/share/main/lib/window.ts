@@ -27,12 +27,16 @@ export interface MirrorWindow extends BrowserWindow {
   layoutViews?: () => void
   holdMirrorPlacement?: () => () => void
   useMirrorPlacement?: (ratio: number) => boolean
+  mirrorIdentity?: () => string | undefined
+  syncMirrorDisplay?: (change?: 'regroup') => void
+  skipSharedPosition?: boolean
 }
 
 interface WindowOptions {
   name: string
   mirrorTarget?: ITarget
   hasMirrorConflict?: (id: string) => boolean
+  watchMirrorDisplay?: (win: MirrorWindow, merged: boolean) => void
   width?: number
   height?: number
   minWidth?: number
@@ -306,11 +310,13 @@ export function create(options: WindowOptions): MirrorWindow {
     if (!contents.isDestroyed()) contents.send('focusWin')
   })
   namedWindows.set(name, win)
+  if (mirrorTarget) win.mirrorIdentity = () => trusted() ? identity : undefined
+  if (mirrorTarget || name === 'merged-mirrors') config.watchMirrorDisplay?.(win, !mirrorTarget)
 
   let pendingSave: ReturnType<typeof setTimeout> | undefined
   let pendingPosition: SavedWindow | undefined
   const capturePosition = () => {
-    if (!store || win.isDestroyed() || win.isFullScreen() || win.mirrorHost) return
+    if (!store || win.isDestroyed() || win.isFullScreen() || win.mirrorHost || win.skipSharedPosition) return
     const position: SavedWindow = {}
     const maximized = win.isMaximized()
     if (platform === 'win32') position.maximized = maximized
@@ -340,7 +346,7 @@ export function create(options: WindowOptions): MirrorWindow {
     }
   }
   const scheduleSave = () => {
-    if (win.mirrorHost || (!store && !onSavePos)) return
+    if (win.mirrorHost || win.skipSharedPosition || (!store && !onSavePos)) return
     rememberPosition()
     clearTimeout(pendingSave)
     pendingSave = setTimeout(savePosition, 1000)

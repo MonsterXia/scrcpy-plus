@@ -36,6 +36,7 @@ const nonDestructive = new Set([
   'phone_observe',
   'phone_wait',
   'phone_record',
+  'phone_explore',
   ...desktopOnly,
 ])
 const legacy: McpPolicy = {

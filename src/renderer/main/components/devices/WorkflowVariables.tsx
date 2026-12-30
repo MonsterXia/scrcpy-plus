@@ -6,6 +6,7 @@ import type { ITarget } from 'common/types'
 import type { WorkflowCommand, WorkflowVariableRow } from 'common/automation/desktopWorkflow'
 import { variableTarget } from 'common/automation/workflowRetry'
 import { variableRowError } from 'common/automation/workflowVariables'
+import type { ProjectDataset } from 'common/automation/projectDataset'
 import Style from './AutomationPanel.module.scss'
 
 export type WorkflowBindings = Pick<
@@ -20,7 +21,12 @@ function edit(values: Record<string, string>, key: string, value: string) {
   return next
 }
 
-export function useWorkflowBindings(targets: ITarget[], devices: string[], names: string[]) {
+export interface DatasetAssignment {
+  dataset: ProjectDataset
+  members: { key: string; identity?: string }[]
+}
+
+export function useWorkflowBindings(targets: ITarget[], devices: string[], names: string[], preset?: DatasetAssignment) {
   const identities = names.length ? devices.map(device => variableTarget(targets, device)) : []
   const scopeFor = (keys: string[], connections: typeof identities) => JSON.stringify([keys, connections, names])
   const scope = scopeFor(devices, identities)
@@ -28,16 +34,28 @@ export function useWorkflowBindings(targets: ITarget[], devices: string[], names
     variables: {},
     ...(names.length && identities.every(id => id !== undefined) ? { variableTargets: identities } : {}),
   })
-  const [draft, setDraft] = useState(() => ({ scope, data: empty() }))
-  const update = (data: WorkflowBindings) => setDraft({ scope, data })
+  function defaults(): WorkflowBindings {
+    const data = empty()
+    if (!preset || !devices.length || !data.variableTargets) return data
+    data.variableRows = devices.map((device, i) => {
+      // Use the original member index, including absent members. Never
+      // compact a dataset onto whichever devices happened to arrive.
+      const index = preset.members.findIndex(member => member.key === device && member.identity === identities[i])
+      const row = preset.dataset.rows[index]
+      return { device, name: row?.name ?? '', values: { ...row?.values } }
+    })
+    return data
+  }
+  const [draft, setDraft] = useState(() => ({ scope, preset, data: defaults() }))
+  const update = (data: WorkflowBindings) => setDraft({ scope, preset, data })
   const clear = () => update(empty())
   // Reset during rendering so switching away and back cannot revive old inputs,
   // even if a reconnect reuses the same device key.
-  if (scope !== draft.scope) {
-    const next = empty()
+  if (scope !== draft.scope || draft.preset !== preset) {
+    const next = defaults()
     // A freshly typed single group can precede device selection. Once
     // assigned, even deselecting the last device must discard those values.
-    if (draft.scope === scopeFor([], []) && next.variableTargets?.length && !draft.data.variableRows)
+    if (!preset && !draft.preset && draft.scope === scopeFor([], []) && next.variableTargets?.length && !draft.data.variableRows)
       next.variables = draft.data.variables
     update(next)
   }
@@ -46,7 +64,7 @@ export function useWorkflowBindings(targets: ITarget[], devices: string[], names
   const error = names.length && !data.variableTargets ? 'device' :
     variableRows ? variableRowError(names, devices, variables, variableRows) :
     names.some(key => !Object.hasOwn(variables, key)) ? 'value' : undefined
-  return { devices, names, data, update, clear, error, ready: !error }
+  return { devices, names, data, update, clear, error, ready: !error, dataset: preset?.dataset, restore: () => update(defaults()) }
 }
 
 interface Props {
@@ -56,7 +74,7 @@ interface Props {
 }
 
 export const WorkflowVariables = observer(function WorkflowVariables({ kind, bindings, name }: Props) {
-  const { devices, names, data, update, clear, error } = bindings
+  const { devices, names, data, update, clear, error, dataset } = bindings
   const { variables, variableRows: rows } = data
   const [preview, setPreview] = useState(false)
   useEffect(() => setPreview(false), [data])
@@ -76,9 +94,9 @@ export const WorkflowVariables = observer(function WorkflowVariables({ kind, bin
     <div className={Style.variableCells}>
       {names.map(key => (
         <label key={key}>
-          <span>{key}</span>
+          <span>{key}{dataset?.sensitive.includes(key) && ' · ' + t('environmentTemporary')}</span>
           <input
-            type={preview ? 'text' : 'password'}
+            type={preview && !dataset?.sensitive.includes(key) ? 'text' : 'password'}
             spellCheck={false}
             autoComplete="new-password"
             maxLength={16384}
@@ -102,6 +120,9 @@ export const WorkflowVariables = observer(function WorkflowVariables({ kind, bin
     <div className={Style.variables} data-bindings={kind}>
       <div className={Style.bar}>
         <h3>{t('flowVariables')}</h3>
+        {dataset && <button type="button" data-action="dataset-restore" onClick={bindings.restore}>
+          {t('environmentRestore', { name: dataset.name })}
+        </button>}
         <button type="button" data-action="flow-rows" aria-pressed={!!rows} disabled={!devices.length} onClick={toggle}>
           {t('flowRows')}
         </button>
@@ -122,6 +143,16 @@ export const WorkflowVariables = observer(function WorkflowVariables({ kind, bin
         <div key={i} className={Style.variableRow} data-variable-row={i} role="group"
           aria-label={t('flowRowNumber', { number: i + 1 })}>
           <div className={Style.variableCells}>
+            {dataset && <label>
+              {t('environmentRebind')}
+              <select data-row-source value="" onChange={event => {
+                const source = dataset.rows[Number(event.currentTarget.value)]
+                change(i, { name: source.name, values: { ...source.values } })
+              }}>
+                <option value="" disabled>{t('environmentChooseRow')}</option>
+                {dataset.rows.map((item, index) => <option key={index} value={index}>{item.name}</option>)}
+              </select>
+            </label>}
             <label>
               {t('flowRowName')}
               <input type="text" data-row-name autoComplete="off" maxLength={48}
