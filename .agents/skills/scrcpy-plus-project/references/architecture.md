@@ -68,6 +68,8 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 Android 应用详情的 [启动测量](../../../../docs/scrcpy-plus/android-launch.md) 通过 `android:measureApplication` 和 `android:cancelLaunch` 调用 `androidTools.ts`。主进程 `androidLaunch.ts` 用清单的连接代次和用户核对进程状态，复用应用启动和 UI Automator 层级读取。关闭抽屉、离开应用、切换连接或重载窗口都会取消检查。
 
+[应用链接](../../../../docs/scrcpy-plus/app-links.md)从应用页 `AppLinks.tsx` 进入，`common/appLinks.ts` 校验输入并生成脱敏预览。主窗口文档拥有 `openAppLink` 和 `cancelAppLink`，由 `main/lib/devices/appLinks.ts` 管理单个活动检查。`androidLinks.ts` 按应用清单的 ADB 连接代次和当前用户派发一次限包 VIEW，复用 `androidInspection.ts` 和 `androidLaunch.ts` 读取前台和检查文本。
+
 多端投屏的连接诊断（`devices/Diagnostics.tsx` → `diagnoseDevices` → `src/main/lib/devices/index.ts`）不运行全量发现和会话清理。Android 只枚举 WebUSB 和已有 ADB，接口错误跟随原 USB 对象，枚举成功不代表授权。鸿蒙只探测当前 HDC 服务握手与有限 param get，控制和画面状态取自当前文档采集代次，首绘使用投屏页面已有回执。渲染端因视频失败重启 JPEG 时通过 `startCaptureScreen` 的 `videoFallback` 标记与无解码器的普通 JPEG 区分。iPhone 复核 usbmux DeviceID，用无清理的 inspect 和 WDA GET /status 检查开发者模式及 Runner。版本符合下限不证明服务可用。仅显式点击才经 `openIosMirror` 复核设备并打开准备或截图模式，已有投屏使用 `focusMirror`。模拟范围见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
 `Diagnostics.tsx` 以平台、目标、连接代次、Android 传输和会话为边界，每次重测独立处理。`help/troubleshooting.ts` 将阶段和结果映射到本地说明；`data-help="troubleshooting"` 与 `data-topic` 标记当前主题。返回保留原列表，重测复用 `diagnoseDevices`，关闭丢弃在途结果，不承诺中断底层探测。参见[连接诊断与排查](../../../../docs/scrcpy-plus/connection-troubleshooting.md)。
