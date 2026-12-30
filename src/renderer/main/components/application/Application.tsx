@@ -262,7 +262,7 @@ export default observer(function Application() {
       <footer className={Style.footer}>{t(android ? 'androidApplicationDropHint' : 'applicationDropHint')}</footer>
     </div>
     {links && active && store.toolDevice && catalog.scope &&
-      <AppLinks device={store.toolDevice} scope={catalog.scope} current={catalog.capture()}
+      <AppLinks device={store.toolDevice} targets={store.targets} scope={catalog.scope} current={catalog.capture()}
         entries={catalog.entries} selected={selected?.bundleName} close={() => setLinks(false)} />}
     {detail && <BundleInfoModal visible android={android} bundleInfo={detail} busy={!!pending || acting}
       launchTarget={active && device && catalog.scope?.platform === 'android'

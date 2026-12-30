@@ -67,6 +67,12 @@ export class WdaClient {
             try {
               const result = JSON.parse(Buffer.concat(chunks).toString('utf8'))
               if (!result || typeof result !== 'object' || !Object.hasOwn(result, 'value')) throw new Error('Invalid WDA response')
+              // The pinned Runner uses FBResponseWithUnknownError when XCTest
+              // declines openURL. Never relay its message or URL to the caller.
+              if (method === 'POST' && /^\/session\/[\w-]+\/url$/.test(path) &&
+                  ((res.statusCode === 500 && result.value?.error === 'unknown error') ||
+                   (res.statusCode === 400 && result.value?.error === 'invalid argument')))
+                throw new WdaRejected('WDA declined the link')
               if (res.statusCode === 404 && ['invalid session id', 'unknown command'].includes(result.value?.error))
                 throw new WdaRejected(`WDA: ${result.value.error}`)
               if (res.statusCode !== 200) throw new Error(`WDA HTTP ${res.statusCode}`)

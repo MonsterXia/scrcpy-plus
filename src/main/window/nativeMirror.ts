@@ -3,6 +3,7 @@ import { iosSetup, inspectContendedIos, offerStalledIos, prepareManagedIos, reco
 import { waitForSetup } from '../lib/ios-provisioning/manager'
 import { WdaAllocationUnknown } from '../lib/devices/ios-ownership'
 import type { IosWdaPanel, IosWdaSnapshot } from 'common/iosWdaTools'
+import type { LinkRequest } from 'common/appLinks'
 import type { IosSetupAction, IosSetupState } from 'common/iosProvisioning'
 import { mirrorRecording } from '../automation/mirrorRecording'
 import { reportActions } from '../automation/reportActions'
@@ -752,12 +753,23 @@ class NativeMirrors {
     try { await entry.backend.close() } catch { throw new WdaAllocationUnknown() }
     if (this.snapshots.get(key) === entry) this.snapshots.delete(key)
   }
-  async iosWorkspaceSnapshot(target: ITarget, panel: IosWdaPanel, signal: AbortSignal, verifyLayout = false): Promise<IosWdaSnapshot> {
+  ownsIosSession(target: ITarget, runner: string, id: string) {
+    return [...this.sessions.values()].some(session =>
+      session.target.key === target.key && session.target.connectionGeneration === target.connectionGeneration &&
+      inUse(session) && session.info.state === 'running' && session.backend instanceof IosMirror && session.backend.ownsSession(runner, id))
+  }
+  iosWorkspaceLink(target: ITarget, request: LinkRequest, signal: AbortSignal, beforeDispatch: () => void, accepted: () => void) {
+    return this.iosWorkspaceOperation(target, signal, backend => backend.workspaceLink(request, signal, beforeDispatch, accepted), true)
+  }
+  iosWorkspaceSnapshot(target: ITarget, panel: IosWdaPanel, signal: AbortSignal, verifyLayout = false): Promise<IosWdaSnapshot> {
+    return this.iosWorkspaceOperation(target, signal, backend => backend.workspaceSnapshot(panel, signal, verifyLayout))
+  }
+  private async iosWorkspaceOperation<T>(target: ITarget, signal: AbortSignal, operation: (backend: IosMirror) => Promise<T>, pin = false): Promise<T> {
     signal.throwIfAborted()
     if (this.disposed || target.platform !== 'ios' || target.transport !== 'usb' || target.state !== 'ready') throw Error('iOS USB device unavailable')
     if (this.snapshots.has(target.key)) {
       await waitForSetup(this.finishSnapshot(target.key), signal)
-      return this.iosWorkspaceSnapshot(target, panel, signal, verifyLayout)
+      return this.iosWorkspaceOperation(target, signal, operation, pin)
     }
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === target.key)
     if (session) {
@@ -766,10 +778,11 @@ class NativeMirrors {
       }
       if (session.starting) await waitForSetup(session.starting, signal)
       if (!inUse(session) || session.info.state !== 'running' || !(session.backend instanceof IosMirror)) throw Error('iOS mirror unavailable')
-      return session.backend.workspaceSnapshot(panel, signal, verifyLayout)
+      if (pin && session.target.connectionGeneration !== target.connectionGeneration) throw Error('USB connection changed')
+      return operation(session.backend)
     }
-    const backend = new IosMirror(target)
-    const capture = backend.workspaceSnapshot(panel, signal, verifyLayout).finally(async () => {
+    const backend = new IosMirror(target, pin)
+    const capture = operation(backend).finally(async () => {
       await backend.close()
       this.snapshots.delete(target.key)
     })

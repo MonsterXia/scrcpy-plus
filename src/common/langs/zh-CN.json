@@ -1,4 +1,10 @@
 {
+  "appLinkIosHint": "自定义协议和 HTTP(S) 需要已信任电脑的 USB iPhone、开发者模式与开发者服务、正在运行的 Scrcpy Plus WDA Runner，以及支持该链接的应用。",
+  "appLinkIosReady": "WDA 可用。iOS 仍可能拒绝请求，应用也可能重定向到浏览器。",
+  "appLinkIosBusy": "WDA 正被占用。请先结束其他会话，再重新打开此窗口。",
+  "appLinkIosUpdate": "当前 WDA Runner 不兼容。请使用已签名的当前版 Scrcpy Plus Runner。",
+  "appLinkIosUnavailable": "无法连接就绪的 WDA Runner。请检查信任状态和开发者服务，启动专用 Runner 后重新打开此窗口。",
+  "appLinkIosConfirm": "在 {{name}} 上使用 {{app}} 打开一次？\n{{url}}\nWDA 和应用会收到完整链接，重定向可能将它传给浏览器。仅使用已授权的测试数据。",
   "appLinkChecking": "正在核对当前连接和链接能力…",
   "appLinkHarmonyHint": "鸿蒙由系统选择处理应用。请选择预期前台应用。需要已授权的 HDC 连接、已注册对应链接的应用和可读取的 UITest 布局。",
   "appLinkHarmonyWeb": "当前设备支持 URI 跳转及通过 viewData 打开 HTTP(S) 链接",

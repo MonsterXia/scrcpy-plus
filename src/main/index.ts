@@ -78,7 +78,7 @@ app.on('ready', () => {
     runtime.recordingSource, runtime.taps, runtime.register, runtime.clearActivity,
     () => createAndroidLab(devices.getCurrentDevice), runtime.pageReader)
   initHarmonyToolDocument(webContents)
-  registerAppLinks()
+  registerAppLinks(devices.getCurrentDevice)
   registerHarmonyToolHandler('sampleHarmonyProcess', createHarmonyProcessSampler(devices.getCurrentDevice))
   registerHarmonyToolHandler('openTemporaryAndroidMirror', devices.openTemporaryAndroidMirror)
   const startup = createMirrorStartup({ ...workspaceMirrors, groups: getMainStore(), store: getMirrorStartupStore(),

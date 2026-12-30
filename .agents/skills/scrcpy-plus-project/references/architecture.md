@@ -78,6 +78,8 @@ Android 应用详情的 [启动测量](../../../../docs/scrcpy-plus/android-laun
 
 鸿蒙链接通过 `checkAppLink` 在展示及确认前读取相同 HDC 代次下的 aa 选项。`main/lib/hdc/appLinks.ts` 对照当前应用清单发起隐式 URI 跳转，`bindHdcRoute` 的敏感命令不进入调试日志。系统决定处理应用，单独核对回执、前台 PID 和 UITest 归属文本。
 
+USB iPhone 链接沿用相同 IPC。`main/lib/devices/iosLinks.ts` 核对清单、连接代次与 WDA 归属，保留应用操作锁。`nativeMirror.ts` 复用同代投屏或临时分配并释放会话。`ios.ts` 在输入队列内调用 `iosLinkSession.ts`，限定 bundle ID 一次派发并用前台 PID 和 XCTest 标签核验，不经过自动部署或 Siri。
+
 多端投屏的连接诊断（`devices/Diagnostics.tsx` → `diagnoseDevices` → `src/main/lib/devices/index.ts`）不运行全量发现和会话清理。Android 只枚举 WebUSB 和已有 ADB，接口错误跟随原 USB 对象，枚举成功不代表授权。鸿蒙只探测当前 HDC 服务握手与有限 param get，控制和画面状态取自当前文档采集代次，首绘使用投屏页面已有回执。渲染端因视频失败重启 JPEG 时通过 `startCaptureScreen` 的 `videoFallback` 标记与无解码器的普通 JPEG 区分。iPhone 复核 usbmux DeviceID，用无清理的 inspect 和 WDA GET /status 检查开发者模式及 Runner。版本符合下限不证明服务可用。仅显式点击才经 `openIosMirror` 复核设备并打开准备或截图模式，已有投屏使用 `focusMirror`。模拟范围见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
 `Diagnostics.tsx` 以平台、目标、连接代次、Android 传输和会话为边界，每次重测独立处理。`help/troubleshooting.ts` 将阶段和结果映射到本地说明；`data-help="troubleshooting"` 与 `data-topic` 标记当前主题。返回保留原列表，重测复用 `diagnoseDevices`，关闭丢弃在途结果，不承诺中断底层探测。参见[连接诊断与排查](../../../../docs/scrcpy-plus/connection-troubleshooting.md)。

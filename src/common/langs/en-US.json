@@ -1,4 +1,10 @@
 {
+  "appLinkIosHint": "Custom schemes and HTTP(S) require a trusted USB iPhone, Developer Mode and developer services, a running Scrcpy Plus WDA Runner, and an app that accepts the link.",
+  "appLinkIosReady": "WDA is available. iOS may deny the request or the app may redirect to a browser.",
+  "appLinkIosBusy": "WDA is in use. Finish the other session and reopen this dialog.",
+  "appLinkIosUpdate": "This WDA Runner is incompatible. Use the current signed Scrcpy Plus Runner.",
+  "appLinkIosUnavailable": "Cannot reach a ready WDA Runner. Check trust and developer services, start the dedicated Runner, then reopen this dialog.",
+  "appLinkIosConfirm": "Open once on {{name}} using {{app}}?\n{{url}}\nWDA and the app receive the full link. Redirects can send it to a browser. Use authorized test data only.",
   "appLinkChecking": "Checking this connection and link support…",
   "appLinkHarmonyHint": "HarmonyOS chooses the handler. Select the app you expect to see. An authorized HDC connection, a matching app and a readable UI Test layout are required.",
   "appLinkHarmonyWeb": "Available on this device · URI and HTTP(S) with viewData",

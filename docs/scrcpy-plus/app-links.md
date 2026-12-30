@@ -17,6 +17,14 @@
 
 只有明确的启动成功回执和零退出状态才继续核对页面。找不到匹配应用、服务拒绝或缺少回执时不会沿用原页面。前台检查读取 `aa dump` 的应用进程记录，忽略系统进程。若仍看到上一应用，在 15 秒总时限内继续等待，不读取其他应用的布局。只接受同一目标包和 PID 下、UITest 布局中具备 `bundleName` 归属及有效边界的完整文本。隐藏、禁用、密码或截断节点不通过。设备未报告包名、层级不可读、非默认进程名或系统选择器遮挡时可能无法核实。
 
+## USB iPhone
+
+在手机上信任电脑，启用开发者模式并准备开发者服务，运行已签名的 Scrcpy Plus WDA Runner。在应用页确认能读到已安装的测试应用。打开链接窗口只读取当前 USB 连接的 WDA 状态，专用 Runner 不兼容、服务不可用或会话被其他客户端占用时，按提示处理后重新打开窗口。此操作不会签名、拉起服务或接管外部会话。
+
+选择应用的 bundle ID，输入自定义协议或 HTTP(S) 链接和完整可见的页面文字。目标必须支持该链接。**核对链接**后仍需点**打开一次**。确认后会再次核对 USB 连接、WDA 和应用清单，使用[固定版本 WDA 的系统打开接口](https://github.com/droidrun/WebDriverAgent/blob/8ce9d6f528e6f6c01bc0fa903b33555842d43571/WebDriverAgentLib/Commands/FBSessionCommands.m#L65-L84)指定目标应用。系统仍可拒绝，应用也可能重定向。连接中断、回执不明时先查看手机，工具不会重发。
+
+收到成功回执后，最多用 10 秒等待目标页。读取 XCTest 层级前后需核对同一应用和 PID，页面标志需完整匹配可见非密码控件的标签或缺省标签下的名称。其他应用稳定处于前台约 1.5 秒会结束检查。Safari、Chrome、Firefox、Edge 和 DuckDuckGo 按已知标识报告浏览器回退，其他浏览器可能显示为应用不符。WDA、系统和应用都会收到完整链接，请勿在开启外部详细日志时使用敏感数据。
+
 ## 收藏与隐私
 
 只使用获授权的测试链接。手机系统和目标应用会收到完整链接，可能自行记录它。参数值与片段不会出现在预览、确认框、调试结果或收藏中。不要把凭据放入标题、主机、路径、参数名或页面标志。
@@ -26,8 +34,13 @@
 ## 无设备复测
 
 - `node --test test/app-links.test.cjs test/android-links.test.cjs test/harmony-links.test.cjs` 使用模拟 ADB、HDC 输出、前台记录和控件层级，核对单次派发、断线与用户切换、错误分类、超时和脱敏。鸿蒙使用生产路由和调试日志验证命令脱敏。
+- `node --test test/ios-links.test.cjs test/ios-link-session.test.cjs` 使用回环 WDA 服务、模拟 USB 连接与应用清单，检查会话归属、打开一次、浏览器回退、页面核验和失败保护。
 - 按[桌面验证流程](../../.agents/skills/verify-scrcpy-plus/SKILL.md)构建主进程、预加载和渲染器并运行 Doctor，随后执行 `node script/check-app-links.cjs`。使用隔离的 Electron 配置和模拟设备 IPC，从概览选择设备，检查中英文界面、重连、取消、同名应用和收藏的增改删。真实设备、应用路由和厂商选择器需另行验证。
 
 ## 待验收的鸿蒙设备
 
 [#659](https://github.com/MonsterXia/scrcpy-plus/issues/659) 的授权真机结果仍待补充。用注册专用 URI 的测试应用，记录设备系统版本、HDC 能力和应用版本，分别检查可匹配的 URI、无匹配 URI、系统拒绝、确认前重连及派发中断线。逐次记录脱敏回执、实际前台和完整文本是否命中，复核日志与收藏中未出现查询值。
+
+## 待验收的 USB iPhone
+
+[#660](https://github.com/MonsterXia/scrcpy-plus/issues/660) 仍需在授权 iPhone 和测试应用上分别验证自定义协议、HTTP(S)、系统拒绝、浏览器回退、Runner 不可用与派发中拔线。记录系统、Runner 和应用版本、脱敏回执、实际前台及页面标志匹配情况。核对无自动重发，无查询值或片段进入桌面日志和收藏。
