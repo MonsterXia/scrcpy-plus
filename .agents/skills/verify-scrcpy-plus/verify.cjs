@@ -145,6 +145,8 @@ function boot() {
       mainStore[channel] = fn
     if (channel === 'phoneWorkflow' && deviceRequest)
       return register(channel, (e, value) => deviceRequest(fn, e, value))
+    if (feature === 'quality' && channel === 'getQualityExports')
+      return register(channel, (...args) => globalThis.qualityReports ?? fn(...args))
     return register(channel, Object.hasOwn(handlers, channel) ? handlers[channel] : fn)
   }
   // The production 60 s renewal timer calls discovery outside renderer IPC.

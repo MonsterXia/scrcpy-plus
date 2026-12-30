@@ -20,7 +20,8 @@
 2. 用 Enter 打开历史，核对保留数量为零且磁盘无摘要。选择保留 20 次，按 Tab 检查焦点仍在弹窗内，按 Esc 返回原按钮。`quality-empty-empty-en` 应显示已开启但没有记录。
 3. 在「测试项目」唯一的编辑器中运行两步 `assert_text`。第一步匹配 `Ready Android`，第二步查找不存在的 `Missing fixture text`。在 `quality-project-failure-en` 核对断言失败及临时配置 `data/phone-workflow-history.json` 中唯一一条记录的 `failed: 1` 和 `failures: [2]`。摘要不得保存设备键或断言文本。
 4. 回到质量分析，核对 `quality-failed-saved-en` 中临时和留存记录的失败步骤均为 2。用空格键返回项目，检查 `quality-return-en` 的结果区及焦点。切换为中文深色，再次核对 `quality-failed-saved-zh`。查看结果不得增加设备命令或性能采样。
-5. 用空设备列表和同一临时配置重启。检查 `quality-empty-saved-zh` 和 `quality-history-restored-zh`。临时运行为空，留存摘要与第 3 步完全一致，历史弹窗仍显示失败步骤 2。`quality-offline-zh` 中日志入口应禁用并提示连接设备。新实例的 `audit.commands` 应为空。
+5. 仅模拟一条原位置已失效的投屏报告元数据，刷新后从报告来源返回「多端投屏」。`quality-mirror-source-zh` 必须显示设备列表。回到项目仍有同一次失败结果。全过程不实际保存或打开文件。
+6. 用空设备列表和同一临时配置重启。检查 `quality-empty-saved-zh` 和 `quality-history-restored-zh`。临时运行为空，留存摘要与第 3 步完全一致，历史弹窗仍显示失败步骤 2。`quality-offline-zh` 中日志入口应禁用并提示连接设备。新实例的 `audit.commands` 应为空。
 
 ## Gotchas
 

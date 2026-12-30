@@ -239,7 +239,7 @@ export default observer(function Workspace({
               {panel === 'tools' && <DeviceTools open={openTool} />}
             </Panel>
             <Panel id="quality" active={panel === 'quality'}>
-              {panel === 'quality' && <Quality run={run} />}
+              {panel === 'quality' && <Quality run={run} onShortcut={onShortcut} />}
             </Panel>
             <QualityPublisher.Provider value={setRun}>{children}</QualityPublisher.Provider>
           </ApplicationJump.Provider>

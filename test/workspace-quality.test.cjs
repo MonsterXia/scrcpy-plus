@@ -38,8 +38,9 @@ async function fixture(t, main, run) {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
-  await act(async () => root.render(React.createElement(Quality, { run })))
-  return { host, store, find: s => host.querySelector(s) }
+  const shortcuts = []
+  await act(async () => root.render(React.createElement(Quality, { run, onShortcut: s => shortcuts.push(s.destination) })))
+  return { host, store, shortcuts, find: s => host.querySelector(s) }
 }
 
 test('offline results distinguish retained failures, unavailable exports and released samples without opening a report', async t => {
@@ -47,7 +48,7 @@ test('offline results distinguish retained failures, unavailable exports and rel
   const { summarize } = load(base + 'process/performanceSummary.ts')
   const entry = summarize({ id: 'a', version: '1', model: 'PRIVATE', scenario: 'sync', bundle: 'app', process: 'app' },
     [{ time: 60, state: 'baseline', memory: 5 }])
-  const { find, store, host } = await fixture(t, {
+  const { find, store, host, shortcuts } = await fixture(t, {
     async phoneWorkflow({ command }) {
       calls.push(command)
       if (command === 'history') return { history: { limit: 0, entries: [
@@ -55,7 +56,7 @@ test('offline results distinguish retained failures, unavailable exports and rel
       ] } }
       return { visuals: [{ script: 'PRIVATE', revision: 'PRIVATE', regions: [], total: 10, changed: 1, threshold: '0' }] }
     },
-    async getMainStore(key) { calls.push(key); return [entry, { invalid: true }] },
+    async getMainStore(key) { calls.push(key); return [entry] },
     async getQualityExports() { calls.push('exports'); return [{ source: 'mirror', at: 1, available: false }] },
   }, { state: 'failed', failures: [3], samples: 7, elapsedMs: 99, editing: true })
   assert.deepEqual(calls, ['history', 'visual-list', 'performanceSummaries', 'exports'])
@@ -72,6 +73,7 @@ test('offline results distinguish retained failures, unavailable exports and rel
   assert.equal(find('[data-quality-open=logs]').disabled, true)
   await act(async () => find('[data-quality=exports] li button').click())
   assert.equal(store.panel, 'devices')
+  assert.deepEqual(shortcuts, ['mirror'])
   assert.equal(calls.length, 4)
 })
 
@@ -81,11 +83,12 @@ test('a failed read leaves the other tools available and a fallback cannot jump 
       if (command === 'history') return { history: { limit: 20, entries: [] } }
       throw Error('PRIVATE')
     },
-    async getMainStore() { return [] },
+    async getMainStore() { return [{ invalid: true }] },
     async getQualityExports() { return [] },
   })
   assert.ok(find('[data-quality-history=empty]'))
   assert.ok(find('[data-quality=visual] [role=alert]'))
+  assert.ok(find('[data-quality=performance] [role=alert]'))
   assert.doesNotMatch(host.textContent, /PRIVATE/)
   const device = { key: 'android:a', platform: 'android', androidAttachment: 1, state: 'ready' }
   const logs = find('[data-quality-open=logs]')

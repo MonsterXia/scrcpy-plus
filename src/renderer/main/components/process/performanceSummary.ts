@@ -140,6 +140,13 @@ function readDistribution(value: unknown, count: number, metric: Metric): Distri
   return { ...result, firstHalf, secondHalf }
 }
 
+// A partial restore would understate the saved count and allow later edits
+// to overwrite rejected records. Use the same policy in both entry points.
+export function checkedSummaries(raw: unknown) {
+  const loaded = readSummaries(raw)
+  return raw === undefined || (Array.isArray(raw) && loaded.length === raw.length) ? loaded : undefined
+}
+
 export function readSummaries(raw: unknown): Summary[] {
   const result: Summary[] = []
   if (!Array.isArray(raw)) return result

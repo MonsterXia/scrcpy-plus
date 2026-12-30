@@ -6,8 +6,9 @@ import { visualLabels } from 'common/automation/visualLabels'
 import { WorkflowHistoryDialog } from '../devices/WorkflowHistory'
 import { VisualHistoryDialog } from '../devices/VisualHistoryDialog'
 import PerformanceComparison from '../process/PerformanceComparison'
-import { readSummaries } from '../process/performanceSummary'
+import { checkedSummaries } from '../process/performanceSummary'
 import store from '../../store'
+import type { HomeShortcut } from '../../workspace'
 import { logEvidence } from './logEvidence'
 import type { QualityRun } from './runSummary'
 import Style from './Quality.module.scss'
@@ -33,7 +34,7 @@ async function visualResults() {
 async function readResults() {
   const [history, visual, performance, exports] = await Promise.allSettled([
     historySummary(), visualResults(),
-    (async () => readSummaries(await main.getMainStore('performanceSummaries')).length)(),
+    (async () => checkedSummaries(await main.getMainStore('performanceSummaries'))?.length)(),
     (async () => main.getQualityExports())(),
   ])
   return {
@@ -87,7 +88,9 @@ const Logs = observer(function Logs() {
   </section>
 })
 
-export default observer(function Quality({ run }: { run?: QualityRun }) {
+export default observer(function Quality({ run, onShortcut }: {
+  run?: QualityRun; onShortcut: (shortcut: HomeShortcut) => void
+}) {
   const [dialog, setDialog] = useState<'visual' | 'history' | 'performance'>()
   const [revision, refresh] = useState(0)
   const [data, setData] = useState<Awaited<ReturnType<typeof readResults>>>()
@@ -143,8 +146,11 @@ export default observer(function Quality({ run }: { run?: QualityRun }) {
         <p>{t('qualityTracking')}</p>
         {!reports ? missing : !reports.length ? <p>{t('qualityNoExports')}</p> :
           <ul>{reports.map(({ source, at, available }, i) => <li key={i}>
-            <button type="button" onClick={() => source === 'visual' ? setDialog('visual')
-              : store.selectPanel(source === 'workflow' ? 'projects' : 'devices')}>{sources[source]}</button>
+            <button type="button" data-quality-report={source} onClick={() => {
+              if (source === 'visual') return setDialog('visual')
+              if (source === 'mirror') onShortcut({ destination: 'mirror' })
+              store.selectPanel(source === 'workflow' ? 'projects' : 'devices')
+            }}>{sources[source]}</button>
             {' '}{new Date(at).toLocaleString()} · {t(available ? 'qualityAvailable' : 'qualityMoved')}
           </li>)}</ul>}
       </section>

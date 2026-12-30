@@ -159,6 +159,20 @@ exports.drive = async context => {
   await language('zh-CN', 'dark')
   await navigate('quality')
   await inspect('zh', 'failed', 'saved')
+  // Supply session metadata only. No report is created or opened.
+  await context.app.evaluate(() => {
+    globalThis.qualityReports = [{ source: 'mirror', at: 1, available: false }]
+  })
+  const panel = page.locator('#panel-quality')
+  await act(panel.getByRole('button', { name: zh.refresh, exact: true }))
+  await panel.getByText(zh.qualityMoved, { exact: false }).waitFor()
+  await act(panel.locator('[data-quality-report="mirror"]'), 'press', 'Enter')
+  await page.locator('#panel-devices[aria-hidden="false"] #available-devices-heading').waitFor()
+  await capture('quality-mirror-source-zh')
+  await navigate('projects')
+  await failure.waitFor()
+  await navigate('quality')
+  await waitFor(async () => (await disk('main')).panel === 'quality', 'saved quality panel after source return')
   assert.deepEqual(await summary(disk), entry)
   assert.deepEqual((await audit()).commands, commands)
 }

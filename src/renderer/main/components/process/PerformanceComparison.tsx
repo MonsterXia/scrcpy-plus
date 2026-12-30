@@ -5,7 +5,7 @@ import { t } from 'common/util'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
 import { metrics, type Metric } from './performanceTrend'
-import { compare, readSummaries, summarize, type Summary } from './performanceSummary'
+import { compare, checkedSummaries, summarize, type Summary } from './performanceSummary'
 import type { Point } from './performanceHistory'
 import Style from './PerformanceComparison.module.scss'
 
@@ -87,8 +87,8 @@ export default observer(function PerformanceComparison({ capture, close }: { cap
     let active = true
     void main.getMainStore(key).then(data => {
       if (!active) return
-      const loaded = readSummaries(data)
-      if (data !== undefined && (!Array.isArray(data) || loaded.length !== data.length)) {
+      const loaded = checkedSummaries(data)
+      if (!loaded) {
         setError('read')
         return
       }
