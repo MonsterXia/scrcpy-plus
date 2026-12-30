@@ -32,6 +32,7 @@ npm run verify:desktop -- appearance
 - 等待首次发现与 HDC 轮询、启用的设置按钮、当前导航、可见标题及 `data/main.json` 的 `panel`。报告中每个实例的 `panel` 必须与 `expectedPanel` 一致。首次打开还核对设备行、零会话和未选择时禁用的批量按钮。
 - `appearance` 用原配置重启后须进入设置页并等到本地服务就绪。若首次读到服务尚未就绪，先保留 `service-starting` 快照，等待界面自行刷新。15 秒内仍未就绪则失败。
 - `profiles` 和 `groups` 重启后回到多端投屏，先核对空设备列表，再刷新模拟设备并验证保存的偏好或组合。
+- `first-mirror` 首次进入多端投屏时显示首次投屏引导。跳过后使用同一配置重启，引导保持关闭，可以用键盘重开。
 - `quality` 重启后直接回到质量分析。临时运行应为空，本机历史保留上一次失败摘要。
 - `mcp` 第二次重启回到多端投屏，核对独立 stdio 连接、示例应用逐步授权、预算和人工接管。使用桌面离线示例，不查询设备。
 - `assistant` 重启后直接回到中文深色的 AI 助手，核对只读权限、模拟离线状态和三份待审草稿。
@@ -40,7 +41,7 @@ npm run verify:desktop -- appearance
 
 ## Drive
 
-运行 `npm run verify:desktop` 依次检查 doctor、appearance、mcp、assistant、notifications、overview、home、tools、mirrors、profiles、groups、startup、comparison、merged-video、workflows 和 quality，也可以只选一项。真机回归另见[测试应用和验证指南](../../../test/device-regression/README.md)。
+运行 `npm run verify:desktop` 依次检查 doctor、appearance、mcp、assistant、notifications、overview、home、tools、mirrors、first-mirror、profiles、groups、startup、comparison、merged-video、workflows 和 quality，也可以只选一项。真机回归另见[测试应用和验证指南](../../../test/device-regression/README.md)。
 
 [虚拟摄像头](features/virtual-camera.md)有两个单独运行的场景。在 Windows 上用 `npm run verify:desktop -- virtual-camera` 检查 Windows 界面。在 macOS 或 Windows 上用 `npm run verify:desktop -- virtual-camera-mac` 检查 macOS 界面，Windows 仅在临时测试页面模拟 Mac 平台标识。两者都复用输出控制器，模拟投屏和相机进程，不安装组件或访问系统摄像头。
 
@@ -53,6 +54,7 @@ npm run verify:desktop -- overview
 npm run verify:desktop -- home
 npm run verify:desktop -- tools
 npm run verify:desktop -- mirrors
+npm run verify:desktop -- first-mirror
 npm run verify:desktop -- profiles
 npm run verify:desktop -- groups
 npm run verify:desktop -- startup
@@ -67,6 +69,8 @@ npm run verify:desktop -- quality
 沿用 `script/check-ui-grid.mjs` 的启动前设备隔离和 `script/check-plus-ui.mjs` 的会话边界。仅在临时进程中替换设备发现和概览读取，`mirrors` 另模拟启动、停止、会话及布局 IPC。`workflows` 和 `quality` 使用模拟投屏窗口和设备操作，复用真实的编排、参数校验和本机存储。`quality` 另拦截外部文件、报告保存和设备工具请求。主进程 HDC 跟踪器连接本次监听的 `127.0.0.1` 随机端口，返回空列表。每个进程限时 45 秒，避免到达 60 秒的后台真机发现定时器。超时退出码 124 视为失败。不要延长时限来绕过隔离。
 
 `assistant` 保留 MCP 配置生成和偏好存储，模拟连接测试结果。重启后在 IPC 边界提供离线状态、活动样本和内存草稿。核对 `audit.tests`、`audit.commands` 和 `audit.activity`，独立 stdio 和脚本落盘另跑 `mcp`。
+
+`first-mirror` 在临时进程模拟三端发现、诊断和投屏会话。对照 `audit.diagnoses`、`audit.commands`、`audit.session` 与引导进度，核对跳过和完成后磁盘上的 `firstMirrorDismissed`。样例使用应用内的本地演示。首帧和操作回报均为模拟，真机显示和控制须另验。
 
 `startup` 在临时进程内加载生产自动投屏控制器和 JSON 存储，复用组合编辑器的本机配置。模拟设备发现、投屏会话和窗口布局，记录启动和停止请求，拦截意外的脚本、同步和录制调用。重启后对照 `audit.commands`、`audit.unexpected`、可见成员状态和磁盘上的规则。
 
@@ -90,4 +94,4 @@ npm run verify:desktop -- quality
 
 单独执行一个工作流场景可运行 `npm run verify:desktop -- workflows project-environments`。只允许 `verify.cjs` 中列出的场景名，省略场景名时仍依次执行整个流程。
 
-[verify.cjs](verify.cjs) 是唯一可执行入口，参数为 `doctor`、`appearance`、`mcp`、`assistant`、`notifications`、`overview`、`home`、`tools`、`mirrors`、`profiles`、`groups`、`startup`、`comparison`、`merged-video`、`workflows`、`quality`、`virtual-camera` 或 `virtual-camera-mac`。调用方式见上文。它加载仓库自身的 Electron 和 Playwright，无需额外安装浏览器。变更入口时一并更新脚本和[功能索引](features/README.md)，分别用单场景和完整入口复核。
+[verify.cjs](verify.cjs) 是唯一可执行入口，参数为 `doctor`、`appearance`、`mcp`、`assistant`、`notifications`、`overview`、`home`、`tools`、`mirrors`、`first-mirror`、`profiles`、`groups`、`startup`、`comparison`、`merged-video`、`workflows`、`quality`、`virtual-camera` 或 `virtual-camera-mac`。调用方式见上文。它加载仓库自身的 Electron 和 Playwright，无需额外安装浏览器。变更入口时一并更新脚本和[功能索引](features/README.md)，分别用单场景和完整入口复核。

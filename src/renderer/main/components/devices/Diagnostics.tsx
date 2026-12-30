@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { observer } from 'mobx-react-lite'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import type { DiagnosticStep, ITarget, MirrorPlatform, MirrorSession } from 'common/types'
@@ -69,6 +69,7 @@ function advice({ result, count }: DiagnosticStep) {
 }
 
 interface Props {
+  openFor?: Ref<(platform: MirrorPlatform) => void>
   targets: ITarget[]
   sessions: MirrorSession[]
   active: boolean
@@ -76,8 +77,9 @@ interface Props {
   unavailable?: boolean
 }
 
-export default observer(function Diagnostics({ targets, sessions, active, errors, unavailable }: Props) {
+export default observer(function Diagnostics({ targets, sessions, active, errors, unavailable, openFor }: Props) {
   const [platform, setPlatform] = useState<MirrorPlatform>()
+  useImperativeHandle(openFor, () => setPlatform, [])
   const [attempt, retry] = useState(0)
   const picker = useRef<HTMLSelectElement>(null)
   const devices = targets.filter(device => device.platform === platform && device.transport !== 'receiver')

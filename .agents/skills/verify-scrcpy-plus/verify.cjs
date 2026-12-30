@@ -14,6 +14,7 @@ const mergedVideo = require('../../../test/fixtures/automation-electron/merged-v
 const virtualCamera = require('../../../test/fixtures/automation-electron/virtual-camera.cjs')
 const isCamera = feature => feature === 'virtual-camera' || feature === 'virtual-camera-mac'
 const comparison = require('../../../test/fixtures/automation-electron/comparison.cjs')
+const firstMirror = require('../../../test/fixtures/automation-electron/first-mirror.cjs')
 const quality = require('../../../test/fixtures/automation-electron/quality.cjs')
 const assistant = require('../../../test/fixtures/automation-electron/assistant.cjs')
 const inspection = require('../../../test/fixtures/layout-inspection.cjs')
@@ -134,6 +135,7 @@ function boot() {
   }
   if (feature === 'home') Object.assign(handlers, home.simulate(audit))
   if (feature === 'tools') Object.assign(handlers, tools.simulate(audit))
+  if (feature === 'first-mirror') Object.assign(handlers, tools.simulate(audit), firstMirror.simulate(audit, inventory))
   let deviceRequest
   if (feature === 'workflows' || feature === 'quality') {
     const mock = require(path.join(app.getAppPath(), 'workflow.cjs')).simulate(inventory, audit, app.getAppPath())
@@ -1141,7 +1143,7 @@ async function verify(feature, only) {
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
   const recipes = { doctor: async () => {}, appearance, mcp, overview, home: home.drive, tools: tools.drive, quality: quality.drive,
-    mirrors, profiles: profiles.drive, groups: groups.drive, assistant: assistant.drive,
+    mirrors, 'first-mirror': firstMirror.drive, profiles: profiles.drive, groups: groups.drive, assistant: assistant.drive,
     notifications: notifications.drive, startup: startup.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
   if (process.platform === 'win32') recipes['virtual-camera'] = virtualCamera.drive
   if (['win32', 'darwin'].includes(process.platform)) recipes['virtual-camera-mac'] = virtualCamera.drive
@@ -1234,6 +1236,12 @@ async function verify(feature, only) {
       })
       const run = { feature, report, evidence, scratch, profile, disk, hdc }
       if (!only) await withWindow(run, 'devices', recipes[feature])
+      if (feature === 'first-mirror') {
+        const relaunch = { action: 'relaunch', panel: 'devices' }
+        report.steps.push(relaunch)
+        await withWindow(run, 'devices', firstMirror.restored, 'ready-first-mirror-relaunch')
+        relaunch.completed = true
+      }
       if (feature === 'mirrors') {
         const guidance = require('../../../test/fixtures/mirror-guidance.cjs')
         for (const scene of mirrorScenes) {
@@ -1303,7 +1311,7 @@ async function verify(feature, only) {
     assert.ok(report.cleaned)
     const relaunches = only ? 0 : feature === 'workflows' ? workflowScenes.length : feature === 'startup' ? Object.keys(startup.relaunches).length :
       feature === 'mirrors' ? mirrorScenes.length :
-      feature === 'mcp' ? 2 : Number(['appearance', 'profiles', 'groups', 'home', 'quality', 'assistant'].includes(feature))
+      feature === 'mcp' ? 2 : Number(['appearance', 'profiles', 'groups', 'home', 'quality', 'assistant', 'first-mirror'].includes(feature))
     assert.equal(report.instances.length, 1 + relaunches)
     assert.deepEqual(report.exits.map(exit => exit.pid), report.instances.map(instance => instance.childPid))
     assert.ok(report.steps.every(step => !step.action || step.completed), 'Unfinished verification action')
@@ -1326,7 +1334,7 @@ async function verify(feature, only) {
 async function main() {
   assert.ok(process.argv.length <= 4, 'Specify a scenario and optional workflow scene, or omit both to run all')
   if (process.argv[2]) return verify(process.argv[2], process.argv[3])
-  for (const feature of ['doctor', 'appearance', 'mcp', 'assistant', 'notifications', 'overview', 'home', 'tools', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows', 'quality']) await verify(feature)
+  for (const feature of ['doctor', 'appearance', 'mcp', 'assistant', 'notifications', 'overview', 'home', 'tools', 'mirrors', 'first-mirror', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows', 'quality']) await verify(feature)
 }
 
 if (process.versions.electron) boot()
