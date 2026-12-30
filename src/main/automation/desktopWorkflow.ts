@@ -39,6 +39,8 @@ import { ProjectTransfer } from './projectTransfer'
 import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
 import { workflowLibrary, type LibraryStore } from './workflowLibrary'
 import { projectEnvironments } from './projectEnvironments'
+import { parseEnvironment } from '../../common/automation/projectEnvironment'
+import { EnvironmentSuites } from './environmentSuites'
 import { suiteId, suiteRun, workflowSuites } from './workflowSuites'
 
 interface Dependencies {
@@ -85,6 +87,7 @@ export class DesktopWorkflow {
   private repairs: WorkflowRepair
   private running?: { status: RunStatus; abort: AbortController; suiteToken?: string }
   private history?: LocalWorkflowHistory
+  private environmentSuites: EnvironmentSuites
   constructor(private deps: Dependencies) {
     this.reviews = new CheckpointReview(deps.reviewPlatforms)
     this.analyses = new IssueAnalysis(deps.reviewPlatforms)
@@ -94,6 +97,7 @@ export class DesktopWorkflow {
       this.visuals = new VisualReports(deps.baselineDirectory, this.baselines)
     }
     this.drafts = new WorkflowDrafts(deps.draftAccess)
+    this.environmentSuites = new EnvironmentSuites(deps.store, deps.call, this.baselines)
     this.repairs = new WorkflowRepair(deps.call, deps.store)
   }
 
@@ -102,6 +106,7 @@ export class DesktopWorkflow {
   }
 
   reset() {
+    this.environmentSuites.reset()
     this.visuals?.reset()
     this.comparison.reset()
     this.reviews.reset()
@@ -257,6 +262,19 @@ export class DesktopWorkflow {
           fields(value, 'environment', 'previous', 'dataset')
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           return projectEnvironments(this.deps.store, value)
+        case 'environment-review-cancel':
+          fields(value, 'token')
+          this.environmentSuites.cancel(value.token)
+          return {}
+        case 'environment-suite':
+          fields(value, 'environment')
+          if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
+          this.environmentSuites.reset()
+          return { environmentSuite: await this.environmentSuites.catalog(parseEnvironment(value.environment)) }
+        case 'environment-review':
+          fields(value, 'environment', 'suite', 'devices', 'variableTargets', 'items', 'choices')
+          if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
+          return { environmentReview: await this.environmentSuites.review(value, () => this.deps.ready()) }
         case 'suite-list':
           fields(value)
           return workflowSuites(this.deps.store, value)
@@ -417,13 +435,15 @@ export class DesktopWorkflow {
           if (links && (!Array.isArray(value.variableTargets) || value.captureFailures || value.checkpoints !== undefined ||
               value.checkpoint !== undefined || value.pageMap !== undefined || value.deploymentId !== undefined)) invalid()
           if (value.suite !== undefined && (value.retryOf !== undefined || value.deploymentId !== undefined)) invalid()
-          const suite = value.suite === undefined ? undefined : suiteRun(this.deps.store, value.suite, run.script)
           const grant = pageGrant(value.pageMap, run.devices)
           if (grant && !this.deps.pageReader) invalid()
           const pages = grant && new WorkflowPages(grant, this.deps.pageReader!, run.script)
           const selections = parseSelections(value.performance, run.devices)
           const indices = checkpointSteps(value, run.script.steps.length)
           if (indices.length && !this.deps.readCheckpoint) invalid()
+          const suite = value.suite === undefined ? undefined : isRecord(value.suite) && value.suite.review !== undefined
+            ? this.environmentSuites.take(value.suite, run, value.variableTargets, indices)
+            : suiteRun(this.deps.store, value.suite, run.script)
           if (value.deploymentId !== undefined && (value.retryOf !== undefined || !this.deps.deployment)) invalid()
           // Reject incompatible options before consuming a one-shot plan or its retry.
           if ((value.deploymentId !== undefined || this.retries.isSmokeRetry(value.retryOf)) &&
@@ -480,7 +500,8 @@ export class DesktopWorkflow {
                 if (target && start <= end) scopes.set(index, { target, start, end })
               },
               checkpoints: checkpoints && this.deps.readCheckpoint &&
-                { groups: checkpoints.groups, read: this.deps.readCheckpoint },
+                { groups: checkpoints.groups, read: this.deps.readCheckpoint,
+                  ...(suite && 'capture' in suite && { selected: suite.capture }) },
               deadline: Date.now() + 600000,
               signal: abort.signal,
               requestFor: device => {
@@ -492,7 +513,8 @@ export class DesktopWorkflow {
               },
             }
             // Library edits during service startup must invalidate the preview before leasing.
-            suite?.check()
+            const checked = suite?.check(abort.signal)
+            if (checked) await checked
             const report = attempt.smoke
               ? await runSmoke(attempt.smoke, run, value.retryOf !== undefined, options)
               : await runWorkflow(run, options)

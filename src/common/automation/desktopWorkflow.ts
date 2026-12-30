@@ -15,6 +15,7 @@ import type { ProjectFileCommand, ProjectPreview } from './projectFiles'
 import type { ProjectEnvironment } from './projectEnvironment'
 import type { ProjectDataset } from './projectDataset'
 import type { SuiteRun, WorkflowSuite } from './workflowSuite'
+import type { EnvironmentCommand, EnvironmentCatalog, EnvironmentReview } from './environmentSuite'
 import type { RepairPreview } from './workflowRepair'
 import type { ReviewCommand, ReviewFinding, ReviewPreview } from './checkpointReview'
 import type { AnalysisEvidence, FailureAnalysis } from './failureAnalysis'
@@ -96,6 +97,7 @@ export type LibraryCommand = { includeProjects?: true } & (
 )
 export type WorkflowCommand =
   | LibraryCommand
+  | EnvironmentCommand
   | { command: 'suite-list' }
   | { command: 'suite-save'; suite: WorkflowSuite; previous?: WorkflowSuite }
   | { command: 'home-projects' }
@@ -217,6 +219,8 @@ export interface RunTiming {
   rows: (DeviceTiming | null)[]
 }
 export interface WorkflowResponse {
+  environmentSuite?: EnvironmentCatalog
+  environmentReview?: EnvironmentReview
   suiteMissingControls?: number[]
   suites?: WorkflowSuite[]
   environments?: ProjectEnvironment[]
