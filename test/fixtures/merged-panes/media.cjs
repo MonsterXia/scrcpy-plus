@@ -193,6 +193,7 @@ async function exercise() {
   }
   const photo = source('晴天 & 1.PNG', nativeImage.createFromBitmap(Buffer.alloc(16, 100), { width: 2, height: 2 }).toPNG())
   const other = source('other.jfif', nativeImage.createFromPath(photo).toJPEG(90))
+  const unknown = source('unknown.mediafixture', fs.readFileSync(photo))
   const apk = source('app.apk', 'not an application')
   const hap = source('app.hap', 'not an application')
   const api = load('src/main/window/mergedMirrors.ts', {
@@ -315,6 +316,15 @@ async function exercise() {
   await upload(h, 'harmony-merged', [photo], 1)
 
   const sent = report.sent.length
+  for (const [tile, pkg] of [[a, apk], [h, hap]]) {
+    const leases = report.leases.length
+    await drop(tile, pkg, unknown)
+    await stage(tile, tile.platform + '-unknown', 'error', labels.mirrorMediaUnsupported,
+      labels.mirrorMediaPackagesExcluded, path.basename(pkg), path.basename(unknown))
+    await dismiss(tile)
+    assert.equal(report.leases.length, leases)
+    assert.deepEqual(report.installs, [])
+  }
   await preview(a, 'all-conflicts', [photo], ['skipped'], labels.deviceFilesExists)
   assert.ok(await a.read(`!!document.querySelector('button[data-media-upload="confirm"]:disabled')`))
   await dismiss(a, 'cancel')

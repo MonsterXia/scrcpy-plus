@@ -261,7 +261,7 @@
   "fileQueueDismiss": "Dismiss transfer results",
   "mirrorMediaTitle": "Send media",
   "mirrorMediaPackagesExcluded": "These files won’t be uploaded or installed. To install a package, drop it separately on a compatible device.",
-  "mirrorMediaUnsupported": "Unsupported media format. To transfer these files, use Files.",
+  "mirrorMediaUnsupported": "This mirror can’t transfer these files. Use Files to upload them.",
   "mirrorMediaOtherExcluded": "Other files excluded",
   "mirrorMediaIos": "iPhone mirrors cannot upload photos or videos. Use an Android USB or HarmonyOS mirror.",
   "mirrorMediaTemporary": "Temporary Android mirrors cannot upload files. Connect the device by USB and open its mirror.",

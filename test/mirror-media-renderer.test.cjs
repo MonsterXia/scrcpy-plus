@@ -152,6 +152,23 @@ for (const [platform, pkg, type] of [
 })
 
 for (const platform of ['android', 'harmony']) {
+  test(platform + ' refuses ambiguous companions without relying on a MIME hint', async t => {
+    const f = await fixture(t, platform)
+    const pkg = platform === 'android' ? 'app.apk' : 'app.hap'
+    for (const [name, type] of [['IMG_1234.CR3', ''], ['clip.rmvb', ''], ['clip.m2v', 'application/octet-stream'],
+      ['image.qoi', ''], ['unidentified', ''], ['unknown.txt', 'application/octet-stream']]) {
+      await f.drop(pkg, { name, type })
+      assert.match(f.host.textContent, /mirrorMediaPackagesExcluded/)
+      assert.ok(f.host.textContent.includes(name))
+      assert.equal(f.button('confirm'), null)
+      await act(async () => f.button('close').click())
+    }
+    assert.deepEqual(f.runs, [])
+    assert.deepEqual(f.installs, [])
+    await f.drop(pkg, { name: 'note.txt', type: 'text/plain' })
+    assert.deepEqual(f.installs, [pkg])
+  })
+
   for (const media of ['photo.JFIF', 'movie.wmv', 'picture.svg']) {
     test(platform + ' excludes the package when dropped with ' + media, async t => {
       const f = await fixture(t, platform)

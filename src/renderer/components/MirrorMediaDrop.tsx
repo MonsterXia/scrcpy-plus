@@ -10,6 +10,16 @@ import { batchSummary, FileBatchRows, fileError, type FileError } from './FileBa
 import Status from './MirrorStatus.module.scss'
 import Style from './MirrorMediaDrop.module.scss'
 
+const packageName = /\.(apk|hap|ipa|apks|aab|app)$/i
+
+function interceptDrop(files: File[]) {
+  // Some native media files have no MIME type or a generic binary type.
+  // Pass package drops through only with other packages or plain text notes.
+  if (files.some(file => /^(image|video)\//i.test(file.type))) return true
+  return files.some(file => packageName.test(file.name)) && files.some(file =>
+    !packageName.test(file.name) && !(/\.txt$/i.test(file.name) && (!file.type || file.type === 'text/plain')))
+}
+
 interface Upload {
   stage: 'preparing' | 'confirm' | 'progress' | 'result' | 'error'
   excluded: string[]
@@ -102,8 +112,7 @@ export default observer(function MirrorMediaDrop({ platform, connected, temporar
       const files = Array.from(event.dataTransfer.files)
       const names = files.map(file => file.name)
       const supported = names.some(isMirrorMedia)
-      // A media MIME hint may prevent installation, but never authorizes upload.
-      if (!blocked && !supported && !files.some(file => /^(image|video)\//i.test(file.type))) {
+      if (!blocked && !supported && !interceptDrop(files)) {
         if (!platform || platform === 'ios') event.preventDefault()
         return
       }
@@ -133,8 +142,7 @@ export default observer(function MirrorMediaDrop({ platform, connected, temporar
   const queued = batch?.items.filter(item => item.status === 'queued').length ?? 0
   const active = batch?.items.findIndex(item => item.status === 'transfer' || item.status === 'committing') ?? -1
   const exclusions = excluded.length > 0 && <div className={Style.excluded}>
-    {t(excluded.some(name => /\.(apk|hap|ipa|apks|aab|app)$/i.test(name)) ?
-      'mirrorMediaPackagesExcluded' : 'mirrorMediaOtherExcluded')}
+    {t(excluded.some(name => packageName.test(name)) ? 'mirrorMediaPackagesExcluded' : 'mirrorMediaOtherExcluded')}
     <ul>{excluded.map((name, index) => <li key={index}><bdi>{name}</bdi></li>)}</ul>
   </div>
   const dismiss = () => {
