@@ -43,6 +43,7 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
     './nativeMappedKeys': loadAutomation('src/main/window/nativeMappedKeys.ts', {
       '../lib/devices/androidMappedKeys': { androidMappingApp: provisioning.androidMappingApp },
     }),
+    '../../common/automation/workflowEmulator': loadAutomation('src/common/automation/workflowEmulator.ts'),
     './selectionCopy': load('src/main/window/selectionCopy.ts', {}),
     './mergedMirrors': { pinMergedTile: provisioning.pinMergedTile },
     '../lib/devices/androidTarget': loadAutomation('src/main/lib/devices/androidTarget.ts'),

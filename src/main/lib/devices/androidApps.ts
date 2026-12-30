@@ -53,11 +53,11 @@ export async function uniquePackageUid(adb: Adb, user: string, name: string, sig
   return uid
 }
 
-export function androidGetBundles(key: string, system = true, expectedUser?: string) {
+export function androidGetBundles(key: AndroidTarget, system = true, expectedUser?: string) {
   return androidGetBundleCatalog(key, system, expectedUser).then(({ names }) => names)
 }
 
-export function androidGetBundleCatalog(key: string, system = true, expectedUser?: string) {
+export function androidGetBundleCatalog(key: AndroidTarget, system = true, expectedUser?: string) {
   return withAndroidAdb(key, async (adb, lease) => {
     const user = await currentUser(adb, undefined, expectedUser)
     const output = await shell(adb, `pm list packages${system ? '' : ' -3'} --user ${user}`)

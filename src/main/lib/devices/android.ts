@@ -19,6 +19,7 @@ import { readAndroidOverview } from './androidOverview'
 import { readAndroidSelection, type Selection } from './androidSelection'
 import { closeAndroidChannel, readAndroidShellOutput, waitForAndroidOperation } from './androidShell'
 import { connectLocalAdb, discoverLocalAdb, watchEmulator } from './androidServer'
+import { workflowEmulatorSerial } from '../../../common/automation/workflowEmulator'
 import { AndroidConnectionChanged, androidAttachmentTarget, isLocalAdbUsbSerial, sameAdbIdentity,
   emulatorPrefix, temporaryAndroidKey, temporaryPrefix,
   type AndroidTarget, type AdbIdentity } from './androidTarget'
@@ -151,6 +152,7 @@ interface AndroidAttachment {
   nativeIdentity?: Pick<USBDevice, 'vendorId' | 'productId'>
   temporary?: boolean
   stopWatching?: () => void
+  workflowKey?: string
 }
 let nextAttachment = 0
 let latestDiscovery = 0
@@ -415,6 +417,8 @@ export async function discoverAndroid() {
     const current: AndroidAttachment = attachments.get(target.key) ?? { ...source, id: ++nextAttachment }
     attachments.set(target.key, current)
     target.androidAttachment = current.id
+    if (target.platform === 'android' && target.transport === 'emulator')
+      target.workflowKey = current.workflowKey ??= target.key + '@' + randomUUID()
     if (source.transportId !== undefined) adbIds.set(target.key, current.id)
     // Observe ADB continuity even while the emulator has no open mirror.
     // Register USB selections first so an intervening recheck can revoke them.
@@ -444,6 +448,7 @@ export async function discoverAndroid() {
     if (ownsTarget(target.key)) continue
     target.state = 'unavailable'
     delete target.androidAttachment
+    if (target.platform === 'android') delete target.workflowKey
   }
   return {
     targets: targets.filter(target => ownsTarget(target.key)), temporaryAndroid: temporary, ownsTarget,
@@ -471,11 +476,21 @@ const overviewReads = new Map<string, Promise<Awaited<ReturnType<typeof readAndr
 let nextConnection = 0
 
 export async function acquireAndroidAdb(target: AndroidTarget, signal?: AbortSignal) {
+  if (typeof target !== 'string' && 'androidAttachment' in target) {
+    const serial = workflowEmulatorSerial(target.key)
+    if (serial) {
+      const key = temporaryAndroidKey(true, serial)
+      const selected = attachments.get(key)
+      if (!selected?.stopWatching || selected.workflowKey !== target.key || selected.id !== target.androidAttachment)
+        throw new AndroidConnectionChanged()
+      return borrowAndroidAdb({ key, androidAttachment: selected.id }, signal, true)
+    }
+  }
   return borrowAndroidAdb(target, signal, false)
 }
 
-// Only AndroidMirror may opt into a temporary lease. Knowing the inventory
-// key or even an exact attachment/generation does not grant that capability.
+// Only an Android mirror or a pinned workflow selection can opt into a
+// temporary lease. A raw endpoint or attachment number cannot grant it.
 async function borrowAndroidAdb(target: AndroidTarget, signal: AbortSignal | undefined, temporaryMirror: boolean) {
   signal?.throwIfAborted()
   const key = typeof target === 'string' ? target : target?.key
@@ -859,6 +874,9 @@ export class AndroidMirror {
   }
   ownsLogConnection(adb: Adb) { return !this.temporary && this.lease?.adb === adb && this.lease.current() }
   get reportAdb() { return this.temporary ? undefined : this.mirrorAdb }
+  get fileGeneration() {
+    return !this.temporary && !this.closed && !this.usbDisconnected && this.lease?.current() ? this.lease.generation : undefined
+  }
 
   private lease?: AndroidLease
   private acquiring?: Promise<AndroidLease>
@@ -904,7 +922,7 @@ export class AndroidMirror {
   hasPaintedDisplay(display: MirrorDisplay | undefined) {
     return !!display?.geometryEpoch && display.geometryEpoch === this.lastPainted &&
       this.lastPainted === this.geometryEpoch && display.width === this.width && display.height === this.height &&
-      !this.closed && this.lease?.live() === true
+      !this.closed && (this.temporary ? this.lease?.current() : this.lease?.live()) === true
   }
   private check() {
     if (this.closed) throw new Error('Android session closed')

@@ -69,7 +69,8 @@ test('desktop methods keep their IPC channels and Android tool routing', async (
   const tools = `screencap getBundles getBundleInfos installBundle startBundle stopBundle
     cleanBundleData cleanBundleCache uninstallBundle getProcesses createShell activateShell writeShell
     killShell dumpLayout getTopBundle getWebviews openDeviceLogs closeDeviceLogs pauseDeviceLogs resumeDeviceLogs`.split(/\s+/)
-  assert.deepEqual(Object.keys(bridge).sort(), [...fixedRequests.map(request => request.name), ...tools, 'analyzePackage', 'nativeMirrorSelection'].sort())
+  assert.deepEqual(Object.keys(bridge).sort(), [...fixedRequests.map(request => request.name), ...tools,
+    'analyzePackage', 'nativeMirrorSelection', 'runMirrorMedia', 'confirmMirrorMedia'].sort())
   for (const { name, channel, args } of fixedRequests) {
     await checkInvoke(invoke, bridge[name], channel, args)
     await checkInvoke(invoke, bridge[name], channel, ['example', 23, { test: true }])
@@ -147,6 +148,52 @@ test('reverse copy consumes one trusted click during dispatch and permits cancel
   assert.equal(await copy(), 'unavailable')
   assert.equal(invoke.mock.callCount(), 1)
   assert.deepEqual(await bridge.nativeMirrorSelection('cancel'), ['nativeMirrorSelection', 'cancel'])
+})
+
+test('mirror drops consume native files once during a trusted event and require a separate confirmation click', async () => {
+  setup()
+  const photo = { name: 'a.JPG' }
+  const invoke = mock.fn(async (...args) => args)
+  const captured = { drop: [], click: [] }
+  const electron = {
+    ipcRenderer: { invoke },
+    webUtils: { getPathForFile(file) { if (file !== photo) throw Error('Missing file'); return '/native/a.JPG' } },
+  }
+  const bridge = load('src/preload/main.ts', {
+    electron, 'share/preload/main': { default: {}, __esModule: true },
+    'share/preload/util': load('src/share/preload/util.ts', { electron }),
+  }, { window: {
+    HTMLButtonElement: window.HTMLButtonElement,
+    addEventListener(name, listener, first) { if (first) captured[name]?.push(listener) },
+  } }).default
+  const drop = { isTrusted: true, eventPhase: 1, dataTransfer: { files: [photo, { name: 'pkg.apk' }] } }
+  const run = () => bridge.runMirrorMedia('id', ['/other/photo.jpg'])
+  for (const change of [{ isTrusted: false }, { eventPhase: 0 }, { dataTransfer: { files: [{ name: 'fake.jpg' }] } }]) {
+    captured.drop.forEach(receive => receive({ ...drop, ...change }))
+    assert.equal((await run()).error, 'invalid')
+  }
+  assert.equal(invoke.mock.callCount(), 0)
+  captured.drop.forEach(receive => receive(drop))
+  const [channel, id, paths] = await run()
+  assert.deepEqual([channel, id, Array.from(paths)], ['runMirrorMedia', 'id', ['/native/a.JPG']])
+  assert.equal((await run()).error, 'invalid')
+  const button = document.createElement('button')
+  const click = { target: button, isTrusted: true, eventPhase: 1 }
+  const confirm = async (changes = {}) => {
+    captured.click.forEach(receive => receive({ ...click, ...changes }))
+    return bridge.confirmMirrorMedia('id')
+  }
+  await confirm()
+  button.dataset.mediaUpload = 'confirm'
+  await confirm({ isTrusted: false })
+  await confirm({ eventPhase: 0 })
+  button.disabled = true
+  await confirm()
+  assert.equal(invoke.mock.callCount(), 1)
+  button.disabled = false
+  assert.deepEqual(await confirm(), ['confirmMirrorMedia', 'id'])
+  await bridge.confirmMirrorMedia('id')
+  assert.equal(invoke.mock.callCount(), 2)
 })
 
 test('TCP bridge exposes only the supported server and socket operations', () => {

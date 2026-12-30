@@ -200,6 +200,10 @@ React 组件 / MobX store
 
 Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFiles.tsx`，设备选择沿用 `overviewTarget`。由 `main/lib/devices/deviceFiles.ts` 验证主窗口来源和设备归属、在本地文件对话框之前固定连接，并按请求发送传输和最终写入阶段。Android 目录返回实际 ADB 连接代次，后续操作必须带回该代次。鸿蒙仍按 HDC 发现代次校验。目录沿用自动化目录读取，文件传输由 `deviceFileTransport.ts` 分派到 ADB Sync 或固定端点的 HDC 子进程，`deviceFileOperations.ts` 负责合法路径、暂存和设备端无覆盖发布，`src/common/hostFilePublish.ts` 供桌面和 Node 客户端无覆盖发布文件。文件请求按设备串行，取消在进入最终写入前生效。传输或清理结果无法确认时保留暂存路径，工作区在切换设备后仍可查看恢复提示。批量上传和多选下载使用 `deviceFileBatch.ts`，整队复用同一连接和单文件传输函数。预加载仅通过 `webUtils.getPathForFile` 从拖放的原生文件解析路径。主进程通过 `deviceFileBatch` 发送确认清单和逐项进度，`confirmDeviceFileBatch` 只放行当前队列。`FileBatch.tsx` 展示来源、目标与结果，取消时保留已经进入最终写入的项目。文件页只传输拖入的安装包。USB iPhone 文件仍使用原 AFC 工作区。
 
+投屏的 `renderer/components/MirrorMediaDrop.tsx` 在文档捕获阶段接管含媒体的拖放，排除安装包。独立窗口和合并分栏沿用同一 WebContents。预加载只在原生拖放期间用 `webUtils.getPathForFile` 解析一次文件，在可信点击时才确认。`window/mirrorMedia.ts` 复用投屏文档和后端校验，提供 Android 当前 ADB 租约代次或鸿蒙 HDC 代次。`deviceFiles.ts` 的 `runMirrorMedia` 固定目录、核对主文档与发现信息，按同一设备互斥，限制 `confirmMirrorMedia` 和 `cancelMirrorMedia` 的发送者。队列通过 `deviceFileBatch` 回传预览和进度，共用 `FileBatchRows.tsx`。媒体模式先只读检查写权限与冲突，发布后复核目标路径摘要。[用户说明](../../../../docs/scrcpy-plus/integration.md#投屏拖放图片和视频)
+
+`AutomationController` 通过 `guiSignal` 标识当前界面所有权。即使自动化租约保留了投屏文档，关闭投屏界面也会取消仍在等待确认的队列。仅合并或拆分窗口时保留队列。设备类型只由投屏来源决定，系统媒体类型提示只能阻止安装，不能授权上传。
+
 `hdc.ts` 的 `getHarmonyTargets` 返回 `HdcTarget[]`。它逐设备读取参数，部分失败时按原顺序保留成功结果。版本取可识别的点分数字，缺失或未知时返回空字符串并记警告。名称缺失时使用 `connectKey`，API 字段缺失时返回空字符串。`listTargets` 失败或非空列表中的设备均无法读取参数时，IPC 调用失败。正常无设备时返回空数组。预加载层的旧名 `getTargets` 和 `getOverview` 分别指向 `getHarmonyTargets` 和 `getHarmonyOverview`。
 
 `devices/index.ts` 的 `getDevices()` 汇总三端并返回 `DeviceDiscovery`。每个 `ITarget` 必须标明 `platform`，仅鸿蒙携带 `ohosVersion` 和 `sdkVersion`。主窗口 `refreshTargets()` 保留已返回的设备，把各平台的发现错误写入 `discoveryErrors`。整次调用失败时才清空可用列表、保留偏好、设置 `targetsError` 并返回 `false`。已被更新请求取代的结果会被丢弃。
@@ -474,7 +478,9 @@ USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runt
 
 [Android USB 拔插恢复](../../../../docs/scrcpy-plus/android-usb-reconnect.md) 使用 `android.ts` 的 `androidUsbSource`、`androidAttachment` 和原传输证据。`devices/index.ts` 完成冲突标记后分设备调用 `nativeMirror.ts` 的 `reconcileAndroid`。确认丢失后关闭原后端及自动化租约，保留用户持有的窗口与合并视图。等待 60 秒期间，连续两份完整清单确认同一来源、同一身份的新代次才重载原生页面。原生页与多端投屏页用现有 `stopMirrorSession` 取消等待。首帧绘制由新后端确认。
 
-[本机 Android 模拟器](../../../../docs/scrcpy-plus/android-emulator.md)和[已连接的无线 Android](../../../../docs/scrcpy-plus/android-wireless-mirroring.md) 仅供多端投屏页单独启动。`androidServer.ts` 从已有本机 ADB 服务的 `host:devices-l` 区分端点和模拟器实例并核对 transport ID。模拟器另用 `host:track-devices-l` 监测服务重启和编号复用。`devices/index.ts` 仅在主窗口 `getDevices` 响应中单列 `temporaryAndroid`，不放入通用设备表。主文档用 `openTemporaryAndroidMirror(key, attachment)` 重新核验连接，`focusMirror` 需带同代次。`nativeMirror.ts` 隔离自动化、安装、录制和布局。传输失效即撤销租约，过期会话按 ID 停止，重连须重新选择。
+[本机 Android 模拟器](../../../../docs/scrcpy-plus/android-emulator.md)和[已连接的无线 Android](../../../../docs/scrcpy-plus/android-wireless-mirroring.md) 可在多端投屏页单独启动。`androidServer.ts` 从已有本机 ADB 服务的 `host:devices-l` 区分端点和模拟器实例并核对 transport ID。模拟器另用 `host:track-devices-l` 监测服务重启和编号复用。`devices/index.ts` 仅在主窗口 `getDevices` 响应中单列 `temporaryAndroid`，不放入通用设备表。主文档用 `openTemporaryAndroidMirror(key, attachment)` 重新核验连接，`focusMirror` 需带同代次。`nativeMirror.ts` 隔离安装、录制和布局。无线端点不参加工作流。传输失效即撤销租约，过期会话按 ID 停止，重连须重新选择。
+
+`android.ts` 在监测中的模拟器连接上分配随机 `workflowKey`，`common/automation/workflowEmulator.ts` 校验选择标识与实例编号。`getAutomationDevices` 另列 `workflowEmulators`，`automation/service.ts` 仅给工作流执行方合并候选，普通设备工具不选择模拟器。`workflowDevices.ts` 限制操作范围。控制器按选择标识租用会话，原生窗口和 ADB 按原始行标识与代次核对连接。`workflowRetry.ts` 将模拟器标为临时身份。`workflowRunner.ts` 逐实例固定目标，混跑结果保留 `source`。见[桌面、CLI 与 MCP 选择规则](../../../../docs/scrcpy-plus/automation/workflows.md#选择本机-android-模拟器)。
 
 `devices/androidWireless.ts` 向活动主文档提供 `connectWirelessAndroid(address, port)`。`WirelessAndroid.tsx` 预览端点并等待确认。主进程复用 `common/androidEndpoint.ts` 严格校验 IP 和端口，通过本机已有 ADB 发出一次 `host:connect`，不启动或重启服务。`refreshTemporaryAndroid` 等待旧轮询并取新清单，仅向界面返回匹配端点且代次有效的行标识或分类状态。定位后仍由用户单独启动投屏。
 

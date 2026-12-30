@@ -95,6 +95,7 @@ test('an identical checkpoint passes with separate anonymous operation, assertio
   assert.equal(code, 0)
   assert.equal(data.passed, true)
   assert.equal(data.visual.passed, true)
+  assert.equal(Object.hasOwn(row, 'source'), false)
   for (const name of ['operations', 'assertions', 'visual']) {
     assert.equal(row[name].status, 'passed')
     assert.ok(xml.includes('classname="ScrcpyPlus.' + name + '"'))
@@ -112,6 +113,17 @@ test('an identical checkpoint passes with separate anonymous operation, assertio
   assert.equal(legacy.suite.getAttribute('tests'), '1')
   assert.equal(legacy.data.visual, undefined)
   assert.ok(!calls.includes('screen.capture'))
+})
+
+test('a blocked visual run identifies emulator rows without publishing the temporary key or serial', async t => {
+  const { run, calls, args } = await fixture(t)
+  const emulator = 'android:emulator:emulator-5660@' + randomUUID()
+  const { code, data, xml } = await run({ targets: [device, emulator], flags: [...args.slice(0, -1), '0'.repeat(64)] })
+  assert.equal(code, 1)
+  assert.deepEqual(calls, [])
+  assert.deepEqual(data.results.map(row => row.source), ['device', 'emulator'])
+  assert.match(xml, /Device 1 operations.*Emulator 2 operations/)
+  assert.doesNotMatch(xml + JSON.stringify(data), /emulator-5660/)
 })
 
 test('advisory failures remain visible to JUnit, required limits and colors match the desktop boundaries', async t => {

@@ -23,6 +23,7 @@ function help(operation?: string) {
       return `  ${flag}${rule.type==='boolean'?'':` <${rule.type}>`} ${definition.required.includes(name)?'(required)':''}${rule.enum?` [${rule.enum.join('|')}]`:''}${rule.minimum!==undefined?` min=${rule.minimum}`:''}${rule.maximum!==undefined?` max=${rule.maximum}`:''}`
     })
     if (outputCommands.has(operation)) lines.push('  --output <path> (required); --overwrite to replace an existing file')
+    if (operation === 'devices.list') lines.push('  Local Android emulators appear in workflowEmulators. Use their current keys only with workflow run --device.')
     if (operation === 'mirrors.capture') lines.push('  --output - streams the PNG to stdout')
     if (operation==='input.text') lines.push('  --text-file <path> or --text-stdin replaces --text; use --text=VALUE for leading dashes')
     if (operation==='shell.run') lines.push('  --command-file <path> or --command-stdin replaces --command')

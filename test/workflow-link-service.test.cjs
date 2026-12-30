@@ -36,14 +36,16 @@ function fixture(platform) {
       return expected
     },
   }
+  const getCurrentDevice = device => device === key ? state.current : undefined
+  const getDevices = async () => ({ targets: [state.current], errors: [] })
   const { createAutomationRuntime } = load('src/main/automation/runtime.ts', {
     electron: { ipcMain: { handle() {} } },
     '../window/mergedMirrors': {}, '../window/main': {},
     '../window/nativeMirror': { nativeMirrors }, '../../window/nativeMirror': { nativeMirrors },
     '../window/screencast': { setAutomationHooks() {} },
     '../lib/devices': {
-      getCurrentDevice: device => device === key ? state.current : undefined,
-      getDevices: async () => ({ targets: [state.current], errors: [] }),
+      getCurrentDevice, getDevices,
+      getCurrentAutomationDevice: getCurrentDevice, getAutomationDevices: getDevices,
     },
     './adapters/iosTools': { createIosTools: () => ({ tools: {} }) },
     './adapters/webTools': { harmonyWebTools: {} },

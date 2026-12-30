@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { basename, isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
   deviceFilePath, deviceFilePhaseEvent, deviceFilePlatform, deviceFileBatchEvent,
   type DeviceFilePhase, type DeviceFileRecovery, type DeviceFileRequest, type DeviceFileResult,
 } from 'common/deviceFiles'
-import type { HdcTarget, ITarget } from 'common/types'
+import { isMirrorMedia, mirrorMediaDirectory } from 'common/mirrorMedia'
+import type { HdcTarget, ITarget, MirrorTarget } from 'common/types'
 import { isDev } from 'share/common/util'
 import { getUserDataPath, resolve } from 'share/main/lib/util'
 import JsonFileStore from '../JsonFileStore'
@@ -19,6 +21,7 @@ import { runDeviceFileBatch, saveName, type BatchRequest } from './deviceFileBat
 
 interface ActiveRequest {
   controller: AbortController
+  mirror?: { frame: Electron.WebFrameMain; current: () => boolean }
   phase?: DeviceFilePhase
   confirm?: () => void
   stopping?: boolean
@@ -28,8 +31,16 @@ interface ActiveRequest {
 // Older file workspaces may still supply a raw HDC row without a platform.
 type FileTarget = ITarget | (HdcTarget & { platform?: undefined })
 
+export interface MirrorMediaSource {
+  target: MirrorTarget
+  guiSignal?: AbortSignal
+  generation: number
+  current: () => boolean
+}
+
 export function initDeviceFiles(contents: WebContents, find: (key: string) => FileTarget | undefined,
-  refreshAndroidWorkspace?: (key: string) => Promise<void>) {
+  refreshAndroidWorkspace?: (key: string) => Promise<void>,
+  mediaSource?: (event: IpcMainInvokeEvent) => MirrorMediaSource | undefined) {
   const requests = new Map<string, ActiveRequest>()
   const recoveryStore = new JsonFileStore(getUserDataPath('data/device-file-recoveries.json'))
   // Until the first successful read this map contains only unsaved notices.
@@ -108,14 +119,42 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => Fi
   })
   ipcMain.handle('cancelDeviceFiles', (event, id: unknown) => {
     authorize(event)
-    if (typeof id === 'string') cancel(requests.get(id))
+    const request = typeof id === 'string' ? requests.get(id) : undefined
+    if (!request?.mirror) cancel(request)
   })
   ipcMain.handle('confirmDeviceFileBatch', (event, id: unknown) => {
     authorize(event)
-    if (typeof id === 'string') requests.get(id)?.confirm?.()
+    const request = typeof id === 'string' ? requests.get(id) : undefined
+    if (!request?.mirror) request?.confirm?.()
   })
-  ipcMain.handle('runDeviceFiles', async (event, key: unknown, input: unknown, id: unknown, generation: unknown, dropped?: unknown): Promise<DeviceFileResult> => {
+  ipcMain.handle('runDeviceFiles', (event, key: unknown, input: unknown, id: unknown, generation: unknown, dropped?: unknown) => {
     authorize(event)
+    return start(event, key, input, id, generation, dropped)
+  })
+  function ownedMedia(event: IpcMainInvokeEvent, id: unknown) {
+    const request = typeof id === 'string' ? requests.get(id) : undefined
+    if (request?.mirror && request.mirror.frame === event.senderFrame && event.senderFrame === event.sender.mainFrame)
+      return request
+  }
+  ipcMain.handle('cancelMirrorMedia', (event, id: unknown) => cancel(ownedMedia(event, id)))
+  ipcMain.handle('confirmMirrorMedia', (event, id: unknown) => ownedMedia(event, id)?.confirm?.())
+  ipcMain.handle('runMirrorMedia', (event, id: unknown, files: unknown): DeviceFileResult | Promise<DeviceFileResult> => {
+    const { sender, senderFrame } = event
+    if (!senderFrame || sender === contents || senderFrame !== sender.mainFrame ||
+        !Array.isArray(files) || !files.length || !files.every(file => typeof file === 'string' &&
+          isAbsolute(file) && isMirrorMedia(basename(file)))) return { status: 'error', error: 'invalid' }
+    let source: MirrorMediaSource | undefined
+    try { source = mediaSource?.(event) } catch { /* Retired or unsupported mirror. */ }
+    const platform = source?.target.platform
+    if (!source || (platform !== 'android' && platform !== 'harmony') || !Number.isSafeInteger(source.generation) ||
+        source.generation < 1 || senderFrame.url !== url + '?page=' + (platform === 'android' ? 'native-mirror' : 'screencast') ||
+        !source.current()) return { status: 'error', error: 'unavailable' }
+    return start(event, source.target.key, { op: 'batchUpload', path: mirrorMediaDirectory(platform) },
+      id, source.generation, files, source)
+  })
+
+  async function start(event: IpcMainInvokeEvent, key: unknown, input: unknown, id: unknown,
+    generation: unknown, dropped: unknown, source?: MirrorMediaSource): Promise<DeviceFileResult> {
     if (typeof key !== 'string' || typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id) || requests.has(id) || visibleRecoveries().has(id)) {
       return { status: 'error', error: 'invalid' }
     }
@@ -125,15 +164,24 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => Fi
     const platform = target?.platform
     if (disposed || !target || (platform !== 'android' && platform !== 'harmony') ||
         (platform === 'harmony' && generation !== target.connectionGeneration) ||
+        (source && (target.key !== key || target.ambiguousIdentity || target.platform !== source.target.platform ||
+          target.connectionId !== source.target.connectionId || target.androidAttachment !== source.target.androidAttachment)) ||
         (target.state && target.state !== 'ready')) return { status: 'error', error: 'unavailable' }
     if (activeDevices.has(key) || requests.size >= 16) return { status: 'error', error: 'busy' }
+    const { sender, senderFrame: frame } = event
+    if (!frame) return { status: 'error', error: 'unavailable' }
+    const documentUrl = frame.url
+    let retired = false
+    const currentDocument = () => !retired && !sender.isDestroyed() && frame === sender.mainFrame && frame.url === documentUrl
+    // Preserve the same numbered heading users see on identically named panes.
+    const selectedTarget = { ...target, name: source?.target.mirrorHeading.name || target.name }
     activeDevices.add(key)
     const request: ActiveRequest = {
       controller: new AbortController(),
-      work: Promise.resolve().then(() => run({ ...target }, input, generation, request, dropped, (channel, update) => {
+      mirror: source && { frame, current: () => currentDocument() && source.current() },
+      work: Promise.resolve().then(() => run(selectedTarget, input, generation, request, dropped, (channel, update) => {
         try {
-          const frame = event.senderFrame
-          if (!contents.isDestroyed() && frame && frame === contents.mainFrame && frame.url === url) {
+          if (currentDocument()) {
             frame.send(channel, id, update)
             return
           }
@@ -142,13 +190,32 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => Fi
       })),
     }
     requests.set(id, request)
+    const retire = () => { retired = true; cancel(request) }
+    const navigate = (details: { isMainFrame: boolean; isSameDocument: boolean }) => {
+      if (details.isMainFrame && !details.isSameDocument) retire()
+    }
+    if (source) {
+      source.guiSignal?.addEventListener('abort', retire, { once: true })
+      sender.on('did-start-navigation', navigate)
+      sender.on('render-process-gone', retire)
+      sender.on('destroyed', retire)
+    }
     try {
       const result = await request.work
       if (result.status === 'error') recover(target, id, result)
       return result
     }
-    finally { requests.delete(id); activeDevices.delete(key) }
-  })
+    finally {
+      if (source) {
+        source.guiSignal?.removeEventListener('abort', retire)
+        sender.off('did-start-navigation', navigate)
+        sender.off('render-process-gone', retire)
+        sender.off('destroyed', retire)
+      }
+      requests.delete(id)
+      activeDevices.delete(key)
+    }
+  }
 
   function pickLocalFiles(request: Extract<DeviceFileRequest, { op: 'upload' | 'download' }> | BatchRequest, session: AbortSignal) {
     return waitForAndroidOperation(session, async () => {
@@ -202,12 +269,16 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => Fi
       }
       return await withDeviceFileConnection<DeviceFileResult>(route, cancelled, async connection => {
         connectionSignal = connection.signal
+        if (active.mirror && target.platform === 'android' && connection.generation !== generation)
+          throw new DeviceFileFailure('unavailable')
         const session = AbortSignal.any([cancelled, connection.signal])
         session.throwIfAborted()
         const current = () => {
           const live = find(target.key)
           return !!live && live.connectionGeneration === target.connectionGeneration &&
             live.connectionId === target.connectionId && deviceFilePlatform(live.platform) === target.platform &&
+            (!active.mirror || (!live.ambiguousIdentity && active.mirror.current() &&
+              (live.platform !== 'android' || live.androidAttachment === target.androidAttachment))) &&
             (!live.state || live.state === 'ready')
         }
         if (request.op === 'batchUpload' || request.op === 'batchDownload') {
@@ -216,10 +287,13 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => Fi
           if (!paths?.length) return { status: 'cancelled' }
           if (!current()) throw new DeviceFileFailure('unavailable')
           return runDeviceFileBatch(request, paths, {
-            target, connection, signal: session, current, stopping: () => !!active.stopping,
+            target, connection, signal: session, current, stopping: () => !!active.stopping, media: !!active.mirror,
             async confirm(batch) {
               const ready = Promise.withResolvers<void>()
-              active.confirm = ready.resolve
+              active.confirm = () => {
+                if (active.mirror && !current()) ready.reject(new DeviceFileFailure('unavailable'))
+                else ready.resolve()
+              }
               try {
                 notify(deviceFileBatchEvent, { stage: 'confirm', batch })
                 await waitForAndroidOperation(session, () => ready.promise)
