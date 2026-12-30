@@ -218,6 +218,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
 
+[环境套件](../../../../docs/scrcpy-plus/automation/workflows.md#环境套件与视觉基准)从本机环境的 `suiteId` 打开。主进程 `environmentSuites.ts` 用 `environment-suite` 匹配生效脚本的基准，用 `environment-review` 核实并保存本机引用，`environment-review-cancel` 按令牌撤销。每次 `run.suite.review` 按预览顺序核实环境、设备、脚本、基准版本及 `suiteAppVersions.ts` 读取的安装版本。`workflowRunner.ts` 仅为指定设备与步骤采集。`EnvironmentSuiteView.tsx` 与 `suiteComparison.ts` 负责选择、比对和结果来源。
+
 [测试套件](../../../../docs/scrcpy-plus/automation/workflows.md#将脚本编排为测试套件)用 `phoneWorkflow` 的 `suite-list`、`suite-save` 管理本机有序版本引用。`WorkflowSuiteEditor.tsx` 维护脚本顺序，`WorkflowSuiteDialog.tsx` 复核本轮目标、脚本和变量，`runWorkflowSuite.ts` 逐项调用 `run` 并用 `cancel.suiteToken` 定向取消。`main/automation/workflowSuites.ts` 在服务准备前后核对套件和脚本版本，单次历史与会话清理沿用桌面执行器。
 
 [本机数据集](../../../../docs/scrcpy-plus/automation/workflows.md#关联组合与数据集)由 `common/automation/projectDataset.ts` 校验，`projectEnvironments.ts` 通过现有环境 IPC 一次写入普通数据、敏感列名和本机引用。没有数据集时仍兼容旧数组。`useWorkflowGroup.ts` 按连接代次和原成员顺序生成预览，`WorkflowVariables.tsx` 只为相同连接填入普通值，本轮输入走既有变量预检。

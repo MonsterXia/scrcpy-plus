@@ -9,6 +9,7 @@ import { variableNames, type Workflow } from 'common/automation/workflow'
 import { linkMirrorGroup, readGroups, type MirrorGroup } from 'common/mirrorGroup'
 import { parseDataset, datasetMatches, type ProjectDataset } from 'common/automation/projectDataset'
 import { EnvironmentDataset } from './EnvironmentDataset'
+import type { WorkflowSuite } from 'common/automation/workflowSuite'
 import type { useWorkflowGroup } from './useWorkflowGroup'
 import type { DatasetAssignment } from './WorkflowVariables'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
@@ -43,6 +44,7 @@ function resources(script: Workflow) {
 
 export const WorkflowEnvironments = observer(function WorkflowEnvironments({ source, current, active, group, name, apply, close }: Props) {
   const [profiles, setProfiles] = useState<ProjectEnvironment[]>([])
+  const [suites, setSuites] = useState<WorkflowSuite[]>([])
   const [choice, setChoice] = useState(active?.id ?? 'new')
   const [pending, setPending] = useState(true)
   const [error, setError] = useState<'invalid' | 'save' | 'load' | 'resource' | 'conflict' | 'data' | 'group'>()
@@ -62,9 +64,11 @@ export const WorkflowEnvironments = observer(function WorkflowEnvironments({ sou
   const aliases = Object.keys(source.project!.apps)
   useEffect(() => {
     let live = true
-    void Promise.all([main.phoneWorkflow({ command: 'environment-list' }), main.getMainStore('mirrorGroups')])
-      .then(([{ environments, datasets }, raw]) => {
+    void Promise.all([main.phoneWorkflow({ command: 'environment-list' }), main.getMainStore('mirrorGroups'),
+      main.phoneWorkflow({ command: 'suite-list' })])
+      .then(([{ environments, datasets }, raw, catalog]) => {
       if (!live) return
+      setSuites(catalog.suites ?? [])
       setGroups(readGroups(raw))
       setDatasets(datasets ?? [])
       if (!environments || (active && !environments.some(item => item.id === active.id))) setError('load')
@@ -97,6 +101,7 @@ export const WorkflowEnvironments = observer(function WorkflowEnvironments({ sou
     try {
       profile = parseEnvironment({
         id: previous?.id ?? crypto.randomUUID(), name: form.get('name'), apps,
+        ...(form.get('suite') && { suiteId: form.get('suite') }),
         ...(linked && { groupId: linked.id ?? crypto.randomUUID() }),
         ...(selected && { datasetId: selected.id }),
       })
@@ -203,6 +208,14 @@ export const WorkflowEnvironments = observer(function WorkflowEnvironments({ sou
                 </div>
               </section>
             ))}
+            <label>{t('suiteDefault')}
+              <select name="suite" data-flow="environment-suite" defaultValue={previous?.suiteId ?? ''}>
+                <option value="">{t('suiteNone')}</option>
+                {previous?.suiteId && !suites.some(s => s.id === previous.suiteId) &&
+                  <option value={previous.suiteId} disabled>{t('suiteMissing')}</option>}
+                {suites.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </label>
             <label>{t('groupTitle')}
               <select data-flow="environment-group" value={groupIndex ?? ''}
                 onChange={event => setChosen(event.currentTarget.value === '' ? null : Number(event.currentTarget.value))}>
@@ -222,6 +235,7 @@ export const WorkflowEnvironments = observer(function WorkflowEnvironments({ sou
       </div>
       {preview && <div className={Style.environment} data-flow="environment-diff">
         <strong>{active?.name ?? t('environmentBase')} → {preview.profile?.name ?? t('environmentBase')}</strong>
+        <p>{t('suiteDefault')} · {suites.find(s => s.id === preview.profile?.suiteId)?.name ?? t('suiteNone')}</p>
         {aliases.map(alias => <section key={alias}>
           <strong>{alias}</strong>
           {phonePlatforms.map(platform => {

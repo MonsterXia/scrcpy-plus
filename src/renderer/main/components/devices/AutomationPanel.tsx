@@ -497,6 +497,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               {t('environmentTitle')} · <span data-flow="active-environment">{selection?.profile.name ?? t('environmentBase')}</span>
             </button>
           )}
+          {selection?.profile.suiteId && <button type="button" data-action="flow-environment-suite" aria-haspopup="dialog"
+            disabled={busy || editing || !devices.length} onClick={() => showSuites(true)}>{t('suiteDefault')}</button>}
           {!!script.project && !!Object.keys(script.project.apps).length && (
             <button type="button" data-action="flow-deploy" aria-haspopup="dialog"
               disabled={busy || editing || !devices.length}
@@ -631,6 +633,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       )}
       {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
       {suites && <WorkflowSuiteDialog active={active} targets={targets} devices={devices} name={name}
+        environment={selection?.profile} preset={selection?.preset}
         groupConnections={group.connections} parallelism={parallelism} requireAssertions={requireAssertions}
         close={() => showSuites(false)} setRunning={value => {
           if (value) {

@@ -16,4 +16,6 @@ export interface SuiteRun {
   id: string
   item: SuiteItem
   token?: string
+  review?: string
+  acknowledge?: true
 }
