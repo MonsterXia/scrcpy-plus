@@ -749,6 +749,7 @@ test('the last ADB close failure cannot replace a file recovery or a completed c
   const failures = []
   let opens = 0, closes = 0, released = false
   const android = bundle('src/main/lib/devices/android.ts', {
+    './androidSelection': {},
     '@yume-chan/adb': { Adb: class {} }, '@yume-chan/adb-daemon-webusb': {}, '@yume-chan/adb-scrcpy': {},
     '@yume-chan/stream-extra': {}, 'share/main/lib/util': {}, './androidOverview': {},
     './androidServer': { async connectLocalAdb() {

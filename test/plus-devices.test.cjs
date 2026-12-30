@@ -87,6 +87,7 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
   }))
   const clients = [], authentications = []
   const api = load('src/main/lib/devices/android.ts', {
+    './androidSelection': {},
     './media': media,
     './androidTarget': load('src/main/lib/devices/androidTarget.ts'),
     'common/androidQuality': load('src/common/androidQuality.ts'),
@@ -107,6 +108,7 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
         async pushServer(_adb, stream) { const reader = stream.getReader(); assert.equal((await reader.read()).value.toString(), 'source-built-server-fixture') },
         async start(adb, _path, options) {
           assert.equal(options.value.videoCodec, 'h264'); assert.equal(options.value.audio, false)
+          assert.equal(options.value.clipboardAutosync, false)
           // Simulate a live wireless video channel separately from ADB and control.
           const videoEnd = adb.transport.wireless ? Promise.withResolvers() : undefined
           const client = { serial: adb.serial, options: options.value, calls: [], closed: false, videoEnd,
@@ -200,6 +202,7 @@ function attachmentFixture(t, withUsb = false) {
   const local = { serial: 'a', transportId: 73n, state: 'device', model: 'Phone', brand: 'Brand' }
   const state = { local: [local], user: '12' }
   const f = androidFixture(directory(t), undefined, undefined, { console: { ...console, warn() {} } }, {
+    './androidSelection': { readAndroidSelection: (...args) => state.selection(...args) },
     './androidServer': {
       async discoverLocalAdb(_connector, readBrands) {
         if (state.failed) throw Error('interrupted')
@@ -243,6 +246,54 @@ function attachmentFixture(t, withUsb = false) {
   const scan = async () => (await f.discoverAndroid())[0]
   const start = target => apps.androidStartBundle(target, 'org.example', 'org.example/.Main', undefined, '12')
   return { ...f, local, state, scan, start, commands, opens }
+}
+
+for (const change of ['none', 'user', 'attachment', 'stop']) {
+  test('reverse copy stays on its painted USB lease during ' + change, async t => {
+    const f = attachmentFixture(t)
+    const target = await f.scan()
+    const mirror = new f.AndroidMirror(target)
+    const lease = await f.acquireAndroidAdb(target)
+    t.after(() => Promise.all([mirror.close(), lease.release()]))
+    const commands = []
+    lease.adb.subprocess = { noneProtocol: { async spawn(command) {
+      commands.push(command)
+      return packageUserOutput(command, f.state.user)
+    } } }
+    assert.equal(mirror.canReadSelection, false)
+    const display = await startPainted(mirror)
+    assert.equal(mirror.canReadSelection, true)
+    const entered = Promise.withResolvers(), finish = Promise.withResolvers()
+    f.state.selection = async (adb, signal, verify) => {
+      assert.equal(adb, lease.adb)
+      await verify()
+      entered.resolve(signal)
+      return finish.promise
+    }
+    const request = mirror.readSelection(new AbortController().signal)
+    const signal = await entered.promise
+    assert.equal((await mirror.readSelection(new AbortController().signal)).status, 'unavailable')
+    if (change === 'user') f.state.user = '13'
+    if (change === 'attachment') f.state.local = [{ ...f.local, transportId: 741n }]
+    if (change === 'stop') {
+      const closing = mirror.close()
+      assert.equal(signal.aborted, true)
+      finish.resolve({ status: 'text', value: 'discarded' })
+      await assert.rejects(request)
+      await closing
+      return
+    }
+    finish.resolve({ status: 'text', value: 'from phone' })
+    if (change === 'none') assert.equal((await request).value, 'from phone')
+    else await assert.rejects(request, change === 'user' ? f.AndroidUserChanged : f.AndroidConnectionChanged)
+    assert.ok(commands.length > 0 && commands.every(item => item === 'am get-current-user'))
+    assert.deepEqual(f.clients[0].calls, [])
+    if (change === 'none') {
+      await mirror.input({ type: 'text', text: '粘贴\n第二行' }, display)
+      const [call] = f.clients[0].calls
+      assert.deepEqual({ ...call }, { sequence: 0n, paste: true, content: '粘贴\n第二行' })
+    }
+  })
 }
 
 test('a Logcat lease opened by key cannot follow a replacement ADB transport with the same serial', async t => {
