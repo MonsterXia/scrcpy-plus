@@ -18,6 +18,7 @@ import CompareScreens from './CompareScreens'
 import ComparisonDemo from './ComparisonDemo'
 import PackageAnalysis from '../packages/PackageAnalysis'
 import MergedVideoDialog from './MergedVideoDialog'
+import VirtualCameraDialog from './VirtualCameraDialog'
 import { TapGroupDialog } from './TapGroupDialog'
 
 type StartFailure = 'blocked' | 'failed'
@@ -56,6 +57,7 @@ function deviceStatus(device: ITarget) {
 export default observer(function Devices({ primary }: { primary?: { key: string } }) {
   const [sync, setSync] = useState<{ key: string }>()
   const [video, setVideo] = useState(false)
+  const [camera, setCamera] = useState(false)
   const [demo, setDemo] = useState(false)
   const [analysis, setAnalysis] = useState(false)
   useEffect(() => { if (primary) setSync(previous => previous || primary) }, [primary])
@@ -123,7 +125,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     setSelected(previous => previous.filter(key => keys.includes(key)))
   }, [selectionScope])
   useEffect(() => {
-    if (!activePanel) { setSync(undefined); setDemo(false); setAnalysis(false); return }
+    if (!activePanel) { setSync(undefined); setDemo(false); setAnalysis(false); setCamera(false); return }
     let cancelled = false, timer: ReturnType<typeof setTimeout>
     const poll = async () => {
       if (!operation.current) {
@@ -248,6 +250,10 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     {store.targetsError && <p className={Style.notice} role="alert">{t('targetRefreshFailed')}</p>}
     {error && <p className={Style.notice} role="alert">{errorMessages[error]}</p>}
     {video && <MergedVideoDialog sessions={sessions} close={() => setVideo(false)} />}
+    {activePanel && camera && <VirtualCameraDialog close={() => setCamera(false)}
+      sources={sessions.filter(s => s.state === 'running' && !s.cleanupOnly).map(s => ({
+        id: s.id, key: s.deviceKey, name: (labels.get(s.deviceKey)?.detail || s.name) + ' · ' + platformName(s.platform),
+      }))} />}
     {activePanel && demo && <ComparisonDemo close={() => setDemo(false)} />}
     {activePanel && analysis && <PackageAnalysis close={() => setAnalysis(false)} />}
     {activePanel && sync && layout === 'merged' && <TapGroupDialog sessions={sessions}
@@ -317,6 +323,8 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
         <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{sessionRows.length}</span></h2>
         <div className={Style.layoutControls}><span>{sessionRows.length !== sessions.length
           ? t('plusLayoutWithoutWireless') : t('plusLayoutScope', { count: layoutCount })}</span>
+          {window.navigator.platform.startsWith('Win') && <button type="button" data-action="virtual-camera"
+            disabled={!!busy} onClick={() => setCamera(true)}>{t('virtualCameraTitle')}</button>}
           {layout === 'merged' && <button type="button" data-action="merged-video" disabled={!!busy || runningInLayout < 2}
             onClick={() => setVideo(true)}>{t('mergedVideoTitle')}</button>}
           {layout === 'merged' && <button type="button" data-action="sync-tap" disabled={!!busy || runningInLayout < 2}

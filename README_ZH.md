@@ -68,6 +68,7 @@ Scrcpy Harmony 是面向鸿蒙设备的 HDC 图形化桌面工具，集成投屏
 | 应用管理 | 安装、卸载应用，查看应用信息，清理缓存或数据 |
 | 进程与日志 | 查看进程、浏览和筛选 HiLog 日志、导出日志文件 |
 | 调试工具 | 交互终端、[布局查看与遮挡检查](docs/scrcpy-plus/integration.md#检查布局)、端口转发与 WebView 调试 |
+| 可选[虚拟摄像头](docs/scrcpy-plus/virtual-camera.md) | Windows 11 x64 需另行部署组件。每次单选一台投屏并同意共享，含裁剪隐藏的区域。会议软件兼容性待验。 |
 
 ### 下载安装
 

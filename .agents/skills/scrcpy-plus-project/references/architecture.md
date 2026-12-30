@@ -466,6 +466,8 @@ Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`And
 
 [合并分栏录制](../../../../docs/scrcpy-plus/merged-video.md)由主窗口的 `MergedVideoDialog` 发起。主进程在 `mcpDesktop.ts` 校验 `mergedVideo` 的主文档，通过 `pinMergedTile` 和 `controller.videoColumn` 固定所选视图及连接。各视图响应帧桥的 `video` 请求，只发送定尺寸画布像素。主窗口合成并编码 VP8，主进程封装并提交 WebM。入选分栏可通过 `stopMergedVideo` 请求停止。
 
+[虚拟摄像头](../../../../docs/scrcpy-plus/virtual-camera.md)由主窗口 `VirtualCameraDialog` 发起。主文档的 `virtualCamera` 请求经 `mcpDesktop.ts` 绑定独立或合并投屏的 `videoColumn(key, id, 'camera')`。所选分栏只接收 `virtualCameraActive` 和帧请求，可用 `stopVirtualCamera` 停止。主进程 `automation/virtualCamera.ts` 控制连接、状态和背压，`lib/cameraProcess.ts` 管理固定助手和清帧回执。Windows 可选组件在 `native/virtual-camera/windows` 独立构建，不随桌面打包。
+
 合并投屏由 `main/window/mergedMirrors.ts` 把各独立窗口原有的 `mirrorView` 移入同一个 BrowserWindow，并按设备比例与 44 个逻辑像素的可见标题高度设置 bounds。macOS 将各视图顶边向上移 28 个逻辑像素，文档内部等量下移标题和按钮，AppKit 的标题栏命中区域落在可见内容外；HTML 全屏时视图填满宿主。独立与合并始终使用同一个 WebContents 绑定会话、解码、工具栏和输入队列。新建镜像时由 `main/window/mirrorTitle.ts` 根据设备名、型号和系统分配唯一标题，独立窗口使用 `MirrorTarget.mirrorTitle`，合并分栏使用 `MirrorSource.heading` 的设备名和型号／系统两行，主进程将标题高度一并发给视图。拆分时将视图挂回各自窗口并恢复标题与尺寸，批量显示后仅激活一个窗口。独立窗口的焦点通知只同步界面状态，避免再次激活镜像文档而争抢焦点。原生菜单回调发回打开菜单的文档，菜单坐标包含设备视图在宿主窗口内的偏移。
 
 `mergedMirrorLabel` 同步栏号、数量、排列与布局版本。`renderer/lib/mergedPanes.ts` 在栏头捕获拖动和键盘操作，通过 `mergedPane` 提交位移或落点。主进程用活动视图主文档定位原栏，拒绝过期版本，在当前宿主内移动原视图。手动顺序随拆分清空，排序不会重新申请输入权限、改变同步组或重排已选的录制列。

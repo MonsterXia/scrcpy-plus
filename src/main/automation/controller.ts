@@ -241,7 +241,7 @@ export class AutomationController {
       },
     }
   }
-  videoColumn(key: string, mirrorId: string) {
+  videoColumn(key: string, mirrorId: string, method: 'video' | 'camera' = 'video') {
     const id = this.sessions.forDevice(key)
     if (!id || this.sessions.get(id).state !== 'running') return
     const source = this.sources.get(id)
@@ -257,8 +257,8 @@ export class AutomationController {
       read: async (signal: AbortSignal) => {
         if (!current() || this.sessions.get(id).state !== 'running') return null
         const presentation = this.presentations.get(id)
-        const { metadata, rgba } = await this.bridge.request(contents, 'video', {
-          clientId: 'desktop-merged-video', deadline: Date.now() + 500, signal,
+        const { metadata, rgba } = await this.bridge.request(contents, method, {
+          clientId: method === 'camera' ? 'desktop-camera' : 'desktop-merged-video', deadline: Date.now() + 500, signal,
         })
         return current() && presentation === this.presentations.get(id) && currentDisplay(source, metadata) ? rgba! : null
       },

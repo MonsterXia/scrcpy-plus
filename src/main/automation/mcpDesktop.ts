@@ -28,6 +28,8 @@ import type { AutomationController } from './controller'
 import type { TapGroup } from './tapGroup'
 import { getMergedMirrorWindow, mergedDeviceKey, mergedTapChoices, pinMergedTile } from '../window/mergedMirrors'
 import { MergedVideo } from './mergedVideo'
+import { VirtualCamera } from './virtualCamera'
+import { cameraAvailability, openCamera } from '../lib/cameraProcess'
 import { t } from 'common/util'
 import type { RecordingSource } from './recordingLayout'
 import type { PageReaderFactory } from './workflowPages'
@@ -173,6 +175,40 @@ export function initMcpDesktop(
   })
   const comparison = new MirrorComparison(controller)
   const workspace = BrowserWindow.fromWebContents(contents)
+  let sharing: WebContents | undefined
+  const camera = new VirtualCamera({
+    availability: cameraAvailability,
+    open: openCamera,
+    pin({ key, id }) {
+      if (!workspace?.isVisible() || workspace.isMinimized()) return
+      const column = controller.videoColumn(key, id, 'camera')
+      if (!column) return
+      const sender = column.contents
+      return {
+        current: () => !workspace.isDestroyed() && workspace.isVisible() && !workspace.isMinimized() &&
+          !contents.isDestroyed() && contents.mainFrame.url === url && column.current(),
+        read: column.read,
+        indicate(active) {
+          sharing = active ? sender : undefined
+          if (!sender.isDestroyed()) sender.send('virtualCameraActive', active)
+        },
+      }
+    },
+    publish(status) {
+      if (!contents.isDestroyed() && contents.mainFrame.url === url) contents.send('virtualCameraStatus', status)
+    },
+  })
+  ipcMain.handle('virtualCamera', (event, request) => {
+    owner(event)
+    return camera.handle(request)
+  })
+  ipcMain.handle('stopVirtualCamera', event => {
+    if (event.sender === sharing && event.senderFrame === event.sender.mainFrame) return camera.stop()
+  })
+  const stopCamera = () => { void camera.stop() }
+  workspace?.on('hide', stopCamera)
+  workspace?.on('minimize', stopCamera)
+  workspace?.on('unresponsive', stopCamera)
   const recordingTiles = new Set<WebContents>()
   const video = new MergedVideo({
     async choose() {
@@ -246,6 +282,7 @@ export function initMcpDesktop(
     return taps.handle(value)
   })
   const reset = () => {
+    stopCamera()
     stopTaps()
     void video.reset().catch(() => {})
     comparison.reset()
@@ -294,5 +331,5 @@ export function initMcpDesktop(
       testing = false
     }
   })
-  return () => video.reset()
+  return async () => { await Promise.all([video.reset(), camera.stop()]) }
 }

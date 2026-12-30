@@ -96,6 +96,7 @@ for (const [page, expectedModule, title] of windowCases) {
     const classes = document.body.classList
     let picks = 0
     let stops = 0
+    let cameraStops = 0
     const events = new Map()
     const titles = []
     let finishLanguage
@@ -105,6 +106,7 @@ for (const [page, expectedModule, title] of windowCases) {
       PRODUCT_NAME: 'Scrcpy Plus',
       document, main: {
         chooseTapPrimary() { picks++ }, stopMergedVideo() { stops++ },
+        stopVirtualCamera() { cameraStops++ },
         on(name, listener) { events.set(name, listener) },
       },
       preload: { setTitle: value => titles.push(value) },
@@ -148,6 +150,15 @@ for (const [page, expectedModule, title] of windowCases) {
       assert.equal(stops, 1)
       events.get('mergedVideoActive')(false)
       assert.equal(stop.hidden, true)
+      const camera = document.getElementById('virtual-camera-stop')
+      assert.equal(camera.hidden, true)
+      events.get('virtualCameraActive')(true)
+      assert.equal(camera.hidden, false)
+      assert.equal(camera.textContent, 'zh-CN/cameraSharingStop')
+      camera.click()
+      assert.equal(cameraStops, 1)
+      events.get('virtualCameraActive')(false)
+      assert.equal(camera.hidden, true)
     } else {
       assert.equal(button, null)
       assert.equal(document.getElementById('merged-video-stop'), null)
