@@ -1075,13 +1075,16 @@ class NativeMirrors {
           session.info.temporaryAndroid || !(backend instanceof AndroidMirror)) return 'unsupported'
       const frame = contents.mainFrame
       const host = window.mirrorHost ?? window
-      const tile = window.focusMirrorTile ? pinMergedTile(session.info.deviceKey, 'selection') : undefined
-      if (window.focusMirrorTile && !tile) return 'unavailable'
+      // A single borderless mirror also has a focusMirrorTile callback. Its
+      // host belongs to the original window, not a shared arrangement.
+      const merged = window.mirrorHost !== window.presentation
+      const tile = merged ? pinMergedTile(session.info.deviceKey, 'selection') : undefined
+      if (merged && !tile) return 'unavailable'
       const current = () => this.sessions.get(session.info.id) === session && session.ready && inUse(session) &&
         (session.automation?.hasGui() ?? session.gui) && session.info.state === 'running' && !session.androidWait &&
         session.backend === backend && backend.canReadSelection && session.target === target &&
         !contents.isDestroyed() && contents.mainFrame === frame && contents.isFocused() &&
-        (window.mirrorHost ?? window) === host && (tile ? tile() : !window.focusMirrorTile)
+        (window.mirrorHost ?? window) === host && (tile ? tile() : window.mirrorHost === window.presentation)
       return (session.selection ??= new SelectionCopy()).copy(host, current, signal => backend.readSelection(signal), clipboard)
     })
     ipcMain.handle('nativeMirrorInput', (event, input: NativeMirrorInput | { type: 'cancelPaste' }) => {

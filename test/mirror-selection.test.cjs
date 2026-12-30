@@ -68,6 +68,27 @@ test('same-name panes have separate one-shot selection ownership and only return
   assert.ok(!JSON.stringify([f.nativeMirrors.list(), a.frames, b.frames, f.notifications]).includes('小程序'))
 })
 
+test('a standalone borderless presentation is usable but a missing merged tile remains unavailable', async t => {
+  const f = await mirror(t, { pinMergedTile: () => undefined })
+  const [win] = f.windows
+  assert.equal(await f.call(win), 'copied')
+  win.focusMirrorTile = async () => {}
+  win.mirrorHost = win.presentation = host()
+  assert.equal(await f.call(win), 'copied')
+  const entered = Promise.withResolvers(), result = Promise.withResolvers()
+  f.backends[0].readSelection = () => { entered.resolve(); return result.promise }
+  const request = f.call(win)
+  await entered.promise
+  win.presentation = win.mirrorHost = undefined
+  win.focusMirrorTile = undefined
+  result.resolve(text('stale'))
+  assert.equal(await request, 'cancelled')
+  win.mirrorHost = host()
+  win.focusMirrorTile = async () => {}
+  assert.equal(await f.call(win), 'unavailable')
+  assert.deepEqual(f.writes, [selected, selected])
+})
+
 for (const change of ['cancel', 'blur', 'host blur', 'hide', 'minimize', 'tile', 'document', 'host', 'disconnect', 'quality', 'stop', 'authorization']) {
   test('pending selection cannot survive ' + change, async t => {
     let same = true

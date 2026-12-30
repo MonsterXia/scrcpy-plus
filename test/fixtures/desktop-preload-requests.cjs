@@ -62,7 +62,6 @@ const args = {
   beginMirrorApkBatch: [], installMirrorApk: ['batch-1', '/tmp/sample.apk'], endMirrorApkBatch: ['batch-1'],
   beginAndroidInstall: ['android:fixture'], endAndroidInstall: [1], nativeMirrorVideo: [false, 'decode-error'],
   nativeMirrorInput: [{ type: 'touch', action: 'down', x: 4, y: 9 }], nativeMirrorAck: [3],
-  nativeMirrorSelection: ['copy'],
   nativeMirrorFit: [320, 640, 12, 8], showScreencast: [key], closeScreencast: [],
   fitScreencast: [500, 640, 32], mirrorPin: [42], getScreencastTarget: [], reportScreencastState: [1, 'starting'],
   mirrorOpacity: [{ windowId: 42, percent: 75 }],

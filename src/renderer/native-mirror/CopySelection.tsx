@@ -23,13 +23,13 @@ export default function CopySelection({ active, busy, setBusy }: {
   setBusy: (busy: boolean) => void
 }) {
   const [result, setResult] = useState<MirrorSelectionStatus>()
-  const pending = useRef<symbol | undefined>(undefined)
+  const pending = useRef<'copy' | 'cancelling' | undefined>(undefined)
 
   function cancel() {
-    if (!pending.current) return
-    pending.current = undefined
-    setBusy(false)
-    setResult('cancelled')
+    if (pending.current !== 'copy') return
+    // A clipboard write may have already reached the OS. Only the original
+    // request knows whether it was cancelled before dispatch.
+    pending.current = 'cancelling'
     void main.nativeMirrorSelection('cancel').catch(() => {})
   }
 
@@ -45,18 +45,17 @@ export default function CopySelection({ active, busy, setBusy }: {
   async function copy() {
     if (!active) return
     if (pending.current) { cancel(); return }
-    const id = pending.current = Symbol()
+    pending.current = 'copy'
     setBusy(true)
     setResult(undefined)
     const status = await main.nativeMirrorSelection('copy').catch(() => 'unavailable' as const)
-    if (pending.current !== id) return
     pending.current = undefined
     setResult(status)
     setBusy(false)
   }
 
   return <>
-    <button type="button" className={Style.resetQuality} data-copy-selection="" disabled={!active}
+    <button type="button" className={Style.resetQuality} data-copy-selection={busy ? 'cancel' : 'copy'} disabled={!active}
       title={t('mirrorSelectionHint')} onClick={event => { if (event.isTrusted) void copy() }}>
       {t(busy ? 'mirrorSelectionCancel' : 'mirrorSelectionCopy')}
     </button>
