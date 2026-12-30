@@ -69,8 +69,15 @@ module.exports = async function verifyMapping({ a, b, h, i, api, report, mouse, 
       await visible(tile, '[data-mapping-stage]')
       assert.ok(await tile.read(`document.body.innerText.includes('${app.name}')`))
       if (tile === a) {
+        // sendInputEvent queues the click. Don't change the selection or scroll its
+        // target away until the editor has committed the preceding pointer action.
+        const addKey = async () => {
+          await click(a, '[data-mapping-add]')
+          await until(() => a.read(`document.querySelector('[data-mapping-code]')?.value === 'KeyB'`), 'second mapping selected')
+        }
         await click(a, '[data-mapping-stage]', 33)
-        await click(a, '[data-mapping-add]')
+        await until(() => a.read(`document.querySelector('[data-mapping-axis="x"]')?.valueAsNumber > 52`), 'first target moved')
+        await addKey()
         await a.read(`(() => {
           const select = document.querySelector('[data-mapping-code]')
           select.value = 'KeyA'
@@ -81,7 +88,9 @@ module.exports = async function verifyMapping({ a, b, h, i, api, report, mouse, 
         await visible(a, '[data-shared-dialog] [role="alert"]')
         await capture(a, 'mapping-conflict')
         await click(a, '[data-mapping-remove]')
-        await click(a, '[data-mapping-add]')
+        await until(() => a.read(`!!document.querySelector('[data-mapping-remove]:disabled') &&
+          !!document.querySelector('[data-mapping-enable]:enabled')`), 'single valid mapping restored')
+        await addKey()
       }
       if (tile === i) assert.ok(await i.read(`document.body.innerText.includes(${JSON.stringify(labels.mirrorMappingIos)})`))
       await visible(tile, '[data-mapping-stage]')
