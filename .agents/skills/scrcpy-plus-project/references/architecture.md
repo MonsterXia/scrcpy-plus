@@ -64,6 +64,8 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 主窗口持有自身 BrowserWindow，设置广播与镜像布局 IPC 按进程注册。关闭时若存在鸿蒙投屏窗口或原生镜像会话，则隐藏主窗口；无会话时请求退出，应用已开始退出时放行关闭。投屏窗口按设备键登记实际文档。自动化可保留窗口；其余关闭路径在销毁前失效捕获 owner，直接销毁则在 `closed` 中补做清理。随后删除该设备的登记，按自动化所有权决定是否显示主窗。恢复位置与按首帧调整大小见 `src/main/window/screencastBounds.ts`。设备停止仍需异步确认，见 [捕获会话所有权](../../../../docs/maintenance/M2-3-capture-ownership.md)。
 
+主窗口的 `mirrorDisplays` 通过主文档校验后访问 `src/main/window/displayAssignments.ts`。窗口工厂登记独立或合并宿主，预览只返回窗口编号、标题、显示器和逻辑坐标。应用前重新核对该文档的一次性预览、成员、可用区域与保存状态。仅用主进程计算的坐标移动窗口。明确保存的分配按稳定设备身份或合并成员集合写入 `data/window.json`，不借用独立窗口的分配。
+
 ## IPC 边界
 
 [首页](../../../../docs/scrcpy-plus/home.md)在 `components/home`。本机最近设备与脚本引用存入 `main.json` 的 `homeRecents`。主窗口通过 `getHomeFavorites` 只投影既有应用收藏，`phoneWorkflow({ command: 'home-projects' })` 只返回脚本名称、文件夹 ID 和版本摘要。脚本库可用 `includeProjects: true` 取得随同次读取或保存返回的摘要。首页不请求完整脚本和绑定值。导航到应用沿用 `ApplicationJump`，导航到脚本沿用已挂载的 `Devices` 和 `AutomationPanel`。

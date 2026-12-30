@@ -17,6 +17,7 @@ import { deviceLabels, loadProfiles, originalName, type Profile } from './device
 import ProfileEditor from './ProfileEditor'
 import AutomationPanel from './AutomationPanel'
 import CompareScreens from './CompareScreens'
+import MirrorDisplays from './MirrorDisplays'
 import ComparisonDemo from './ComparisonDemo'
 import PackageAnalysis from '../packages/PackageAnalysis'
 import MergedVideoDialog from './MergedVideoDialog'
@@ -331,6 +332,7 @@ export default observer(function Devices({ primary, projectJump }: { primary?: {
           {layout === 'merged' && <button type="button" data-action="sync-tap" disabled={!!busy || runningInLayout < 2}
             onClick={() => setSync({ key: '' })}>{t('tapGroupTitle')}</button>}
           {activePanel && <CompareScreens sessions={sessions} disabled={!!busy} />}
+          {activePanel && <MirrorDisplays disabled={!!busy || !sessionRows.length} />}
           <div className={Style.segmented} role="group" aria-label={t('plusLayoutMode')}>
             {(['independent', 'merged'] as const).map(value => <button type="button" key={value} data-layout={value}
               aria-pressed={layout === value} disabled={!!busy || !layoutCount} onClick={() => void applyLayout(value)}>

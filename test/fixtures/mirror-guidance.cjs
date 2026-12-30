@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 const assert = require('node:assert/strict')
 
-module.exports = async function guidance({ app, page, act, capture }, phone) {
+module.exports = async function guidance({ app, page, act, capture, disk }, phone, locale) {
   const panel = page.locator('#panel-devices[aria-hidden="false"]')
   const row = panel.locator('[data-device-row]')
   const start = row.locator('[data-action="start-device"]')
@@ -11,8 +11,9 @@ module.exports = async function guidance({ app, page, act, capture }, phone) {
     await act(panel.locator('[data-action="refresh-devices"]'))
     await panel.locator('[data-action="refresh-devices"]:enabled').waitFor()
   }
-  for (const [locale, theme] of [['en-US', 'light'], ['zh-CN', 'dark']]) {
+  {
     const zh = locale === 'zh-CN'
+    const theme = zh ? 'dark' : 'light'
     await act(page.locator('aside [data-action="settings"]'))
     const settings = page.locator('#panel-settings[aria-hidden="false"]')
     await act(settings.getByRole('combobox', { name: /^(Language|语言)$/ }), 'selectOption', locale)
@@ -115,6 +116,7 @@ module.exports = async function guidance({ app, page, act, capture }, phone) {
     assert.equal(await count.innerText(), '0')
     assert.match(await panel.locator('[data-device-counts]').innerText(), /1.*1/)
     await capture(locale + '-running')
+    await require('./mirror-displays.cjs').drive({ page, app, act, capture, disk }, locale)
     await act(panel.locator('[data-action="stop"]'))
     await start.waitFor()
   }

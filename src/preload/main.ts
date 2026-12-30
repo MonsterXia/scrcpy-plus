@@ -28,6 +28,7 @@ import type { IpcGetMergedArrangement, IpcMergedPane } from 'common/mergedPane'
 import type { CancelScreenshotRecognition, RecognizeScreenshot } from 'common/screenshotOcr'
 import type { IpcRestoreGroup } from 'common/mirrorGroup'
 import type { IpcMirrorStartup } from 'common/mirrorStartup'
+import type { IpcMirrorDisplays } from 'common/mirrorDisplays'
 import type { IpcGetStore, IpcSetStore } from 'share/common/types'
 import shared from 'share/preload/main'
 import { invoke } from 'share/preload/util'
@@ -114,6 +115,7 @@ const named = bindNamed({
   stopMergedVideo: invoke<() => void>,
   restoreMirrorGroup: invoke<IpcRestoreGroup>,
   mirrorStartup: invoke<IpcMirrorStartup>,
+  mirrorDisplays: invoke<IpcMirrorDisplays>,
   compareMirror: invoke<CompareMirror>,
   getMirrorLayout: invoke<Desktop.IpcGetMirrorLayout>,
   getMergedArrangement: invoke<IpcGetMergedArrangement>,
