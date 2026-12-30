@@ -1,16 +1,25 @@
 # 无线 Android 投屏
 
-可以使用本机 ADB [已有的无线连接](https://github.com/MonsterXia/scrcpy-plus/issues/426)，也可以[连接已配对的手机](https://github.com/MonsterXia/scrcpy-plus/issues/633)。应用不扫描局域网，不解析服务名，不发起配对或断开，也不启动、停止或重启 ADB 服务。
+可以使用本机 ADB [已有的无线连接](https://github.com/MonsterXia/scrcpy-plus/issues/426)，也可以[连接已配对的手机](https://github.com/MonsterXia/scrcpy-plus/issues/633)或[使用配对码首次配对](https://github.com/MonsterXia/scrcpy-plus/issues/634)。应用不扫描局域网，不解析服务名，不断开已有连接，也不启动、停止或重启 ADB 服务。
 
 ## 使用
 
 1. 打开「多端投屏」。同一手机可同时有 USB 行和无线行。同型号设备按来源、端点和端口区分，不能凭名称判断身份。
-2. 如果还没有无线行，点「无线连接 Android」。在已与本机配对的手机上打开「无线调试」，分别输入页面上的 IP 地址和连接端口。配对弹窗中的端口只用于配对。核对预览和手机上的地址及端口后，点「确认并连接」。等待期间关闭弹窗不会撤销已发给 ADB 的请求。
+2. 如果还没有无线行，点「无线连接 Android」。首次使用可先按下文完成配对。在已与本机配对的手机上打开「无线调试」，分别输入页面上的 IP 地址和连接端口。配对弹窗中的端口只用于配对。核对预览和手机上的地址及端口后，点「确认并连接」。等待期间关闭弹窗不会撤销已发给 ADB 的请求。
 3. 连接成功后，应用会定位到对应的无线行或正在投屏的会话。核对无线行上的端点和就绪状态。只有唯一且已授权的连接可以「开始投屏」。离线、未授权或冲突时，请先在原有 ADB 环境中确认连接，再刷新。
 4. 从这一行打开独立窗口，使用画面触控、滚动、按键和文本输入。发送文本可能更改手机剪贴板。关闭窗口或在对应会话点「停止」只结束本次投屏，保留用户已有的 ADB 连接。
 5. 连接中断后，旧会话停止接收输入。若仍显示旧窗口，先关闭它。刷新并确认新的无线行后再启动。即使 USB 仍在线，也不会自动切换到 USB。
 
 无线设备不参与多选启动、设备档案、布局合并、对比、实验室、自动化或设备工具。窗口不支持 APK 拖放、录屏、声音转发、问题报告或画质切换。
+
+## 首次配对
+
+1. 在手机上开启「无线调试」，点「使用配对码配对设备」，保持手机的配对弹窗打开。在桌面「无线连接 Android」中点「使用配对码配对」。
+2. 输入手机弹窗中的 IP 地址、**配对端口**和本次 6 位配对码，核对预览后点「确认配对」。配对码只交给本机的 ADB 服务处理。Scrcpy Plus 提交后立即清空输入框，不把配对码写入设置、日志或历史记录。
+3. 配对成功后，桌面保留 IP 地址并清空端口。请返回手机「无线调试」主页面，核对 IP 并填写**连接端口**。不能复用刚刚的配对端点。点「确认并连接」，再从对应行手动启动投屏。
+4. 端口错误、配对码过期或失败时，重新打开手机配对弹窗，核对新的端口和配对码后重试。取消或超时只关闭本次请求，无法撤销 ADB 已完成的配对。先在手机上检查已配对设备，已配对时直接使用连接入口。
+
+配对关系由手机与本机 ADB 服务保存。[Android 的 ADB 实现](https://android.googlesource.com/platform/packages/modules/adb/%2B/refs/heads/android14-mainline-wifi-release/client/adb_wifi.cpp)在配对后可能自行连接。Scrcpy Plus 不修改外部服务的日志设置，避免在开启 ADB 命令跟踪时使用配对码。
 
 ## 连接失败时
 
@@ -21,6 +30,7 @@
 ## 如何绑定连接
 
 - [本机 ADB 客户端](../../src/main/lib/devices/androidServer.ts) 向 `127.0.0.1:5037` 上已有服务请求 `host:devices-l`。识别带端口的 IPv4、方括号 IPv6 和 `adb-…._adb-tls-connect._tcp` 连接实例。它们只作为服务返回的标识，不作为本应用的网络目的地址。无线行排除回环、[模拟器](android-emulator.md)、配对实例、带 USB 标记的网络行和无有效传输 ID 的行。重复端点或传输 ID 会阻止选择，包括被过滤的行与可见行发生的冲突。无线发现不发起品牌查询。
+- 主文档通过 `pairWirelessAndroid` 提交一次配对。主进程校验 IP、端口与六位数字，发出一次 `host:pair`，等待最多 20 秒。仅接受明确匹配本次端点的成功回复。只返回分类状态，忽略 ADB 可能回显的错误详情。`cancelWirelessAndroidPair` 仅允许同一文档取消同一请求。
 - [无线连接请求](../../src/main/lib/devices/androidWireless.ts) 只接受活动主文档的 `connectWirelessAndroid(address, port)`。主进程重新[校验并规范化地址和端口](../../src/common/androidEndpoint.ts)，通过本机服务发送一次 `host:connect`，10 秒超时只关闭该请求。已连接也须重新读取清单，逐一核对端点、状态和传输代次。弹窗从刷新后的列表定位唯一行，不按型号推测设备。
 - [Android 连接](../../src/main/lib/devices/android.ts) 将无线端点与 USB 序列号分开。首次就绪后分配临时代次，主窗口仅接收端点和不透明代次。启动时只读复查本机 ADB 清单，按唯一的 transport ID 建立投屏，复查授权状态和已有的型号、产品及设备描述。失去连续性就撤销旧租约，正在排队的输入也要在写入前再次检查。临时 JAR 清理不能转向替代连接。
 - [设备入口](../../src/main/lib/devices/index.ts) 只把 `temporaryAndroid` 作为主窗口清单的独立字段返回。普通选择和自动化发现继续使用 `targets`。仅活动主文档可调用 `openTemporaryAndroidMirror(key, attachment)`。[原生窗口](../../src/main/window/nativeMirror.ts) 用相同代次定位窗口，按会话 ID 单独停止。关闭自有流和套接字不发送 ADB 断开设备指令。
@@ -32,6 +42,7 @@ Windows，Node 22.22.2，Electron 45。验证期间未接入真实 ADB、手机�
 
 | 层次 | 输入与观察结果 |
 | --- | --- |
+| [配对](../../test/android-wireless-pair.test.cjs) | 模拟本机 ADB 的成功、错误、回显、超时前取消、过期文档和手动重试，核对配对未派发连接请求。 |
 | [连接](../../test/android-wireless-connect.test.cjs) | 随机回环端口模拟 ADB 的连接应答，核对唯一端点、授权、服务不可用、重试、传输变化和请求取消。 |
 | [协议](../../test/android-local-server.test.cjs) | 仓库随机回环夹具返回合成的 ADB 清单，验证端点格式、隐藏冲突、授权变化、按传输 ID 建连以及只关闭自有连接。 |
 | [传输](../../test/plus-devices.test.cjs) | 内存模拟同型号 USB 与两个无线端口并存、身份变化、断开、重选和单独停止。控制通道仍在线时单独结束视频流或注入视频错误，排队的文本、按键和触摸抬起均被拒绝。其余连接继续可用。 |
@@ -42,7 +53,7 @@ Windows，Node 22.22.2，Electron 45。验证期间未接入真实 ADB、手机�
 定向复查可在完成仓库本地依赖构建后运行以下命令。
 
 ```sh
-node --test --test-concurrency=1 test/android-local-server.test.cjs test/android-wireless-connect.test.cjs test/plus-devices.test.cjs test/android-wireless-mirror.test.cjs test/wireless-android-workspace.test.cjs test/plus-native-renderer.test.cjs
+node --test --test-concurrency=1 test/android-local-server.test.cjs test/android-wireless-connect.test.cjs test/android-wireless-pair.test.cjs test/plus-devices.test.cjs test/android-wireless-mirror.test.cjs test/wireless-android-workspace.test.cjs test/plus-native-renderer.test.cjs
 ```
 
 ## Android 16 模拟器补充验证
@@ -50,6 +61,8 @@ node --test --test-concurrency=1 test/android-local-server.test.cjs test/android
 通过私有回环服务和测试清单标签，在中英文独立窗口验证了真实模拟器画面、触控、断开后拒绝旧代次、重选与单独停止。连接边界、首帧观察值和 Android 控件回读见[模拟器验收记录](android-avd-checks.md)。
 
 针对 #633，Windows 上以 960 × 640 的英文浅色和中文深色窗口操作。回环夹具提供连接应答、同名 USB 和两个无线端点标签。分别验证端口拒绝、未配对、服务不可用和手动重试。成功后焦点只移到新端点，正在投屏数仍为零。手动启动后，通过隔离的 Tango 服务转发到 Android 16 模拟器，观察到 720 × 1280 的实际画面。停止投屏并退出后，两台模拟器的传输均保持不变。此项未验证手机、无线网络或官方 ADB 服务的连接行为。
+
+针对 #634，仍在上述隔离环境验证中英文桌面。回环端点接收随机生成的测试码，模拟等待期间取消、错码和过期（含服务回显）、配对成功及已配对直连。成功后验证不能直接使用刚才的配对端口。另行输入连接端口，定位同名设备中的正确行，手动投屏后两种语言均出现 720 × 1280 模拟器画面，单独停止后原有传输保留。两次检查均未在界面快照、控制台、进程输出或临时配置文件中找到测试码。此项未与真实手机配对，未验证外部 ADB 的日志行为、无线调试 TLS 或局域网。
 
 ## 待授权无线真机验证
 

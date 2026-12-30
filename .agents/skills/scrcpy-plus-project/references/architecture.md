@@ -74,9 +74,13 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 Android 应用详情的 [启动测量](../../../../docs/scrcpy-plus/android-launch.md) 通过 `android:measureApplication` 和 `android:cancelLaunch` 调用 `androidTools.ts`。主进程 `androidLaunch.ts` 用清单的连接代次和用户核对进程状态，复用应用启动和 UI Automator 层级读取。关闭抽屉、离开应用、切换连接或重载窗口都会取消检查。
 
+[Android 通知](../../../../docs/scrcpy-plus/android-notifications.md) 入口是设置页 `PhoneNotifications.tsx`。主窗口专用 `phoneNotifications` IPC 经 `main/lib/devices/phoneNotificationsIpc.ts` 交给 `phoneNotifications.ts` 管理单个内存会话。`androidNotificationSocket.ts` 按 USB 连接代次打开一次性本地套接字。`native/android-notifications/` 的前台伴侣通过 NotificationListenerService 和逐次确认过滤包名与字段。禁止将正文写入设置、日志、历史或自动化通道。
+
 [应用链接](../../../../docs/scrcpy-plus/app-links.md)从应用页 `AppLinks.tsx` 进入，`common/appLinks.ts` 校验输入并生成脱敏预览。主窗口文档拥有 `openAppLink` 和 `cancelAppLink`，由 `main/lib/devices/appLinks.ts` 管理单个活动检查。`androidLinks.ts` 按应用清单的 ADB 连接代次和当前用户派发一次限包 VIEW，复用 `androidInspection.ts` 和 `androidLaunch.ts` 读取前台和检查文本。
 
 鸿蒙链接通过 `checkAppLink` 在展示及确认前读取相同 HDC 代次下的 aa 选项。`main/lib/hdc/appLinks.ts` 对照当前应用清单发起隐式 URI 跳转，`bindHdcRoute` 的敏感命令不进入调试日志。系统决定处理应用，单独核对回执、前台 PID 和 UITest 归属文本。
+
+USB iPhone 链接沿用相同 IPC。`main/lib/devices/iosLinks.ts` 核对清单、连接代次与 WDA 归属，保留应用操作锁。`nativeMirror.ts` 复用同代投屏或临时分配并释放会话。`ios.ts` 在输入队列内调用 `iosLinkSession.ts`，限定 bundle ID 一次派发并用前台 PID 和 XCTest 标签核验，不经过自动部署或 Siri。
 
 多端投屏的连接诊断（`devices/Diagnostics.tsx` → `diagnoseDevices` → `src/main/lib/devices/index.ts`）不运行全量发现和会话清理。Android 只枚举 WebUSB 和已有 ADB，接口错误跟随原 USB 对象，枚举成功不代表授权。鸿蒙只探测当前 HDC 服务握手与有限 param get，控制和画面状态取自当前文档采集代次，首绘使用投屏页面已有回执。渲染端因视频失败重启 JPEG 时通过 `startCaptureScreen` 的 `videoFallback` 标记与无解码器的普通 JPEG 区分。iPhone 复核 usbmux DeviceID，用无清理的 inspect 和 WDA GET /status 检查开发者模式及 Runner。版本符合下限不证明服务可用。仅显式点击才经 `openIosMirror` 复核设备并打开准备或截图模式，已有投屏使用 `focusMirror`。模拟范围见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
@@ -464,6 +468,8 @@ USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runt
 [本机 Android 模拟器](../../../../docs/scrcpy-plus/android-emulator.md)和[已连接的无线 Android](../../../../docs/scrcpy-plus/android-wireless-mirroring.md) 仅供多端投屏页单独启动。`androidServer.ts` 从已有本机 ADB 服务的 `host:devices-l` 区分端点和模拟器实例并核对 transport ID。模拟器另用 `host:track-devices-l` 监测服务重启和编号复用。`devices/index.ts` 仅在主窗口 `getDevices` 响应中单列 `temporaryAndroid`，不放入通用设备表。主文档用 `openTemporaryAndroidMirror(key, attachment)` 重新核验连接，`focusMirror` 需带同代次。`nativeMirror.ts` 隔离自动化、安装、录制和布局。传输失效即撤销租约，过期会话按 ID 停止，重连须重新选择。
 
 `devices/androidWireless.ts` 向活动主文档提供 `connectWirelessAndroid(address, port)`。`WirelessAndroid.tsx` 预览端点并等待确认。主进程复用 `common/androidEndpoint.ts` 严格校验 IP 和端口，通过本机已有 ADB 发出一次 `host:connect`，不启动或重启服务。`refreshTemporaryAndroid` 等待旧轮询并取新清单，仅向界面返回匹配端点且代次有效的行标识或分类状态。定位后仍由用户单独启动投屏。
+
+首次配对通过 `pairWirelessAndroid(address, port, code, requestId)` 单次发给已有本机 ADB。配对码从非受控密码框读出即清除，不放入 React 状态或存储。`devices/androidWireless.ts` 只接受与该端点匹配的明确成功回执，避免将命令已受理误判为配对成功。只返回状态，禁止记录请求、异常和服务回显。`cancelWirelessAndroidPair(requestId)` 按文档和请求 ID 取消，超时或文档销毁也只关闭本次请求。返回连接阶段后须另行确认连接端口。
 
 Android USB 投屏拖入 APK 时，`nativeMirror.ts` 以发送窗口、主文档和当前 `AndroidMirror` 实例校验批次。每个后端串行复用自己的 ADB 连接，通过 sync 上传独立临时文件，执行 `pm install --user … -r` 前再次核验批次，结束后清理临时文件。重连或切换画质会使旧批次失效，即使设备键和 ADB 连接未变也不例外。派发前失效返回 `connection-changed`，派发后断连且结果不明返回 `unconfirmed-after-disconnect`，已确认成功则返回 `installed-before-disconnect` 并刷新应用列表。三种情况均停止剩余文件。合并分栏沿用同一 WebContents。
 

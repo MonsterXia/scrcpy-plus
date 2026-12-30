@@ -145,6 +145,9 @@ export type IpcDiagnoseDevices = (platform: MirrorPlatform) => Promise<Diagnosti
 export type WirelessAndroidResult =
   | { status: 'connected'; key: string; attachment: number }
   | { status: 'invalid' | 'unpaired' | 'unavailable' | 'failed' | 'ambiguous' | 'pending' }
+export type WirelessAndroidPairResult = { status: 'paired' | 'invalid' | 'failed' | 'unavailable' | 'cancelled' | 'busy' }
+export type IpcPairWirelessAndroid = (address: string, port: string, code: string, requestId: string) => Promise<WirelessAndroidPairResult>
+export type IpcCancelWirelessAndroidPair = (requestId: string) => Promise<void>
 export type IpcConnectWirelessAndroid = (address: string, port: string) => Promise<WirelessAndroidResult>
 export type IpcOpenTemporaryAndroidMirror = (key: string, attachment: number) => Promise<void>
 export type IpcOpenIosMirror = (key: string, generation: number, mode: 'prepare' | 'screenshots') => Promise<void>

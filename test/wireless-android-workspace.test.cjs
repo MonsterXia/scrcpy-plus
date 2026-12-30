@@ -50,6 +50,11 @@ async function render(t, targets, devices, sessions = []) {
   return { store, calls, main, language, query, row, click }
 }
 
+const fill = (input, value) => act(async () => {
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
+  input.dispatchEvent(new window.Event('input', { bubbles: true }))
+})
+
 async function openConnection({ query, click }) {
   await click(query('[data-action=wireless-android]'))
   const address = query('input[name=address]'), port = query('input[name=port]')
@@ -57,16 +62,170 @@ async function openConnection({ query, click }) {
   assert.equal(document.activeElement, address)
   assert.equal(address.value + port.value, '')
   assert.equal(submit.disabled, true)
-  const fill = (input, value) => act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
-    input.dispatchEvent(new window.Event('input', { bubbles: true }))
-  })
   const enter = async (ip = '192.0.2.1', number = '5555') => {
     await fill(address, ip)
     await fill(port, number)
   }
   return { address, port, enter, submit, cancel: query('[data-action=wireless-cancel]') }
 }
+
+async function openPair(ui) {
+  const { query, click } = ui
+  const { address, enter, cancel } = await openConnection(ui)
+  await enter()
+  await click(query('[data-action=wireless-pair-mode]'))
+  const port = query('input[name=pairPort]'), code = query('input[name=pairCode]')
+  const submit = query('[data-action=wireless-pair]')
+  assert.equal(document.activeElement, address)
+  assert.equal(address.value, '192.0.2.1')
+  assert.equal(port.value + code.value, '')
+  assert.equal(code.type, 'password')
+  assert.equal(code.autocomplete, 'off')
+  assert.equal(submit.disabled, true)
+  assert.equal(query('[data-action=wireless-connect]'), null)
+  return { address, port, code, submit, cancel, back: query('[data-action=wireless-connect-mode]') }
+}
+
+test('wireless pairing validates input and clears each code before IPC, including failed retries', async t => {
+  const ui = await render(t, [], [])
+  const { calls, language, main, click, query } = ui
+  const { address, port, code, submit } = await openPair(ui)
+  let status
+  main.pairWirelessAndroid = async (ip, number, value, id) => {
+    calls.push({ ip, number, received: value === '012345', cleared: code.value === '', id })
+    if (!status) throw Error('sensitive response ' + value)
+    return { status }
+  }
+  for (const [ip, number, value] of [
+    ['localhost', '4711', '012345'], ['192.0.2.1', '65536', '012345'],
+    ['192.0.2.1', '4711', '01234'], ['192.0.2.1', '4711', '0123456'], ['192.0.2.1', '4711', '01234x'],
+  ]) {
+    await fill(address, ip)
+    await fill(port, number)
+    await fill(code, value)
+    assert.equal(submit.disabled, true)
+    await click(submit)
+  }
+  assert.deepEqual(calls, [])
+  await fill(address, ' [2001:db8::01] ')
+  await fill(port, ' 4711 ')
+  const ids = new Set()
+  for (const [reply, key] of [
+    ['failed', 'wirelessAndroidPairFailed'], ['invalid', 'wirelessAndroidPairInvalid'],
+    ['unavailable', 'wirelessAndroidUnavailable'], ['busy', 'wirelessAndroidPairBusy'],
+    ['cancelled', 'wirelessAndroidPairCancelled'], [undefined, 'wirelessAndroidPairFailed'],
+  ]) {
+    status = reply
+    await fill(code, '012345')
+    assert.equal(submit.disabled, false)
+    assert.doesNotMatch(query('[data-wireless-android]').outerHTML, /012345/)
+    await click(submit)
+    assert.equal(calls.length, 1)
+    const { id, ...request } = calls.pop()
+    assert.match(id, /^[a-f\d-]{36}$/)
+    assert.equal(ids.has(id), false)
+    ids.add(id)
+    assert.deepEqual(request, { ip: '[2001:db8::01]', number: '4711', received: true, cleared: true })
+    for (const locale of ['zh-CN', 'en-US']) {
+      await act(async () => language.i18n.locale(locale))
+      assert.equal(query('[role=alert]').textContent, language.t(key))
+      assert.doesNotMatch(query('[data-wireless-android]').outerHTML, /012345|sensitive response/)
+      assert.equal(document.activeElement, code)
+      assert.equal(code.value, '')
+      assert.equal(submit.disabled, true)
+      await click(submit)
+      assert.deepEqual(calls, [])
+    }
+  }
+})
+
+test('paired phones need a separate confirmation with the connection port before manual mirroring', async t => {
+  const a = wireless(5555, 3)
+  const ui = await render(t, [usb], [])
+  const { calls, store, language, main, click, query, row } = ui
+  main.pairWirelessAndroid = async () => { calls.push('pair'); return { status: 'paired' } }
+  main.connectWirelessAndroid = async (...args) => {
+    calls.push(['connect', ...args])
+    return { status: 'connected', key: a.key, attachment: 3 }
+  }
+  store.refreshTargets = async () => {
+    calls.push('refresh')
+    runInAction(() => store.temporaryAndroid.replace([a]))
+    return true
+  }
+  const { address, port, code, submit } = await openPair(ui)
+  await fill(port, '4711')
+  await fill(code, '012345')
+  await click(submit)
+  const connection = query('input[name=port]'), connect = query('[data-action=wireless-connect]')
+  assert.equal(document.activeElement, connection)
+  assert.equal(address.value, '192.0.2.1')
+  assert.equal(connection.value, '')
+  assert.equal(query('input[name=pairCode]'), null)
+  assert.equal(connect.disabled, true)
+  await fill(connection, ' 4711 ')
+  for (const locale of ['zh-CN', 'en-US']) {
+    await act(async () => language.i18n.locale(locale))
+    assert.equal(query('[data-wireless-paired]').textContent, language.t('wirelessAndroidPaired'))
+    assert.equal(query('[role=alert]').textContent, language.t('wirelessAndroidPairPortReused'))
+    assert.equal(connect.disabled, true)
+    await click(connect)
+  }
+  await fill(connection, '5555')
+  assert.deepEqual(calls.splice(0), ['pair'])
+  await click(connect)
+  assert.deepEqual(calls.splice(0), [['connect', '192.0.2.1', '5555'], 'refresh'])
+  assert.equal(document.activeElement, row(a))
+  await click(row(a).querySelector('[data-action=start-device]'))
+  assert.deepEqual(calls, [['wireless', a.key, 3]])
+})
+
+test('leaving pairing discards unsubmitted codes, cancels only the active request and ignores late success', async t => {
+  const ui = await render(t, [], [])
+  const { calls, store, main, click, query } = ui
+  const first = await openPair(ui)
+  await fill(first.port, '4711')
+  await fill(first.code, '012345')
+  await click(first.back)
+  assert.equal(first.code.value, '')
+  assert.equal(query('input[name=port]').value, '')
+  await click(query('[data-action=wireless-pair-mode]'))
+  const abandoned = query('input[name=pairCode]')
+  await fill(abandoned, '012345')
+  await click(first.cancel)
+  assert.equal(abandoned.value, '')
+  assert.deepEqual(calls, [])
+
+  main.cancelWirelessAndroidPair = async id => { calls.push(['cancel', id]) }
+  for (const exit of ['cancel', 'escape', 'panel']) {
+    const request = Promise.withResolvers()
+    main.pairWirelessAndroid = async (_ip, _number, _code, id) => { calls.push(['pair', id]); return request.promise }
+    const { address, port, code, submit, back, cancel } = await openPair(ui)
+    await fill(port, '4711')
+    await fill(code, '012345')
+    await click(submit)
+    assert.ok(address.readOnly && port.readOnly && code.readOnly && submit.disabled && back.disabled)
+    assert.equal(code.value, '')
+    await click(submit)
+    const id = calls[0][1]
+    if (exit === 'cancel') await click(cancel)
+    else if (exit === 'escape') await act(async () => {
+      document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    else {
+      await act(async () => runInAction(() => { store.panel = 'overview' }))
+      await act(async () => runInAction(() => { store.panel = 'devices' }))
+    }
+    assert.deepEqual(calls.splice(0), [['pair', id], ['cancel', id]])
+    const next = await openPair(ui)
+    await act(async () => request.resolve({ status: 'paired' }))
+    assert.equal(document.activeElement, next.address)
+    assert.equal(query('[data-wireless-paired]'), null)
+    assert.equal(query('input[name=pairCode]'), next.code)
+    await click(next.cancel)
+    assert.deepEqual(calls, [])
+  }
+})
 
 test('wireless connect validates before IPC, translates errors in place and retries only on confirmation', async t => {
   const ui = await render(t, [], [])
