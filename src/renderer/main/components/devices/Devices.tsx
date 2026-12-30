@@ -12,6 +12,7 @@ import Style from './Devices.module.scss'
 import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
 import Diagnostics from './Diagnostics'
+import FirstMirror, { sameAttachment } from './FirstMirror'
 import WirelessAndroid from './WirelessAndroid'
 import DeviceGroups from './DeviceGroups'
 import MirrorStartup from './MirrorStartup'
@@ -67,6 +68,7 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
   const [video, setVideo] = useState(false)
   const [camera, setCamera] = useState(false)
   const [demo, setDemo] = useState(false)
+  const diagnostics = useRef<(platform: ITarget['platform']) => void>(null)
   const [analysis, setAnalysis] = useState(false)
   useEffect(() => { if (primary) setSync(previous => previous || primary) }, [primary])
   const [editor, setEditor] = useState<{ visible: boolean; initial: string[]; jump?: HomeProject }>()
@@ -211,10 +213,15 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
       if (alive.current) setBusy('')
     }
   }
-  async function start(keys: string[]) {
+  async function start(keys: string[], expected?: ITarget) {
     await run('start', 'plusStartFailed', async () => {
-      await store.refreshTargets()
+      const refreshed = await store.refreshTargets()
       const current = await main.getMirrorSessions()
+      if (expected && (!refreshed || store.discoveryErrors.includes(expected.platform) ||
+          !sameAttachment(expected, store.targets))) {
+        setError('targetNotConnected')
+        return
+      }
       const failed = new Map<string, StartFailure>()
       await Promise.all(keys.map(async key => {
         const action = mirrorStartAction(current.find(session => session.deviceKey === key))
@@ -305,6 +312,11 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
         sessions={sessions} setBusy={setWorkflowBusy} projectJump={editor.jump} />
     </div>}
     {!automation && <>
+    {store.ready && <FirstMirror open={store.firstMirrorOpen} toggle={open => store.setFirstMirrorOpen(open)}
+      targets={discovered} label={key => labels.get(key)?.detail ?? key}
+      sessions={sessions} errors={store.discoveryErrors} unavailable={store.targetsError || error === 'plusSessionRefreshFailed'}
+      busy={!!busy || workflowBusy} demo={() => setDemo(true)} diagnose={platform => diagnostics.current?.(platform)}
+      start={device => void start([device.key], device)} focus={session => void focus(session)} />}
     {editing && activePanel && <ProfileEditor initial={editing.profile} original={editing.original}
       present={[...labels.values()].some(item => item.id === editing.profile.id)} dismiss={() => setEditing(undefined)} />}
     <section aria-labelledby="available-devices-heading" className={Style.section}>
@@ -316,7 +328,7 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
           {activePanel && <DeviceGroups sessions={sessions} selection={selection} busy={!!busy} run={run} />}
           {activePanel && <MirrorStartup disabled={!!busy || workflowBusy} />}
           {activePanel && <DeviceLab disabled={!!busy || workflowBusy} />}
-          <Diagnostics targets={store.targets} sessions={sessions} active={activePanel}
+          <Diagnostics targets={store.targets} sessions={sessions} active={activePanel} openFor={diagnostics}
             errors={store.discoveryErrors} unavailable={store.targetsError} />
         </div>
       </div>

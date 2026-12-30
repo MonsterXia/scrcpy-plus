@@ -284,6 +284,16 @@ test('Harmony mapped IPC uses the original document and cleans up on blur throug
   assert.equal((await request(press)).status, 'stopped')
   assert.equal(queue.busy(key), false)
   assert.deepEqual(touches, [['touchDown', 270, 1800], ['touchUp', 270, 1800]])
+  // Releasing on blur is cleanup, not the user's first completed gesture.
+  const progress = () => h.listSessions()[0].firstMirror.phase
+  assert.equal(progress(), 'painted')
+  const next = await request({ action: 'enable', app: 'example.app', display, bindings: [{ ...point, code: 'KeyA' }] })
+  assert.equal(next.status, 'enabled')
+  assert.equal((await request({ ...press, id: next.id })).status, 'pressed')
+  assert.equal(progress(), 'painted')
+  assert.equal((await request({ ...press, id: next.id, action: 'up' })).status, 'released')
+  assert.equal(progress(), 'operated')
+  await request({ id: next.id, action: 'stop' })
   await h.stop()
 })
 
