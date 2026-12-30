@@ -1,4 +1,3 @@
-import { workflowEmulatorSerial } from '../../common/automation/workflowEmulator'
 import { clientRole } from '../../automation/clientIdentity'
 import type { AutomationController } from './controller'
 import type { createAutomationService } from './service'
@@ -6,7 +5,7 @@ import type { SessionState } from './sessions'
 import type { InputAction } from './input'
 export function registerSessionOperations(service: ReturnType<typeof createAutomationService>, controller: AutomationController) {
   service.register('sessions.start',(p,c)=>controller.start(p.device as string,c))
-  service.register('sessions.list',async()=>controller.sessions.list().filter(row => !workflowEmulatorSerial(row.deviceKey)))
+  service.register('sessions.list',async()=>controller.sessions.workspaceList())
   service.register('sessions.get', async (p,c) => {
     const info = controller.sessions.get(p.session as string)
     if (clientRole(c) === 'workflow') controller.sessions.assertInputOwner(info.deviceKey, c)

@@ -96,14 +96,14 @@ export function createAutomationRuntime(instanceId: string, version: string) {
   service.register('mirrors.capture', (_params, context) => captureMergedWindow(getMergedMirrorWindow, context))
   service.register('mirrors.layout', async () => ({ layout: currentMirrorLayout() }))
   service.register('mirrors.arrange', async params => {
-    if (!controller.sessions.list().some(session => !['stopped', 'stopping'].includes(session.state)))
+    if (!controller.sessions.workspaceList().some(session => !['stopped', 'stopping'].includes(session.state)))
       throw new AutomationFault('UNAVAILABLE', 'No active mirror windows')
     setWorkspaceLayout({ layout: params.layout as MirrorLayout })
     return { layout: currentMirrorLayout() }
   })
   service.register('mirrors.focus', async params => {
     const device = params.device as string
-    if (!controller.sessions.list().some(session => session.deviceKey === device && !['stopped', 'stopping'].includes(session.state)))
+    if (!controller.sessions.workspaceList().some(session => session.deviceKey === device && !['stopped', 'stopping'].includes(session.state)))
       throw new AutomationFault('NOT_FOUND', 'No active mirror for this device')
     await focusWorkspaceMirror(device)
     return { completed: true }
