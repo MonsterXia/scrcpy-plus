@@ -38,7 +38,7 @@ function load(file, mocks = {}, globals = {}, cache = new Map(), strict = false)
       if (Object.hasOwn(mocks, id)) return mocks[id]
       if (id.endsWith('.png')) return require.resolve(path.resolve(path.dirname(filename), id))
       if (id.endsWith('.scss')) return new Proxy({}, { get: (_, key) => key === '__esModule' ? false : key })
-      if (id === 'common/androidAudio' || id === 'common/workspaceShortcut' || id === 'common/deviceIdentity' ||
+      if (id === 'common/appLinks' || id === 'common/androidAudio' || id === 'common/workspaceShortcut' || id === 'common/deviceIdentity' ||
           id === 'common/mirrorGroup' || id === 'common/mirrorFrame' || id === 'common/mirrorSession' || id === 'common/mirrorStartup' ||
           id === 'common/logExceptions' || id.startsWith('common/automation/'))
         return load('src/' + id + '.ts', mocks, globals, cache, strict)

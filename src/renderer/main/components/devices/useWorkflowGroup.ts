@@ -4,6 +4,7 @@ import type { ITarget, MirrorSession } from 'common/types'
 import { linkMirrorGroup, readGroups, type MirrorGroup } from 'common/mirrorGroup'
 import { availableConnections, describeGroup, selectGroup } from 'common/automation/workflowGroupSelection'
 import { maxDevices } from 'common/automation/workflow'
+import { variableTarget } from 'common/automation/workflowRetry'
 
 interface Selection {
   groupId?: string
@@ -120,7 +121,27 @@ export function useWorkflowGroup(
   }
   const problem = error ?? (groupId && !linked ? 'missing' as const :
     selection.changed ? 'changed' as const : undefined)
+
+  function previewGroup(group: MirrorGroup | undefined, name: (key: string) => string) {
+    const picks = group ? selectGroup(group, availableConnections(targets, sessions), confirmed) : new Map<string, string>()
+    const selected = group ? (importSelection ? [...picks.keys()].slice(0, maxDevices) : []) : groupId ? [] : devices
+    const rows = group ? describeGroup(group, targets, sessions, selected, confirmed, name)
+      : selected.map(key => ({ key, name: name(key), selected: true, status: 'ready' as const }))
+    const members = rows.map(row => ({
+      ...row, identity: row.selected ? variableTarget(targets, row.key) : undefined,
+    }))
+    return { members, selected, picks }
+  }
+
+  // Keep the exact preview across the asynchronous save. A new attachment
+  // cannot receive a prior member's data, even during a reconnect.
+  function applyGroup(plan: ReturnType<typeof previewGroup>, groups: MirrorGroup[], id?: string) {
+    setGroups(groups)
+    setSelection({ groupId: id, keys: plan.selected, confirmed: new Map([...confirmed, ...plan.picks]) })
+    setError(undefined)
+  }
   return {
+    previewGroup, applyGroup,
     groupId, loading, devices, select, load,
     selectable: (key: string) => !connections || connections.has(key),
     connections: linked ? devices.map(key => confirmed.get(key)!) : undefined,

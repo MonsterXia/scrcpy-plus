@@ -22,15 +22,21 @@ export function simulate(inventory: ITarget[], audit: {
   const devices = inventory.filter((d) => d.state === 'ready')
   const timeline = process.env.PLUS_VERIFY_SCENE === 'run-timeline'
   const mapping = process.env.PLUS_VERIFY_SCENE === 'page-map'
+  const environments = process.env.PLUS_VERIFY_SCENE === 'project-environments'
+  const dataset = process.env.PLUS_VERIFY_SCENE === 'environment-data'
+  if (dataset) Object.assign(globalThis, { datasetInventory: inventory })
+  const typed = new Set<string>()
+  const foreground = new Map<string, string>()
   let route = 0
   let inspectedHome = false
   let readyOnRetry = false
   const enabled = new Set(['sessions.start', 'layout.dump', 'screen.capture', 'apps.top', 'input.tap', 'input.text'])
   if (mapping) enabled.add('input.key')
+  if (environments) enabled.add('apps.list').add('apps.info').add('apps.start')
   for (const device of devices) {
     device.connectionId = device.key.slice(device.key.indexOf(':') + 1)
     if (device.platform === 'android') device.androidAttachment = 1
-    if (timeline && device.platform === 'ios') device.connectionGeneration = 1
+    if ((timeline || dataset) && device.platform === 'ios') device.connectionGeneration = 1
   }
   let logTime = 0
   let appTime = 0
@@ -232,7 +238,36 @@ export function simulate(inventory: ITarget[], audit: {
       if (!device) throw Error('Unexpected device')
       const { key, platform } = device
       const translated = translatedDevices.has(key)
-      audit.commands.push([op, key])
+      audit.commands.push(op === 'apps.start' ? [op, key, String(params.bundle)] : [op, key])
+      if (environments) {
+        const bundles = ['dev', 'test'].map(stage => `com.demo.${stage}.${platform}`)
+        const top = foreground.get(key)
+        switch (op) {
+          case 'apps.list':
+            // Both packages have the same display name. Only an exact ID works.
+            if (params.matchLabel) return params.matchLabel === 'Demo' ? bundles : []
+            return params.withAndroidUser ? { bundles, androidUserId: 10 } : bundles
+          case 'apps.info':
+            return { bundleName: params.bundle, label: 'Demo', mainAbility: platform === 'android'
+              ? params.bundle + '/.MainActivity' : 'EntryAbility' }
+          case 'apps.start':
+            if (typeof params.bundle !== 'string' || !bundles.includes(params.bundle)) throw Error('Unexpected launch')
+            foreground.set(key, params.bundle)
+            return { completed: true }
+          case 'apps.top':
+            return { name: top }
+          case 'layout.dump':
+            if (platform !== 'android') break
+            if (!top) throw Error('Unexpected resource lookup')
+            return {
+              artifact: { mimeType: 'application/xml', ...size },
+              bytes: Buffer.from(`<hierarchy rotation="0">
+                <node class="Button" text="Go" package="${top}" resource-id="${top}:id/go"
+                  enabled="true" clickable="true" bounds="[140,1550][940,1650]"/>
+              </hierarchy>`),
+            }
+        }
+      }
       switch (op) {
         case 'sessions.start':
           if (mapping) {
@@ -302,7 +337,13 @@ export function simulate(inventory: ITarget[], audit: {
           }
         }
         case 'input.text':
-          if (params.text !== 'demo-binding') throw Error('Wrong variable')
+          if (dataset) {
+            // Verify the row and transient override at the device boundary
+            // without adding either value to the command log.
+            const account = platform === 'android' ? 'edited-for-run' : 'account-two'
+            if (params.text !== (typed.has(key) ? 'temporary-input-663' : account)) throw Error('Wrong data row')
+            typed.add(key)
+          } else if (params.text !== 'demo-binding') throw Error('Wrong variable')
           return { observationToken: 'text' }
         case 'input.key':
           if (!mapping || params.key !== 'back' || route !== 2) throw Error('Unexpected navigation')

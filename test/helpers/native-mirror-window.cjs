@@ -36,6 +36,7 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
   const { reportActions } = loadAutomation('src/main/automation/reportActions.ts')
   const screen = { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1440, height: 900 } }) }
   const api = load('src/main/window/nativeMirror.ts', {
+    '../lib/devices/androidTarget': loadAutomation('src/main/lib/devices/androidTarget.ts'),
     'common/deviceIdentity': loadAutomation('src/common/deviceIdentity.ts'),
     './screencastBounds': load('src/main/window/screencastBounds.ts', { electron: { screen } }),
     '../automation/reportActions': { reportActions },

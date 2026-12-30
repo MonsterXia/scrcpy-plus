@@ -375,6 +375,9 @@ public:
         else active = source;
         return hr;
     }
+    // Frame Server explicitly requires E_NOTIMPL for both methods. It shuts
+    // down the source via IMFMediaSource::Shutdown, which breaks the cycle.
+    // https://learn.microsoft.com/windows-hardware/drivers/stream/frame-server-custom-media-source#imfactivate
     STDMETHODIMP ShutdownObject() override { return E_NOTIMPL; }
     STDMETHODIMP DetachObject() override { return E_NOTIMPL; }
     STDMETHODIMP GetItem(REFGUID k, PROPVARIANT* v) override { return attrs->GetItem(k, v); }

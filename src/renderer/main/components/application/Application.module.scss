@@ -19,11 +19,22 @@
   align-items: center;
 }
 .heading {
+  flex-wrap: wrap;
   padding-block: var(--gutter) 20px;
   justify-content: space-between;
   gap: 20px;
   h1 { margin: 0 0 7px; font-size: 23px; font-weight: 650; letter-spacing: -.5px; }
   p { margin: 0; color: var(--workspace-secondary); font-size: 13px; }
+}
+.links {
+  margin-inline-start: auto;
+  padding: 7px 14px;
+  min-height: 34px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 8px;
+  background: var(--workspace-bg);
+  color: var(--workspace-accent);
+  &:enabled:hover { background: var(--workspace-hover); }
 }
 .primary {
   gap: 8px;

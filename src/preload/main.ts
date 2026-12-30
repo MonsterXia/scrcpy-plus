@@ -6,6 +6,7 @@ import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidDraws, IpcAndroidLab, IpcProcessSample } from 'common/androidPerformance'
 import type { IpcHarmonyProcessSample } from 'common/harmonyPerformance'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
+import type { OpenAppLink } from 'common/appLinks'
 import type { IpcAndroidAudio, IpcAndroidAudioAck, IpcAndroidPlaybackPreferences } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
@@ -20,6 +21,7 @@ import type { IpcIosSetup } from 'common/iosProvisioning'
 import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreenshot } from 'common/iosWdaTools'
 import type { RunIosWorkspace } from 'common/iosWorkspace'
 import type * as Desktop from 'common/types'
+import type { HomeFavorite } from 'common/deviceIdentity'
 import type { IpcMirrorOpacity } from 'common/mirrorOpacity'
 import type { IpcMirrorFrame } from 'common/mirrorFrame'
 import type { IpcGetMergedArrangement, IpcMergedPane } from 'common/mergedPane'
@@ -42,6 +44,7 @@ function bindNamed<Factories extends Record<string, (name: string) => unknown>>(
 
 const named = bindNamed({
   getMainStore: invoke<IpcGetStore>,
+  getHomeFavorites: invoke<() => HomeFavorite[]>,
   setMainStore: invoke<IpcSetStore>,
   getSettingsStore: invoke<IpcGetStore>,
   mcpSetup: invoke<IpcMcpSetup>,
@@ -65,9 +68,11 @@ const named = bindNamed({
   updateAction: invoke<Desktop.IpcUpdateAction>,
 
   getDevices: invoke<Desktop.IpcGetDevices>,
+  openAppLink: invoke<OpenAppLink>,
+  cancelAppLink: invoke<(id: string) => void>,
   runWorkspaceShortcut: invoke<Desktop.IpcRunWorkspaceShortcut>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
-  openWirelessMirror: invoke<Desktop.IpcOpenWirelessMirror>,
+  openTemporaryAndroidMirror: invoke<Desktop.IpcOpenTemporaryAndroidMirror>,
   openIosMirror: invoke<Desktop.IpcOpenIosMirror>,
   runDeviceFiles: (channel: string): RunDeviceFiles => {
     const send = invoke<RunDeviceFiles<string>>(channel)

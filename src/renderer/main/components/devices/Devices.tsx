@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget, MirrorLayout, MirrorSession } from 'common/types'
+import type { HomeProject } from 'common/automation/desktopWorkflow'
 import { mirrorStartAction } from 'common/mirrorSession'
 import store from '../../store'
+import { rememberDevice } from '../home/recents'
 import Style from './Devices.module.scss'
 import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
@@ -23,14 +25,14 @@ import { TapGroupDialog } from './TapGroupDialog'
 
 type StartFailure = 'blocked' | 'failed'
 const ready = (device: ITarget) => device.transport !== 'receiver' && device.state === 'ready'
-function wirelessAttachment(device: ITarget) {
+function temporaryAndroidAttachment(device: ITarget) {
   const id = device.androidAttachment
-  if (device.platform === 'android' && device.transport === 'network' && device.connectionId &&
+  if (device.platform === 'android' && (device.transport === 'network' || device.transport === 'emulator') && device.connectionId &&
       ready(device) && !device.ambiguousIdentity && id && id > 0 && Number.isSafeInteger(id)) return id
 }
 const platformName = (platform: ITarget['platform']) => platform === 'android' ? 'Android' : platform === 'ios' ? 'iOS' : 'HarmonyOS'
 function androidUsbWait(session: MirrorSession) {
-  return session.platform === 'android' && !session.wireless && session.state === 'waiting' && !session.cleanupOnly
+  return session.platform === 'android' && !session.temporaryAndroid && session.state === 'waiting' && !session.cleanupOnly
 }
 function sessionStatus(session: MirrorSession) {
   const { state, cleanupOnly } = session
@@ -54,14 +56,17 @@ function deviceStatus(device: ITarget) {
   }
 }
 
-export default observer(function Devices({ primary }: { primary?: { key: string } }) {
+export default observer(function Devices({ primary, projectJump }: { primary?: { key: string }; projectJump?: HomeProject }) {
   const [sync, setSync] = useState<{ key: string }>()
   const [video, setVideo] = useState(false)
   const [camera, setCamera] = useState(false)
   const [demo, setDemo] = useState(false)
   const [analysis, setAnalysis] = useState(false)
   useEffect(() => { if (primary) setSync(previous => previous || primary) }, [primary])
-  const [editor, setEditor] = useState<{ visible: boolean; initial: string[] }>()
+  const [editor, setEditor] = useState<{ visible: boolean; initial: string[]; jump?: HomeProject }>()
+  useEffect(() => {
+    if (projectJump) setEditor(previous => ({ visible: true, initial: previous?.initial ?? [], jump: projectJump }))
+  }, [projectJump])
   const automation = !!editor?.visible
   const [workflowBusy, setWorkflowBusy] = useState(false)
   const [profilesReady, setProfilesReady] = useState(false)
@@ -80,26 +85,26 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
   const discovered = store.targets.filter(device => device.transport !== 'receiver')
   const labels = deviceLabels(discovered)
   const favorite = (key: string) => Number(!!labels.get(key)?.favorite)
-  // Wireless ADB belongs only to individual rows, never to layout, group or tool inputs.
-  const sessions = allSessions.filter(session => !session.wireless)
-  const wireless = store.wireless ?? []
-  const wirelessByKey = new Map(wireless.filter(wirelessAttachment).map(device => [device.key, device]))
+  // Temporary ADB belongs only to individual rows, never to layout, group or tool inputs.
+  const sessions = allSessions.filter(session => !session.temporaryAndroid)
+  const temporaryAndroid = store.temporaryAndroid ?? []
+  const temporaryAndroidByKey = new Map(temporaryAndroid.filter(temporaryAndroidAttachment).map(device => [device.key, device]))
   const sessionRows = allSessions.map((session): MirrorSession => {
-    if (!session.wireless || session.state === 'stopping' || session.state === 'error') return session
-    const device = wirelessByKey.get(session.deviceKey)
-    return device && device.connectionId === session.wireless.endpoint && device.androidAttachment === session.wireless.attachment
+    if (!session.temporaryAndroid || session.state === 'stopping' || session.state === 'error') return session
+    const device = temporaryAndroidByKey.get(session.deviceKey)
+    return device && device.connectionId === session.temporaryAndroid.endpoint && device.androidAttachment === session.temporaryAndroid.attachment
       ? session : { ...session, state: 'disconnected' }
   })
-  const allDevices = [...discovered, ...wireless]
+  const allDevices = [...discovered, ...temporaryAndroid]
   const running = new Set(sessionRows.filter(session => session.state === 'running').map(session => session.deviceKey))
   const byDevice = new Map(sessionRows.map(session => [session.deviceKey, session]))
   const runningInLayout = sessions.filter(session => session.state === 'running').length
   const layoutCount = sessions.filter(session => !session.cleanupOnly && session.state !== 'stopping').length
   const available = discovered.filter(device => !byDevice.has(device.key))
-  const wirelessAvailable = wireless.filter(device => !byDevice.has(device.key))
+  const temporaryAndroidAvailable = temporaryAndroid.filter(device => !byDevice.has(device.key))
   available.sort((a, b) => favorite(b.key) - favorite(a.key))
   const selectable = available.filter(ready).map(device => device.key)
-  const readyCount = selectable.length + wirelessAvailable.filter(wirelessAttachment).length
+  const readyCount = selectable.length + temporaryAndroidAvailable.filter(temporaryAndroidAttachment).length
   const usbWaiting = sessions.some(androidUsbWait)
   const selection = selected.filter(key => selectable.includes(key))
   // While the previous window is closing, keep the checkmark for the next
@@ -108,10 +113,10 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
     !byDevice.has(key) || mirrorStartAction(byDevice.get(key)) === 'blocked'))
 
   function sessionSource(session: MirrorSession) {
-    if (session.wireless) return `Android · ${t('plusWireless')} · ${session.wireless.endpoint}`
+    if (session.temporaryAndroid) return `Android · ${t(session.temporaryAndroid.transport === 'emulator' ? 'plusEmulator' : 'plusWireless')} · ${session.temporaryAndroid.endpoint}`
     if (androidUsbWait(session)) return 'Android · USB'
-    const hasWireless = wireless.length > 0 || allSessions.length !== sessions.length
-    if (hasWireless && session.platform === 'android' && connected.get(session.deviceKey)?.transport === 'usb') return 'Android · USB'
+    const hasTemporary = temporaryAndroid.length > 0 || allSessions.length !== sessions.length
+    if (hasTemporary && session.platform === 'android' && connected.get(session.deviceKey)?.transport === 'usb') return 'Android · USB'
     return platformName(session.platform)
   }
 
@@ -187,8 +192,10 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
         if (action === 'blocked') { failed.set(key, 'blocked'); return }
         const device = store.targets.find(device => device.key === key)
         if (!device || !ready(device)) { failed.set(key, 'failed'); return }
-        try { await main.showScreencast(key) }
-        catch { failed.set(key, 'failed') }
+        try {
+          await main.showScreencast(key)
+          rememberDevice(device, store.targets)
+        } catch { failed.set(key, 'failed') }
       }))
       if (!alive.current) return
       setFailures(previous => {
@@ -207,10 +214,10 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
       {t(failure === 'blocked' ? 'plusDeviceStartBlocked' : 'plusDeviceStartFailed')}
     </small>
   }
-  const startWireless = (key: string, attachment: number) => run('wireless', 'plusWirelessStartFailed', () =>
-    main.openWirelessMirror(key, attachment))
-  const focus = ({ deviceKey, wireless }: MirrorSession) => run('focus', 'plusFocusFailed', () =>
-    wireless ? main.focusMirror(deviceKey, wireless.attachment) : main.focusMirror(deviceKey))
+  const startTemporary = (key: string, attachment: number, emulator: boolean) => run('temporaryAndroid',
+    emulator ? 'plusEmulatorStartFailed' : 'plusWirelessStartFailed', () => main.openTemporaryAndroidMirror(key, attachment))
+  const focus = ({ deviceKey, temporaryAndroid }: MirrorSession) => run('focus', 'plusFocusFailed', () =>
+    temporaryAndroid ? main.focusMirror(deviceKey, temporaryAndroid.attachment) : main.focusMirror(deviceKey))
   const stop = (id: string) => run(`stop:${id}`, 'plusStopFailed', () => {
     lastStopId.current = id
     return main.stopMirrorSession(id)
@@ -222,6 +229,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
 
   const errorMessages: Record<string, string> = {
     plusSessionRefreshFailed: t('plusSessionRefreshFailed'), plusStartFailed: t('plusStartFailed'),
+    plusEmulatorStartFailed: t('plusEmulatorStartFailed'),
     plusWirelessStartFailed: t('plusWirelessStartFailed'),
     targetNotConnected: t('targetNotConnected'), plusFocusFailed: t('plusFocusFailed'),
     plusStopFailed: t('plusStopFailed'), plusLayoutFailed: t('plusLayoutFailed'), targetRefreshFailed: t('targetRefreshFailed'),
@@ -260,7 +268,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
       initial={sync.key} close={() => setSync(undefined)} />}
     {editor && <div hidden={!automation}>
       <AutomationPanel active={automation && activePanel} targets={store.targets} initial={editor.initial}
-        sessions={sessions} setBusy={setWorkflowBusy} />
+        sessions={sessions} setBusy={setWorkflowBusy} projectJump={editor.jump} />
     </div>}
     {!automation && <>
     {editing && activePanel && <ProfileEditor initial={editing.profile} original={editing.original}
@@ -278,7 +286,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
         </div>
       </div>
       <div className={Style.deviceList}>
-        {!available.length && !wirelessAvailable.length && (!allDevices.length && usbWaiting
+        {!available.length && !temporaryAndroidAvailable.length && (!allDevices.length && usbWaiting
           ? <p className={Style.empty}>{t('plusAndroidUsbWaiting')}</p>
           : <DeviceGuidance found={allDevices.length} demo={() => setDemo(true)}
             allRunning={!usbWaiting && allDevices.every(device => running.has(device.key))} />)}
@@ -294,21 +302,22 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
           <span className={`${Style.status} ${ready(device) ? Style.connected : ''}`}><i />{deviceStatus(device)}</span>
           <button type="button" data-action="start-device" disabled={!!busy || !ready(device)} onClick={() => void start([device.key])}>{t('workspaceStartMirroring')}</button>
         </div>)}
-        {wirelessAvailable.map(device => {
+        {temporaryAndroidAvailable.map(device => {
           // Capture the rendered attachment. A rediscovered endpoint needs a fresh click.
           const { key, connectionId } = device
-          const attachment = wirelessAttachment(device)
+          const emulator = device.transport === 'emulator'
+          const attachment = temporaryAndroidAttachment(device)
           const status = device.ambiguousIdentity ? t('plusWirelessConflict')
             : !attachment && ready(device) ? t('plusDeviceUnavailable') : deviceStatus(device)
           return <div key={`${key}:${attachment}`} className={Style.deviceRow} data-device-row={key}>
             <DeviceIcon device={attachment ? device : undefined} />
             <div className={Style.identity}><strong>{originalName(device)}</strong>
-              <small>{platformName(device.platform)} · {t('plusWireless')} · {connectionId}</small>
-              <small>{t('plusWirelessHint')}</small>
+              <small>{platformName(device.platform)} · {t(emulator ? 'plusEmulator' : 'plusWireless')} · {connectionId}</small>
+              <small>{t(emulator ? 'plusEmulatorHint' : 'plusWirelessHint')}</small>
             </div>
             <span className={`${Style.status} ${attachment ? Style.connected : ''}`}><i />{status}</span>
             <button type="button" data-action="start-device" disabled={!!busy || !attachment}
-              onClick={() => attachment && void startWireless(key, attachment)}>{t('workspaceStartMirroring')}</button>
+              onClick={() => attachment && void startTemporary(key, attachment, emulator)}>{t('workspaceStartMirroring')}</button>
           </div>
         })}
       </div>
@@ -322,7 +331,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
       <div className={Style.sectionHeading}>
         <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{sessionRows.length}</span></h2>
         <div className={Style.layoutControls}><span>{sessionRows.length !== sessions.length
-          ? t('plusLayoutWithoutWireless') : t('plusLayoutScope', { count: layoutCount })}</span>
+          ? t('plusLayoutWithoutTemporary') : t('plusLayoutScope', { count: layoutCount })}</span>
           {window.navigator.platform.startsWith('Win') && <button type="button" data-action="virtual-camera"
             disabled={!!busy} onClick={() => setCamera(true)}>{t('virtualCameraTitle')}</button>}
           {layout === 'merged' && <button type="button" data-action="merged-video" disabled={!!busy || runningInLayout < 2}
@@ -340,19 +349,19 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
       </div>
       {!sessionRows.length && <p className={Style.empty}>{t('plusNoSessions')}</p>}
       {sessionRows.sort((a, b) => favorite(b.deviceKey) - favorite(a.deviceKey)).map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}>
-        <DeviceIcon device={session.state === 'running' ? (session.wireless ? wirelessByKey : connected).get(session.deviceKey) : undefined} />
+        <DeviceIcon device={session.state === 'running' ? (session.temporaryAndroid ? temporaryAndroidByKey : connected).get(session.deviceKey) : undefined} />
         <div className={Style.identity}><strong>{androidUsbWait(session) ? session.name : labels.get(session.deviceKey)?.detail || session.name}</strong>
           <small>{sessionSource(session)}</small>
-          {session.wireless
-            ? mirrorStartAction(session) === 'retry' && <small>{t('plusWirelessRestartHint')}</small>
+          {session.temporaryAndroid
+            ? mirrorStartAction(session) === 'retry' && <small>{t(session.temporaryAndroid.transport === 'emulator' ? 'plusEmulatorRestartHint' : 'plusWirelessRestartHint')}</small>
             : androidUsbWait(session) ? <small>{t('plusAndroidUsbWaitHint')}</small> : startFailure(session.deviceKey)}
         </div>
-        {!session.wireless && !androidUsbWait(session) && profileButton(session.deviceKey)}
+        {!session.temporaryAndroid && !androidUsbWait(session) && profileButton(session.deviceKey)}
         <span className={`${Style.status} ${session.state === 'running' ? Style.connected : ['error', 'disconnected'].includes(session.state) ? Style.error : ''}`}><i />{sessionStatus(session)}</span>
         <div className={Style.rowActions}>
-          {!session.wireless && mirrorStartAction(session) === 'retry' && <button type="button" data-action="retry" disabled={!!busy || !store.targets.some(device => device.key === session.deviceKey && ready(device))} onClick={() => void start([session.deviceKey])}>{t('plusRetry')}</button>}
+          {!session.temporaryAndroid && mirrorStartAction(session) === 'retry' && <button type="button" data-action="retry" disabled={!!busy || !store.targets.some(device => device.key === session.deviceKey && ready(device))} onClick={() => void start([session.deviceKey])}>{t('plusRetry')}</button>}
           <button type="button" data-action="focus" disabled={!!busy || session.state === 'stopping' || session.cleanupOnly ||
-            (!!session.wireless && ['disconnected', 'error'].includes(session.state))} onClick={() => void focus(session)}>{t('plusOpenWindow')}</button>
+            (!!session.temporaryAndroid && ['disconnected', 'error'].includes(session.state))} onClick={() => void focus(session)}>{t('plusOpenWindow')}</button>
           <button type="button" data-action="stop" className={Style.quiet} disabled={!!busy || session.state === 'stopping'} onClick={() => void stop(session.id)}>
             {t(androidUsbWait(session) ? 'plusCancelWait' : 'stop')}
           </button>

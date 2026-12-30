@@ -3,7 +3,8 @@ import { app } from 'electron'
 import type { DeviceDiscovery, HarmonyTarget, ITarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { deviceEvents, diagnoseHdc, getHarmonyTargetSnapshot, getHarmonyOverview } from '../hdc'
-import { diagnoseAndroid, discoverAndroid, getAndroidOverview, isCurrentWirelessAndroid, setAndroidConflictHandler } from './android'
+import { diagnoseAndroid, discoverAndroid, getAndroidOverview, isCurrentTemporaryAndroid, setAndroidConflictHandler } from './android'
+import { temporaryAndroidKey } from './androidTarget'
 import { diagnoseIos, discoverIos, getIosOverview, isCurrentIos } from './ios-usbmux'
 import { nativeMirrors } from '../../window/nativeMirror'
 import * as screencast from '../../window/screencast'
@@ -13,26 +14,26 @@ export const mirrorSessions = nativeMirrors
 type DesktopStartup = Pick<ReturnType<typeof createMirrorStartup>, 'manual' | 'discovered' | 'dispose'>
 let mirrorStartup: DesktopStartup | undefined
 let current = new Map<string, ITarget>()
-// Wireless ADB is an explicit, temporary GUI choice, never a tool or saved target.
-let wireless: ITarget[] = []
+// Each temporary ADB transport is an explicit, temporary GUI choice, never a tool or saved target.
+let temporaryAndroid: ITarget[] = []
 
-function wirelessDevice(key: string, attachment: number) {
+function temporaryAndroidDevice(key: string, attachment: number) {
   if (!Number.isSafeInteger(attachment) || attachment <= 0 || current.has(key)) return
-  const matches = wireless.filter(device => device.key === key)
+  const matches = temporaryAndroid.filter(device => device.key === key)
   const target = matches[0]
-  if (matches.length === 1 && target.platform === 'android' && target.transport === 'network' &&
+  if (matches.length === 1 && target.platform === 'android' && (target.transport === 'network' || target.transport === 'emulator') &&
       target.state === 'ready' && !target.ambiguousIdentity && target.androidAttachment === attachment &&
-      target.connectionId && key === 'android:wireless:' + target.connectionId) return target
+      target.connectionId && key === temporaryAndroidKey(target.transport === 'emulator', target.connectionId)) return target
 }
 
-export async function openWirelessMirror(owner: { signal: AbortSignal }, key: string, attachment: number) {
+export async function openTemporaryAndroidMirror(owner: { signal: AbortSignal }, key: string, attachment: number) {
   owner.signal.throwIfAborted()
-  if (!wirelessDevice(key, attachment) || !await isCurrentWirelessAndroid(key, attachment))
-    throw Error('Wireless connection unavailable')
+  if (!temporaryAndroidDevice(key, attachment) || !await isCurrentTemporaryAndroid(key, attachment))
+    throw Error('Temporary Android connection unavailable')
   owner.signal.throwIfAborted()
-  const selected = wirelessDevice(key, attachment)
+  const selected = temporaryAndroidDevice(key, attachment)
   if (!selected || mirrorSessions.list().some(session => session.deviceKey === key))
-    throw Error('Wireless connection changed')
+    throw Error('Temporary Android connection changed')
   await mirrorSessions.start(selected)
 }
 
@@ -187,7 +188,7 @@ async function discover(): Promise<DeviceDiscovery> {
     name: 'harmony' | 'android' | 'ios'
     run: () => Promise<{
       targets: ITarget[]
-      wireless?: ITarget[]
+      temporaryAndroid?: ITarget[]
       isCurrent?: () => boolean
       ownsTarget?: (key: string) => boolean
       partial?: boolean
@@ -204,7 +205,7 @@ async function discover(): Promise<DeviceDiscovery> {
   ]
   const results = await Promise.allSettled(providers.map(provider => provider.run()))
   const targets: ITarget[] = [], errors: string[] = []
-  wireless = []
+  temporaryAndroid = []
   let iphones: ITarget[] | undefined
   let android: { partial?: boolean; canConfirmAbsence?: (key: string) => boolean } | undefined
   results.forEach((result, index) => {
@@ -215,7 +216,8 @@ async function discover(): Promise<DeviceDiscovery> {
     }
     const { targets: found, ownsTarget, partial } = result.value
     if (name === 'android') {
-      wireless = result.value.wireless ?? []
+      temporaryAndroid = (result.value.temporaryAndroid ?? []).filter(row =>
+        !row.androidAttachment || ownsTarget?.(row.key) !== false)
       android = result.value
     }
     if (partial) errors.push(name)
@@ -229,9 +231,9 @@ async function discover(): Promise<DeviceDiscovery> {
   })
   protectIdentities(targets)
   current = new Map(targets.map(target => [target.key, target]))
-  // A failed read also breaks wireless continuity. The endpoint can be reused
+  // A failed read also breaks temporary connection continuity. The endpoint can be reused
   // by a different phone, even if it is back on the very next poll.
-  for (const { id, platform, deviceKey, wireless: binding } of mirrorSessions.list()) {
+  for (const { id, platform, deviceKey, temporaryAndroid: binding } of mirrorSessions.list()) {
     if (platform === 'android' && !binding) {
       void mirrorSessions.reconcileAndroid(id, {
         target: current.get(deviceKey),
@@ -239,8 +241,8 @@ async function discover(): Promise<DeviceDiscovery> {
         confirmed: !!android && android.canConfirmAbsence?.(deviceKey) !== false,
       }).catch(() => console.error('Android USB mirror cleanup unconfirmed'))
     }
-    if (binding && wirelessDevice(deviceKey, binding.attachment)?.connectionId !== binding.endpoint)
-      void mirrorSessions.stop(id).catch(() => console.error('Wireless mirror cleanup unconfirmed'))
+    if (binding && temporaryAndroidDevice(deviceKey, binding.attachment)?.connectionId !== binding.endpoint)
+      void mirrorSessions.stop(id).catch(() => console.error('Temporary Android mirror cleanup unconfirmed'))
   }
   // Reconnecting mirrors must observe this discovery's generation and conflict flags.
   if (iphones) void mirrorSessions.reconcileIos(iphones)
@@ -326,7 +328,7 @@ export function init(disposeTools?: () => Promise<void>, onIosDiscovery?: (targe
     // Only the desktop inventory drives a saved rule. Internal tool reads
     // and the periodic iOS renewal scan must never open a window.
     void startup?.discovered(inventory).catch(() => console.warn('Mirror startup unavailable'))
-    return wireless.length ? { ...inventory, wireless } : inventory
+    return temporaryAndroid.length ? { ...inventory, temporaryAndroid } : inventory
   })
   handleEvent('diagnoseDevices', async (platform: string) => {
     if (platform === 'android') return diagnoseAndroid()

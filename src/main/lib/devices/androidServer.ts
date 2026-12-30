@@ -70,7 +70,13 @@ async function readBrand(client: AdbServerClient, transportId: bigint) {
   } finally { await socket.close() }
 }
 
-type LocalDevice = AdbServerClient.Device & { brand?: string; wireless?: boolean; ambiguous?: boolean }
+type LocalDevice = AdbServerClient.Device & { brand?: string; wireless?: boolean; emulator?: boolean; ambiguous?: boolean }
+
+// Only the ADB emulator serial identifies an AVD. A loopback TCP endpoint
+// may be an unrelated forward. Never dial its port or the emulator console.
+function emulatorSerial(serial: string) {
+  return /^emulator-[1-9]\d{0,4}$/.test(serial) && Number(serial.slice(9)) <= 65535
+}
 
 // These are identifiers already reported by host:devices-l. Never resolve a
 // service name, dial an endpoint or put a serial into a host service request.
@@ -110,9 +116,10 @@ function parseLocalDevices(list: string): LocalDevice[] {
       transports.set(value, (transports.get(value) || 0) + 1)
     }
     if (ids.length !== 1 || !/^[1-9]\d{0,19}$/.test(ids[0]) || BigInt(ids[0]) > 0xffffffffffffffffn) continue
-    if (endpoint ? fields.some(field => field.startsWith('usb:')) : !isLocalAdbUsbSerial(serial)) continue
+    const emulator = emulatorSerial(serial)
+    if (endpoint || emulator ? fields.some(field => field.startsWith('usb:')) : !isLocalAdbUsbSerial(serial)) continue
     const [device] = AdbServerClient.parseDeviceList(line, ['device', 'unauthorized', 'offline'])
-    if (device) devices.push(endpoint ? { ...device, wireless: true } : device)
+    if (device) devices.push(endpoint ? { ...device, wireless: true } : emulator ? { ...device, emulator: true } : device)
   }
   for (const device of devices) {
     const identity = wirelessEndpoint(device.serial) ?? device.serial
@@ -160,7 +167,7 @@ export async function discoverLocalAdb(connector = new LocalAdbConnector(), read
     brandTimer = setTimeout(() => connector.close(), 500)
     await Promise.all(devices.map(async device => {
       const { serial, transportId, model } = device
-      if (device.wireless || device.ambiguous || device.state !== 'device') return
+      if (device.wireless || device.emulator || device.ambiguous || device.state !== 'device') return
       const key = JSON.stringify([serial, String(transportId), model])
       const brand = previous.get(key) ?? await readBrand(client, transportId).catch(() => undefined)
       if (brand) {
@@ -175,22 +182,43 @@ export async function discoverLocalAdb(connector = new LocalAdbConnector(), read
   } finally { clearTimeout(brandTimer); clearTimeout(timer); connector.close() }
 }
 
+// Keep a server socket across polls, even before a mirror opens. A restart
+// may reuse both the console number and transport ID with identical metadata.
+export async function watchEmulator(serial: string, transportId: bigint, identity: AdbIdentity,
+  lost: () => void, connector = new LocalAdbConnector()) {
+  const timer = setTimeout(() => connector.close(), 3000)
+  const close = () => connector.close()
+  try {
+    const stream = await new LocalAdbClient(connector).createConnection('host:track-devices-l', { unref: true })
+    const present = async () => parseLocalDevices(await stream.readString()).some(row =>
+      row.emulator && row.serial === serial && row.transportId === transportId && row.state === 'device' &&
+      !row.ambiguous && sameAdbIdentity(row, identity))
+    if (!await present()) throw Error('Emulator changed')
+    void (async () => {
+      while (await present()) { /* keep watching this attachment */ }
+    })().then(lost, lost).finally(close)
+    return close
+  } catch (error) { close(); throw error }
+  finally { clearTimeout(timer) }
+}
+
 export async function connectLocalAdb(serial: string, connector = new LocalAdbConnector(),
-  expectedTransportId?: bigint, wireless?: AdbIdentity, usb?: AdbIdentity) {
-  if (wireless ? !wirelessEndpoint(serial) || typeof expectedTransportId !== 'bigint' || expectedTransportId <= 0n
-    : !isLocalAdbUsbSerial(serial)) { connector.close(); throw new Error('Invalid local ADB selection') }
+  expectedTransportId?: bigint, temporary?: AdbIdentity, usb?: AdbIdentity, emulator = false) {
+  if (temporary ? !(emulator ? emulatorSerial(serial) : wirelessEndpoint(serial)) || typeof expectedTransportId !== 'bigint' || expectedTransportId <= 0n
+    : emulator || !isLocalAdbUsbSerial(serial)) { connector.close(); throw new Error('Invalid local ADB selection') }
   const client = new LocalAdbClient(connector)
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([(async () => {
       const devices = await client.getDevices()
-      const selected = devices.find(device => device.serial === serial && !!device.wireless === !!wireless)
+      const selected = devices.find(device => device.serial === serial && !!device.emulator === emulator &&
+        !!device.wireless === (!!temporary && !emulator))
       if (!selected || selected.ambiguous || selected.state !== 'device')
         throw new Error('Selected device is unavailable in local ADB')
       const { transportId } = selected
       // Never retarget an earlier selection by serial, even when the outer
       // discovery found the same model and a single authorized device.
-      const expected = wireless ?? usb
+      const expected = temporary ?? usb
       if ((expectedTransportId !== undefined && transportId !== expectedTransportId) ||
           (expected && !sameAdbIdentity(expected, selected)))
         throw new Error('Local ADB transport changed')

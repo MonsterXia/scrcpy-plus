@@ -4,6 +4,10 @@
 
 ## Sub-features
 
+- `npm run verify:desktop -- workflows environment-data` 在[独立配置](../../../../test/fixtures/automation-electron/environment-data.cjs)创建组合和具名数据集，核对英文与中文的成员、行分配、切换与设备换代清空输入、报告和历史排除临时值。
+
+- 可单独运行 `npm run verify:desktop -- workflows project-environments`。在[测试环境](../../../../test/fixtures/automation-electron/project-environments.cjs)中核对英文浅色和中文深色的三端标识、两种 Android 资源、缺项阻断、切换前取消、恢复原始脚本与本机环境。模拟应用同名，记录启动请求和点击回执，不执行安装。
+
 - `automation-ready` 继承已选择的设备，排除未授权设备，空脚本无法运行。
 - `recording` 在模拟投屏窗口点击和键入，确认录制计数、停止、追加文字断言和文本变量。
 - `mirror-en-US-light` 和 `mirror-zh-CN-dark` 检查独立的[模拟投屏窗口](../../../../test/fixtures/automation-electron/mirror.tsx)。标题栏只有一行，设备名与示例文字分开显示，底部主按钮居中且不裁切。用 Tab 在关闭、输入框和继续之间循环。用 Shift+Tab 回到主按钮，在 `mirror-focus-*` 中核对外侧焦点框。英文浅色下用鼠标点「Continue」，完成录制后点关闭。中文深色下用 Enter 激活「继续」，完成录制后按 Esc。模拟点击仍落在 1080 × 2400 屏幕的 (540, 1800)。

@@ -18,7 +18,8 @@ async function fixture(t, picker = false) {
     '../../store': store,
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify: (...args) => notices.push(args) },
-  }, { main: { showScreencast: () => opened.push('screencast') } }).default
+  }, { main: { showScreencast: () => opened.push('screencast'),
+    getMainStore: async () => undefined, getHomeFavorites: async () => [] } }).default
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
@@ -30,7 +31,7 @@ async function fixture(t, picker = false) {
 test('workspace includes the files entry, allows settings without a device and disables mirroring', async t => {
   const f = await fixture(t)
   const buttons = [...f.host.querySelectorAll('button[data-navigation]')]
-  assert.equal(buttons.length, 10)
+  assert.equal(buttons.length, 11)
   assert.equal(f.host.querySelector('[data-action="screencast"]').disabled, true)
   await act(async () => f.host.querySelector('[data-action="settings"]').click())
   assert.deepEqual(f.opened, ['settings'])
@@ -114,7 +115,7 @@ test('multi-device mirroring has a dedicated icon entry and preserves all Harmon
   assert.ok(entry.textContent.includes('plusPlatforms'))
   assert.equal(entry.closest('nav'), null)
   const ids = [...f.host.querySelectorAll('nav [data-navigation]')].map(button => button.dataset.navigation)
-  assert.deepEqual(ids, ['overview','application','files','screenshot','shell','hilog','process','layout','webview'])
+  assert.deepEqual(ids, ['home','overview','application','files','screenshot','shell','hilog','process','layout','webview'])
   await act(async () => { runInAction(() => { f.store.toolDevice = { key:'android:a', platform:'android' } }); entry.click() })
   assert.equal(entry.disabled, false)
   assert.equal(entry.getAttribute('aria-current'), 'page')
@@ -269,6 +270,7 @@ test('App routes iPhone tools and releases Android tools only when leaving their
     panel: 'overview',
     toolDevice: android,
     overviewTarget: android,
+    targets: [android, iphone],
     selectPanel(id) { this.panel = id },
   })
   const calls = []
@@ -292,7 +294,8 @@ test('App routes iPhone tools and releases Android tools only when leaving their
   ]) mocks['./components/' + name] = () => null
 
   const App = load('src/renderer/main/App.tsx', mocks, {
-    main: { selectAndroidTools: async key => { calls.push(key) } },
+    main: { selectAndroidTools: async key => { calls.push(key) },
+      getMainStore: async () => undefined, setMainStore: async () => {} },
   }).default
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)

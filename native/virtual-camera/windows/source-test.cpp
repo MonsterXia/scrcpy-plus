@@ -146,6 +146,8 @@ static void run(HMODULE dll) {
     OK(factory->CreateInstance(nullptr, IID_PPV_ARGS(&activation)));
     OK(activation->SetUINT32(FrameProperty, 17));
     Session a(activation.Get());
+    EXPECT(activation->DetachObject() == E_NOTIMPL);
+    EXPECT(activation->ShutdownObject() == E_NOTIMPL);
     activation.Reset();
     OK(factory->CreateInstance(nullptr, IID_PPV_ARGS(&activation)));
     OK(activation->SetUINT32(FrameProperty, 17));

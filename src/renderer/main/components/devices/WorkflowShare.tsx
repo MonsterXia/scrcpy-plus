@@ -75,7 +75,7 @@ export const WorkflowShare = observer(function WorkflowShare({
         onExport()
       } else if (result.saved && result.folders) {
         token.current = undefined
-        onImport({ saved: result.saved, folders: result.folders }, destination)
+        onImport({ saved: result.saved, folders: result.folders, projects: result.projects ?? [] }, destination)
       }
     } catch {
       setError('flowShareFailed')
