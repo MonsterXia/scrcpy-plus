@@ -79,7 +79,7 @@ export function mappedControlId(screen: Screen, selector: ControlText) {
   const matches = layout && mappedRegions(layout, selector)
   if (!layout || !matches || layout.truncated)
     throw new AutomationFault('UNAVAILABLE', 'Need a complete control hierarchy')
-  if (!matches.length) throw new AutomationFault('NOT_FOUND', 'No matching control')
+  if (!matches.length) throw new MissingTapTarget('No matching control')
   const [node] = matches
   if (matches.length !== 1 || node.duplicate)
     throw new StepFailure('AMBIGUOUS_TARGET', 'More than one matching control')
