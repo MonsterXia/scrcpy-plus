@@ -62,6 +62,8 @@ npm start
 
 `dev` 不负责启动 Electron；renderer 服务端口为 8080，Vite 配置关闭 HMR。`start` 从根 package.json 入口加载 `dist/main/index.js` 并打开 9229 inspector，确保 Electron 和更新器读取产品版本，不能直接以 JS 文件启动更新验收。本地依赖成功重编译会触发 Vite 重启并更新依赖预打包；等待就绪后手动刷新 renderer。主进程、preload 或其依赖改动后需要重启 Electron 才能载入新的构建。不要在同一检出并行运行会重写生成目录的 build/test/dev。
 
+[虚拟摄像头组件](../../../../docs/scrcpy-plus/virtual-camera.md)不随桌面打包。`script/pack.mjs` 在 macOS 应用中声明相机访问用途。用 `bash native/virtual-camera/macos/build.sh .device-regression/camera-mac` 独立编译宿主与系统扩展并运行合成帧测试。输出目录需为新目录。专用 macOS 工作流仅在 PR 变更该原生目录或工作流自身时运行，无需开发者凭据。
+
 实际设备操作需要可用 HDC、已允许调试且可连接的鸿蒙设备；投屏/布局额外依赖匹配的 uitestkit 资源。HDC 默认使用内置资源；设置中的 `hdcPath` 可指定存在的可执行文件路径或字面值 `hdc`，后者依赖 PATH。桌面端启动和刷新时会根据 HDC 的 PID 记录和当前用户的服务进程识别本地监听端口；服务未通过参数指定端口时，根据该进程监听套接字的 HDC 握手识别控制端口，可复用 DevEco Studio 已连接的设备。服务切换端口时结束旧的鸿蒙投屏，可从刷新后的设备列表重新开始。显式设置 `OHOS_HDC_SERVER_PORT` 时以该设置为准。入口见 `src/main/lib/hdc.ts` 和 `src/main/lib/hdc/serverPort.ts`。
 
 构建按[主机和代理清单](../../../../vendor/harmony-host/members.json)与视频清单验证并暂存 `hdc`、`uitestkit_sdk`、`native-video`。封装前重验成员集合、内容和 macOS 可执行权限。Windows 初始化时安装重建 libusb 和材料。macOS 保留原装签名配对，显式 ad-hoc 或发行封装在应用签名前换入重建库。安装检查调用[原生审计](../../../../docs/maintenance/harmony-native-audit.md)，再单独核验 libusb。macOS x64 保留初始化兼容路径，发行验收以 Windows x64、macOS arm64 为准。

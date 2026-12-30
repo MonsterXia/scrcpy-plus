@@ -266,7 +266,10 @@ test('pack emits the exact desktop targets, deployment filters and output paths'
     },
     mac: {
       icon: 'mac-icon/icon.icns',
-      extendInfo: { CFBundleIconName: 'Icon' },
+      extendInfo: {
+        CFBundleIconName: 'Icon',
+        NSCameraUsageDescription: 'Send the selected mirror to the Scrcpy Plus virtual camera. 将所选投屏发送到 Scrcpy Plus 虚拟摄像头。',
+      },
       extraResources: [{ from: 'build/mac-icon/Assets.car', to: 'Assets.car' }],
       signIgnore: ['/ios-provisioning/device/_internal/tzdata/'],
       electronLanguages: ['zh_CN', 'en'],

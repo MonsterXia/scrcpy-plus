@@ -23,7 +23,10 @@ function desktopConfiguration(manifest, { output, channel, release, adhoc, swapU
     ...release.mac,
     target: [{ target: 'dmg' }, ...(release.forceCodeSigning || adhoc ? [{ target: 'zip' }] : [])],
     icon: 'mac-icon/icon.icns',
-    extendInfo: { CFBundleIconName: 'Icon' },
+    extendInfo: {
+      CFBundleIconName: 'Icon',
+      NSCameraUsageDescription: 'Send the selected mirror to the Scrcpy Plus virtual camera. 将所选投屏发送到 Scrcpy Plus 虚拟摄像头。',
+    },
     electronLanguages: ['zh_CN', 'en'],
     extraResources: [{ from: 'build/mac-icon/Assets.car', to: 'Assets.car' }],
     // TZif data is covered by the bundle seal. Native helpers and libraries

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.monsterxia.scrcpyplus.camera.extension</string>
+    <key>CFBundleName</key>
+    <string>Scrcpy Plus Camera Extension</string>
+    <key>CFBundleExecutable</key>
+    <string>CameraExtension</string>
+    <key>CFBundlePackageType</key>
+    <string>SYSX</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>NSSystemExtensionUsageDescription</key>
+    <string>Enable Scrcpy Plus Camera to share one selected mirror with camera apps.</string>
+    <key>CMIOExtension</key>
+    <dict>
+        <key>CMIOExtensionMachServiceName</key>
+        <string>@TEAM@.com.monsterxia.scrcpyplus.camera.extension</string>
+    </dict>
+    <key>CameraTeamIdentifier</key>
+    <string>@TEAM@</string>
+</dict>
+</plist>
