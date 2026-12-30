@@ -142,6 +142,7 @@ const named = bindNamed({
   nativeMirrorOpen: invoke<Desktop.IpcNativeMirrorOpen>,
   nativeMirrorVideo: invoke<Desktop.IpcNativeMirrorVideo>,
   nativeMirrorInput: invoke<Desktop.IpcNativeMirrorInput>,
+  nativeMirrorSelection: invoke<Desktop.IpcNativeMirrorSelection>,
   nativeMirrorAck: invoke<Desktop.IpcNativeMirrorAck>,
   nativeMirrorFit: invoke<Desktop.IpcNativeMirrorFit>,
   beginMirrorApkBatch: invoke<Desktop.IpcBeginMirrorApkBatch>,

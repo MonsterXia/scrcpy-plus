@@ -7,6 +7,7 @@ import type { MirrorSession } from 'common/types'
 import FloatingStyle from '../screencast/components/Toolbar.module.scss'
 import MirrorToolsPanel, { MirrorToolsSelect } from '../screencast/components/MirrorToolsPanel'
 import AndroidAudio from './AndroidAudio'
+import CopySelection from './CopySelection'
 import Quality, { type PaintCounter } from './AndroidQuality'
 import type { AndroidQuality } from 'common/androidQuality'
 import ReportTools from '../components/ReportTools'
@@ -41,7 +42,8 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
   const ios = 'onSetup' in props ? props : undefined
   const temporaryAndroid = 'temporaryAndroid' in props && props.temporaryAndroid
   const { connected, toggle } = props
-  const busy = ios?.busy ?? false
+  const [copying, setCopying] = useState(false)
+  const busy = copying || !!ios?.busy
   const mode = ios?.mode
   const panelId = ios ? 'ios-mirror-tools' : 'android-mirror-tools'
   const transitioning = busy || mode === 'video-starting'
@@ -72,8 +74,10 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
         controls={panelId} onClick={() => setExpanded(!expanded)} />
     </div>, document.body)}
     <MirrorToolsPanel id={panelId} expanded={expanded}
-      onCollapse={() => { setExpanded(false); toggle.current?.focus() }} footer={!temporaryAndroid && <>{'onKey' in props ?
-      <><AndroidAudio connected={connected} />
+      onCollapse={() => { setExpanded(false); toggle.current?.focus() }} footer={temporaryAndroid ?
+        <span className={FloatingStyle.modeHint}>{t('mirrorSelectionUnsupported')}</span> : <>{'onKey' in props ?
+      <><CopySelection active={expanded && connected} busy={copying} setBusy={setCopying} />
+        <AndroidAudio connected={connected} />
         <Quality key={props.qualityReset} quality={props.quality} paints={props.paints} connected={connected} expanded={expanded} /></> : ios && <>
       <span className={FloatingStyle.status} role="status"
         title={t(mode === 'video' ? 'plusIosVideoMode' : 'plusIosScreenshotMode')}>
@@ -91,6 +95,7 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
       </MirrorToolsSelect>
       {mode === 'video-error' && <p className={FloatingStyle.modeHint} role="alert">{t('plusIosVideoFailed')}</p>}
       {mode === 'screenshot' && <p className={FloatingStyle.modeHint}>{t('plusIosBroadcastHint')}</p>}
+      <span className={FloatingStyle.modeHint}>{t('mirrorSelectionUnsupported')}</span>
     </>}
       {connected && <button type="button" data-reset-mirror-preference="" className={FloatingStyle.resetQuality}
         disabled={props.resetting || transitioning} onClick={props.resetPreference}>

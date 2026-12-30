@@ -105,6 +105,8 @@ export type IpcInstallMirrorApk = (batch: MirrorApkBatchId, filePath: string) =>
 export type IpcEndMirrorApkBatch = (batch: MirrorApkBatchId) => Promise<void>
 export type IpcNativeMirrorVideo = (enabled: boolean, reason?: 'decode-error') => Promise<void>
 export type IpcNativeMirrorInput = (input: NativeMirrorInput | { type: 'cancelPaste' }) => Promise<void>
+export type MirrorSelectionStatus = 'copied' | 'cancelled' | 'empty' | 'unavailable' | 'unsupported' | 'write-failed' | 'timeout' | 'busy'
+export type IpcNativeMirrorSelection = (action: 'copy' | 'cancel') => Promise<MirrorSelectionStatus>
 // A normal acknowledgement releases the frame slot. True confirms decoded
 // video, while 'png' confirms a successful canvas draw without starting video.
 export type IpcNativeMirrorAck = (sequence: number, painted?: boolean | 'png') => Promise<void>
