@@ -4,6 +4,8 @@ import { t } from 'common/util'
 import type { ITarget } from 'common/types'
 import type { HomeProject } from 'common/automation/desktopWorkflow'
 import Home from '../home/Home'
+import Quality from '../quality/Quality'
+import { QualityPublisher, type QualityRun } from '../quality/runSummary'
 import { rememberDevice } from '../home/recents'
 import Panel from './Panel'
 import { notify } from 'share/renderer/lib/util'
@@ -68,6 +70,7 @@ export default observer(function Workspace({
   const sharedPanel = panel === 'projects' ? 'panel-projects' : 'panel-devices'
   useMainFeedback(theme)
   const [jump, setJump] = useState<AppDestination>()
+  const [run, setRun] = useState<QualityRun>()
   const [expanded, setExpanded] = useState(true)
   useEffect(() => {
     if (isToolPage(panel) || panel === 'overview') setExpanded(true)
@@ -135,6 +138,15 @@ export default observer(function Workspace({
               <path d="m8 14 3 3 5-6" />
             </svg>
             <span className={Style.navLabel}>{label('projects')}</span>
+          </button>
+          <button type="button" className={Style.navItem} data-navigation="quality"
+            aria-current={panel === 'quality' ? 'page' : undefined} aria-controls="panel-quality"
+            aria-label={label('quality')} title={label('quality')} onClick={() => store.selectPanel('quality')}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 3v18h18M8 16v-4m5 4V5m5 11V8" />
+            </svg>
+            <span className={Style.navLabel}>{label('quality')}</span>
           </button>
           <div className={Style.toolEntry} data-active={!!group}>
             <button type="button" className={Style.navItem} data-navigation="tools"
@@ -226,7 +238,10 @@ export default observer(function Workspace({
             <Panel id="tools" active={panel === 'tools'}>
               {panel === 'tools' && <DeviceTools open={openTool} />}
             </Panel>
-            {children}
+            <Panel id="quality" active={panel === 'quality'}>
+              {panel === 'quality' && <Quality run={run} />}
+            </Panel>
+            <QualityPublisher.Provider value={setRun}>{children}</QualityPublisher.Provider>
           </ApplicationJump.Provider>
         </div>
       </main>

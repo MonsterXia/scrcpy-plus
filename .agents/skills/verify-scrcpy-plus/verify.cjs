@@ -13,6 +13,7 @@ const { pathToFileURL } = require('node:url')
 const mergedVideo = require('../../../test/fixtures/automation-electron/merged-video.cjs')
 const virtualCamera = require('../../../test/fixtures/automation-electron/virtual-camera.cjs')
 const comparison = require('../../../test/fixtures/automation-electron/comparison.cjs')
+const quality = require('../../../test/fixtures/automation-electron/quality.cjs')
 const inspection = require('../../../test/fixtures/layout-inspection.cjs')
 const displayTest = require('../../../test/fixtures/mirror-displays.cjs')
 const mirrorScenes = ['restored', 'en-US', 'zh-CN']
@@ -31,6 +32,7 @@ const targets = [
 
 function inventoryFor(feature, scene) {
   if (feature === 'notifications') return notifications.targets
+  if (feature === 'quality' && scene === 'restored') return []
   if (feature === 'mcp' && scene === 'explore') return [{ ...targets[0], androidAttachment: 9 }, targets[2]]
   if (feature === 'merged-video') return mergedVideo.targets
   if (feature === 'virtual-camera') return virtualCamera.targets
@@ -39,7 +41,7 @@ function inventoryFor(feature, scene) {
     ...targets.slice(0, 2),
     { key: 'harmony-demo', name: 'Harmony fixture', platform: 'harmony', state: 'ready', transport: 'usb', connectionGeneration: 1 },
   ]
-  return ['overview', 'mirrors', 'workflows'].includes(feature) ? targets : []
+  return ['overview', 'mirrors', 'workflows', 'quality'].includes(feature) ? targets : []
 }
 
 // Run inside the temporary Electron package. Install the external device
@@ -129,8 +131,9 @@ function boot() {
   if (feature === 'home') Object.assign(handlers, home.simulate(audit))
   if (feature === 'tools') Object.assign(handlers, tools.simulate(audit))
   let deviceRequest
-  if (feature === 'workflows') {
+  if (feature === 'workflows' || feature === 'quality') {
     const mock = require(path.join(app.getAppPath(), 'workflow.cjs')).simulate(inventory, audit, app.getAppPath())
+    if (feature === 'quality') Object.assign(mock, tools.simulate(audit), quality.guard(audit, mock.deviceRequest))
     deviceRequest = mock.deviceRequest
     Object.assign(handlers, mock)
   }
@@ -1120,7 +1123,7 @@ async function verify(feature, only) {
   if (only !== undefined) assert.ok(feature === 'workflows' && workflowScenes.includes(only))
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
-  const recipes = { doctor: async () => {}, appearance, mcp, overview, home: home.drive, tools: tools.drive,
+  const recipes = { doctor: async () => {}, appearance, mcp, overview, home: home.drive, tools: tools.drive, quality: quality.drive,
     mirrors, profiles: profiles.drive, groups: groups.drive,
     notifications: notifications.drive, startup: startup.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
   if (process.platform === 'win32') recipes['virtual-camera'] = virtualCamera.drive
@@ -1188,7 +1191,7 @@ async function verify(feature, only) {
           bundle: true, platform: 'node', format: 'cjs',
         })
       }
-      if (feature === 'workflows') {
+      if (feature === 'workflows' || feature === 'quality') {
         const source = path.join(root, 'test/fixtures/automation-electron')
         await require('esbuild').build({
           entryPoints: [path.join(source, 'workflow.ts')], outfile: path.join(scratch, 'workflow.cjs'),
@@ -1250,12 +1253,12 @@ async function verify(feature, only) {
           relaunch.completed = true
         }
       }
-      if (feature === 'profiles' || feature === 'groups' || feature === 'home') {
-        const panel = feature === 'home' ? 'home' : 'devices'
+      if (['profiles', 'groups', 'home', 'quality'].includes(feature)) {
+        const panel = feature === 'profiles' || feature === 'groups' ? 'devices' : feature
         const relaunch = { action: 'relaunch', panel }
         report.steps.push(relaunch)
-        const restore = { profiles, groups, home }[feature].restored
-        await withWindow(run, panel, restore, 'ready-' + panel + '-relaunch')
+        const restore = { profiles, groups, home, quality }[feature].restored
+        await withWindow(feature === 'quality' ? { ...run, scene: 'restored' } : run, panel, restore, 'ready-' + panel + '-relaunch')
         relaunch.completed = true
       }
       if (feature === 'appearance') {
@@ -1281,7 +1284,7 @@ async function verify(feature, only) {
     assert.ok(report.cleaned)
     const relaunches = only ? 0 : feature === 'workflows' ? workflowScenes.length : feature === 'startup' ? Object.keys(startup.relaunches).length :
       feature === 'mirrors' ? mirrorScenes.length :
-      feature === 'mcp' ? 2 : Number(['appearance', 'profiles', 'groups', 'home'].includes(feature))
+      feature === 'mcp' ? 2 : Number(['appearance', 'profiles', 'groups', 'home', 'quality'].includes(feature))
     assert.equal(report.instances.length, 1 + relaunches)
     assert.deepEqual(report.exits.map(exit => exit.pid), report.instances.map(instance => instance.childPid))
     assert.ok(report.steps.every(step => !step.action || step.completed), 'Unfinished verification action')
@@ -1304,7 +1307,7 @@ async function verify(feature, only) {
 async function main() {
   assert.ok(process.argv.length <= 4, 'Specify a scenario and optional workflow scene, or omit both to run all')
   if (process.argv[2]) return verify(process.argv[2], process.argv[3])
-  for (const feature of ['doctor', 'appearance', 'mcp', 'notifications', 'overview', 'home', 'tools', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows']) await verify(feature)
+  for (const feature of ['doctor', 'appearance', 'mcp', 'notifications', 'overview', 'home', 'tools', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows', 'quality']) await verify(feature)
 }
 
 if (process.versions.electron) boot()

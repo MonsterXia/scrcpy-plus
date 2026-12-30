@@ -78,6 +78,7 @@ function load(cleanup = {}, windowAvailable = true) {
       events.push('shared desktop setup')
     },
     './window/problemReport': () => ({ registerProblemReports() {} }),
+    './lib/qualityExports': () => ({ getQualityExports: dispatch }),
     './window/mirrorPin': () => ({ initMirrorPin() {} }),
     './window/workspaceShortcuts': () => ({ registerWorkspaceShortcuts: emit('shortcuts') }),
     './window/mirrorOpacity': () => ({ initMirrorOpacity() {} }),
@@ -120,6 +121,11 @@ function load(cleanup = {}, windowAvailable = true) {
     './lib/hdc/toolDocument': () => ({
       initHarmonyToolDocument(sender) { assert.equal(sender, contents) },
       registerHarmonyToolHandler(channel, handler) {
+        if (channel === 'getQualityExports') {
+          assert.equal(handler, dispatch)
+          events.push(channel)
+          return
+        }
         if (channel === 'mirrorStartup') {
           const request = { action: 'read' }
           assert.equal(handler({}, request), request)
@@ -259,7 +265,7 @@ test('desktop entry consumes the profile before shared imports and wires startup
   assert.deepEqual(desktop.events.slice(1), [
     'updater', 'terminal', 'HDC', 'create UUID', 'create automation runtime',
     'attach automation lifecycle', 'prepare screencast', 'show window', 'android wireless', 'sampleHarmonyProcess',
-    'openTemporaryAndroidMirror', 'mirrorStartup', 'shortcuts', 'GUI workspace',
+    'openTemporaryAndroidMirror', 'mirrorStartup', 'shortcuts', 'getQualityExports', 'GUI workspace',
     'Android and Harmony files', 'WDA tools', 'screenshot OCR', 'package analysis', 'devices', 'Android tools', 'menu',
   ])
   assert.equal(await desktop.start(), desktop.server)

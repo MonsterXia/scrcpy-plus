@@ -7,6 +7,7 @@ const { trimRewind } = load('src/renderer/lib/rewindBuffer.ts')
 
 function fixture(writer) {
   const channels = new Map(), writes = [], sent = []
+  const exported = []
   const sender = { mainFrame: {}, isDestroyed: () => false, send: (...args) => sent.push(args) }
   const event = { sender, senderFrame: sender.mainFrame }
   const owner = { mirrorHost: {} }
@@ -14,6 +15,7 @@ function fixture(writer) {
   const dialog = { showSaveDialog: async () => ({ canceled: true }) }
   const env = { harmonyEnvironment: async () => ({ model: 'fixture' }) }
   const api = load('src/main/window/problemReport.ts', {
+    '../lib/qualityExports': { rememberQualityExport: (...args) => exported.push(args) },
     './reportLogs': { registerReportLogs() {}, logsCurrent: () => true },
     electron: { ipcMain: { handle: (name, fn) => channels.set(name, fn) }, dialog, app: { getVersion: () => '1.2.3' } },
     'share/main/lib/window': { mirrorOwner: contents => contents === sender ? owner : undefined },
@@ -23,7 +25,7 @@ function fixture(writer) {
     './nativeMirror': {}, '../lib/devices/ios': { IosMirror: class {} }, '../lib/reportEnvironment': env,
   })
   api.registerProblemReports()
-  return { ...api, dialog, source, env, event, writes, sent, owner, rewind: channels.get('setReportRewind'),
+  return { ...api, dialog, source, env, event, writes, sent, exported, owner, rewind: channels.get('setReportRewind'),
     read: channels.get('reportDetails'), save: channels.get('saveProblemReport') }
 }
 
@@ -41,8 +43,10 @@ test('only the confirmed range reaches the offline video and cancellation writes
   const preview = { text: 'repro', rewind: { token, webm: clip() } }
   assert.equal(await f.save(f.event, preview), false)
   assert.deepEqual(f.writes, [])
+  assert.deepEqual(f.exported, [])
   f.dialog.showSaveDialog = async () => ({ filePath: 'selected.html' })
   assert.equal(await f.save(f.event, { text: preview.text }), true)
+  assert.deepEqual(f.exported, [['mirror', 'selected.html']])
   assert.doesNotMatch(f.writes[0][1], /<video|media-src|data:video/)
   assert.equal(await f.save(f.event, preview), true)
   const html = f.writes[1][1]
@@ -123,6 +127,14 @@ test('revoking consent during a slow write removes staging and never replaces th
   finish.resolve()
   assert.equal(await saving, 'expired')
   assert.deepEqual(calls, ['remove staging'])
+  assert.deepEqual(f.exported, [])
+})
+
+test('a failed problem report write neither exposes the destination nor registers an export', async () => {
+  const f = fixture({ writeFileAtomically: async path => { throw Error('Access denied: ' + path) } })
+  f.dialog.showSaveDialog = async () => ({ filePath: 'private-report.html' })
+  await assert.rejects(f.save(f.event, { text: 'private text' }), { message: 'Problem report save failed' })
+  assert.deepEqual(f.exported, [])
 })
 
 test('problem draft drops late metadata on disconnect and excludes the target and personal name', async () => {

@@ -19,6 +19,7 @@ import { maxDevices, maxParallel, maxSteps, variableNames } from 'common/automat
 import { workflowRequirements } from 'common/automation/workflowProject'
 import { appendRecording } from 'common/automation/pageMap'
 import { isAssertion } from 'common/automation/workflowVerdict'
+import { useQualityRun } from '../quality/runSummary'
 import { variableTarget } from 'common/automation/workflowRetry'
 import type { Workflow, WorkflowReport, WorkflowStep } from 'common/automation/workflow'
 import { CheckpointResults } from './CheckpointResults'
@@ -181,6 +182,8 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
   const [suiteRunning, setSuiteRunning] = useState(false)
   const busy = !!(running || recording || pending || group.loading || suiteRunning)
   const editing = panel === 'json' || panel === 'project'
+  const [sampleCount, setSampleCount] = useState(0)
+  useQualityRun(report, steps, sampleCount, editing)
   const [libraryJump, setLibraryJump] = useState<HomeProject>()
   const [jumpBlocked, setJumpBlocked] = useState(false)
   useEffect(() => {
@@ -378,8 +381,9 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
         setReport(result.report)
         setRunInfo(result.runInfo)
         setTiming(result.timing)
-        if (keepTimelines.current)
-          setTimelines(result.performance?.filter(row => row.runId === result.runInfo?.id) ?? [])
+        const matching = result.performance?.filter(row => row.runId === result.runInfo?.id) ?? []
+        setSampleCount(matching.reduce((count, row) => count + row.samples.length, 0))
+        if (keepTimelines.current) setTimelines(matching)
         if (captureRequested.current) setImages(result.failureImages)
         const groups = result.checkpoints ?? (result.checkpoint && [result.checkpoint])
         if (groups?.length) {
@@ -882,7 +886,7 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
         {active && showBaselines && <CheckpointBaselines checkpoint={current} names={runNames}
           close={() => { setShowBaselines(false); discardCurrent() }} />}
         {report && !editing && (
-          <>
+          <div data-project-results tabIndex={-1}>
             <WorkflowResults report={report} script={script} images={images} name={runName} runInfo={runInfo}
               timeline={active && runInfo && report.results.length > 0 &&
                 <RunTimeline key={runInfo.id} report={report} steps={steps} timing={timing} run={runInfo}
@@ -911,7 +915,7 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
                 retry={(selected, data) => void run(selected, data, runInfo.id)}
               />
             )}
-          </>
+          </div>
         )}
       </div>
     </div>

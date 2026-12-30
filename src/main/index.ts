@@ -30,6 +30,7 @@ import { initPackageAnalysis } from './lib/packageAnalysis/ipc'
 import { init as initScreencastPreparation } from './lib/screencastPreparation'
 import { init as initUpdater } from './lib/updater'
 import { registerProblemReports } from './window/problemReport'
+import { getQualityExports } from './lib/qualityExports'
 import { initMirrorPin } from './window/mirrorPin'
 import { registerWorkspaceShortcuts } from './window/workspaceShortcuts'
 import { initMirrorOpacity } from './window/mirrorOpacity'
@@ -89,6 +90,7 @@ app.on('ready', () => {
   registerHarmonyToolHandler('mirrorStartup', (owner, request: StartupRequest) => startup.request(request, owner.signal))
   registerWorkspaceShortcuts()
   registerProblemReports()
+  registerHarmonyToolHandler('getQualityExports', getQualityExports)
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
   const disposeDeviceFiles = initDeviceFiles(webContents, devices.getCurrentDevice, refreshAndroidWorkspace)
   const disposeNotifications = initPhoneNotifications(webContents, devices.getCurrentDevice)
