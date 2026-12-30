@@ -41,7 +41,7 @@ npm run verify:desktop -- appearance
 
 ## Drive
 
-[产品截图](../../../docs/scrcpy-plus/showcase/README.md)单独运行。用 `npm run verify:desktop -- product-zh` 或 `npm run verify:desktop -- product-en` 检查中文浅色与英文深色。场景只预置临时配置的语言和主题，显示真实合并分栏，使用虚构的步道页面和模拟设备响应。只采集测试窗口。须人工复核画面和脱敏范围后再选入文档。
+[产品截图](../../../docs/scrcpy-plus/showcase/README.md)单独运行。用 `npm run verify:desktop -- product-zh` 或 `npm run verify:desktop -- product-en` 检查中文浅色与英文深色。场景只预置临时配置的语言和主题，显示真实合并分栏，使用虚构的步道页面和模拟设备响应。合并窗口截图复用应用的捕获逻辑。Electron 在内存中枚举窗口缩略图，按原生窗口 ID 选取目标。只保存测试窗口的画面。须人工复核画面和脱敏范围后再选入文档。
 
 用 `node script/render-product-demo.cjs --check` 离线核对已入库的静音演示、双语字幕与章节。需[重新录制](../../../docs/scrcpy-plus/showcase/README.md#重录视频)时，在独立构建中运行 `npm run verify:desktop -- product-film`，再用上一条渲染命令将 `--check` 换成该次证据目录。逐一核对画面、来源和脱敏结果，原始帧只留本机。
 
@@ -98,4 +98,4 @@ npm run verify:desktop -- quality
 
 单独执行一个工作流场景可运行 `npm run verify:desktop -- workflows project-environments`。只允许 `verify.cjs` 中列出的场景名，省略场景名时仍依次执行整个流程。
 
-[verify.cjs](verify.cjs) 是唯一可执行入口，参数为 `doctor`、`appearance`、`mcp`、`assistant`、`notifications`、`overview`、`home`、`tools`、`mirrors`、`first-mirror`、`profiles`、`groups`、`startup`、`comparison`、`merged-video`、`workflows`、`quality`、`virtual-camera` 或 `virtual-camera-mac`。调用方式见上文。它加载仓库自身的 Electron 和 Playwright，无需额外安装浏览器。变更入口时一并更新脚本和[功能索引](features/README.md)，分别用单场景和完整入口复核。
+[verify.cjs](verify.cjs) 是唯一可执行入口，参数为 `doctor`、`appearance`、`mcp`、`assistant`、`notifications`、`overview`、`home`、`tools`、`mirrors`、`first-mirror`、`profiles`、`groups`、`startup`、`comparison`、`merged-video`、`workflows`、`quality`、`product-zh`、`product-en`、`product-film`、`virtual-camera` 或 `virtual-camera-mac`。调用方式见上文。它加载仓库自身的 Electron 和 Playwright，无需额外安装浏览器。变更入口时一并更新脚本和[功能索引](features/README.md)，分别用单场景和完整入口复核。
