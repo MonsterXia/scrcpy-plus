@@ -14,8 +14,6 @@ import java.io.FileDescriptor;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
-import java.util.ArrayDeque;
-import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -37,68 +35,20 @@ final class Relay implements Runnable {
         WORKER.execute(this);
     }
 
-    static final class Session {
-        final Request request;
-        private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
-        volatile boolean ready;
-        volatile String terminal;
-
-        Session(Request request) {
-            this.request = request;
-        }
-
-        synchronized boolean enqueue(String json) {
-            if (terminal != null) return false;
-            if (queue.size() == 32) {
-                end("denied");
-                return false;
-            }
-            queue.add(line(json));
-            return true;
-        }
-
-        synchronized boolean approve() {
-            if (!enqueue("{\"type\":\"ready\"}")) return false;
-            ready = true;
-            return true;
-        }
-
-        synchronized void end(String reason) {
-            if (terminal != null) return;
-            terminal = reason;
-            ready = false;
-            for (byte[] bytes : queue) Arrays.fill(bytes, (byte) 0);
-            queue.clear();
-        }
-
-        private synchronized byte[] take() {
-            return queue.poll();
-        }
-
-        // Never hold a lock across I/O. A full socket buffer or partial frame
-        // fails closed rather than blocking the UI or accumulating private data.
-        void flush(FileDescriptor fd) throws IOException, ErrnoException {
-            byte[] bytes;
-            while ((bytes = take()) != null) {
-                try {
-                    if (terminal == null) write(fd, bytes);
-                } finally {
-                    Arrays.fill(bytes, (byte) 0);
-                }
-            }
-        }
-    }
-
     private static byte[] line(String text) {
         return (text + "\n").getBytes(StandardCharsets.UTF_8);
     }
 
-    private static void write(FileDescriptor fd, byte[] bytes) throws IOException, ErrnoException {
-        StructPollfd status = watch(fd);
-        status.events |= OsConstants.POLLOUT;
-        if (Os.poll(new StructPollfd[] {status}, 0) == 0 || status.revents != OsConstants.POLLOUT)
+    private static void write(FileDescriptor fd, byte[] bytes) throws IOException {
+        try {
+            StructPollfd status = watch(fd);
+            status.events |= OsConstants.POLLOUT;
+            if (Os.poll(new StructPollfd[] {status}, 0) == 0 || status.revents != OsConstants.POLLOUT)
+                throw new IOException();
+            if (Os.write(fd, bytes, 0, bytes.length) != bytes.length) throw new IOException();
+        } catch (ErrnoException unavailable) {
             throw new IOException();
-        if (Os.write(fd, bytes, 0, bytes.length) != bytes.length) throw new IOException();
+        }
     }
 
     private static StructPollfd watch(FileDescriptor fd) {
@@ -178,7 +128,8 @@ final class Relay implements Runnable {
                     else if (session.ready) session.enqueue("{\"type\":\"ping\"}");
                     nextPing = now + 1000;
                 }
-                if (!stopped) session.flush(poll[0].fd);
+                if (!stopped) session.flush(() -> Listener.allowed(owner) && !stopped,
+                        bytes -> write(poll[0].fd, bytes));
             }
             session.end("denied");
             write(poll[0].fd, line("{\"type\":\"" + session.terminal + "\"}"));

@@ -51,6 +51,35 @@ public final class Check {
         assert next.update(app, 201, true, () -> "key", never::get) == null;
         assert next.update(app, 201, false, () -> "key", () -> "x".repeat(255) + "📱").body.length() == 255;
         assert next.update(app, 202, false, () -> "key", () -> "x".repeat(300)).body.length() == 256;
-        System.out.println("PASS request validation, filtering, private IDs, removal, fresh consent and body limits");
+        checkRevocation(parse(HELLO.replace("false", "true")));
+        System.out.println("PASS request validation, filtering, private IDs, removal, fresh consent, body limits and queued revocation");
+    }
+
+    private static void checkRevocation(Request request) throws IOException {
+        Session.Writer never = bytes -> { throw new AssertionError("Sent after revocation"); };
+        Session queued = new Session(request);
+        assert queued.approve();
+        queued.flush(() -> true, bytes -> {});
+        assert queued.enqueue("private");
+        assert queued.enqueue("second");
+        queued.flush(() -> false, never);
+        assert "permission".equals(queued.terminal) && !queued.ready;
+        assert !queued.enqueue("late");
+        queued.flush(() -> { throw new AssertionError("Pending frame retained"); }, never);
+
+        Session midBatch = new Session(request);
+        assert midBatch.approve();
+        assert midBatch.enqueue("private");
+        int[] written = {0};
+        midBatch.flush(() -> written[0] == 0, bytes -> written[0]++);
+        assert written[0] == 1 && "permission".equals(midBatch.terminal);
+
+        Session duringCheck = new Session(request);
+        assert duringCheck.approve();
+        duringCheck.flush(() -> {
+            duringCheck.end("denied");
+            return true;
+        }, never);
+        assert "denied".equals(duringCheck.terminal);
     }
 }

@@ -25,7 +25,7 @@ public final class MainActivity extends Activity {
     private boolean resumed;
     private Relay relay;
     private String address;
-    private Relay.Session session;
+    private Session session;
     private Events events;
 
     @Override protected void onCreate(Bundle state) {
@@ -128,7 +128,7 @@ public final class MainActivity extends Activity {
         code(address);
     }
 
-    void offer(Relay source, Relay.Session incoming) {
+    void offer(Relay source, Session incoming) {
         if (source != relay || !active() || incoming.terminal != null) {
             incoming.end("denied");
             return;
@@ -215,7 +215,7 @@ public final class MainActivity extends Activity {
     }
 
     void event(StatusBarNotification event, boolean removed) {
-        Relay.Session current = session;
+        Session current = session;
         if (current == null || !current.ready || current.terminal != null) return;
         if (!active() || !Listener.allowed(this)) {
             clear("permission");

@@ -1630,7 +1630,6 @@
   "phoneInboxHidden": "已隐藏正文",
   "phoneInboxStart": "申请共享",
   "phoneInboxHide": "隐藏正文并暂停",
-  "phoneInboxPause": "暂停",
   "phoneInboxRevoke": "撤销本次授权并清空",
   "phoneInboxEmpty": "正在等待所选应用发来新通知。",
   "phoneInboxNoBody": "无可用正文",

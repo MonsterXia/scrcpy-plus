@@ -1630,7 +1630,6 @@
   "phoneInboxHidden": "Message text hidden",
   "phoneInboxStart": "Request sharing",
   "phoneInboxHide": "Hide text and pause",
-  "phoneInboxPause": "Pause",
   "phoneInboxRevoke": "Revoke session and clear",
   "phoneInboxEmpty": "Waiting for new notifications from the selected apps.",
   "phoneInboxNoBody": "No text available",

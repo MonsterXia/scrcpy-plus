@@ -43,7 +43,8 @@ def build(work, output, check):
             source / 'com/android/internal/util/StringPool.java',
             *(source / 'android/util' / (name + '.java') for name in
               ['JsonScope', 'JsonToken', 'JsonReader', 'MalformedJsonException']),
-            HERE / 'src/Request.java', HERE / 'src/Events.java', HERE / 'test/Check.java')
+            HERE / 'src/Request.java', HERE / 'src/Events.java', HERE / 'src/Session.java',
+            HERE / 'test/Check.java')
         print(run(jdk, 'java', '-ea', '-cp', work, 'io.scrcpyplus.notifications.Check').decode().strip())
     raw, apk = work / 'raw.apk', work / 'unsigned.apk'
     res = work / 'resources.zip'

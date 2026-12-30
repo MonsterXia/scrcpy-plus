@@ -220,7 +220,7 @@ const Inbox = observer(function Inbox({ deviceKey, attachment }: { deviceKey: st
         )}
         {view.state === 'active' && (
           <button type="button" data-inbox-pause="" onClick={() => stop('paused')}>
-            {body ? t('phoneInboxHide') : t('phoneInboxPause')}
+            {body ? t('phoneInboxHide') : t('pause')}
           </button>
         )}
         {(live || view.state !== 'off') && (
