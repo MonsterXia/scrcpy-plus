@@ -45,6 +45,16 @@ export class ReviewPairs {
     for (const pair of this.entries.values()) this.remove(pair)
   }
 
+  cancel(clientId: string, nonce: string) {
+    for (const pair of this.entries.values()) {
+      if (pair.clientId === clientId && pair.nonce === nonce) {
+        this.remove(pair)
+        return true
+      }
+    }
+    return false
+  }
+
   create(connection: ReturnType<typeof parseConnection>) {
     for (const pair of this.entries.values()) {
       if (pair.expiresAt <= Date.now() || (pair.clientId === connection.clientId && pair.nonce === connection.nonce))

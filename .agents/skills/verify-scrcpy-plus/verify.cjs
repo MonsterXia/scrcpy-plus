@@ -25,6 +25,7 @@ const targets = [
 ].map(device => ({ ...device, transport: 'usb' }))
 
 function inventoryFor(feature, scene) {
+  if (feature === 'mcp' && scene === 'explore') return [{ ...targets[0], androidAttachment: 9 }, targets[2]]
   if (feature === 'merged-video') return mergedVideo.targets
   if (feature === 'comparison') return comparison.targets
   if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline', 'project-environments', 'environment-data'].includes(scene)) return [
@@ -505,7 +506,7 @@ async function mcp({ page, disk, act, capture, profile, report }) {
   await checkJson('claude', 'simple', 'view,input,launch')
   await select(mode,'mode','automation')
   await checkJson('claude', 'automation', 'view,input,launch')
-  await test('mcp-automation', 16)
+  await test('mcp-automation', 17)
   await access(false)
   await checkJson('claude', 'automation', 'view')
   await test('mcp-automation-view', 10, 'Open apps')
@@ -1185,6 +1186,8 @@ async function verify(feature, only) {
         const drive = require('../../../test/fixtures/automation-electron/drafts.cjs')
         await withWindow(run, 'settings', drive, 'ready-drafts')
         relaunch.completed = true
+        const explore = require('../../../test/fixtures/automation-electron/explore.cjs')
+        await withWindow({ ...run, scene: 'explore' }, 'devices', explore, 'ready-explore')
       }
       if (feature === 'workflows') {
         for (const scene of only ? [only] : workflowScenes) {
@@ -1233,7 +1236,7 @@ async function verify(feature, only) {
     }
     assert.ok(report.cleaned)
     const relaunches = only ? 0 : feature === 'workflows' ? workflowScenes.length : feature === 'startup' ? Object.keys(startup.relaunches).length :
-      Number(['appearance', 'mcp', 'profiles', 'groups', 'home'].includes(feature))
+      feature === 'mcp' ? 2 : Number(['appearance', 'profiles', 'groups', 'home'].includes(feature))
     assert.equal(report.instances.length, 1 + relaunches)
     assert.deepEqual(report.exits.map(exit => exit.pid), report.instances.map(instance => instance.childPid))
     assert.ok(report.steps.every(step => !step.action || step.completed), 'Unfinished verification action')

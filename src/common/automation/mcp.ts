@@ -126,7 +126,10 @@ export function enabledTools(policy: McpPolicy) {
       name.startsWith('phone_') === (policy.mode !== 'full') && policy.allow.includes(toolAccess[name]),
   )
   // Each step of every workflow is checked against the same grants before execution.
-  if (policy.mode === 'automation' && policy.allow.includes('view')) names.push(...workflowTools)
+  if (policy.mode === 'automation' && policy.allow.includes('view')) {
+    names.push(...workflowTools)
+    if (policy.allow.includes('input')) names.push('phone_explore')
+  }
   return names
 }
 

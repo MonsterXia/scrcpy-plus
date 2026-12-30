@@ -103,6 +103,8 @@ module.exports = async function drafts({ page, app, act, disk, profile, capture 
     await act(dialog.locator('[data-draft-name]'), 'fill', 'Home check')
     assert.ok(await save.isEnabled())
     await capture('draft-review')
+    // :focus requires a foreground document, including after a stdio launch.
+    await (await app.browserWindow(page)).evaluate(window => window.focus())
     await act(save)
     await panel.locator('[data-flow="saved"]').filter({ hasText: 'Home check' }).waitFor()
     await panel.locator('[data-action="flow-library"]:focus').waitFor()
