@@ -41,6 +41,8 @@ npm run verify:desktop -- appearance
 
 ## Drive
 
+[产品截图](../../../docs/scrcpy-plus/showcase/README.md)单独运行。用 `npm run verify:desktop -- product-zh` 或 `npm run verify:desktop -- product-en` 检查中文浅色与英文深色。场景只预置临时配置的语言和主题，显示真实合并分栏，使用虚构的步道页面和模拟设备响应。只采集测试窗口。须人工复核画面和脱敏范围后再选入文档。
+
 运行 `npm run verify:desktop` 依次检查 doctor、appearance、mcp、assistant、notifications、overview、home、tools、mirrors、first-mirror、profiles、groups、startup、comparison、merged-video、workflows 和 quality，也可以只选一项。真机回归另见[测试应用和验证指南](../../../test/device-regression/README.md)。
 
 [虚拟摄像头](features/virtual-camera.md)有两个单独运行的场景。在 Windows 上用 `npm run verify:desktop -- virtual-camera` 检查 Windows 界面。在 macOS 或 Windows 上用 `npm run verify:desktop -- virtual-camera-mac` 检查 macOS 界面，Windows 仅在临时测试页面模拟 Mac 平台标识。两者都复用输出控制器，模拟投屏和相机进程，不安装组件或访问系统摄像头。

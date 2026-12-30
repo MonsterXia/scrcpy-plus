@@ -6,15 +6,15 @@ const electron = require('electron')
 const { BrowserWindow, WebContentsView, nativeImage, ipcMain } = electron
 const load = require('../../helpers/load-automation.cjs')
 
-module.exports = function devices(report) {
+module.exports = function devices(report, register = ipcMain.handle.bind(ipcMain)) {
   const { createMirrorTarget } = load('src/main/window/mirrorTitle.ts')
   const fit = load('src/main/window/screencastBounds.ts', { electron })
   const tiles = []
   const owners = new Map()
   report.controlChanges = []
-  function add(platform, name, rgb) {
-    const connectionId = 'fixture-' + (tiles.length + 1)
-    const key = platform + ':' + connectionId
+  function add(platform, name, rgb, source) {
+    const connectionId = source?.connectionId ?? 'fixture-' + (tiles.length + 1)
+    const key = source?.key ?? platform + ':' + connectionId
     const target = createMirrorTarget({
       key, platform, name, model: name, connectionId, state: 'ready', transport: 'usb', documentGeneration: 1,
     }, tiles.map(tile => tile.target.mirrorTitle))
@@ -47,7 +47,7 @@ module.exports = function devices(report) {
       const fill = Buffer.from([blue, green, red, 255])
       for (let y = 72; y < 112; y++) pixels.fill(fill, (y * width + 112) * 4, (y * width + 160) * 4)
     }
-    const frame = nativeImage.createFromBitmap(pixels, { width, height })
+    const frame = tile.sample ?? nativeImage.createFromBitmap(pixels, { width, height })
     if (tile.platform === 'harmony')
       tile.doc.send('captureScreen', tile.deviceKey, tile.generation, frame.toJPEG(95))
     else tile.doc.send('nativeMirrorFrame', {
@@ -56,7 +56,7 @@ module.exports = function devices(report) {
     })
   }
   function handle(channel, receive) {
-    ipcMain.handle(channel, (event, ...args) => {
+    register(channel, (event, ...args) => {
       const tile = owners.get(event.sender)
       assert.ok(tile && event.senderFrame === event.sender.mainFrame, channel)
       return receive(tile, ...args)
@@ -97,7 +97,7 @@ module.exports = function devices(report) {
     assert.equal(generation, tile.generation)
     assert.equal(commit, false)
   })
-  handle('getDisplaySize', () => ({ width: 180, height: 320 }))
+  handle('getDisplaySize', tile => tile.sample?.getSize() ?? { width: 180, height: 320 })
   handle('fitScreencast', (tile, ...args) => fit.fitScreencast(tile.window, ...args))
   for (const channel of ['nativeMirrorAck', 'automationFrameState', 'reportScreencastState', 'stopCaptureScreen'])
     handle(channel, () => {})
@@ -111,5 +111,5 @@ module.exports = function devices(report) {
       report.inputs.push([tile.deviceKey, channel, key, x, y])
     })
   }
-  return { add, tiles, present }
+  return { add, tiles, present, owners }
 }

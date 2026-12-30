@@ -11,6 +11,7 @@ const { setTimeout: delay } = require('node:timers/promises')
 const { pathToFileURL } = require('node:url')
 
 const mergedVideo = require('../../../test/fixtures/automation-electron/merged-video.cjs')
+const product = require('../../../test/fixtures/product/index.cjs')
 const virtualCamera = require('../../../test/fixtures/automation-electron/virtual-camera.cjs')
 const isCamera = feature => feature === 'virtual-camera' || feature === 'virtual-camera-mac'
 const comparison = require('../../../test/fixtures/automation-electron/comparison.cjs')
@@ -34,6 +35,7 @@ const targets = [
 ].map(device => ({ ...device, transport: 'usb' }))
 
 function inventoryFor(feature, scene) {
+  if (product.has(feature)) return product.targets(feature)
   if (feature === 'notifications') return notifications.targets
   if (feature === 'quality' && scene === 'restored') return []
   if (feature === 'mcp' && scene === 'explore') return [{ ...targets[0], androidAttachment: 9 }, targets[2]]
@@ -137,6 +139,13 @@ function boot() {
   if (feature === 'tools') Object.assign(handlers, tools.simulate(audit))
   if (feature === 'first-mirror') Object.assign(handlers, tools.simulate(audit), firstMirror.simulate(audit, inventory))
   let deviceRequest
+  let panes
+  if (product.has(feature)) {
+    const sample = product.simulate(feature, inventory, audit, app.getAppPath())
+    deviceRequest = sample.deviceRequest
+    panes = sample.panes
+    Object.assign(handlers, sample.handlers)
+  }
   if (feature === 'workflows' || feature === 'quality') {
     const mock = require(path.join(app.getAppPath(), 'workflow.cjs')).simulate(inventory, audit, app.getAppPath())
     if (feature === 'quality') Object.assign(mock, tools.simulate(audit), quality.guard(audit, mock.deviceRequest))
@@ -155,7 +164,8 @@ function boot() {
       return register(channel, (...args) => globalThis.qualityReports ?? fn(...args))
     if (feature === 'assistant' && channel === 'mcpSetup')
       return register(channel, (...args) => handlers.mcpSetup(fn, ...args))
-    return register(channel, Object.hasOwn(handlers, channel) ? handlers[channel] : fn)
+    const handle = Object.hasOwn(handlers, channel) ? handlers[channel] : fn
+    return register(channel, panes ? panes.route(channel, handle) : handle)
   }
   // The production 60 s renewal timer calls discovery outside renderer IPC.
   setTimeout(() => app.exit(124), 45000).unref()
@@ -1143,6 +1153,7 @@ async function verify(feature, only) {
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
   const recipes = { doctor: async () => {}, appearance, mcp, overview, home: home.drive, tools: tools.drive, quality: quality.drive,
+    'product-zh': product.drive, 'product-en': product.drive,
     mirrors, 'first-mirror': firstMirror.drive, profiles: profiles.drive, groups: groups.drive, assistant: assistant.drive,
     notifications: notifications.drive, startup: startup.drive, comparison: comparison.drive, 'merged-video': mergedVideo.drive, workflows }
   if (process.platform === 'win32') recipes['virtual-camera'] = virtualCamera.drive
@@ -1167,6 +1178,7 @@ async function verify(feature, only) {
       const { name, productName, version } = pkg
       await fs.writeFile(path.join(scratch, 'package.json'), JSON.stringify({ name, productName, version, main: 'boot.cjs' }))
       await fs.writeFile(path.join(scratch, 'boot.cjs'), 'require(' + JSON.stringify(__filename) + ')')
+      if (product.has(feature)) await product.prepare(feature, profile, scratch)
       if (feature === 'notifications') {
         await require('esbuild').build({
           entryPoints: [path.join(root, 'src/main/lib/devices/phoneNotifications.ts')], outfile: path.join(scratch, 'inbox.cjs'),

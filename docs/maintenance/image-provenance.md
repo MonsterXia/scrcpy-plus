@@ -8,6 +8,8 @@
 
 2026-12-17，复核 [#378](https://github.com/MonsterXia/scrcpy-plus/pull/378) 的[鸿蒙测试图标](../../test/device-apps/harmony/app_icon.svg)。该 SVG 只绘制圆角底和对勾，供 [SP Check 测试包](../../test/device-apps/build.py)使用。它和 [#379](https://github.com/MonsterXia/scrcpy-plus/pull/379) 的 WDA 图标按自有图像登记。[复查脚本](evidence/check-images.py)对这两项单独校验 Git blob，原基线和移除记录不变。共核对 107 项。
 
+2026-12-30，新增[三端测试演示](../scrcpy-plus/showcase/README.md)的中英文桌面截图各 5 张。主窗口来自 Windows 本机 Electron 构建，合并窗口由应用的分栏捕获逻辑取得。步道图、图标和路线由[测试程序](../../test/fixtures/product/trail.cjs)在本地绘制，样机名称、页面状态和响应均为虚构。选用原始 PNG，不包含用户屏幕、账号、连接标识、文件路径或实际设备日志。仅项目自有内容沿用上述授权范围。新增 10 项逐一校验 Git blob，共核对 117 项。旧版截图及固定基线保持原样。
+
 ## 保留的 105 项
 
 | 清单分类 | 数量 | 来源和复核 |
