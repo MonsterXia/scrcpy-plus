@@ -30,6 +30,8 @@ import { WorkflowRunButton } from './WorkflowRunButton'
 import { RecordedAssertionRow, type RecordedAssertion } from './RecordedAssertions'
 import { WorkflowExample } from './WorkflowExample'
 import { ProjectEditor, ProjectIssues } from './WorkflowProject'
+import { WorkflowEnvironments } from './WorkflowEnvironments'
+import type { ProjectEnvironment } from 'common/automation/projectEnvironment'
 import { ControlPreview } from './WorkflowControls'
 import { WorkflowDrafts } from './WorkflowDrafts'
 import { WorkflowLibrary } from './WorkflowLibrary'
@@ -78,7 +80,10 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       d.state === 'ready' && d.transport !== 'receiver' && (d.platform !== 'ios' || d.transport === 'usb'),
   )
   const keys = ready.map((device) => device.key)
-  const [script, setScript] = useState<Workflow>({ version: 1, steps: [] })
+  const [draft, setScript] = useState<Workflow>({ version: 1, steps: [] })
+  const [selection, setSelection] = useState<{ profile: ProjectEnvironment; script: Workflow }>()
+  const [environments, showEnvironments] = useState(false)
+  const script = selection?.script ?? draft
   const group = useWorkflowGroup(active, initial, keys, targets, sessions, !script.reproduction)
   const { devices, select: setSelected } = group
   const pages = usePageMap(active, script, devices, targets)
@@ -177,7 +182,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   // Consume each Home click once. Never queue a change for when editing or a run ends.
   useEffect(() => {
     if (!projectJump || !active) return
-    if (running || pending || recording || (panel && panel !== 'library')) {
+    if (selection || running || pending || recording || (panel && panel !== 'library')) {
       setJumpBlocked(true)
       return
     }
@@ -198,7 +203,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     setError(undefined)
   }
   const replace = (next: Workflow, restoreGroup?: { id?: string }, proposals: RecordedAssertion[] = []) => {
-    setUndo({ script, assertions, restoreGroup })
+    setUndo({ script: draft, assertions, restoreGroup })
+    setSelection(undefined)
     setAssertions(proposals)
     if (next === script) return
     reset()
@@ -206,6 +212,23 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
     setScript(next)
     bindings.clear()
     if (next.reproduction) setSelected([])
+  }
+  function activate(next: Workflow, profile?: ProjectEnvironment) {
+    reset()
+    clearResults()
+    bindings.clear()
+    pages.clear()
+    setUndo(undefined)
+    setDeployment(undefined)
+    setComparison(undefined)
+    setEntries(undefined)
+    setShowHistory(false)
+    setShowBaselines(false)
+    setSampling([])
+    setLog(undefined)
+    setPanel(undefined)
+    setSelection(profile ? { profile, script: next } : undefined)
+    showEnvironments(false)
   }
   const load = (next: Workflow, groupId?: string) => {
     replace(next, { id: group.groupId })
@@ -380,6 +403,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }, [active, recommendationTarget, recording, pending, recommendFor])
   useEffect(() => {
     if (!active) {
+      showEnvironments(false)
       setShowBaselines(false)
       setShowHistory(false)
       setSampling([])
@@ -427,13 +451,13 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   }, [!!running, !!recording, pending, recording?.stopped])
 
   const all = devices.length === Math.min(selectable.length, maxDevices)
-  const canRecord = !busy && !editing && devices.length === 1 && steps.length < maxSteps
+  const canRecord = !selection && !busy && !editing && devices.length === 1 && steps.length < maxSteps
   const missing = ready.filter(target => devices.includes(target.key)).flatMap(target =>
     workflowRequirements(script, target.key, target.platform, requireAssertions && !!steps.length),
   )
   const canRun = !busy && !editing && steps.length > 0 && !!devices.length && bindings.ready && !missing.length
   const runName = (key: string) => runNames.get(key) ?? key
-  const tapReview = { active, targets, steps, change, suggestions: suggestions.current, name }
+  const tapReview = { active, targets, steps, change, suggestions: suggestions.current, name, readOnly: !!selection }
 
   return (
     <div className={Style.panel} data-automation>
@@ -460,6 +484,13 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             </button>
           )}
           {!!script.project && !!Object.keys(script.project.apps).length && (
+            <button type="button" data-action="flow-environments" aria-haspopup="dialog"
+              disabled={busy || editing}
+              onClick={() => showEnvironments(true)}>
+              {t('environmentTitle')} · <span data-flow="active-environment">{selection?.profile.name ?? t('environmentBase')}</span>
+            </button>
+          )}
+          {!!script.project && !!Object.keys(script.project.apps).length && (
             <button type="button" data-action="flow-deploy" aria-haspopup="dialog"
               disabled={busy || editing || !devices.length}
               onClick={() => setDeployment(devices.map(key => ({ ...ready.find(d => d.key === key)! })))}>
@@ -475,7 +506,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               {t('layoutCompareTitle')}
             </button>
             <button type="button" data-action="flow-entries" aria-haspopup="dialog"
-              disabled={busy || editing}
+              disabled={busy || editing || !!selection}
               onClick={() => setEntries(devices.map(key => ({ ...ready.find(d => d.key === key)! })))}>
               {t('entriesTitle')}
             </button>
@@ -592,8 +623,11 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           targets={ready.filter(target => devices.includes(target.key)).map(target => target.platform)} />
       )}
       {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
+      {environments && active && <WorkflowEnvironments source={draft} current={script} active={selection?.profile}
+        apply={activate} close={() => showEnvironments(false)} />}
       {deployment && script.project && active && (
-        <DeploymentDialog targets={deployment} project={script.project} script={script} close={() => setDeployment(undefined)}
+        <DeploymentDialog key={selection?.profile.id} environment={selection?.profile.id}
+          targets={deployment} project={script.project} script={script} close={() => setDeployment(undefined)}
           review={tapReview} requireAssertions={requireAssertions}
           smoke={(id, selected, data) => {
             setDeployment(undefined)
@@ -609,7 +643,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           close={() => setEntries(undefined)} />
       )}
       {!!error && <p role="alert">{typeof error === 'string' ? errorMessages[error]() : t('flowSkipped', { count: error.skipped })}</p>}
-      <fieldset disabled={busy} className={Style.editor}>
+      {selection && <p>{t('environmentEditHint')}</p>}
+      <fieldset disabled={busy || !!selection} className={Style.editor}>
         <div className={Style.bar}>
           <h2>
             {t('flowSteps')} <span className={Style.count}>{steps.length}</span>
@@ -718,10 +753,12 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               setPanel('project')
             }} />
         )}
-        {active && !editing && !!names.length && !running && (
-          <WorkflowVariables kind="run" bindings={bindings} name={name} />
-        )}
       </fieldset>
+      {active && !editing && !!names.length && !running && (
+        <fieldset disabled={busy} className={Style.editor}>
+          <WorkflowVariables kind="run" bindings={bindings} name={name} />
+        </fieldset>
+      )}
       <div ref={runArea} className={Style.execution}>
         {!busy && !editing && <ControlPreview script={script} name={name}
           targets={ready.filter(target => devices.includes(target.key))} />}
@@ -780,7 +817,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
               {t(running.cancelling ? 'flowCancelling' : 'flowCancel')}
             </button>
           ) : (
-            <WorkflowRunButton review={tapReview} devices={devices} disabled={!canRun}
+            <WorkflowRunButton key={selection?.profile.id} review={tapReview} devices={devices} disabled={!canRun}
               run={() => void run(devices, bindings.data)} />
           )}
         </div>
@@ -812,7 +849,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
                 <RunTimeline key={runInfo.id} report={report} steps={steps} timing={timing} run={runInfo}
                   name={runName} groups={captured?.groups} images={images} timelines={timelines} />}
               platforms={platforms}
-              onRepair={active && !panel && !busy ? () => {
+              onRepair={active && !selection && !panel && !busy ? () => {
                 // Leave the original in the editor. No device or binding is
                 // implicitly selected for a trial of the saved copy.
                 clearResults()

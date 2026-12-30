@@ -38,6 +38,7 @@ import type { workflowFiles } from './workflowFiles'
 import { ProjectTransfer } from './projectTransfer'
 import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
 import { workflowLibrary, type LibraryStore } from './workflowLibrary'
+import { projectEnvironments } from './projectEnvironments'
 
 interface Dependencies {
   deployment?: ProjectDeployment
@@ -248,6 +249,13 @@ export class DesktopWorkflow {
           fields(value, 'script')
           if (!files) invalid()
           return await files.exportFile(parseWorkflow(value.script))
+        case 'environment-list':
+          fields(value)
+          return projectEnvironments(this.deps.store, value)
+        case 'environment-save':
+          fields(value, 'environment', 'previous')
+          if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
+          return projectEnvironments(this.deps.store, value)
         case 'regression-library': {
           fields(value)
           const library = workflowLibrary(this.deps.store, { command: 'list' })

@@ -11,7 +11,9 @@ import { parseDevices, type WorkflowRun } from '../../../common/automation/workf
 import { smokeEvidence, smokeMatches } from '../../../common/automation/smoke'
 import { workflowConnection } from '../../../common/automation/workflowRetry'
 import { mappedApp, parseProject } from '../../../common/automation/workflowProject'
+import { isEnvironmentId } from '../../../common/automation/projectEnvironment'
 import { withInstallationSource } from '../../automation/adapters/installSource'
+import type JsonFileStore from '../JsonFileStore'
 
 export interface InstallRequest {
   target: ITarget
@@ -34,13 +36,20 @@ interface Dependencies {
   current(key: string): ITarget | undefined
   choose(platform: Platform): Promise<string | undefined>
   adapters: Partial<Record<Platform, DeploymentAdapter>>
+  packages?: JsonFileStore
 }
 interface Plan {
   app: string
+  environment?: string
   view: DeploymentPreview
   targets: ITarget[]
   files: Map<Platform, { path: string; digest: string }>
   cancelled: boolean
+}
+
+function packageKey(plan: Plan, platform: Platform) {
+  const expected = plan.view.rows.find(row => row.platform === platform)?.expected
+  if (plan.environment && expected) return JSON.stringify([plan.environment, plan.app, platform, expected])
 }
 
 async function digest(path: string) {
@@ -68,6 +77,11 @@ export class ProjectDeployment {
   private create(value: Record<string, unknown>): Plan {
     const project = parseProject(value.project)
     const app = value.app
+    let environment: string | undefined
+    if (value.command === 'restore' || value.environment !== undefined) {
+      if (!isEnvironmentId(value.environment) || !this.deps.packages) invalid('Invalid environment')
+      environment = value.environment
+    }
     if (!project || typeof app !== 'string' || !Object.hasOwn(project.apps, app) || !Array.isArray(value.targets))
       throw Error('Invalid project')
     const targets: ITarget[] = structuredClone(value.targets)
@@ -77,7 +91,7 @@ export class ProjectDeployment {
       const expected = mappedApp(project, app, platform)
       return { key, platform, expected, status: this.deps.adapters[platform] ? 'missing' : 'unsupported' }
     })
-    return { app, view: { id: randomUUID(), rows, state: 'preview' }, targets, files: new Map(), cancelled: false }
+    return { app, environment, view: { id: randomUUID(), rows, state: 'preview' }, targets, files: new Map(), cancelled: false }
   }
 
   private check(target: ITarget) {
@@ -127,21 +141,44 @@ export class ProjectDeployment {
     }
   }
 
-  private async choose(plan: Plan, platform: Platform, adapter: DeploymentAdapter) {
-    const path = await this.deps.choose(platform)
-    if (!path || this.plan !== plan) return
+  private async restore(plan: Plan) {
+    for (const platform of new Set(plan.targets.map(target => target.platform))) {
+      if (this.plan !== plan) return
+      const adapter = this.deps.adapters[platform]
+      const key = packageKey(plan, platform)
+      if (!adapter || !key) continue
+      const file = this.deps.packages?.get<unknown>(key)
+      if (isRecord(file) && typeof file.path === 'string' && typeof file.digest === 'string' &&
+          /^[a-f0-9]{64}$/.test(file.digest))
+        await this.previewPackage(plan, platform, adapter, file.path, file.digest)
+    }
+  }
+
+  private async previewPackage(
+    plan: Plan, platform: Platform, adapter: DeploymentAdapter, path: string, savedDigest?: string,
+  ) {
     plan.files.delete(platform)
     plan.view.id = randomUUID()
     let metadata: PackageMetadata | undefined
     let cleanupFailed = false
     try {
-      const staged = await stage(path, adapter, async source => ({
-        metadata: await adapter.read(source), digest: await digest(source),
-      }))
-      metadata = staged.value.metadata
+      const staged = await stage(path, adapter, async source => {
+        const hash = await digest(source)
+        if (savedDigest && hash !== savedDigest) return
+        return { metadata: await adapter.read(source), digest: hash }
+      })
       cleanupFailed = !staged.cleanupConfirmed
-      plan.files.set(platform, { path, digest: staged.value.digest })
+      if (staged.value) {
+        metadata = staged.value.metadata
+        plan.files.set(platform, { path, digest: staged.value.digest })
+      }
     } catch { /* Unreadable or ambiguous package. Other platforms keep their previews. */ }
+    if (this.plan !== plan) return
+    const key = packageKey(plan, platform)
+    if (key && !savedDigest) {
+      const matches = metadata && metadata.identifier === plan.view.rows.find(row => row.platform === platform)?.expected
+      this.deps.packages!.set(key, matches ? plan.files.get(platform) : null)
+    }
     for (const [index, row] of plan.view.rows.entries()) {
       if (row.platform !== platform || this.plan !== plan) continue
       row.file = basename(path)
@@ -149,7 +186,7 @@ export class ProjectDeployment {
       row.cleanupFailed = cleanupFailed
       row.user = undefined
       const target = plan.targets[index]
-      if (!metadata) row.status = 'invalid'
+      if (!metadata) row.status = savedDigest ? 'changed' : 'invalid'
       else if (!row.expected || metadata.identifier !== row.expected) row.status = 'mismatch'
       else {
         try {
@@ -204,10 +241,16 @@ export class ProjectDeployment {
   async handle(value: unknown): Promise<DeploymentResponse> {
     if (!isRecord(value)) return { error: 'invalid' }
     const plan = this.plan
-    if (value.command === 'choose') {
+    if (value.command === 'choose' || value.command === 'restore') {
       if (this.selecting || plan?.view.state === 'running') return { error: 'invalid' }
       this.selecting = true
       try {
+        if (value.command === 'restore') {
+          const next = this.create(value)
+          this.plan = next
+          await this.restore(next)
+          return this.plan === next ? { preview: structuredClone(next.view) } : { error: 'expired' }
+        }
         const platform = value.platform
         if (platform !== 'android' && platform !== 'harmony' && platform !== 'ios') return { error: 'invalid' }
         const adapter = this.deps.adapters[platform]
@@ -215,7 +258,8 @@ export class ProjectDeployment {
         if (!next || (value.id !== undefined && value.id !== next.view.id) || next.view.state !== 'preview' ||
             !adapter || !next.targets.some(t => t.platform === platform)) return { error: 'invalid' }
         this.plan = next
-        await this.choose(next, platform, adapter)
+        const path = await this.deps.choose(platform)
+        if (path && this.plan === next) await this.previewPackage(next, platform, adapter, path)
         return this.plan === next ? { preview: structuredClone(next.view) } : { error: 'expired' }
       } catch { return { error: 'invalid' } }
       finally { this.selecting = false }

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
-import type { DeploymentPreview, DeploymentRow, Platform } from 'common/automation/deployment'
+import type { DeploymentCommand, DeploymentPreview, DeploymentRow, Platform } from 'common/automation/deployment'
 import { variableNames, type Workflow } from 'common/automation/workflow'
 import { smokeEvidence, smokeMatches } from 'common/automation/smoke'
 import { smokeNotes } from 'common/automation/workflowLabels'
@@ -17,6 +17,7 @@ import Style from './DeploymentDialog.module.scss'
 
 interface Props {
   script: Workflow
+  environment?: string
   review: TapReview
   requireAssertions: boolean
   smoke(id: string, selected: string[], data: WorkflowBindings): void
@@ -45,7 +46,9 @@ const messages: Record<DeploymentRow['status'], () => string> = {
   success: () => t('deploySuccess'),
 }
 
-export default observer(function DeploymentDialog({ project, targets, script, review, requireAssertions, smoke, close }: Props) {
+export default observer(function DeploymentDialog({
+  project, environment, targets, script, review, requireAssertions, smoke, close,
+}: Props) {
   const apps = Object.keys(project.apps)
   const [app, setApp] = useState(apps[0])
   const [preview, setPreview] = useState<DeploymentPreview>()
@@ -53,6 +56,7 @@ export default observer(function DeploymentDialog({ project, targets, script, re
   const [stopping, setStopping] = useState(false)
   const [failed, setFailed] = useState(false)
   const id = useRef<string | undefined>(undefined)
+  const revision = useRef(0)
   const ready = preview?.rows.filter(row => row.status === 'ready').length ?? 0
   const finished = preview?.state === 'finished'
   const [selected, setSelected] = useState<string[]>([])
@@ -63,26 +67,41 @@ export default observer(function DeploymentDialog({ project, targets, script, re
     workflowRequirements(script, target.key, target.platform, requireAssertions))
 
   function discard() {
+    revision.current++
     if (id.current) void main.projectDeployment({ command: 'discard', id: id.current }).catch(() => {})
     id.current = undefined
   }
-  useEffect(() => discard, [])
+  useEffect(() => {
+    if (environment) void requestPreview({ command: 'restore', environment, project, app, targets })
+    return discard
+  }, [app, environment])
 
-  async function choose(platform: Platform) {
+  function choose(platform: Platform) {
+    return requestPreview(id.current
+      ? { command: 'choose', platform, id: id.current }
+      : { command: 'choose', platform, project, app, targets, ...(environment && { environment }) })
+  }
+
+  async function requestPreview(request: DeploymentCommand) {
+    const current = ++revision.current
     setBusy('choosing')
     setFailed(false)
     try {
-      const result = await main.projectDeployment(id.current
-        ? { command: 'choose', platform, id: id.current }
-        : { command: 'choose', platform, project, app, targets })
-      if (!result.preview) throw Error()
-      id.current = result.preview.id
-      setPreview(result.preview)
+      const { preview } = await main.projectDeployment(request)
+      if (!preview) throw Error()
+      if (current !== revision.current) {
+        void main.projectDeployment({ command: 'discard', id: preview.id }).catch(() => {})
+        return
+      }
+      id.current = preview.id
+      setPreview(preview)
     } catch {
+      if (current !== revision.current) return
       discard()
       setPreview(undefined)
       setFailed(true)
-    } finally { setBusy(undefined) }
+    }
+    setBusy(undefined)
   }
 
   async function confirm() {
@@ -148,7 +167,6 @@ export default observer(function DeploymentDialog({ project, targets, script, re
     <div className={Style.controls}>
       <label>{t('deployApp')}
         <select value={app} disabled={!!busy || finished} onChange={event => {
-          discard()
           setApp(event.target.value)
           setPreview(undefined)
           setFailed(false)
@@ -162,6 +180,7 @@ export default observer(function DeploymentDialog({ project, targets, script, re
           {labels[platform]}
         </button>)}
     </div>
+    {!finished && environment && <p>{t('deployEnvironmentHint')}</p>}
     {!finished && rows.some(row => row.platform === 'ios') && <p>{t('deployIpaHint')}</p>}
     <p role="status">{finished ? t('deployFinished', {
       count: rows.filter(row => row.status === 'success').length, total: rows.length,
