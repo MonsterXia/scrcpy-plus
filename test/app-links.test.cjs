@@ -36,6 +36,7 @@ test('only one in-flight request per workspace, reject stale scopes, cancel on c
   const owner = new AbortController()
   load('src/main/lib/devices/appLinks.ts', {
     '../hdc/toolDocument': { registerHarmonyToolHandler: (name, fn) => { handlers[name] = fn } },
+    '../hdc/appLinks': {},
     './androidLinks': { openAndroidLink: async (value, signal) => {
       signals.push(signal)
       if (value.marker === 'fail') throw Error(value.url)

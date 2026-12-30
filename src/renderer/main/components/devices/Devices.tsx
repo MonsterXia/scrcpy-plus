@@ -6,10 +6,12 @@ import type { HomeProject } from 'common/automation/desktopWorkflow'
 import { mirrorStartAction } from 'common/mirrorSession'
 import store from '../../store'
 import { rememberDevice } from '../home/recents'
+import type { HomeShortcut } from '../../workspace'
 import Style from './Devices.module.scss'
 import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
 import Diagnostics from './Diagnostics'
+import WirelessAndroid from './WirelessAndroid'
 import DeviceGroups from './DeviceGroups'
 import MirrorStartup from './MirrorStartup'
 import DeviceLab from './DeviceLab'
@@ -21,6 +23,7 @@ import MirrorDisplays from './MirrorDisplays'
 import ComparisonDemo from './ComparisonDemo'
 import PackageAnalysis from '../packages/PackageAnalysis'
 import MergedVideoDialog from './MergedVideoDialog'
+import VirtualCameraDialog from './VirtualCameraDialog'
 import { TapGroupDialog } from './TapGroupDialog'
 
 type StartFailure = 'blocked' | 'failed'
@@ -56,9 +59,12 @@ function deviceStatus(device: ITarget) {
   }
 }
 
-export default observer(function Devices({ primary, projectJump }: { primary?: { key: string }; projectJump?: HomeProject }) {
+export default observer(function Devices({ primary, projectJump, shortcut }: {
+  primary?: { key: string }; projectJump?: HomeProject; shortcut?: HomeShortcut
+}) {
   const [sync, setSync] = useState<{ key: string }>()
   const [video, setVideo] = useState(false)
+  const [camera, setCamera] = useState(false)
   const [demo, setDemo] = useState(false)
   const [analysis, setAnalysis] = useState(false)
   useEffect(() => { if (primary) setSync(previous => previous || primary) }, [primary])
@@ -74,6 +80,17 @@ export default observer(function Devices({ primary, projectJump }: { primary?: {
   const [selected, setSelected] = useState<string[]>([])
   const [failures, setFailures] = useState(new Map<string, StartFailure>())
   const [busy, setBusy] = useState('')
+  // Consume each explicit visit once. Finishing a run must not replay a blocked visit.
+  const lastShortcut = useRef<HomeShortcut>(undefined)
+  useEffect(() => {
+    if (!shortcut || lastShortcut.current === shortcut) return
+    lastShortcut.current = shortcut
+    if (shortcut.destination === 'workflow') {
+      setEditor(previous => previous?.visible ? previous : { visible: true, initial: previous?.initial ?? [] })
+    } else if (!busy && !workflowBusy) {
+      setEditor(previous => previous && { ...previous, visible: false })
+    }
+  }, [shortcut, busy, workflowBusy])
   const [error, setError] = useState('')
   const [layout, setLayout] = useState<MirrorLayout>('independent')
   const alive = useRef(false), operation = useRef(false), revision = useRef(0)
@@ -129,7 +146,7 @@ export default observer(function Devices({ primary, projectJump }: { primary?: {
     setSelected(previous => previous.filter(key => keys.includes(key)))
   }, [selectionScope])
   useEffect(() => {
-    if (!activePanel) { setSync(undefined); setDemo(false); setAnalysis(false); return }
+    if (!activePanel) { setSync(undefined); setDemo(false); setAnalysis(false); setCamera(false); return }
     let cancelled = false, timer: ReturnType<typeof setTimeout>
     const poll = async () => {
       if (!operation.current) {
@@ -193,7 +210,7 @@ export default observer(function Devices({ primary, projectJump }: { primary?: {
         if (!device || !ready(device)) { failed.set(key, 'failed'); return }
         try {
           await main.showScreencast(key)
-          rememberDevice(device, store.targets)
+          rememberDevice(device, store.targets, true)
         } catch { failed.set(key, 'failed') }
       }))
       if (!alive.current) return
@@ -257,6 +274,10 @@ export default observer(function Devices({ primary, projectJump }: { primary?: {
     {store.targetsError && <p className={Style.notice} role="alert">{t('targetRefreshFailed')}</p>}
     {error && <p className={Style.notice} role="alert">{errorMessages[error]}</p>}
     {video && <MergedVideoDialog sessions={sessions} close={() => setVideo(false)} />}
+    {activePanel && camera && <VirtualCameraDialog close={() => setCamera(false)}
+      sources={sessions.filter(s => s.state === 'running' && !s.cleanupOnly).map(s => ({
+        id: s.id, key: s.deviceKey, name: (labels.get(s.deviceKey)?.detail || s.name) + ' · ' + platformName(s.platform),
+      }))} />}
     {activePanel && demo && <ComparisonDemo close={() => setDemo(false)} />}
     {activePanel && analysis && <PackageAnalysis close={() => setAnalysis(false)} />}
     {activePanel && sync && layout === 'merged' && <TapGroupDialog sessions={sessions}
@@ -273,6 +294,7 @@ export default observer(function Devices({ primary, projectJump }: { primary?: {
         <h2 id="available-devices-heading">{t('plusAvailableDevices')}<span className={Style.count}>{readyCount}</span></h2>
         <div className={Style.rowActions}>
           <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: allDevices.length, running: running.size })}</span>
+          {activePanel && <WirelessAndroid disabled={!!busy || workflowBusy} />}
           {activePanel && <DeviceGroups sessions={sessions} selection={selection} busy={!!busy} run={run} />}
           {activePanel && <MirrorStartup disabled={!!busy || workflowBusy} />}
           {activePanel && <DeviceLab disabled={!!busy || workflowBusy} />}
@@ -304,7 +326,8 @@ export default observer(function Devices({ primary, projectJump }: { primary?: {
           const attachment = temporaryAndroidAttachment(device)
           const status = device.ambiguousIdentity ? t('plusWirelessConflict')
             : !attachment && ready(device) ? t('plusDeviceUnavailable') : deviceStatus(device)
-          return <div key={`${key}:${attachment}`} className={Style.deviceRow} data-device-row={key}>
+          return <div key={`${key}:${attachment}`} className={Style.deviceRow} data-device-row={key}
+            data-wireless-attachment={emulator ? undefined : attachment} tabIndex={emulator ? undefined : -1}>
             <DeviceIcon device={attachment ? device : undefined} />
             <div className={Style.identity}><strong>{originalName(device)}</strong>
               <small>{platformName(device.platform)} · {t(emulator ? 'plusEmulator' : 'plusWireless')} · {connectionId}</small>
@@ -327,6 +350,8 @@ export default observer(function Devices({ primary, projectJump }: { primary?: {
         <h2 id="mirror-sessions-heading">{t('plusSessions')}<span className={Style.count}>{sessionRows.length}</span></h2>
         <div className={Style.layoutControls}><span>{sessionRows.length !== sessions.length
           ? t('plusLayoutWithoutTemporary') : t('plusLayoutScope', { count: layoutCount })}</span>
+          {window.navigator.platform.startsWith('Win') && <button type="button" data-action="virtual-camera"
+            disabled={!!busy} onClick={() => setCamera(true)}>{t('virtualCameraTitle')}</button>}
           {layout === 'merged' && <button type="button" data-action="merged-video" disabled={!!busy || runningInLayout < 2}
             onClick={() => setVideo(true)}>{t('mergedVideoTitle')}</button>}
           {layout === 'merged' && <button type="button" data-action="sync-tap" disabled={!!busy || runningInLayout < 2}
@@ -342,7 +367,9 @@ export default observer(function Devices({ primary, projectJump }: { primary?: {
         </div>
       </div>
       {!sessionRows.length && <p className={Style.empty}>{t('plusNoSessions')}</p>}
-      {sessionRows.sort((a, b) => favorite(b.deviceKey) - favorite(a.deviceKey)).map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}>
+      {sessionRows.sort((a, b) => favorite(b.deviceKey) - favorite(a.deviceKey)).map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}
+        data-wireless-attachment={session.temporaryAndroid?.transport === 'network' ? session.temporaryAndroid.attachment : undefined}
+        tabIndex={session.temporaryAndroid?.transport === 'network' ? -1 : undefined}>
         <DeviceIcon device={session.state === 'running' ? (session.temporaryAndroid ? temporaryAndroidByKey : connected).get(session.deviceKey) : undefined} />
         <div className={Style.identity}><strong>{androidUsbWait(session) ? session.name : labels.get(session.deviceKey)?.detail || session.name}</strong>
           <small>{sessionSource(session)}</small>

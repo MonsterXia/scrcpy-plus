@@ -5,11 +5,12 @@ const { setup, load, React } = require('./helpers/workspace-renderer.cjs')
 const createRoot = setup()
 const { act } = React
 
-async function fixture(t, picker = false) {
+async function fixture(t, picker = false, liveStore) {
   const selected = [], pending = [], notices = [], opened = []
-  const store = observable({
+  const store = liveStore ?? observable({
     theme: 'light', panel: 'application', ready: true,
-    targets: [], toolDevice: null, overviewTarget: null, targetsError: false,
+    homePreferences: { layout: 'daily', start: 'last' },
+    targets: [], toolDevice: null, overviewTarget: null, targetsError: false, discoveryErrors: [],
     selectPanel(id) { this.panel = id; selected.push(id) },
     selectOverviewTarget(key) { this.overviewTarget = this.targets.find(d => d.key === key) },
     refreshTargets() { return new Promise((resolve, reject) => pending.push({ resolve, reject })) },
@@ -19,19 +20,20 @@ async function fixture(t, picker = false) {
     'common/util': { t: key => key },
     'share/renderer/lib/util': { notify: (...args) => notices.push(args) },
   }, { main: { showScreencast: () => opened.push('screencast'),
-    getMainStore: async () => undefined, getHomeFavorites: async () => [] } }).default
+    getMainStore: async () => undefined, setMainStore: async () => {}, getHomeFavorites: async () => [] } }).default
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
   await act(async () => root.render(React.createElement(Workspace,
-    { onOpenSettings: () => opened.push('settings') }, React.createElement('div', null, 'page content'))))
+    { onOpenSettings: () => opened.push('settings'), onShortcut: shortcut => opened.push(shortcut.destination) },
+    React.createElement('div', null, 'page content'))))
   return { store, host, selected, pending, notices, opened, unmount: () => root.unmount() }
 }
 
 test('workspace includes the files entry, allows settings without a device and disables mirroring', async t => {
   const f = await fixture(t)
   const buttons = [...f.host.querySelectorAll('button[data-navigation]')]
-  assert.equal(buttons.length, 11)
+  assert.equal(buttons.length, 12)
   assert.equal(f.host.querySelector('[data-action="screencast"]').disabled, true)
   await act(async () => f.host.querySelector('[data-action="settings"]').click())
   assert.deepEqual(f.opened, ['settings'])
@@ -39,6 +41,21 @@ test('workspace includes the files entry, allows settings without a device and d
   assert.equal(f.store.panel, 'shell')
   assert.ok(f.host.querySelector('header').textContent.startsWith('workspaceDebugging'))
   assert.equal(f.host.querySelector('[aria-current="page"]').dataset.navigation, 'shell')
+})
+
+test('workspace forwards the restored Home layout shortcut without starting a mirror', async t => {
+  const f = await fixture(t)
+  for (const [layout, destination] of [['daily', 'mirror'], ['testing', 'workflow']]) {
+    await act(async () => {
+      runInAction(() => { f.store.homePreferences.layout = layout })
+      f.host.querySelector('[data-navigation="home"]').click()
+    })
+    const shortcut = f.host.querySelector('[data-home-shortcut]')
+    assert.equal(shortcut.dataset.homeShortcut, destination)
+    await act(async () => shortcut.click())
+    assert.equal(f.store.panel, 'devices')
+  }
+  assert.deepEqual(f.opened, ['mirror', 'workflow'])
 })
 
 test('device picker preserves network keys, refresh is single-flight and failure stays distinct from empty', async t => {
@@ -115,7 +132,7 @@ test('multi-device mirroring has a dedicated icon entry and preserves all Harmon
   assert.ok(entry.textContent.includes('plusPlatforms'))
   assert.equal(entry.closest('nav'), null)
   const ids = [...f.host.querySelectorAll('nav [data-navigation]')].map(button => button.dataset.navigation)
-  assert.deepEqual(ids, ['home','overview','application','files','screenshot','shell','hilog','process','layout','webview'])
+  assert.deepEqual(ids, ['home','tools','overview','application','files','screenshot','shell','hilog','process','layout','webview'])
   await act(async () => { runInAction(() => { f.store.toolDevice = { key:'android:a', platform:'android' } }); entry.click() })
   assert.equal(entry.disabled, false)
   assert.equal(entry.getAttribute('aria-current'), 'page')
@@ -126,6 +143,132 @@ test('multi-device mirroring has a dedicated icon entry and preserves all Harmon
   assert.ok([...f.host.querySelectorAll('nav [data-navigation]')].every(button => !button.disabled))
   for (const id of ids) await act(async () => f.host.querySelector(`[data-navigation="${id}"]`).click())
   assert.deepEqual(f.selected.slice(-ids.length), ids)
+})
+
+const tools = ['application', 'files', 'screenshot', 'shell', 'hilog', 'process', 'layout', 'webview']
+
+function checkTools(host, enabled) {
+  const panel = host.querySelector('#panel-tools[aria-hidden="false"]')
+  const links = [...panel.querySelectorAll('[data-tool-link]')]
+  assert.deepEqual(links.map(button => button.dataset.toolLink).sort(), [...tools, 'overview'].sort())
+  for (const button of links) {
+    const id = button.dataset.toolLink
+    assert.equal(button.disabled, id !== 'overview' && !enabled.includes(id), id)
+    if (id !== 'shell' && id !== 'files') {
+      assert.equal(host.querySelector('[data-navigation="' + id + '"]').disabled, button.disabled)
+    }
+  }
+}
+
+test('the tools group folds independently of navigation and keeps overview usable without devices', async t => {
+  const { host, store } = await fixture(t)
+  const nav = id => host.querySelector('[data-navigation="' + id + '"]')
+  await act(async () => nav('devices').click())
+  const toggle = host.querySelector('button[data-action="toggle-tools"]')
+  const application = nav('application')
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+  assert.equal(application.closest('[hidden]'), null)
+  await act(async () => toggle.click())
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+  assert.equal(nav('application'), application)
+  assert.ok(application.closest('[hidden]'))
+  assert.equal(nav('tools').closest('[hidden]'), null)
+  assert.equal(store.panel, 'devices')
+  await act(async () => toggle.click())
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+  assert.equal(application.closest('[hidden]'), null)
+  await act(async () => nav('tools').click())
+  assert.equal(store.panel, 'tools')
+  assert.equal(nav('tools').getAttribute('aria-controls'), 'panel-tools')
+  assert.equal(nav('tools').getAttribute('aria-current'), 'page')
+  assert.equal(host.querySelectorAll('[aria-current="page"]').length, 1)
+  assert.equal(host.querySelector('#panel-tools h1').textContent, 'workspaceDeviceTools')
+  assert.ok(host.querySelector('#panel-tools select#tools-device').disabled)
+  checkTools(host, [])
+  await act(async () => toggle.click())
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+  await act(async () => host.querySelector('[data-tool-link="overview"]').click())
+  assert.equal(store.panel, 'overview')
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+  assert.equal(nav('overview').closest('[hidden]'), null)
+  assert.equal(nav('overview').getAttribute('aria-current'), 'page')
+})
+
+test('tools restore real panel preferences, route by device and never change the mirror selection', async t => {
+  const android = { platform: 'android', key: 'android:one', name: 'Pixel', transport: 'usb', state: 'ready' }
+  const harmony = { platform: 'harmony', key: 'work', name: 'Mate', transport: 'usb', state: 'ready' }
+  const iphone = { platform: 'ios', key: 'ios:one', name: 'iPhone', transport: 'usb', state: 'ready' }
+  const targets = [android, { ...android, key: 'android:two' }, harmony, iphone,
+    { ...iphone, key: 'ios:locked', state: 'unauthorized' }, { ...iphone, key: 'receiver', transport: 'receiver' }]
+  const saved = { panel: 'hilog', target: harmony, mirrorTarget: harmony, overviewTarget: android }
+  const writes = []
+  let errors = []
+  const store = load('src/renderer/main/store/index.ts', {
+    '../../lib/util': { setMainStore(key, value) { writes.push([key, value]) } },
+    'share/renderer/store/BaseStore': class {},
+    'share/renderer/lib/util': { setMemStore() {} },
+    './settings': { Settings: class {} },
+    './application': { Application: class {} },
+    './process': { Process: class {} },
+    './layout': { Layout: class {} },
+  }, {
+    setTimeout: () => 0,
+    main: { getMainStore: async key => saved[key], getDevices: async () => ({ targets, errors }) },
+  }).default
+  await new Promise(setImmediate)
+  assert.equal(store.ready, true)
+  assert.equal(store.panel, 'hilog')
+  const { host, opened } = await fixture(t, false, store)
+  const nav = id => host.querySelector('[data-navigation="' + id + '"]')
+  const open = () => act(async () => nav('tools').click())
+  const enter = id => act(async () => host.querySelector('[data-tool-link="' + id + '"]').click())
+  const pick = key => act(async () => {
+    const picker = host.querySelector('#tools-device')
+    picker.value = key
+    picker.dispatchEvent(new window.Event('change', { bubbles: true }))
+    assert.equal(store.overviewTarget.key, key)
+    assert.equal(store.mirrorTarget.key, harmony.key)
+  })
+  assert.equal(nav('hilog').getAttribute('aria-current'), 'page')
+  await open()
+  const picker = host.querySelector('select#tools-device')
+  assert.equal(picker.value, android.key)
+  assert.deepEqual([...picker.options].map(option => option.value), [android.key, 'android:two', harmony.key, iphone.key, 'ios:locked'])
+  assert.notEqual(picker.options[0].textContent, picker.options[1].textContent)
+  await pick('android:two')
+  assert.equal(store.toolDevice.key, 'android:two')
+  checkTools(host, tools)
+  await enter('hilog')
+  assert.equal(store.panel, 'hilog')
+  await open()
+  await pick(harmony.key)
+  assert.equal(store.harmonyTarget.key, harmony.key)
+  checkTools(host, tools)
+  await enter('files')
+  assert.equal(store.panel, 'files')
+  await open()
+  await pick(iphone.key)
+  checkTools(host, tools.filter(id => id !== 'shell'))
+  await enter('shell')
+  assert.equal(store.panel, 'tools')
+  await enter('files')
+  assert.equal(store.panel, 'shell')
+  assert.equal(nav('shell').getAttribute('aria-current'), 'page')
+  await open()
+  await pick('ios:locked')
+  checkTools(host, [])
+  await pick(android.key)
+  errors = ['android']
+  await act(async () => { await store.refreshTargets() })
+  checkTools(host, [])
+  errors = []
+  await act(async () => { await store.refreshTargets() })
+  checkTools(host, tools)
+  await act(async () => runInAction(() => { store.overviewTarget.ambiguousIdentity = true }))
+  checkTools(host, [])
+  assert.equal(store.mirrorTarget.key, harmony.key)
+  assert.equal(writes.some(([key]) => key === 'mirrorTarget'), false)
+  assert.deepEqual(opened, [])
 })
 
 test('device picker keeps device names in platform groups and describes duplicate labels', async t => {

@@ -24,7 +24,7 @@ Scrcpy Plus is an Android, HarmonyOS and iOS mirroring workbench based on Scrcpy
 
 Merged mirrors keep each device’s live view and controls. Drop one or more APK files onto an Android mirror or its pane in a merged window to install them on that device. If the active Android user changes during a batch, installation stops and the remaining files are listed as skipped. Select an Android phone in Overview to manage apps, capture screenshots, use a shell or Logcat, inspect processes and UI layouts, and debug WebViews enabled by the foreground app. The HarmonyOS and USB iPhone panes share a compact toolbar. The iPhone mode picker switches between ReplayKit video and WDA screenshots. See the [mirroring guide](docs/scrcpy-plus/integration.md).
 
-In **Applications → App links**, select the current Android user and package, preview the link and confirm a single launch. Check the foreground app and page text separately. [Saved links](docs/scrcpy-plus/app-links.md) omit query parameters and fragments.
+In **Applications → App links**, preview a link and confirm a single launch. Android targets the selected package for the current user. HarmonyOS chooses the handler, so another app may receive the link. Check the foreground app and page text separately. [Saved links](docs/scrcpy-plus/app-links.md) omit query parameters and fragments.
 
 **USB iPhone mirroring** uses the same WDA Runner on Windows and macOS. Installing the Runner built with Xcode 27.2 requires **iOS 17.0 or later**. Starting it automatically over USB requires **iOS 17.4 or later**. ReplayKit video, screenshots and input all require WDA to be running. USB discovery and device overview work independently of WDA. Read the [upgrade notes](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级) before updating the desktop app.
 
@@ -72,6 +72,7 @@ Scrcpy Harmony is a graphical HDC desktop tool for HarmonyOS devices, bringing t
 | App management | Install and uninstall apps, inspect app details, and clear app cache or data |
 | Processes and logs | View processes, browse and filter HiLog output, and export logs |
 | Debugging tools | Interactive terminal, [layout and overlap checks](docs/scrcpy-plus/integration.md#检查布局), port forwarding, and WebView debugging |
+| Optional [virtual camera](docs/scrcpy-plus/virtual-camera.md) | Windows 11 x64, separately deployed component. Choose one mirror and consent each time. Includes areas hidden by cropping. Meeting app compatibility is pending verification. |
 
 ### Download and installation
 

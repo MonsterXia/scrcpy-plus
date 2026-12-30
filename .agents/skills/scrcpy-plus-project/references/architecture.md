@@ -70,9 +70,13 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 [首页](../../../../docs/scrcpy-plus/home.md)在 `components/home`。本机最近设备与脚本引用存入 `main.json` 的 `homeRecents`。主窗口通过 `getHomeFavorites` 只投影既有应用收藏，`phoneWorkflow({ command: 'home-projects' })` 只返回脚本名称、文件夹 ID 和版本摘要。脚本库可用 `includeProjects: true` 取得随同次读取或保存返回的摘要。首页不请求完整脚本和绑定值。导航到应用沿用 `ApplicationJump`，导航到脚本沿用已挂载的 `Devices` 和 `AutomationPanel`。
 
+布局及启动页在 `main.json` 的 `homePreferences`。主窗口 Store 一次读取 `panel` 和 `homePreferences`，手动导航优先，旧配置默认为日常投屏和上次页面。最近设备的可选 `mirroredAt` 仅用于日常布局排序，记录成功发起投屏的时间。首页快捷入口只切换现有面板，运行中保留取消控件。
+
 Android 应用详情的 [启动测量](../../../../docs/scrcpy-plus/android-launch.md) 通过 `android:measureApplication` 和 `android:cancelLaunch` 调用 `androidTools.ts`。主进程 `androidLaunch.ts` 用清单的连接代次和用户核对进程状态，复用应用启动和 UI Automator 层级读取。关闭抽屉、离开应用、切换连接或重载窗口都会取消检查。
 
 [应用链接](../../../../docs/scrcpy-plus/app-links.md)从应用页 `AppLinks.tsx` 进入，`common/appLinks.ts` 校验输入并生成脱敏预览。主窗口文档拥有 `openAppLink` 和 `cancelAppLink`，由 `main/lib/devices/appLinks.ts` 管理单个活动检查。`androidLinks.ts` 按应用清单的 ADB 连接代次和当前用户派发一次限包 VIEW，复用 `androidInspection.ts` 和 `androidLaunch.ts` 读取前台和检查文本。
+
+鸿蒙链接通过 `checkAppLink` 在展示及确认前读取相同 HDC 代次下的 aa 选项。`main/lib/hdc/appLinks.ts` 对照当前应用清单发起隐式 URI 跳转，`bindHdcRoute` 的敏感命令不进入调试日志。系统决定处理应用，单独核对回执、前台 PID 和 UITest 归属文本。
 
 多端投屏的连接诊断（`devices/Diagnostics.tsx` → `diagnoseDevices` → `src/main/lib/devices/index.ts`）不运行全量发现和会话清理。Android 只枚举 WebUSB 和已有 ADB，接口错误跟随原 USB 对象，枚举成功不代表授权。鸿蒙只探测当前 HDC 服务握手与有限 param get，控制和画面状态取自当前文档采集代次，首绘使用投屏页面已有回执。渲染端因视频失败重启 JPEG 时通过 `startCaptureScreen` 的 `videoFallback` 标记与无解码器的普通 JPEG 区分。iPhone 复核 usbmux DeviceID，用无清理的 inspect 和 WDA GET /status 检查开发者模式及 Runner。版本符合下限不证明服务可用。仅显式点击才经 `openIosMirror` 复核设备并打开准备或截图模式，已有投屏使用 `focusMirror`。模拟范围见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
@@ -214,6 +218,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
 
+[测试套件](../../../../docs/scrcpy-plus/automation/workflows.md#将脚本编排为测试套件)用 `phoneWorkflow` 的 `suite-list`、`suite-save` 管理本机有序版本引用。`WorkflowSuiteEditor.tsx` 维护脚本顺序，`WorkflowSuiteDialog.tsx` 复核本轮目标、脚本和变量，`runWorkflowSuite.ts` 逐项调用 `run` 并用 `cancel.suiteToken` 定向取消。`main/automation/workflowSuites.ts` 在服务准备前后核对套件和脚本版本，单次历史与会话清理沿用桌面执行器。
+
 [本机数据集](../../../../docs/scrcpy-plus/automation/workflows.md#关联组合与数据集)由 `common/automation/projectDataset.ts` 校验，`projectEnvironments.ts` 通过现有环境 IPC 一次写入普通数据、敏感列名和本机引用。没有数据集时仍兼容旧数组。`useWorkflowGroup.ts` 按连接代次和原成员顺序生成预览，`WorkflowVariables.tsx` 只为相同连接填入普通值，本轮输入走既有变量预检。
 
 [测试环境](../../../../docs/scrcpy-plus/automation/workflows.md#切换测试环境)由 `WorkflowEnvironments.tsx` 经 `phoneWorkflow` 的 `environment-list` 和 `environment-save` 管理，`main/automation/projectEnvironments.ts` 在本机脚本库单独保存配置。`common/automation/projectEnvironment.ts` 从原始项目按别名解析标识和两类 Android 资源 ID。`AutomationPanel.tsx` 在确认后把相同快照交给预检、部署和回放，保留原稿。
@@ -244,6 +250,7 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 - [触点与名称](../../../../docs/scrcpy-plus/integration.md#触点与名称) 使用 `lib/layoutAccessibility.ts` 检查同一批可见节点。尺寸只用 XML 根节点密度、手填比例或 XCTest 屏幕点。名称只看同一交互区域的语义与文字，标识符不充当名称。`Inspection.tsx` 为两类检查分别保留当前采集的复核标记。
 - [中英文对照](../../../../docs/scrcpy-plus/integration.md#中英文对照) 由设备与连接代次限定的 `useInspection` 在内存保留首张画面。`lib/layoutLocalization.ts` 只按唯一标识建议对应，`Localization.tsx` 在用户确认页面后展示两侧原始提示、手动对应和复核状态。每次刷新重建第二张结果。
 - [文字对比度](../../../../docs/scrcpy-plus/integration.md#文字对比度) 的 `Contrast.tsx` 仅读取当前内存截图的原始像素，`lib/layoutContrast.ts` 在 5 × 5 邻域核对纯色与透明度，分开显示取样、人工校正和复核标记。无额外设备读取或持久化。
+- [设备工具](../../../../docs/scrcpy-plus/device-tools.md)的一级入口为 `tools`，在 `workspace/DeviceTools.tsx` 使用 `DeviceSwitcher` 更改 `overviewTarget`。侧栏子入口与工具卡沿用 `workspace.ts` 的原页面，终端和日志仍由 `App.tsx` 的 `DeviceArea` 承载。USB iPhone 的文件卡跳到原 `shell` 页面，终端不可用。
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。
 
 ## 投屏与输入链路
@@ -456,6 +463,8 @@ USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runt
 
 [本机 Android 模拟器](../../../../docs/scrcpy-plus/android-emulator.md)和[已连接的无线 Android](../../../../docs/scrcpy-plus/android-wireless-mirroring.md) 仅供多端投屏页单独启动。`androidServer.ts` 从已有本机 ADB 服务的 `host:devices-l` 区分端点和模拟器实例并核对 transport ID。模拟器另用 `host:track-devices-l` 监测服务重启和编号复用。`devices/index.ts` 仅在主窗口 `getDevices` 响应中单列 `temporaryAndroid`，不放入通用设备表。主文档用 `openTemporaryAndroidMirror(key, attachment)` 重新核验连接，`focusMirror` 需带同代次。`nativeMirror.ts` 隔离自动化、安装、录制和布局。传输失效即撤销租约，过期会话按 ID 停止，重连须重新选择。
 
+`devices/androidWireless.ts` 向活动主文档提供 `connectWirelessAndroid(address, port)`。`WirelessAndroid.tsx` 预览端点并等待确认。主进程复用 `common/androidEndpoint.ts` 严格校验 IP 和端口，通过本机已有 ADB 发出一次 `host:connect`，不启动或重启服务。`refreshTemporaryAndroid` 等待旧轮询并取新清单，仅向界面返回匹配端点且代次有效的行标识或分类状态。定位后仍由用户单独启动投屏。
+
 Android USB 投屏拖入 APK 时，`nativeMirror.ts` 以发送窗口、主文档和当前 `AndroidMirror` 实例校验批次。每个后端串行复用自己的 ADB 连接，通过 sync 上传独立临时文件，执行 `pm install --user … -r` 前再次核验批次，结束后清理临时文件。重连或切换画质会使旧批次失效，即使设备键和 ADB 连接未变也不例外。派发前失效返回 `connection-changed`，派发后断连且结果不明返回 `unconfirmed-after-disconnect`，已确认成功则返回 `installed-before-disconnect` 并刷新应用列表。三种情况均停止剩余文件。合并分栏沿用同一 WebContents。
 
 多端投屏的设备行、运行中的会话行和概览卡片共用 `devices/DeviceIcon.tsx`，按当前就绪设备识别品牌。规则在 `devices/deviceBrands.ts`，iOS 按平台匹配 Apple，其余根据品牌、型号和名称判断。USB Android 在本机 ADB 已授权且序列号与 transport ID 均唯一时只读查询 `ro.product.brand`，与唯一匹配的 USB 厂商信息合并。鸿蒙从已有 `param get` 读取品牌或制造商。概览优先使用当前连接的详情。品牌图形静态导入自 `simple-icons`，未收录的品牌显示预设文字，无法识别时保留手机图标。增减图形时同步检查 `script/audit-echo-assets.mjs` 与[逐图说明](../../../../docs/maintenance/echo-asset-provenance.md#设备列表的第三方图案)。
@@ -479,6 +488,8 @@ Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`And
 原生投屏失败的 `MirrorSession/NativeMirrorInfo.connectionIssue` 为固定分类，不承载原始异常：Android ACCESS/BUSY通过nativeMirrorState/info IPC给renderer双语提示；重试/恢复清除。直接 USB 仍由后端独占，不自动 detach 其他 ADB；有常规序列号时先经 `devices/androidServer.ts` 尝试复用已运行的本机 ADB，按序列号匹配并固定 transport ID，关闭只回收自己的 socket；服务不可用时才枚举并连接同一设备的原生 USB，开始 USB 认证／写入后不换通道。发现入口并行查询直接 USB 与本机 5037 服务，服务中的常规序列号去重后使用与直接 USB 一致的 `android:<serial>` 标识，连接不再要求先取得 USB 描述符；服务不可用不影响直接 USB 设备，查询三秒超时。共享window.ts的延迟位置保存及ready兜底必须先核对窗口存活。真实Codex宿主探针为 `script/check-automation-codex.mjs`，其结果与SDK模拟测试分开。
 
 [合并分栏录制](../../../../docs/scrcpy-plus/merged-video.md)由主窗口的 `MergedVideoDialog` 发起。主进程在 `mcpDesktop.ts` 校验 `mergedVideo` 的主文档，通过 `pinMergedTile` 和 `controller.videoColumn` 固定所选视图及连接。各视图响应帧桥的 `video` 请求，只发送定尺寸画布像素。主窗口合成并编码 VP8，主进程封装并提交 WebM。入选分栏可通过 `stopMergedVideo` 请求停止。
+
+[虚拟摄像头](../../../../docs/scrcpy-plus/virtual-camera.md)由主窗口 `VirtualCameraDialog` 发起。主文档的 `virtualCamera` 请求经 `mcpDesktop.ts` 绑定独立或合并投屏的 `videoColumn(key, id, 'camera')`。所选分栏只接收 `virtualCameraActive` 和帧请求，可用 `stopVirtualCamera` 停止。主进程 `automation/virtualCamera.ts` 控制连接、状态和背压，`lib/cameraProcess.ts` 管理固定助手和清帧回执。Windows 可选组件在 `native/virtual-camera/windows` 独立构建，不随桌面打包。
 
 合并投屏由 `main/window/mergedMirrors.ts` 把各独立窗口原有的 `mirrorView` 移入同一个 BrowserWindow，并按设备比例与 44 个逻辑像素的可见标题高度设置 bounds。macOS 将各视图顶边向上移 28 个逻辑像素，文档内部等量下移标题和按钮，AppKit 的标题栏命中区域落在可见内容外；HTML 全屏时视图填满宿主。独立与合并始终使用同一个 WebContents 绑定会话、解码、工具栏和输入队列。新建镜像时由 `main/window/mirrorTitle.ts` 根据设备名、型号和系统分配唯一标题，独立窗口使用 `MirrorTarget.mirrorTitle`，合并分栏使用 `MirrorSource.heading` 的设备名和型号／系统两行，主进程将标题高度一并发给视图。拆分时将视图挂回各自窗口并恢复标题与尺寸，批量显示后仅激活一个窗口。独立窗口的焦点通知只同步界面状态，避免再次激活镜像文档而争抢焦点。原生菜单回调发回打开菜单的文档，菜单坐标包含设备视图在宿主窗口内的偏移。
 

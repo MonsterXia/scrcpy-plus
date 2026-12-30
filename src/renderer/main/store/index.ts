@@ -3,7 +3,7 @@ import type { DeviceDiscovery, HarmonyTarget, HdcTarget, ITarget } from 'common/
 import BaseStore from 'share/renderer/store/BaseStore'
 import { setMemStore } from 'share/renderer/lib/util'
 import { setMainStore } from '../../lib/util'
-import { isOverviewDevice, isToolPage, restorePage, type WorkspacePage } from '../workspace'
+import { homePreferences, isOverviewDevice, isToolPage, restorePage, type HomePreferences, type WorkspacePage } from '../workspace'
 import { Settings } from './settings'
 import { Application } from './application'
 import { Process } from './process'
@@ -42,6 +42,10 @@ class Store extends BaseStore {
   targetsError = false
   discoveryErrors: string[] = []
   panel: WorkspacePage = 'devices'
+  homePreferences = homePreferences()
+  homeSaving = false
+  homeSaveFailed = false
+  private homeLoaded = false
   settings = new Settings()
   application = new Application()
   process = new Process()
@@ -69,6 +73,10 @@ class Store extends BaseStore {
       targetsError: observable,
       discoveryErrors: observable,
       panel: observable,
+      homePreferences: observable.ref,
+      homeSaving: observable,
+      homeSaveFailed: observable,
+      saveHomePreferences: action,
       ready: observable,
       selectHarmonyTarget: action,
       selectMirrorTarget: action,
@@ -128,6 +136,21 @@ class Store extends BaseStore {
   confirmOverviewFallback = (key: string) => {
     if (!this.overviewTargetIsFallback || this.overviewTarget?.key !== key) return false
     return this.selectOverviewTarget(key)
+  }
+
+  async saveHomePreferences(next: HomePreferences) {
+    if (!this.homeLoaded || this.homeSaving) return
+    this.homeSaving = true
+    this.homeSaveFailed = false
+    const value = homePreferences(next)
+    try {
+      await setMainStore('homePreferences', value)
+      runInAction(() => { this.homePreferences = value })
+    } catch {
+      runInAction(() => { this.homeSaveFailed = true })
+    } finally {
+      runInAction(() => { this.homeSaving = false })
+    }
   }
 
   selectPanel(panel: string) {
@@ -282,8 +305,13 @@ class Store extends BaseStore {
         return null
       }
     }
-    const panel = await read('panel')
-    if (panel && !this.panelSelected) runInAction(() => { this.panel = restorePage(panel) })
+    const [panel, prefs] = await Promise.all([read('panel'), read('homePreferences')])
+    runInAction(() => {
+      this.homePreferences = homePreferences(prefs)
+      this.homeLoaded = true
+      const { start } = this.homePreferences
+      if (!this.panelSelected) this.panel = start === 'last' ? restorePage(panel) : start
+    })
 
     const legacyTarget = savedDevice(await read('target'))
     const mirror = savedDevice(await read('mirrorTarget'))

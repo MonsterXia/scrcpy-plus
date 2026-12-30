@@ -6,11 +6,12 @@ import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidDraws, IpcAndroidLab, IpcProcessSample } from 'common/androidPerformance'
 import type { IpcHarmonyProcessSample } from 'common/harmonyPerformance'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
-import type { OpenAppLink } from 'common/appLinks'
+import type { CheckAppLink, OpenAppLink } from 'common/appLinks'
 import type { IpcAndroidAudio, IpcAndroidAudioAck, IpcAndroidPlaybackPreferences } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
 import type { IpcMergedVideo } from 'common/mergedVideo'
+import type { IpcVirtualCamera } from 'common/virtualCamera'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
 import type { IpcProjectDeployment } from 'common/automation/deployment'
 import type { AnalyzePackage } from 'common/packageAnalysis'
@@ -71,9 +72,11 @@ const named = bindNamed({
 
   getDevices: invoke<Desktop.IpcGetDevices>,
   openAppLink: invoke<OpenAppLink>,
+  checkAppLink: invoke<CheckAppLink>,
   cancelAppLink: invoke<(id: string) => void>,
   runWorkspaceShortcut: invoke<Desktop.IpcRunWorkspaceShortcut>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
+  connectWirelessAndroid: invoke<Desktop.IpcConnectWirelessAndroid>,
   openTemporaryAndroidMirror: invoke<Desktop.IpcOpenTemporaryAndroidMirror>,
   openIosMirror: invoke<Desktop.IpcOpenIosMirror>,
   runDeviceFiles: (channel: string): RunDeviceFiles => {
@@ -112,6 +115,8 @@ const named = bindNamed({
   chooseTapPrimary: invoke<() => void>,
   syncTap: invoke<IpcSyncTap>,
   mergedVideo: invoke<IpcMergedVideo>,
+  virtualCamera: invoke<IpcVirtualCamera>,
+  stopVirtualCamera: invoke<() => void>,
   stopMergedVideo: invoke<() => void>,
   restoreMirrorGroup: invoke<IpcRestoreGroup>,
   mirrorStartup: invoke<IpcMirrorStartup>,

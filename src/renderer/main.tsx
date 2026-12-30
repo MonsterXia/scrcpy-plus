@@ -88,7 +88,14 @@ async function openWindowPage() {
     autorun(() => { stop.textContent = t('mergedVideoStop') })
     stop.addEventListener('click', () => void main.stopMergedVideo())
     main.on('mergedVideoActive', (active: boolean) => { stop.hidden = !active })
-    const position = () => (document.fullscreenElement ?? document.body).append(stop)
+    const camera = document.createElement('button')
+    camera.id = 'virtual-camera-stop'
+    camera.type = 'button'
+    camera.hidden = true
+    autorun(() => { camera.textContent = t('cameraSharingStop') })
+    camera.addEventListener('click', () => void main.stopVirtualCamera())
+    main.on('virtualCameraActive', (active: boolean) => { camera.hidden = !active })
+    const position = () => (document.fullscreenElement ?? document.body).append(stop, camera)
     document.addEventListener('fullscreenchange', position)
     position()
   }

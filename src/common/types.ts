@@ -142,6 +142,10 @@ export interface DiagnosticStep {
   count?: number
 }
 export type IpcDiagnoseDevices = (platform: MirrorPlatform) => Promise<DiagnosticStep[]>
+export type WirelessAndroidResult =
+  | { status: 'connected'; key: string; attachment: number }
+  | { status: 'invalid' | 'unpaired' | 'unavailable' | 'failed' | 'ambiguous' | 'pending' }
+export type IpcConnectWirelessAndroid = (address: string, port: string) => Promise<WirelessAndroidResult>
 export type IpcOpenTemporaryAndroidMirror = (key: string, attachment: number) => Promise<void>
 export type IpcOpenIosMirror = (key: string, generation: number, mode: 'prepare' | 'screenshots') => Promise<void>
 export type IpcGetMirrorSessions = () => Promise<MirrorSession[]>

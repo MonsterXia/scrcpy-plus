@@ -122,10 +122,10 @@ export function bindHdcRoute(connectKey: string, expectedGeneration?: number, be
       return !authoritySignal.aborted
     },
     daemonReplaced: () => (daemonIdentities.get(address)?.revision ?? 0) > daemonRevision,
-    async shell(command: string, cancellation?: AbortSignal) {
+    async shell(command: string, cancellation?: AbortSignal, sensitive = false) {
       assertCurrent()
       cancellation?.throwIfAborted()
-      const output = await shell(connectKey, command, undefined, beforeDispatch, cancellation)
+      const output = await shell(connectKey, command, undefined, beforeDispatch, cancellation, sensitive)
       assertCurrent()
       cancellation?.throwIfAborted()
       return output
@@ -197,7 +197,7 @@ export function getPidNames(deviceId: string): Promise<PidNames> {
   return pid.lookup
 }
 
-export function shell(connectKey: string, cmd: string, context?: DeviceOperationContext, beforeDispatch?: () => void, cancellation?: AbortSignal): Promise<string>
+export function shell(connectKey: string, cmd: string, context?: DeviceOperationContext, beforeDispatch?: () => void, cancellation?: AbortSignal, sensitive?: boolean): Promise<string>
 export function shell(connectKey: string, cmd: string[], context?: DeviceOperationContext): Promise<string[]>
 export async function shell(
   connectKey: string,
@@ -205,6 +205,7 @@ export async function shell(
   context?: DeviceOperationContext,
   beforeDispatch?: () => void,
   cancellation?: AbortSignal,
+  sensitive = false,
 ): Promise<string | string[]> {
   if (context) {
     if (context.deviceKey !== connectKey) throw new Error('Device context mismatch')
@@ -215,7 +216,7 @@ export async function shell(
     return replies
   }
 
-  logger.debug('shell', cmd)
+  if (!sensitive) logger.debug('shell', cmd)
   const batched = typeof cmd !== 'string'
   // Public compatibility overload. Desktop batches execute in one device shell.
   const script = batched ? cmd.join('\necho "' + batchDelimiter + '"\n') : cmd

@@ -75,6 +75,18 @@ test('Ctrl/Cmd+K, empty workspace, keyboard selection and restoration', async t 
   assert.deepEqual(f.calls, ['settings'])
 })
 
+test('the device tools hub is searchable in both locales even without a connected phone', async t => {
+  for (const language of ['en-US', 'zh-CN']) {
+    const f = await fixture(t, [], language)
+    await f.key('k', { ctrlKey: true })
+    await f.type(f.names.workspaceDeviceTools)
+    await f.key('ArrowDown')
+    await f.key('Enter')
+    assert.deepEqual(f.calls, ['tools'])
+    await act(async () => f.root.unmount())
+  }
+})
+
 test('duplicate aliases require a choice, then navigate to the selected device only', async t => {
   const f = await fixture(t, twins, 'zh-CN')
   await f.key('k', { ctrlKey: true })

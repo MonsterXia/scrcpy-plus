@@ -17,7 +17,7 @@
 }
 // A merged column can be only 99px wide. Reserve room for wrapping labels
 // below both the Android recording notice and the borderless toolbar.
-body:has(#merged-video-stop:not([hidden])) {
+body:has(#merged-video-stop:not([hidden]), #virtual-camera-stop:not([hidden])) {
   --mirror-recording-inset: 36px;
   @media (max-width: 180px) { --mirror-recording-inset: 72px; }
 }
@@ -25,12 +25,15 @@ body:has([data-report-recording]) {
   --mirror-report-height: 24px;
   @media (max-width: 230px) { --mirror-report-height: 72px; }
 }
-#merged-video-stop {
+#merged-video-stop, #virtual-camera-stop {
   position: fixed; z-index: 100002; right: 6px; bottom: 6px;
   border: 1px solid white; border-radius: 14px; padding: 5px 10px;
   background: #a62632; color: white; font: 12px/1.3 system-ui;
   max-width: calc(100% - 12px); overflow-wrap: anywhere; cursor: pointer;
   -webkit-app-region: no-drag;
+}
+#merged-video-stop:not([hidden]) + #virtual-camera-stop {
+  bottom: calc(var(--mirror-recording-inset) + 6px);
 }
 // Each merged tile is the same live document used in its independent window.
 html[data-mirror-label] {

@@ -7,6 +7,7 @@ import type { HomeFavorite } from 'common/deviceIdentity'
 import { currentHomeProject, type HomeProject } from 'common/automation/desktopWorkflow'
 import { shortcutDevice } from 'common/workspaceShortcut'
 import store from '../../store'
+import type { HomePreferences, HomeShortcut } from '../../workspace'
 import { connectionKey, type AppDestination } from '../application/appSearch'
 import { deviceLabels, loadProfiles } from '../devices/deviceProfiles'
 import { platformNames } from '../workspace/DeviceSwitcher'
@@ -16,6 +17,7 @@ import Style from './Home.module.scss'
 interface Props {
   onApp: (app: AppDestination) => void
   onProject: (project: HomeProject) => void
+  onShortcut: (shortcut: HomeShortcut) => void
 }
 
 function uniqueDevice(id: string, targets: ITarget[], errors: string[]) {
@@ -42,16 +44,17 @@ function Row({ kind, title, detail, open, remove, busy }: {
   </li>
 }
 
-function Group({ title, icon, empty, children }: {
+function Group({ name, title, icon, empty, children }: {
+  name: 'devices' | 'apps' | 'projects'
   title: string; icon: string; empty: string; children: ReactNode[]
 }) {
-  return <section aria-label={title}>
+  return <section data-home-group={name} aria-label={title}>
     <h2><span className={'icon-' + icon} aria-hidden="true" />{title}</h2>
     {children.length ? <ul>{children}</ul> : <p>{empty}</p>}
   </section>
 }
 
-export default observer(function Home({ onApp, onProject }: Props) {
+export default observer(function Home({ onApp, onProject, onShortcut }: Props) {
   const [recent, setRecent] = useState<Recents>()
   const [favorites, setFavorites] = useState<HomeFavorite[]>([])
   const [projects, setProjects] = useState<HomeProject[]>([])
@@ -135,12 +138,54 @@ export default observer(function Home({ onApp, onProject }: Props) {
     return { device, name: name || t('workspaceUnnamedDevice'), platform, hint }
   }
 
+  const preferences = store.homePreferences
+  const testing = preferences.layout === 'testing'
+  const destination = testing ? 'workflow' : 'mirror'
+  const devices = recent ? [...recent.devices] : []
+  if (!testing) devices.sort((a, b) => (b.mirroredAt ?? 0) - (a.mirroredAt ?? 0))
+  const save = (changes: Partial<HomePreferences>) => {
+    if (store.ready && !store.homeSaving) void store.saveHomePreferences({ ...preferences, ...changes })
+  }
+  const projectGroup = recent && (
+    <Group key="projects" name="projects" title={t('homeProjects')} icon="file" empty={t('homeNoProjects')}>
+      {recent.projects.map(entry => {
+        const valid = currentHomeProject(projects, entry)
+        return <Row key={JSON.stringify(entry)} kind="project" title={entry.name} busy={busy}
+          detail={valid ? t('homeLocateProject') : t('homeMissingProject')}
+          open={valid ? () => void openProject(entry) : undefined}
+          remove={() => void change(old => ({ ...old, projects: old.projects.filter(row => !sameProject(row, entry)) }))} />
+      })}
+    </Group>
+  )
   return <div className={Style.home}>
     <header>
       <div><h1>{t('workspaceHome')}</h1><p>{t('homeGuide')}</p></div>
       <button type="button" data-action="home-clear" disabled={busy || !(recent?.devices.length || recent?.projects.length)}
         onClick={() => void change(() => ({ devices: [], projects: [] }))}>{t('homeClear')}</button>
     </header>
+    <div className={Style.controls} aria-busy={store.homeSaving}>
+      <div role="group" aria-label={t('homeLayout')}>
+        {(['daily', 'testing'] as const).map(layout =>
+          <button key={layout} type="button" data-home-layout={layout}
+            aria-pressed={preferences.layout === layout} aria-disabled={!store.ready || store.homeSaving}
+            onClick={() => save({ layout })}>{t(layout === 'daily' ? 'homeDaily' : 'homeTesting')}</button>)}
+      </div>
+      <button type="button" data-home-shortcut={destination} onClick={() => {
+        onShortcut({ destination })
+        store.selectPanel('devices')
+      }}>{t(testing ? 'homeOpenWorkflow' : 'homeOpenMirror')} <span aria-hidden="true">→</span></button>
+      <label>{t('homeStart')}
+        <select data-home-start="" value={preferences.start} aria-disabled={!store.ready || store.homeSaving}
+          onChange={event => save({ start: event.target.value as HomePreferences['start'] })}>
+          <option value="last">{t('homeLast')}</option>
+          <option value="home">{t('workspaceHome')}</option>
+          <option value="devices">{t('homeMirroring')}</option>
+        </select>
+      </label>
+      <button type="button" data-action="home-reset" aria-disabled={!store.ready || store.homeSaving}
+        onClick={() => save({ layout: 'daily', start: 'last' })}>{t('homeReset')}</button>
+    </div>
+    {store.homeSaveFailed && <p role="alert">{t('settingsSaveFailed')}</p>}
     {error && <p role="alert">{error === 'save' ? t('settingsSaveFailed') : error === 'read' ? t('homeReadFailed') : t('homeChanged')}
       {error !== 'save' && <button type="button" disabled={busy} onClick={() => {
         setError(undefined); setRecent(undefined); retry(n => n + 1)
@@ -148,16 +193,17 @@ export default observer(function Home({ onApp, onProject }: Props) {
     </p>}
     {!recent && !error && <p role="status">{t('workspaceLoading')}</p>}
     {recent && <div className={Style.groups}>
-      <Group title={t('homeDevices')} icon="phone" empty={t('homeNoDevices')}>
-        {recent.devices.map(entry => {
+      {testing && projectGroup}
+      <Group name="devices" title={t('homeDevices')} icon="phone" empty={t('homeNoDevices')}>
+        {devices.map(entry => {
           const { device, name, platform, hint } = owner(entry.id)
           return <Row key={entry.id} kind="device" title={name} busy={busy}
-            detail={platform + ' · ' + (hint || t('overview'))}
+            detail={[platform, entry.mirroredAt && t('homeRecentMirror'), hint || t('overview')].filter(Boolean).join(' · ')}
             open={device && (() => void openDevice(entry.id, device))}
             remove={() => void change(old => ({ ...old, devices: old.devices.filter(row => row.id !== entry.id) }))} />
         })}
       </Group>
-      <Group title={t('appFavorites')} icon="pin" empty={t('homeNoApps')}>
+      <Group name="apps" title={t('appFavorites')} icon="pin" empty={t('homeNoApps')}>
         {favorites.map(app => {
           const { device, name, platform, hint } = owner(app.owner)
           const user = app.user && t('homeAndroidUser', { user: app.user })
@@ -166,15 +212,7 @@ export default observer(function Home({ onApp, onProject }: Props) {
             open={device && (() => void openDevice(app.owner, device, app))} />
         })}
       </Group>
-      <Group title={t('homeProjects')} icon="file" empty={t('homeNoProjects')}>
-        {recent.projects.map(entry => {
-          const valid = currentHomeProject(projects, entry)
-          return <Row key={JSON.stringify(entry)} kind="project" title={entry.name} busy={busy}
-            detail={valid ? t('homeLocateProject') : t('homeMissingProject')}
-            open={valid ? () => void openProject(entry) : undefined}
-            remove={() => void change(old => ({ ...old, projects: old.projects.filter(row => !sameProject(row, entry)) }))} />
-        })}
-      </Group>
+      {!testing && projectGroup}
     </div>}
   </div>
 })
