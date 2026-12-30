@@ -20,6 +20,7 @@ import type { IpcIosSetup } from 'common/iosProvisioning'
 import type { IpcCancelIosWdaSnapshot, IpcIosWdaSnapshot, IpcSaveIosWdaScreenshot } from 'common/iosWdaTools'
 import type { RunIosWorkspace } from 'common/iosWorkspace'
 import type * as Desktop from 'common/types'
+import type { HomeFavorite } from 'common/deviceIdentity'
 import type { IpcMirrorOpacity } from 'common/mirrorOpacity'
 import type { IpcMirrorFrame } from 'common/mirrorFrame'
 import type { IpcGetMergedArrangement, IpcMergedPane } from 'common/mergedPane'
@@ -43,6 +44,7 @@ function bindNamed<Factories extends Record<string, (name: string) => unknown>>(
 
 const named = bindNamed({
   getMainStore: invoke<IpcGetStore>,
+  getHomeFavorites: invoke<() => HomeFavorite[]>,
   setMainStore: invoke<IpcSetStore>,
   getSettingsStore: invoke<IpcGetStore>,
   mcpSetup: invoke<IpcMcpSetup>,

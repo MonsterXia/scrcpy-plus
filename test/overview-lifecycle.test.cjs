@@ -43,6 +43,7 @@ async function fixture(t, { strict = false } = {}) {
   const h = React.createElement
   let onClick
   const mocks = {
+    '../home/recents': { rememberDevice() {} },
     '../devices/DeviceIcon': load('src/renderer/main/components/devices/DeviceIcon.tsx'),
     './Overview.module.scss': {}, '../../lib/util': panelClipboard, '../workspace/DeviceSwitcher': () => null, '../workspace/StartMirrorIcon': () => null, '../../store': store,
     'common/util': { t: key => key },

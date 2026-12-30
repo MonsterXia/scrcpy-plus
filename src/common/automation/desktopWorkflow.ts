@@ -44,6 +44,11 @@ export interface FailureApp {
   index: number
 }
 
+export type HomeProject = { name: string; folder: string; version: string }
+export function currentHomeProject(projects: readonly HomeProject[], jump: HomeProject) {
+  const matches = projects.filter(item => item.name === jump.name)
+  return matches.length === 1 && matches[0].folder === jump.folder && matches[0].version === jump.version
+}
 export interface SavedWorkflow {
   name: string
   script: Workflow
@@ -78,7 +83,18 @@ export type WorkflowVariableRow = {
   device: string
   values: Record<string, string>
 }
+export type LibraryCommand = { includeProjects?: true } & (
+  | { command: 'list' }
+  | ({ command: 'save'; replace?: boolean } & SavedWorkflow)
+  | { command: 'delete'; name: string; folder?: string }
+  | { command: 'edit-script'; name: string; folder: string; newName: string; destination: string }
+  | { command: 'new-folder'; name: string; parent: string }
+  | { command: 'edit-folder'; id: string; name: string; parent: string }
+  | { command: 'delete-folder'; id: string; confirm: true }
+)
 export type WorkflowCommand =
+  | LibraryCommand
+  | { command: 'home-projects' }
   | { command: 'environment-list' }
   | { command: 'environment-save'; environment: ProjectEnvironment; previous?: ProjectEnvironment }
   | LayoutCommand
@@ -121,16 +137,10 @@ export type WorkflowCommand =
       omitted?: 'released' | 'broken'
     }
   | { command: 'preview-report' | 'save-report'; runId: number }
-  | { command: 'status' | 'list' | 'discard' | 'cancel' }
+  | { command: 'status' | 'discard' | 'cancel' }
   | { command: 'finish'; prefix?: Workflow }
   | { command: 'record'; device: string; capacity?: number; suggestAssertions?: boolean; pageMap?: PageGrant }
   | { command: 'tap-orientations'; devices: string[] }
-  | ({ command: 'save'; replace?: boolean } & SavedWorkflow)
-  | { command: 'delete'; name: string; folder?: string }
-  | { command: 'edit-script'; name: string; folder: string; newName: string; destination: string }
-  | { command: 'new-folder'; name: string; parent: string }
-  | { command: 'edit-folder'; id: string; name: string; parent: string }
-  | { command: 'delete-folder'; id: string; confirm: true }
   | {
       command: 'run'
       pageMap?: PageGrant
@@ -238,6 +248,7 @@ export interface WorkflowResponse {
   captured?: { skipped: number; script: Workflow; suggestions?: TapSuggestion[]; assertions?: AssertionSuggestion[] }
   running?: RunStatus
   saved?: SavedWorkflow[]
+  projects?: HomeProject[]
   folders?: WorkflowFolder[]
   report?: WorkflowReport
   // Separate from the copyable report. An empty list means capture was

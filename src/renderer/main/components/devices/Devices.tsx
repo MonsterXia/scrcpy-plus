@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget, MirrorLayout, MirrorSession } from 'common/types'
+import type { HomeProject } from 'common/automation/desktopWorkflow'
 import { mirrorStartAction } from 'common/mirrorSession'
 import store from '../../store'
+import { rememberDevice } from '../home/recents'
 import Style from './Devices.module.scss'
 import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
@@ -54,13 +56,16 @@ function deviceStatus(device: ITarget) {
   }
 }
 
-export default observer(function Devices({ primary }: { primary?: { key: string } }) {
+export default observer(function Devices({ primary, projectJump }: { primary?: { key: string }; projectJump?: HomeProject }) {
   const [sync, setSync] = useState<{ key: string }>()
   const [video, setVideo] = useState(false)
   const [demo, setDemo] = useState(false)
   const [analysis, setAnalysis] = useState(false)
   useEffect(() => { if (primary) setSync(previous => previous || primary) }, [primary])
-  const [editor, setEditor] = useState<{ visible: boolean; initial: string[] }>()
+  const [editor, setEditor] = useState<{ visible: boolean; initial: string[]; jump?: HomeProject }>()
+  useEffect(() => {
+    if (projectJump) setEditor(previous => ({ visible: true, initial: previous?.initial ?? [], jump: projectJump }))
+  }, [projectJump])
   const automation = !!editor?.visible
   const [workflowBusy, setWorkflowBusy] = useState(false)
   const [profilesReady, setProfilesReady] = useState(false)
@@ -186,8 +191,10 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
         if (action === 'blocked') { failed.set(key, 'blocked'); return }
         const device = store.targets.find(device => device.key === key)
         if (!device || !ready(device)) { failed.set(key, 'failed'); return }
-        try { await main.showScreencast(key) }
-        catch { failed.set(key, 'failed') }
+        try {
+          await main.showScreencast(key)
+          rememberDevice(device, store.targets)
+        } catch { failed.set(key, 'failed') }
       }))
       if (!alive.current) return
       setFailures(previous => {
@@ -255,7 +262,7 @@ export default observer(function Devices({ primary }: { primary?: { key: string 
       initial={sync.key} close={() => setSync(undefined)} />}
     {editor && <div hidden={!automation}>
       <AutomationPanel active={automation && activePanel} targets={store.targets} initial={editor.initial}
-        sessions={sessions} setBusy={setWorkflowBusy} />
+        sessions={sessions} setBusy={setWorkflowBusy} projectJump={editor.jump} />
     </div>}
     {!automation && <>
     {editing && activePanel && <ProfileEditor initial={editing.profile} original={editing.original}
