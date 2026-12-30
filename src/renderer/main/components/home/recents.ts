@@ -4,7 +4,7 @@ import type { ITarget } from 'common/types'
 import { deviceId } from 'common/deviceIdentity'
 import { originalName } from '../devices/deviceProfiles'
 
-export interface RecentDevice { id: string; name: string }
+export interface RecentDevice { id: string; name: string; mirroredAt?: number }
 export interface Recents { devices: RecentDevice[]; projects: HomeProject[] }
 const limit = 8
 const key = 'homeRecents'
@@ -20,7 +20,9 @@ async function read(): Promise<Recents> {
   for (const item of Array.isArray(saved?.devices) ? saved.devices : []) {
     if (typeof item?.id === 'string' && /^(?:android\/android:|ios\/ios:|harmony\/)[\w.-]{1,128}$/.test(item.id) &&
         typeof item.name === 'string' && item.name.length <= 100 && !devices.some(row => row.id === item.id)) {
-      devices.push({ id: item.id, name: item.name })
+      const entry: RecentDevice = { id: item.id, name: item.name }
+      if (Number.isSafeInteger(item.mirroredAt) && item.mirroredAt > 0) entry.mirroredAt = item.mirroredAt
+      devices.push(entry)
     }
     if (devices.length === limit) break
   }
@@ -53,14 +55,16 @@ export function editRecents(edit: (old: Recents) => Recents) {
   return result
 }
 
-export function rememberDevice(device: ITarget | undefined, targets: ITarget[] = []) {
+export function rememberDevice(device: ITarget | undefined, targets: ITarget[] = [], mirrored = false) {
   if (!device || device.state !== 'ready') return
   const id = deviceId(device, targets)
   if (!id) return
-  const entry = { id, name: originalName(device).slice(0, 100) }
-  void editRecents(old => ({
-    ...old, devices: [entry, ...old.devices.filter(row => row.id !== id)].slice(0, limit),
-  })).catch(() => console.warn('Could not save recent device'))
+  const entry: RecentDevice = { id, name: originalName(device).slice(0, 100) }
+  void editRecents(old => {
+    const time = mirrored ? Date.now() : old.devices.find(row => row.id === id)?.mirroredAt
+    if (time) entry.mirroredAt = time
+    return { ...old, devices: [entry, ...old.devices.filter(row => row.id !== id)].slice(0, limit) }
+  }).catch(() => console.warn('Could not save recent device'))
 }
 
 export function rememberProject({ folder, name, version }: HomeProject) {

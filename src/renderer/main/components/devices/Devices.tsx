@@ -6,6 +6,7 @@ import type { HomeProject } from 'common/automation/desktopWorkflow'
 import { mirrorStartAction } from 'common/mirrorSession'
 import store from '../../store'
 import { rememberDevice } from '../home/recents'
+import type { HomeShortcut } from '../../workspace'
 import Style from './Devices.module.scss'
 import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
@@ -57,7 +58,9 @@ function deviceStatus(device: ITarget) {
   }
 }
 
-export default observer(function Devices({ primary, projectJump }: { primary?: { key: string }; projectJump?: HomeProject }) {
+export default observer(function Devices({ primary, projectJump, shortcut }: {
+  primary?: { key: string }; projectJump?: HomeProject; shortcut?: HomeShortcut
+}) {
   const [sync, setSync] = useState<{ key: string }>()
   const [video, setVideo] = useState(false)
   const [camera, setCamera] = useState(false)
@@ -76,6 +79,17 @@ export default observer(function Devices({ primary, projectJump }: { primary?: {
   const [selected, setSelected] = useState<string[]>([])
   const [failures, setFailures] = useState(new Map<string, StartFailure>())
   const [busy, setBusy] = useState('')
+  // Consume each explicit visit once. Finishing a run must not replay a blocked visit.
+  const lastShortcut = useRef<HomeShortcut>(undefined)
+  useEffect(() => {
+    if (!shortcut || lastShortcut.current === shortcut) return
+    lastShortcut.current = shortcut
+    if (shortcut.destination === 'workflow') {
+      setEditor(previous => previous?.visible ? previous : { visible: true, initial: previous?.initial ?? [] })
+    } else if (!busy && !workflowBusy) {
+      setEditor(previous => previous && { ...previous, visible: false })
+    }
+  }, [shortcut, busy, workflowBusy])
   const [error, setError] = useState('')
   const [layout, setLayout] = useState<MirrorLayout>('independent')
   const alive = useRef(false), operation = useRef(false), revision = useRef(0)
@@ -195,7 +209,7 @@ export default observer(function Devices({ primary, projectJump }: { primary?: {
         if (!device || !ready(device)) { failed.set(key, 'failed'); return }
         try {
           await main.showScreencast(key)
-          rememberDevice(device, store.targets)
+          rememberDevice(device, store.targets, true)
         } catch { failed.set(key, 'failed') }
       }))
       if (!alive.current) return

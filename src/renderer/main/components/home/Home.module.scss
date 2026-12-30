@@ -14,7 +14,7 @@
   p, small { color: var(--workspace-secondary); }
   p { margin: 4px 0; }
   p[role='alert'] { color: var(--workspace-danger); margin-bottom: 16px; }
-  button {
+  button, select {
     background: transparent;
     color: var(--workspace-text);
     border: 1px solid var(--workspace-line);
@@ -23,6 +23,24 @@
     &:enabled:hover { color: var(--workspace-accent); background: var(--workspace-hover); }
   }
   p button { margin-inline-start: 10px; }
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  [role='group'], label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  [role='group'] { background: var(--workspace-bg); padding: 4px; border-radius: 10px; }
+  [role='group'] button { border-color: transparent; }
+  [role='group'] [aria-pressed='true'] {
+    background: var(--workspace-surface);
+    color: var(--workspace-accent);
+    border-color: currentColor;
+    font-weight: 600;
+  }
+  [data-home-shortcut] { color: var(--workspace-accent); margin-inline-end: auto; }
+  select { background: var(--workspace-surface); }
 }
 .groups {
   display: grid;

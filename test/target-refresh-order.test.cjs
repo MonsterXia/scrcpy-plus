@@ -29,18 +29,22 @@ const tick = () => new Promise(setImmediate)
 
 // Real Store, MobX and toolbar click handler. Only IPC, persistence and UI
 // widget boundaries are replaced; each request settles in an explicit order.
-async function fixture({ initialize = true, saved = {}, readPanel, failedRead } = {}) {
+async function fixture({ initialize = true, saved = {}, readPanel, readHome, writeHome, failedRead } = {}) {
   const requests = [], writes = [], notifications = [], events = new Map()
   const main = {
     getDevices: () => new Promise((resolve, reject) => requests.push({ resolve: (targets, errors = []) => resolve({ targets, errors }), reject })),
     getMainStore: async key => {
       if (key === failedRead) throw Error('preference unavailable')
+      if (key === 'homePreferences' && readHome) return readHome
       return key === 'panel' && readPanel ? readPanel : saved[key] || null
     },
     on: (name, handler) => events.set(name, handler),
   }
   const store = load('src/renderer/main/store/index.ts', {
-    '../../lib/util': { setMainStore: (name, value) => writes.push(['main', name, copy(value)]) },
+    '../../lib/util': { setMainStore(name, value) {
+      writes.push(['main', name, copy(value)])
+      if (name === 'homePreferences') return writeHome?.()
+    } },
     'share/renderer/store/BaseStore': class {},
     'share/renderer/lib/util': { setMemStore: (name, value) => writes.push(['mem', name, copy(value)]) },
     './settings': { Settings: class {} },
@@ -49,7 +53,7 @@ async function fixture({ initialize = true, saved = {}, readPanel, failedRead } 
     './layout': { Layout: class {} },
   }, main).default
   await tick()
-  assert.equal(requests.length, readPanel ? 0 : 1)
+  assert.equal(requests.length, readPanel || readHome ? 0 : 1)
   if (initialize) {
     requests[0].resolve([target('initial')])
     await tick()
@@ -60,6 +64,83 @@ async function fixture({ initialize = true, saved = {}, readPanel, failedRead } 
   const event = () => events.get('changeTarget')()
   return { store, requests, writes, notifications, manual, event }
 }
+
+test('legacy, invalid and unreadable Home settings preserve a saved tool without writing defaults', async () => {
+  for (const [value, failedRead] of [
+    [undefined], ['home'], [{ layout: 'other', start: 'application' }],
+    [{ layout: 'testing', start: 'home' }, 'homePreferences'],
+  ]) {
+    const saved = { panel: 'shell', homePreferences: value }
+    const f = await fixture({ initialize: false, saved, failedRead })
+    f.requests[0].resolve([target('available')])
+    await tick()
+    assert.equal(f.store.ready, true)
+    assert.equal(f.store.panel, 'shell')
+    assert.deepEqual(copy(f.store.homePreferences), { layout: 'daily', start: 'last' })
+    assert.ok(!f.writes.some(([, key]) => key === 'homePreferences'))
+  }
+})
+
+test('startup applies the chosen page once and keeps the home layout independent of later navigation', async () => {
+  for (const [start, expected] of [['home', 'home'], ['devices', 'devices'], ['last', 'application']]) {
+    const homePreferences = { layout: 'testing', start }
+    const f = await fixture({ initialize: false, saved: { panel: 'application', homePreferences } })
+    f.requests[0].resolve([])
+    await tick()
+    assert.equal(f.store.panel, expected)
+    assert.deepEqual(copy(f.store.homePreferences), homePreferences)
+    assert.deepEqual(f.writes.filter(([, key]) => key === 'panel'), [['main', 'panel', expected]])
+    f.store.selectPanel('settings')
+    const refresh = f.event()
+    f.requests[1].resolve([target('returning')])
+    await refresh
+    assert.equal(f.store.panel, 'settings')
+    assert.ok(!f.writes.some(([, key]) => key === 'homePreferences'))
+  }
+})
+
+test('a late Home preference read restores the layout without redirecting an early explicit navigation', async () => {
+  const reply = Promise.withResolvers()
+  const f = await fixture({ initialize: false, saved: { panel: 'shell' }, readHome: reply.promise })
+  await f.store.saveHomePreferences({ layout: 'daily', start: 'devices' })
+  assert.deepEqual(f.writes, [])
+  f.store.selectPanel('settings')
+  const preferences = { layout: 'testing', start: 'home' }
+  reply.resolve(preferences)
+  await tick()
+  f.requests[0].resolve([])
+  await tick()
+  assert.equal(f.store.ready, true)
+  assert.deepEqual(copy(f.store.homePreferences), preferences)
+  assert.equal(f.store.panel, 'settings')
+  assert.deepEqual(f.writes.filter(([, key]) => key === 'panel'), [['main', 'panel', 'settings']])
+})
+
+test('Home changes take effect only after a successful write and allow retry without leaving the current page', async () => {
+  const reply = Promise.withResolvers()
+  let attempts = 0
+  const original = { layout: 'daily', start: 'last' }
+  const next = { layout: 'testing', start: 'home' }
+  const f = await fixture({ saved: { panel: 'files' }, writeHome: () => ++attempts === 1 ? reply.promise : undefined })
+  assert.equal(f.store.homeSaving, false)
+  assert.equal(f.store.homeSaveFailed, false)
+  const pending = f.store.saveHomePreferences(next)
+  assert.equal(f.store.homeSaving, true)
+  assert.deepEqual(copy(f.store.homePreferences), original)
+  await f.store.saveHomePreferences({ layout: 'testing', start: 'devices' })
+  assert.equal(attempts, 1)
+  reply.reject(Error('disk unavailable'))
+  await pending
+  assert.equal(f.store.homeSaving, false)
+  assert.equal(f.store.homeSaveFailed, true)
+  assert.deepEqual(copy(f.store.homePreferences), original)
+  await f.store.saveHomePreferences(next)
+  assert.equal(f.store.homeSaving, false)
+  assert.equal(f.store.homeSaveFailed, false)
+  assert.deepEqual(copy(f.store.homePreferences), next)
+  assert.equal(f.store.panel, 'files')
+  assert.deepEqual(f.writes, [['main', 'homePreferences', next], ['main', 'homePreferences', next]])
+})
 
 for (const failedRead of ['panel', 'target', 'overviewTarget', 'mirrorTarget']) {
   test(`an unavailable ${failedRead} does not block discovery or overwrite the unread preference`, async () => {
