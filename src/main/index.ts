@@ -79,7 +79,7 @@ app.on('ready', () => {
     runtime.recordingSource, runtime.taps, runtime.register, runtime.clearActivity,
     () => createAndroidLab(devices.getCurrentDevice), runtime.pageReader)
   initHarmonyToolDocument(webContents)
-  registerAppLinks()
+  registerAppLinks(devices.getCurrentDevice)
   registerAndroidWireless(devices.refreshTemporaryAndroid)
   registerHarmonyToolHandler('sampleHarmonyProcess', createHarmonyProcessSampler(devices.getCurrentDevice))
   registerHarmonyToolHandler('openTemporaryAndroidMirror', devices.openTemporaryAndroidMirror)

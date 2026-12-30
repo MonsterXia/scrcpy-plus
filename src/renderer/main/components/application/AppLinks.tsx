@@ -6,13 +6,13 @@ import type { AppOperationScope, IBundleInfo, ITarget } from 'common/types'
 import { t } from 'common/util'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
-import store from '../../store'
 import { deviceLabels } from '../devices/deviceProfiles'
 import Style from './AppLinks.module.scss'
 
 interface Props {
   device: ITarget
-  scope: AppOperationScope
+  targets: ITarget[]
+  scope: AppOperationScope | { platform: 'ios'; connectionGeneration: number }
   current: () => boolean
   entries: Pick<IBundleInfo, 'bundleName' | 'label'>[]
   selected?: string
@@ -48,7 +48,7 @@ function outcome({ state, receipt, foreground }: LinkResult) {
   </>
 }
 
-export default observer(function AppLinks({ device, scope, current, entries, selected, close }: Props) {
+export default observer(function AppLinks({ device, targets, scope, current, entries, selected, close }: Props) {
   const storage = 'appLinks.' + scope.platform
   const [favorites, setFavorites] = useState(() => readFavorites(storage))
   const [editing, setEditing] = useState('')
@@ -69,11 +69,12 @@ export default observer(function AppLinks({ device, scope, current, entries, sel
   const preview = previewLink(url)
   const present = entries.some(entry => entry.bundleName === app)
   const android = scope.platform === 'android'
-  const supported = (mode?: LinkCapability) =>
-    mode === 'viewData' || (mode === 'uri' && !/^https?:/i.test(url))
+  const ios = scope.platform === 'ios'
+  const supported = (mode?: LinkCapability) => ios ? mode === 'iosWda'
+    : mode === 'viewData' || (mode === 'uri' && !/^https?:/i.test(url))
   const ready = !!preview && present && !!marker.trim() &&
     (android ? user === scope.androidUserId : supported(capability))
-  const name = deviceLabels(store.targets).get(device.key)?.detail ?? device.name
+  const name = deviceLabels(targets).get(device.key)?.detail ?? device.name
 
   async function check(review: boolean) {
     if (android) {
@@ -156,7 +157,12 @@ export default observer(function AppLinks({ device, scope, current, entries, sel
     </DialogFooter>}>
     <div data-link-form className={Style.form}>
       <strong>{t('appLinkDevice', { name })}</strong>
-      {android ? <p>{t('appLinkAndroidHint')}</p> : <>
+      {android ? <p>{t('appLinkAndroidHint')}</p> : ios ? <>
+        <p>{t('appLinkIosHint')}</p>
+        <p role="status">{checking ? t('appLinkChecking') : capability === 'iosWda' ? t('appLinkIosReady')
+          : capability === 'iosBusy' ? t('appLinkIosBusy') : capability === 'iosUpdate' ? t('appLinkIosUpdate')
+            : capability === 'disconnected' ? t('appLinkDisconnected') : t('appLinkIosUnavailable')}</p>
+      </> : <>
         <p>{t('appLinkHarmonyHint')}</p>
         <p role="status">{checking ? t('appLinkChecking') : capability === 'viewData' ? t('appLinkHarmonyWeb')
           : capability === 'uri' ? t('appLinkHarmonyUri') : capability === 'disconnected' ? t('appLinkDisconnected')
@@ -217,7 +223,7 @@ export default observer(function AppLinks({ device, scope, current, entries, sel
     <ConfirmDialog visible={!!confirm} title={t(confirm === 'open' ? 'appLinkReview' : 'appLinkDelete')}
       message={confirm === 'open'
         ? android ? t('appLinkConfirm', { name, user, app, url: preview?.base ?? '' })
-          : t('appLinkHarmonyConfirm', { name, app, url: preview?.base ?? '' })
+          : t(ios ? 'appLinkIosConfirm' : 'appLinkHarmonyConfirm', { name, app, url: preview?.base ?? '' })
         : t('appLinkDeleteConfirm', { title: confirm?.title ?? '' })}
       confirmLabel={t(confirm === 'open' ? 'appLinkOpen' : 'appLinkDelete')}
       onCancel={() => setConfirm(undefined)}

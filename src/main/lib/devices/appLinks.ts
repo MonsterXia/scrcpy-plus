@@ -3,10 +3,12 @@ import { validLinkRequest, type LinkRequest, type LinkResult, type LinkTarget } 
 import { checkHarmonyLink, openHarmonyLink } from '../hdc/appLinks'
 import { registerHarmonyToolHandler } from '../hdc/toolDocument'
 import { openAndroidLink } from './androidLinks'
+import { checkIosLink, openIosLink } from './iosLinks'
+import type { ITarget } from 'common/types'
 
-export function registerAppLinks() {
+export function registerAppLinks(find: (key: string) => ITarget | undefined) {
   registerHarmonyToolHandler('checkAppLink', (owner, target: LinkTarget) =>
-    checkHarmonyLink(target, owner.signal))
+    target?.platform === 'ios' ? checkIosLink(target, owner.signal, find) : checkHarmonyLink(target, owner.signal))
   let active: { id: string; controller: AbortController } | undefined
   registerHarmonyToolHandler('cancelAppLink', (_owner, id: string) => {
     if (active?.id === id) active?.controller.abort()
@@ -19,6 +21,7 @@ export function registerAppLinks() {
     const signal = AbortSignal.any([owner.signal, controller.signal])
     try {
       if (request.platform === 'harmony') return await openHarmonyLink(request, signal)
+      if (request.platform === 'ios') return await openIosLink(request, signal, find)
       return await openAndroidLink(request, signal)
     } catch {
       // Never forward device output or command strings across IPC.
