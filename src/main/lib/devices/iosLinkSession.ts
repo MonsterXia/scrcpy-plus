@@ -2,7 +2,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { type LinkRequest, type LinkResult, previewLink } from '../../../common/appLinks'
 import { parseIosLayout } from './ios-layout'
-import { WdaRejected } from './ios-wda'
+import { WdaLinkRejected } from './ios-wda'
 
 export type IosLinkSend = (
   method: 'GET' | 'POST', path: string, body?: unknown, onDispatch?: () => void,
@@ -47,8 +47,9 @@ function matchesPage(source: unknown, app: string, marker: string) {
       ['isVisible', 'isEnabled'].some(key => node[key] !== undefined && node[key] !== '1' && node[key] !== true) ||
       ['secure', 'isSecure', 'isSecureTextEntry', 'password'].some(key =>
         node[key] !== undefined && node[key] !== '0' && node[key] !== false)
+    // WDA's name may be an internal accessibility identifier.
     if (!excluded && depth > 0 && (element.visible || node.isVisible === '1' || node.isVisible === true) &&
-        rect && rect.x + rect.width > 0 && rect.y + rect.height > 0 && (element.label || element.name) === marker)
+        rect && rect.x + rect.width > 0 && rect.y + rect.height > 0 && element.label === marker)
       return true
     return node.children?.some(child => visit(child, excluded)) ?? false
   }
@@ -70,7 +71,7 @@ export async function runIosLinkSession(
     if (value !== null) return { receipt: 'unknown', state: 'unavailable' }
   } catch (error) {
     signal.throwIfAborted()
-    if (error instanceof WdaRejected) return { receipt: 'rejected', state: 'rejected' }
+    if (error instanceof WdaLinkRejected) return { receipt: 'rejected', state: 'rejected' }
     throw error
   }
 

@@ -34,7 +34,9 @@ async function fixture(t) {
     if (path.endsWith('/url')) {
       const body = JSON.parse(bytes)
       options.exact = body.url === request.url && body.bundleId === request.app
-      if (options.reject) return reply({ error: 'unknown error', message: body.url }, 500)
+      if (options.reject) return reply({ error: 'unknown error', message: body.url, traceback: '' }, 500)
+      if (options.exception) return reply({ error: 'unknown error', message: body.url, traceback: 'exception' }, 500)
+      if (options.staleSession) return reply({ error: 'invalid session id', message: body.url, traceback: '' }, 404)
       if (options.lost) { res.destroy(); return }
     }
     if (path.endsWith('/wda/activeAppInfo')) {
@@ -163,9 +165,11 @@ test('iPhone cancels before session creation and pins the USB generation even at
 
 for (const [mode, receipt, state] of [
   ['reject', 'rejected', 'rejected'], ['lost', 'unknown', 'unavailable'], ['disconnect', 'accepted', 'disconnected'],
+  ['exception', 'unknown', 'unavailable'], ['staleSession', 'unknown', 'unavailable'],
 ]) test('iPhone ' + mode + ' returns only the known receipt and state with no replay', async t => {
   const f = await fixture(t)
   f.options[mode] = true
   assert.deepEqual(await f.open(), { receipt, state })
   assert.equal(f.posts(), 1)
+  if (mode !== 'disconnect') assert.ok(!f.trace.some(([, path]) => path.endsWith('/wda/activeAppInfo')))
 })

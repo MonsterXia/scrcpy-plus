@@ -16,12 +16,13 @@ const page = (...children) => ({ type: 'Application', isVisible: '1', isEnabled:
 const info = '/wda/activeAppInfo'
 const source = '/source?format=json'
 class WdaRejected extends Error {}
+class WdaLinkRejected extends Error {}
 
 function fixture(t) {
   let now = 0
   t.mock.method(performance, 'now', () => now)
   const { runIosLinkSession } = load('src/main/lib/devices/iosLinkSession.ts', {
-    './ios-wda': { WdaRejected },
+    './ios-wda': { WdaLinkRejected },
     'node:timers/promises': { setTimeout: async ms => { now += ms } },
   })
   const cancel = new AbortController()
@@ -63,14 +64,15 @@ test('only one targeted URL open, then exact visible text between identical WDA 
   assert.deepEqual(f.calls, ['dispatch', '/url', info, info, source, info, source, info])
 })
 
-test('name can supply an absent label, including on a normalized XCTest hierarchy', async t => {
+test('a WDA identifier without a visible label is never evidence for the marker', async t => {
   const f = fixture(t)
   f.raw[source] = {
     type: 'XCUIElementTypeApplication', bundleId: app, children: [
       { type: 'XCUIElementTypeButton', rect: text.rect, visible: true, enabled: true, name: marker },
+      { ...text, type: 'Button', label: null, name: marker, rawIdentifier: marker },
     ],
   }
-  assert.deepEqual(await f.run(), { receipt: 'accepted', state: 'matched', foreground: app })
+  assert.deepEqual(await f.run(), { receipt: 'accepted', state: 'timeout', foreground: app })
 })
 
 test('no Siri or default-app path, no invalid URL and no delivery after dispatch guard rejects', async t => {
@@ -86,7 +88,7 @@ test('no Siri or default-app path, no invalid URL and no delivery after dispatch
 
 test('URL refusal, malformed receipts and transport failures never trigger a retry or a page read', async t => {
   const f = fixture(t)
-  f.raw['/url'] = () => { throw new WdaRejected(url) }
+  f.raw['/url'] = () => { throw new WdaLinkRejected(url) }
   assert.deepEqual(await f.run(), { receipt: 'rejected', state: 'rejected' })
   for (const value of [undefined, false, {}, { message: url }]) {
     f.raw['/url'] = value
