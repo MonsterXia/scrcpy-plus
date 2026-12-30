@@ -1,3 +1,4 @@
+import { temporaryAndroidKey } from '../lib/devices/androidTarget'
 import { iosSetup, inspectContendedIos, offerStalledIos, prepareManagedIos, recoverManagedIos, setIosProvisioningBusy } from '../lib/ios-provisioning'
 import { waitForSetup } from '../lib/ios-provisioning/manager'
 import { WdaAllocationUnknown } from '../lib/devices/ios-ownership'
@@ -112,7 +113,7 @@ class NativeMirrors {
   constructor() { setIosProvisioningBusy(udid => this.snapshots.has(`ios:${udid}`) || [...this.sessions.values()].some(s => s.target.connectionId === udid && !!s.backend && !['error','disconnected','stopping'].includes(s.info.state))) }
   setAutomationHooks(hooks: AutomationWindowHooks) { this.automationHooks = hooks }
   private attachAutomation(session: Session) {
-    if (session.info.wireless || !this.automationHooks) return
+    if (session.info.temporaryAndroid || !this.automationHooks) return
     const { window: win, contents, target, gui, info: { id } } = session
     let cleanupFrame: Electron.WebFrameMain | undefined
     const observer: AutomationWindowObserver = this.automationHooks({
@@ -132,12 +133,12 @@ class NativeMirrors {
     session.automation = observer
   }
   list() { return [...this.sessions.values()].map(session => ({ ...session.info })) }
-  getWindows() { return [...this.sessions.values()].filter(s => !s.info.wireless && inUse(s)).map(session => session.window) }
+  getWindows() { return [...this.sessions.values()].filter(s => !s.info.temporaryAndroid && inUse(s)).map(session => session.window) }
   // Only a workspace focus request carries an attachment. Layouts, merged
   // windows and automation see the regular sources exclusively.
   getSources(attachment?: number) { return [...this.sessions.values()].filter(s =>
-    inUse(s) && s.info.wireless?.attachment === attachment &&
-    (!s.info.wireless || ['starting', 'authorizing', 'running'].includes(s.info.state)))
+    inUse(s) && s.info.temporaryAndroid?.attachment === attachment &&
+    (!s.info.temporaryAndroid || ['starting', 'authorizing', 'running'].includes(s.info.state)))
     .map(session => ({ window: session.window, platform: session.target.platform, deviceKey: session.info.deviceKey, heading: session.target.mirrorHeading,
       live: () => session.info.state === 'running',
       claimGui: () => session.automation?.guiOpened(false) })) }
@@ -145,7 +146,7 @@ class NativeMirrors {
   // is a gap, whereas two replies with an unchanged count mean a static image.
   async androidDraws(key: string, adb: Adb, signal: AbortSignal): Promise<MirrorDraws | undefined> {
     const session = [...this.sessions.values()].find(s => s.info.deviceKey === key)
-    if (!session?.ready || session.info.wireless || !inUse(session) || session.info.state !== 'running' || signal.aborted ||
+    if (!session?.ready || session.info.temporaryAndroid || !inUse(session) || session.info.state !== 'running' || signal.aborted ||
         session.automation?.hasGui?.() === false || session.firstVideoSequence === undefined ||
         !(session.backend instanceof AndroidMirror)) return
     try { if (session.backend.playbackAdb() !== adb) return } catch { return }
@@ -208,7 +209,7 @@ class NativeMirrors {
   }
   async reconcileAndroid(id: string, observation: { target?: ITarget; complete: boolean; confirmed: boolean }) {
     const session = this.sessions.get(id)
-    if (!session || !inUse(session) || session.info.wireless) return
+    if (!session || !inUse(session) || session.info.temporaryAndroid) return
     const old = session.target
     if (old.platform !== 'android') return
     const { target, complete, confirmed } = observation
@@ -335,17 +336,17 @@ class NativeMirrors {
       throw new Error('Unsupported mirror transport')
     }
     const key = target.key
-    const wireless = target.platform === 'android' && target.transport === 'network'
-    if (wireless && (!gui || target.state !== 'ready' || target.ambiguousIdentity || !target.connectionId ||
-        key !== 'android:wireless:' + target.connectionId || !Number.isSafeInteger(target.androidAttachment) ||
-        !target.androidAttachment || target.androidAttachment < 0)) throw Error('Wireless connection unavailable')
+    const temporaryAndroid = target.platform === 'android' && (target.transport === 'network' || target.transport === 'emulator')
+    if (temporaryAndroid && (!gui || target.state !== 'ready' || target.ambiguousIdentity || !target.connectionId ||
+        key !== temporaryAndroidKey(target.transport === 'emulator', target.connectionId) || !Number.isSafeInteger(target.androidAttachment) ||
+        !target.androidAttachment || target.androidAttachment < 0)) throw Error('Temporary Android connection unavailable')
     const existing = [...this.sessions.values()].find(session => session.info.deviceKey === key)
     const automaticIos = existingWdaOnly && target.platform === 'ios'
     if (automaticIos && (existing || this.snapshots.has(key) || !startupIphone(target, [target])))
       throw Error('iOS startup target unavailable')
     if (existing) {
       if (existing.androidWait) throw Error('Waiting for Android USB')
-      if (wireless || existing.info.wireless) throw Error('Wireless mirror already open')
+      if (temporaryAndroid || existing.info.temporaryAndroid) throw Error('Temporary Android mirror already open')
       // Only replace a lost window or a failed initial document. An explicit
       // stop must never turn a rejected start into a delayed new mirror.
       if (existing.stopping && (existing.window.isDestroyed() || existing.initialLoadFailed)) {
@@ -371,7 +372,7 @@ class NativeMirrors {
     const id = randomUUID()
     // Chromium can withhold VideoDecoder from file pages with web security disabled.
     const win = windows.create({
-      name: `native-mirror-${wireless ? id : encodeURIComponent(key)}`, mirrorTarget: target, webSecurity: true, detachable: true,
+      name: `native-mirror-${temporaryAndroid ? id : encodeURIComponent(key)}`, mirrorTarget: target, webSecurity: true, detachable: true,
       width: 480, height: 800, minWidth: 320, minHeight: 400,
     })
     const contents = win.mirrorView?.webContents ?? win.webContents
@@ -382,14 +383,17 @@ class NativeMirrors {
       window: win, contents, gui, ready: false, firstOpen: Promise.withResolvers<void>(), gate: new FrameGate(), setupCalls: new Set(),
       drawRequests: new Map(),
       existingWdaOnly: automaticIos,
-      restoreMode: gui && !screenshotsOnly && !wireless,
+      restoreMode: gui && !screenshotsOnly && !temporaryAndroid,
       nextIosTarget: target.platform === 'ios' ? target : undefined,
       videoRequested: !screenshotsOnly && target.platform === 'ios' && target.transport === 'usb' }
-    if (wireless) session.info.wireless = { endpoint: target.connectionId!, attachment: target.androidAttachment! }
+    if (temporaryAndroid) session.info.temporaryAndroid = {
+      transport: target.transport === 'emulator' ? 'emulator' : 'network',
+      endpoint: target.connectionId!, attachment: target.androidAttachment!,
+    }
     else if (!canRememberMirrorPreference(target)) session.info.preferenceStatus = 'temporary'
     contents.on('blur', () => { session.pasteEpoch = Symbol() })
     if (target.platform === 'android') session.info.quality = { requested: 'default' }
-    if (target.platform === 'android' && !wireless) {
+    if (target.platform === 'android' && !temporaryAndroid) {
       session.audio = new AndroidAudio(state => {
         if (session.ready && !contents.isDestroyed()) contents.send('androidAudioState', state)
       }, (data, sequence) => {
@@ -728,7 +732,7 @@ class NativeMirrors {
   }
   inputBackend(key: string, geometry: MirrorDisplay | undefined) {
     const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)
-    if (!session || session.info.wireless || !session.ready || !inUse(session) || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
+    if (!session || session.info.temporaryAndroid || !session.ready || !inUse(session) || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
     const backend = session.backend
     return (input: NativeMirrorInput, signal: AbortSignal, onDispatch?: () => void) => {
       validateNativeInput(input)
@@ -786,7 +790,7 @@ class NativeMirrors {
   }
   reportSource(event: Electron.IpcMainInvokeEvent): ReportSource {
     const session = this.owner(event)
-    if (session.info.wireless) throw Error('Report unavailable')
+    if (session.info.temporaryAndroid) throw Error('Report unavailable')
     const { backend, target } = session
     return {
       connected: () => session.automation?.hasGui?.() !== false && !!backend && session.backend === backend && session.ready &&
@@ -804,7 +808,7 @@ class NativeMirrors {
   private registerApkInstallation() {
     const androidOwner = (event: Electron.IpcMainInvokeEvent) => {
       const session = this.owner(event)
-      if (session.target.platform !== 'android' || session.info.wireless) throw Error('Android installation unavailable')
+      if (session.target.platform !== 'android' || session.info.temporaryAndroid) throw Error('Android installation unavailable')
       return session
     }
     ipcMain.handle('beginMirrorApkBatch', async (event): Promise<MirrorApkBatchId | 'connection-changed'> => {
@@ -957,7 +961,7 @@ class NativeMirrors {
     }
     const changeQuality = (session: Session, preset: AndroidPreset, reset = false) => {
       const quality = session.info.quality
-      if (session.info.wireless || !quality || typeof preset !== 'string' || !Object.hasOwn(androidPresets, preset))
+      if (session.info.temporaryAndroid || !quality || typeof preset !== 'string' || !Object.hasOwn(androidPresets, preset))
         throw Error('Unsupported Android quality')
       const backend = session.backend
       const run = async () => {
@@ -980,8 +984,8 @@ class NativeMirrors {
     ipcMain.handle('nativeMirrorOpen', (event, restart?: boolean) => {
       const session = this.owner(event)
       if (restart !== undefined && typeof restart !== 'boolean') throw new Error('Invalid reconnect request')
-      if (session.info.wireless && (restart || session.starting || session.backend || session.info.state !== 'starting'))
-        throw Error('Select the current wireless connection again')
+      if (session.info.temporaryAndroid && (restart || session.starting || session.backend || session.info.state !== 'starting'))
+        throw Error('Select the current Android connection again')
       if (restart && !session.starting) this.state(session, 'disconnected')
       // Renderer mount sends no argument. Only the retry and repair buttons
       // pass a boolean, including false for an ordinary user retry.
@@ -1066,7 +1070,7 @@ class NativeMirrors {
       if (!(backend instanceof AndroidMirror) && !(backend instanceof IosMirror)) throw new Error('Control unsupported')
       if (session.info.quality && session.info.state !== 'running') throw Error('Android painted frame unavailable')
       const android = !(backend instanceof IosMirror)
-      const confirmed = session.info.wireless ? undefined : reportActions.native(event.sender, input, android)
+      const confirmed = session.info.temporaryAndroid ? undefined : reportActions.native(event.sender, input, android)
       const normalized = android && input.type === 'touch' && input.action === 'cancel' ? { ...input, action: 'up' as const } : input
       const release = normalized.type === 'touch' && normalized.action === 'up'
       const displayed = backend instanceof IosMirror || release || backend.hasPaintedDisplay(input.display)
@@ -1105,7 +1109,7 @@ class NativeMirrors {
             if (error !== pasteCancelled) throw error
           })
         }
-        if (session.info.wireless) return dispatch()
+        if (session.info.temporaryAndroid) return dispatch()
         await mirrorRecording.observe(session.target.key, dispatch, (capture, time, layout) => {
           if (delivered || (!android && !pasteCurrent)) capture.native(input, time, layout, android)
           else capture.drop()

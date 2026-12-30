@@ -17,6 +17,9 @@ import { probeMcp } from './mcpProbe'
 import JsonFileStore from '../lib/JsonFileStore'
 import { phoneClient } from '../../automation/phoneClient'
 import { DesktopWorkflow } from './desktopWorkflow'
+import { Exploration } from './exploration'
+import { openAndroidShop } from './androidExploration'
+import { getCurrentDevice } from '../lib/devices'
 import { desktopDeployment } from '../lib/deployment/desktop'
 import { saveWorkflowReport } from './saveWorkflowReport'
 import { workflowLogSource } from '../window/reportLogs'
@@ -96,6 +99,28 @@ export function initMcpDesktop(
       return false
     }
   }
+  const workspace = BrowserWindow.fromWebContents(contents)
+  const exploration = new Exploration(
+    () => current().mode === 'automation' && current().input,
+    () => !contents.isDestroyed() && contents.mainFrame.url === url &&
+      !!workspace?.isVisible() && !workspace.isMinimized(),
+    {
+      enabled: () => current().platforms.includes('android'),
+      open: (target, signal) => openAndroidShop(target, getCurrentDevice, signal),
+    },
+  )
+  register('workflow.explore', async (params, context) => {
+    if (contents.isDestroyed() || contents.mainFrame.url !== url || context.clientRole !== 'workflow')
+      throw new AutomationFault('UNAVAILABLE', 'Open the desktop workspace first')
+    return exploration.client(params, context.clientId)
+  })
+  ipcMain.handle('exploreShop', (e, value) => {
+    owner(e)
+    return exploration.desktop(value)
+  })
+  const leaveShop = () => exploration.reset('foreground')
+  workspace?.on('hide', leaveShop)
+  workspace?.on('minimize', leaveShop)
   ipcMain.handle('mcpSetup', async (e, value?: unknown, command?: unknown): Promise<McpSetup> => {
     owner(e)
     if (command !== undefined) {
@@ -106,6 +131,7 @@ export function initMcpDesktop(
       if (!validPreferences(value)) throw Error('Invalid MCP preferences')
       flows.reviews.reset()
       flows.analyses.reset()
+      exploration.reset('permission')
       settings.set('mcp', value)
     }
     const preferences = current()
@@ -172,7 +198,6 @@ export function initMcpDesktop(
     return flows.analyses.client(params, context.clientId)
   })
   const comparison = new MirrorComparison(controller)
-  const workspace = BrowserWindow.fromWebContents(contents)
   const recordingTiles = new Set<WebContents>()
   const video = new MergedVideo({
     async choose() {
@@ -246,6 +271,7 @@ export function initMcpDesktop(
     return taps.handle(value)
   })
   const reset = () => {
+    leaveShop()
     stopTaps()
     void video.reset().catch(() => {})
     comparison.reset()
@@ -294,5 +320,8 @@ export function initMcpDesktop(
       testing = false
     }
   })
-  return () => video.reset()
+  return () => {
+    leaveShop()
+    return video.reset()
+  }
 }

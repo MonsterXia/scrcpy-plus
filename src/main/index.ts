@@ -80,7 +80,7 @@ app.on('ready', () => {
   initHarmonyToolDocument(webContents)
   registerAppLinks()
   registerHarmonyToolHandler('sampleHarmonyProcess', createHarmonyProcessSampler(devices.getCurrentDevice))
-  registerHarmonyToolHandler('openWirelessMirror', devices.openWirelessMirror)
+  registerHarmonyToolHandler('openTemporaryAndroidMirror', devices.openTemporaryAndroidMirror)
   const startup = createMirrorStartup({ ...workspaceMirrors, groups: getMainStore(), store: getMirrorStartupStore(),
     verifyIos: devices.verifyStartupIos })
   registerHarmonyToolHandler('mirrorStartup', (owner, request: StartupRequest) => startup.request(request, owner.signal))

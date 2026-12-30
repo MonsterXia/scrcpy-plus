@@ -13,9 +13,9 @@
 
 ## 如何绑定连接
 
-- [本机 ADB 客户端](../../src/main/lib/devices/androidServer.ts) 只向 `127.0.0.1:5037` 上已有服务请求 `host:devices-l`。识别带端口的 IPv4、方括号 IPv6 和 `adb-…._adb-tls-connect._tcp` 连接实例。它们只作为服务返回的标识，不作为本应用的网络目的地址。排除回环、模拟器、配对实例、带 USB 标记的网络行和无有效传输 ID 的行。重复端点或传输 ID 会阻止选择，包括被过滤的行与可见行发生的冲突。无线发现不发起品牌查询。
+- [本机 ADB 客户端](../../src/main/lib/devices/androidServer.ts) 只向 `127.0.0.1:5037` 上已有服务请求 `host:devices-l`。识别带端口的 IPv4、方括号 IPv6 和 `adb-…._adb-tls-connect._tcp` 连接实例。它们只作为服务返回的标识，不作为本应用的网络目的地址。无线行排除回环、[模拟器](android-emulator.md)、配对实例、带 USB 标记的网络行和无有效传输 ID 的行。重复端点或传输 ID 会阻止选择，包括被过滤的行与可见行发生的冲突。无线发现不发起品牌查询。
 - [Android 连接](../../src/main/lib/devices/android.ts) 将无线端点与 USB 序列号分开。首次就绪后分配临时代次，主窗口仅接收端点和不透明代次。启动时只读复查本机 ADB 清单，按唯一的 transport ID 建立投屏，复查授权状态和已有的型号、产品及设备描述。失去连续性就撤销旧租约，正在排队的输入也要在写入前再次检查。临时 JAR 清理不能转向替代连接。
-- [设备入口](../../src/main/lib/devices/index.ts) 只把 `wireless` 作为主窗口清单的独立字段返回。普通选择和自动化发现继续使用 `targets`。仅活动主文档可调用 `openWirelessMirror(key, attachment)`。[原生窗口](../../src/main/window/nativeMirror.ts) 用相同代次定位窗口，按会话 ID 单独停止。关闭自有流和套接字不发送 ADB 断开设备指令。
+- [设备入口](../../src/main/lib/devices/index.ts) 只把 `temporaryAndroid` 作为主窗口清单的独立字段返回。普通选择和自动化发现继续使用 `targets`。仅活动主文档可调用 `openTemporaryAndroidMirror(key, attachment)`。[原生窗口](../../src/main/window/nativeMirror.ts) 用相同代次定位窗口，按会话 ID 单独停止。关闭自有流和套接字不发送 ADB 断开设备指令。
 - 端点无法证明硬件身份。如果在两次观测间端点、传输 ID 和全部描述符都被复用，且 ADB 没有报告中断，清单无法区分两者。因此无线目标不持久化为可信设备。
 
 ## 离线验证

@@ -108,6 +108,18 @@ export const operations: Record<string, OperationSchema> = {
 // the public operation list used by the CLI and full-mode MCP clients.
 export const transportOperations: Record<string, OperationSchema> = {
   ...operations,
+  'workflow.explore': {
+    description: descriptions.phone_explore,
+    readOnly: false,
+    parameters: {
+      command: { type: 'string', enum: ['pair', 'status', 'step', 'stop'] },
+      platforms: { type: 'string', minLength: 1, maxLength: 64 },
+      nonce: { type: 'string', minLength: 36, maxLength: 36 },
+      ticket: { type: 'string', minLength: 36, maxLength: 36 },
+      action: { type: 'string', minLength: 1, maxLength: 64 },
+    },
+    required: ['command', 'platforms', 'nonce'],
+  },
   'workflow.draft': {
     description: descriptions.phone_draft,
     readOnly: false,

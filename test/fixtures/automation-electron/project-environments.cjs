@@ -31,7 +31,7 @@ module.exports = async function projectEnvironments({ app, page, targets, act, c
   const apply = dialog.locator('[data-action="environment-apply"]')
   const report = flow.locator('[data-flow="report"]')
   const copy = await isolatedCopy(page, act)
-  const inventory = () => disk('phone-workflows').then(file => file.environments ?? [])
+  const inventory = () => disk('phone-workflows').then(file => file.environments?.profiles ?? file.environments ?? [])
   const commands = () => audit().then(state => state.commands)
   const selected = target => flow.locator('[data-flow-device="' + target.key + '"]')
   const iphone = targets.find(t => t.platform === 'ios')

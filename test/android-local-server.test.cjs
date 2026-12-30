@@ -7,7 +7,7 @@ const path = require('node:path')
 const { buildSync } = require('esbuild')
 const temp = fs.mkdtempSync(path.join(os.tmpdir(),'plus-local-adb-test-'))
 buildSync({entryPoints:['src/main/lib/devices/androidServer.ts'],bundle:true,platform:'node',format:'cjs',outfile:path.join(temp,'server.cjs')})
-const {connectLocalAdb,discoverLocalAdb,LocalAdbConnector}=require(path.join(temp,'server.cjs'))
+const {watchEmulator,connectLocalAdb,discoverLocalAdb,LocalAdbConnector}=require(path.join(temp,'server.cjs'))
 process.on('exit',()=>fs.rmSync(temp,{recursive:true,force:true}))
 async function server(t,devices='phone device model:Phone transport_id:7\nother device transport_id:9\n',brand='Google') {
  const calls=[], sockets=new Set();let mirrorConnections=0
@@ -19,7 +19,7 @@ async function server(t,devices='phone device model:Phone transport_id:7\nother 
    buffered=Buffer.concat([buffered,chunk])
    while(buffered.length>=4){const size=parseInt(buffered.subarray(0,4).toString(),16);if(buffered.length<size+4)return
     const command=buffered.subarray(4,size+4).toString();buffered=buffered.subarray(size+4);calls.push(command)
-    if(command==='host:devices-l'){if(devices!==null)socket.write('OKAY'+string(typeof devices==='function'?devices():devices))}
+    if(command==='host:devices-l'||command==='host:track-devices-l'){if(devices!==null)socket.write('OKAY'+string(typeof devices==='function'?devices():devices))}
     else if(command==='host:transport-id:7')socket.write('OKAY')
     else if(command==='shell:getprop ro.product.brand'){
       socket.write('OKAY')
@@ -94,9 +94,9 @@ test('USB selection rejects reused transport and changed descriptors at either A
 test('local server discovery preserves authorization states and closes read-only sockets', async t => {
  const f=await server(t,'phone device model:Phone transport_id:7\nlocked unauthorized transport_id:8\ngone offline transport_id:9\n192.168.1.2:5555 device transport_id:10\nadb-phone._adb-tls-connect._tcp device transport_id:11\nemulator-5554 device transport_id:12\n')
  const devices=await discoverLocalAdb(f.connector)
- assert.deepEqual(devices.filter(d=>!d.wireless).map(d=>[d.serial,d.state]),[['phone','device'],['locked','unauthorized'],['gone','offline']])
+ assert.deepEqual(devices.filter(d=>!d.wireless&&!d.emulator).map(d=>[d.serial,d.state]),[['phone','device'],['locked','unauthorized'],['gone','offline']])
  assert.deepEqual(devices.filter(d=>d.wireless).map(d=>d.serial),['192.168.1.2:5555','adb-phone._adb-tls-connect._tcp'])
- assert.deepEqual(devices.map(d=>d.brand),['Google',undefined,undefined,undefined,undefined])
+ assert.deepEqual(devices.map(d=>d.brand),['Google',undefined,undefined,undefined,undefined,undefined])
  assert.deepEqual(f.calls,['host:devices-l','host:transport-id:7','shell:getprop ro.product.brand'])
  assert.equal((await discoverLocalAdb(f.connect()))[0].brand,'Google')
  assert.equal(f.calls.filter(c=>c.startsWith('shell:')).length,1)
@@ -110,11 +110,39 @@ test('local server discovery preserves authorization states and closes read-only
  await assert.rejects(f.connector.connect(),/closed/)
 })
 
+test('only explicit emulator rows are eligible, bound by transport, and watched across server restarts', async t => {
+  const serial = 'emulator-5554', row = serial + ' device model:Phone transport_id:7\n'
+  const f = await server(t, row + '127.0.0.1:5555 device transport_id:8\n' +
+    'emulator-5556 device usb:2-1 transport_id:9\nemulator-0 device transport_id:10\n')
+  const devices = await discoverLocalAdb(f.connector)
+  assert.deepEqual(devices.map(d => [d.serial, d.emulator, d.wireless]), [[serial, true, undefined]])
+  assert.deepEqual(f.calls, ['host:devices-l'])
+  for (const args of [[], [7n, {}], [7n, undefined, undefined, true], [0n, {}, undefined, true]])
+    await assert.rejects(connectLocalAdb(serial, f.connect(), ...args), /Invalid/)
+  const adb = await connectLocalAdb(serial, f.connect(), 7n, { model: 'Phone' }, undefined, true)
+  await adb.close()
+  await assertSocketsClosed(f)
+  for (const change of ['server', 'transport', 'conflict']) {
+    const lost = Promise.withResolvers()
+    const stop = await watchEmulator(serial, 7n, { model: 'Phone' }, lost.resolve, f.connect())
+    const [socket] = f.sockets
+    if (change === 'server') socket.destroy()
+    else {
+      const data = change === 'transport' ? row.replace(':7', ':8') : row + 'hidden recovery transport_id:7\n'
+      socket.write(data.length.toString(16).padStart(4, '0') + data)
+    }
+    await lost.promise
+    stop()
+    await assertSocketsClosed(f)
+  }
+  assert.ok(!f.calls.some(c => /shell:|host:connect|host:kill|host:disconnect/.test(c)))
+})
+
 test('wireless Android recognizes only explicit endpoints in an existing server without probing any of them', async t => {
   const valid = ['192.0.2.10:5555', '[2001:db8::10]:65535', 'adb-Serial01-a0_B._adb-tls-connect._tcp.local.']
   const invalid = [
     '192.0.2.010:5555', '256.0.2.10:5555', '192.0.2.10:0', '192.0.2.10:01', '192.0.2.10:65536',
-    '127.0.0.1:5555', '0.0.0.0:1', '224.0.0.1:1', 'localhost:5555', 'emulator-5554', 'phone.local:5555',
+    '127.0.0.1:5555', '0.0.0.0:1', '224.0.0.1:1', 'localhost:5555', 'emulator-65536', 'phone.local:5555',
     '[::1]:5555', '[::]:5555', '[ff02::1]:5555', '[::ffff:7f00:1]:5555', '[fe80::1%3]:5555', '2001:db8::10:5555',
     'adb-other._adb-tls-pairing._tcp', 'adb-x._adb-tls-connect._tcp.evil', 'other._adb-tls-connect._tcp',
     '192.0.2.10:5555:kill', '192.0.2.10:5555\0', 'host:connect:192.0.2.10:5555',

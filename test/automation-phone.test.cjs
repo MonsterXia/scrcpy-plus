@@ -268,6 +268,7 @@ test('simple stdio returns numbered PNG, revalidates the selected element and ob
   assert.deepEqual((await f.client.listTools()).tools.map((tool) => tool.name).sort(), tools)
   assert.equal(error(await f.call('phone_review', { command: 'pair' })).code, 'INVALID_ARGUMENT')
   assert.equal(error(await f.call('phone_analyze_failure', { command: 'pair' })).code, 'INVALID_ARGUMENT')
+  assert.equal(error(await f.call('phone_explore', { command: 'pair' })).code, 'INVALID_ARGUMENT')
   assert.equal(data(await f.call('phone_list', { statusOnly: true })).ready, true)
   assert.deepEqual(
     f.calls.map((r) => r.operation),
@@ -684,7 +685,7 @@ test('XCTest conversion carries visibility, focus and enabled state, and conceal
 
 const automation = { mode: 'automation', devices: [android, harmony] }
 const both = [android.key, harmony.key]
-test('automation advertises 16 tools, maintains independent phone IDs and ordered PNGs during parallel execution', async (t) => {
+test('automation advertises 17 tools, maintains independent phone IDs and ordered PNGs during parallel execution', async (t) => {
   const pending = new Set()
   const bothStarted = Promise.withResolvers()
   const guard = setTimeout(() => bothStarted.resolve(), 5000)
@@ -704,7 +705,7 @@ test('automation advertises 16 tools, maintains independent phone IDs and ordere
     },
   })
   const advertised = (await f.client.listTools()).tools
-  assert.equal(advertised.length, 16)
+  assert.equal(advertised.length, 17)
   assert.deepEqual(advertised.find((tool) => tool.name === 'phone_observe').inputSchema.required, ['device'])
   assert.equal(error(await f.call('phone_observe')).code, 'INVALID_ARGUMENT')
   const result = await f.call('phone_parallel', {
@@ -868,6 +869,94 @@ for (const [tool, route] of [['phone_review', 'workflow.review'], ['phone_analyz
   test(tool + ' requires automation view access and cancels with the connection without startup', () =>
     checkPairingAccess(tool, route))
 }
+
+test('exploration is a dedicated stdio connection with a private identity and no general device tools', async (t) => {
+  const name = 'phone_explore'
+  const pair = { command: 'pair' }
+  const ticket = '372c0ba0-54f1-46a4-bf95-64e37339c245'
+  const step = { command: 'step', ticket, action: 'catalog' }
+  const custom = (request, context, done) => {
+    assert.equal(request.operation, 'workflow.explore')
+    assert.equal(context.clientRole, 'workflow')
+    assert.equal(request.params.platforms, '["ios"]')
+    if (request.params.command === 'step' && request.params.action !== 'catalog') return done({ paused: true })
+    return done({ received: request.params.command })
+  }
+  const flags = ['--allow', 'view,input', '--platforms', 'ios']
+  const f = await fixture(t, { ...automation, flags, custom })
+  const tool = (await f.client.listTools()).tools.find(tool => tool.name === name)
+  assert.deepEqual(tool.inputSchema.required, ['command'])
+  assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(), ['action', 'command', 'ticket', 'timeoutMs'])
+  assert.deepEqual(tool.inputSchema.properties.action.enum, ['catalog', 'detail', 'home'])
+  assert.equal(tool.annotations.openWorldHint, true)
+  assert.equal(tool.annotations.readOnlyHint, false)
+  data(await f.call(name, pair))
+  assert.equal(error(await f.call('phone_list')).code, 'UNAUTHORIZED')
+  assert.equal(error(await f.call('phone_test', {})).code, 'UNAUTHORIZED')
+  assert.equal(error(await f.call('phone_review', pair)).code, 'UNAUTHORIZED')
+  assert.equal(error(await f.call('phone_analyze_failure', pair)).code, 'UNAUTHORIZED')
+  for (const params of [
+    { command: 'authorize' }, { ...pair, nonce: ticket }, { ...pair, platforms: '["ios"]' }, { ...pair, device: android.key },
+    { ...pair, clientId: ticket }, { ...pair, ticket }, { command: 'stop', action: 'home' },
+    { ...step, ticket: undefined }, { ...step, ticket: 'x'.repeat(36) }, { ...step, action: undefined },
+    { ...step, action: 'x'.repeat(65) }, { ...step, app: 'fake' }, { ...step, timeoutMs: 0 },
+  ]) assert.equal(error(await f.call(name, params)).code, 'INVALID_ARGUMENT')
+  assert.equal(f.calls.length, 1)
+  data(await f.call(name, { command: 'status' }))
+  assert.deepEqual(data(await f.call(name, step)), { received: 'step' })
+  assert.deepEqual(data(await f.call(name, { ...step, action: 'forbidden' })), { paused: true })
+  data(await f.call(name, { command: 'stop' }))
+  data(await f.call(name, pair))
+  assert.equal(error(await f.call('phone_observe', { device: android.key })).code, 'UNAUTHORIZED')
+  const first = f.calls[0]
+  assert.match(first.clientId, /^phone\.workflow\.[a-f0-9-]{36}$/)
+  assert.match(first.params.nonce, /^[a-f0-9-]{36}$/)
+  assert.deepEqual(f.calls.map(r => r.params.command), ['pair', 'status', 'step', 'step', 'stop', 'pair'])
+  assert.ok(f.calls.every(r => r.clientId === first.clientId && r.params.nonce === first.params.nonce))
+  const second = await fixture(t, { ...automation, flags, custom, legacy: true })
+  data(await second.call(name, pair))
+  assert.notEqual(second.calls[0].clientId, first.clientId)
+  assert.notEqual(second.calls[0].params.nonce, first.params.nonce)
+})
+
+test('exploration requires both grants and locks before network waits, including failed pairing', async (t) => {
+  const { PhoneAutomation } = load('src/mcp/workflowTools.ts')
+  const name = 'phone_explore'
+  const pair = { command: 'pair' }
+  const view = await fixture(t, { ...automation, flags: ['--allow', 'view'] })
+  assert.equal(error(await view.call(name, pair)).code, 'INVALID_ARGUMENT')
+  assert.deepEqual(view.calls, [])
+  const policy = { mode: 'automation', allow: ['view', 'input'], platforms: mcpPlatforms }
+  for (const denied of [{ mode: 'simple' }, { mode: 'full' }, { allow: ['view'] }, { allow: ['input'] }]) {
+    const client = new PhoneAutomation(assert.fail, { ...policy, ...denied }, assert.fail, assert.fail)
+    await assert.rejects(client.run(name, pair, undefined, signal), { code: 'UNAUTHORIZED' })
+  }
+  const unpaired = new PhoneAutomation(assert.fail, policy, assert.fail, assert.fail)
+  await assert.rejects(unpaired.run(name, { command: 'status' }, undefined, signal), { code: 'UNAUTHORIZED' })
+  await assert.rejects(unpaired.run(name, pair, undefined, signal), { code: 'UNAUTHORIZED' })
+  const ordinary = new PhoneAutomation(assert.fail, policy, assert.fail, assert.fail)
+  await ordinary.run('phone_record', { command: 'status' }, undefined, signal)
+  await assert.rejects(ordinary.run(name, pair, undefined, signal), { code: 'UNAUTHORIZED' })
+  const waiting = Promise.withResolvers()
+  const calls = []
+  const dedicated = new PhoneAutomation(async (operation, params, context) => {
+    assert.equal(operation, 'workflow.explore')
+    calls.push({ params, context })
+    if (params.command === 'pair') await waiting.promise
+  }, policy, assert.fail, assert.fail)
+  const pending = dedicated.run(name, pair, undefined, signal)
+  const other = () => dedicated.run('phone_record', { command: 'status' }, undefined, signal)
+  await assert.rejects(other(), { code: 'UNAUTHORIZED' })
+  waiting.reject(Error('lost reply'))
+  await assert.rejects(pending, /lost reply/)
+  await assert.rejects(other(), { code: 'UNAUTHORIZED' })
+  dedicated.close()
+  assert.deepEqual(calls.map(c => c.params.command), ['pair', 'stop'])
+  assert.equal(calls[0].context.signal.aborted, true)
+  assert.equal(calls[1].context.signal.aborted, false)
+  assert.equal(calls[0].context.clientId, calls[1].context.clientId)
+  assert.equal(calls[0].params.nonce, calls[1].params.nonce)
+})
 
 const analysis = {
   facts: [{ text: 'The text assertion failed.', source: 'step:2' }],

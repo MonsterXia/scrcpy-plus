@@ -92,6 +92,14 @@ function installedPackage(block: string, user: string) {
   return { header, userState: states[0] }
 }
 
+export async function requireDebugApp(adb: Adb, name: string, user: string, signal: AbortSignal) {
+  const dump = await shell(adb, `dumpsys package ${packageArgument(name)}`, 5000, signal)
+  const { header } = installedPackage(packageBlock(name, dump, true), user)
+  const flags = header.match(/^\s*(?:pkgFlags|flags)=\[([^\]]*)\]/m)?.[1] ?? ''
+  if (!/\bDEBUGGABLE\b/.test(flags) || /\b(?:SYSTEM|UPDATED_SYSTEM_APP)\b/.test(flags))
+    throw Error('A non-system debug build is required')
+}
+
 function parseBundle(name: string, block: string, user: string, supportsCleanCache: boolean): IBundleInfo {
   const { header, userState } = installedPackage(block, user)
   const installedAt = userState.match(/\bfirstInstallTime=([^\r\n]+)/)?.[1]
