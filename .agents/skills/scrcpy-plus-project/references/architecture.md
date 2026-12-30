@@ -200,6 +200,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 投屏的 `renderer/components/MirrorMediaDrop.tsx` 在文档捕获阶段接管含媒体的拖放，排除安装包。独立窗口和合并分栏沿用同一 WebContents。预加载只在原生拖放期间用 `webUtils.getPathForFile` 解析一次文件，在可信点击时才确认。`window/mirrorMedia.ts` 复用投屏文档和后端校验，提供 Android 当前 ADB 租约代次或鸿蒙 HDC 代次。`deviceFiles.ts` 的 `runMirrorMedia` 固定目录、核对主文档与发现信息，按同一设备互斥，限制 `confirmMirrorMedia` 和 `cancelMirrorMedia` 的发送者。队列通过 `deviceFileBatch` 回传预览和进度，共用 `FileBatchRows.tsx`。媒体模式先只读检查写权限与冲突，发布后复核目标路径摘要。[用户说明](../../../../docs/scrcpy-plus/integration.md#投屏拖放图片和视频)
 
+`AutomationController` 通过 `guiSignal` 标识当前界面所有权。即使自动化租约保留了投屏文档，关闭投屏界面也会取消仍在等待确认的队列。仅合并或拆分窗口时保留队列。设备类型只由投屏来源决定，系统媒体类型提示只能阻止安装，不能授权上传。
+
 `hdc.ts` 的 `getHarmonyTargets` 返回 `HdcTarget[]`。它逐设备读取参数，部分失败时按原顺序保留成功结果。版本取可识别的点分数字，缺失或未知时返回空字符串并记警告。名称缺失时使用 `connectKey`，API 字段缺失时返回空字符串。`listTargets` 失败或非空列表中的设备均无法读取参数时，IPC 调用失败。正常无设备时返回空数组。预加载层的旧名 `getTargets` 和 `getOverview` 分别指向 `getHarmonyTargets` 和 `getHarmonyOverview`。
 
 `devices/index.ts` 的 `getDevices()` 汇总三端并返回 `DeviceDiscovery`。每个 `ITarget` 必须标明 `platform`，仅鸿蒙携带 `ohosVersion` 和 `sdkVersion`。主窗口 `refreshTargets()` 保留已返回的设备，把各平台的发现错误写入 `discoveryErrors`。整次调用失败时才清空可用列表、保留偏好、设置 `targetsError` 并返回 `false`。已被更新请求取代的结果会被丢弃。

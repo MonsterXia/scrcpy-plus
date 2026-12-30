@@ -51,7 +51,7 @@ async function fixture(t, platform = 'android', options = {}) {
   }
   const drop = (...names) => act(async () => {
     const event = new window.Event('drop', { bubbles: true, cancelable: true })
-    event.dataTransfer = { types: ['Files'], files: names.map(name => ({ name })) }
+    event.dataTransfer = { types: ['Files'], files: names.map(item => typeof item === 'string' ? { name: item } : item) }
     ;(host.querySelector('canvas') ?? host).dispatchEvent(event)
     assert.equal(event.defaultPrevented, true)
   })
@@ -136,6 +136,32 @@ for (const [platform, options, reason] of [
   assert.deepEqual(f.runs, [])
   assert.deepEqual(f.installs, [])
 })
+
+for (const [platform, pkg, type] of [
+  ['android', 'app.apk', 'image/x-example'],
+  ['harmony', 'app.hap', 'video/x-example'],
+]) test(platform + ' never passes media to installation even when only the MIME type is known', async t => {
+  const f = await fixture(t, platform)
+  await f.drop({ name: 'other.example', type }, pkg)
+  assert.match(f.host.textContent, /mirrorMediaUnsupported/)
+  assert.match(f.host.textContent, /mirrorMediaPackagesExcluded/)
+  assert.equal(f.button('confirm'), null)
+  assert.deepEqual(f.runs, [])
+  await act(async () => f.button('close').click())
+  assert.deepEqual(f.installs, [])
+})
+
+for (const platform of ['android', 'harmony']) {
+  for (const media of ['photo.JFIF', 'movie.wmv', 'picture.svg']) {
+    test(platform + ' excludes the package when dropped with ' + media, async t => {
+      const f = await fixture(t, platform)
+      await f.drop(platform === 'android' ? 'app.apk' : 'app.hap', media)
+      assert.equal(f.runs.length, 1)
+      assert.match(f.host.textContent, /mirrorMediaPackagesExcluded/)
+      assert.deepEqual(f.installs, [])
+    })
+  }
+}
 
 test('no-write errors name the destination and do not offer a transfer', async t => {
   const f = await fixture(t, 'harmony')

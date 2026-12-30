@@ -16,6 +16,7 @@ import { t } from 'common/util'
 import { reportDocument } from '../lib/reportDocument'
 
 export interface ReportSource {
+  guiSignal?: AbortSignal
   connected: () => boolean
   target: MirrorTarget
   backend?: AndroidMirror | IosMirror

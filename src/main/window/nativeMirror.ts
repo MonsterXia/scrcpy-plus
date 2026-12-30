@@ -814,6 +814,7 @@ class NativeMirrors {
     if (session.info.temporaryAndroid) throw Error('Report unavailable')
     const { backend, target } = session
     return {
+      guiSignal: session.automation?.guiSignal,
       connected: () => session.automation?.hasGui?.() !== false && !!backend && session.backend === backend && session.ready &&
         inUse(session) && session.info.state === 'running',
       target, backend,

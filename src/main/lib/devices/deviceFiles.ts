@@ -33,6 +33,7 @@ type FileTarget = ITarget | (HdcTarget & { platform?: undefined })
 
 export interface MirrorMediaSource {
   target: MirrorTarget
+  guiSignal?: AbortSignal
   generation: number
   current: () => boolean
 }
@@ -194,6 +195,7 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => Fi
       if (details.isMainFrame && !details.isSameDocument) retire()
     }
     if (source) {
+      source.guiSignal?.addEventListener('abort', retire, { once: true })
       sender.on('did-start-navigation', navigate)
       sender.on('render-process-gone', retire)
       sender.on('destroyed', retire)
@@ -205,6 +207,7 @@ export function initDeviceFiles(contents: WebContents, find: (key: string) => Fi
     }
     finally {
       if (source) {
+        source.guiSignal?.removeEventListener('abort', retire)
         sender.off('did-start-navigation', navigate)
         sender.off('render-process-gone', retire)
         sender.off('destroyed', retire)

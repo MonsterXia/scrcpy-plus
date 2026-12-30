@@ -12,7 +12,7 @@ const url = pathToFileURL(resolve('renderer/index.html')).href
 const source = ({ sender }) => {
   const { target, backend } = sender
   if (!target) throw Error('Not a mirror document')
-  return { target, backend, connected: () => sender.target === target && sender.backend === backend }
+  return { target, backend, guiSignal: sender.gui.signal, connected: () => sender.target === target && sender.backend === backend }
 }
 const { mirrorMediaSource } = load('src/main/window/mirrorMedia.ts', {
   './nativeMirror': { nativeMirrors: { reportSource: source } },
@@ -32,7 +32,7 @@ async function fixture(t) {
     const frame = { url: url + page, send(channel, id, update) {
       if (channel === 'deviceFileBatch' && update.stage === 'confirm') confirm.resolve(update.batch)
     } }
-    const doc = Object.assign(new EventEmitter(), { mainFrame: frame, isDestroyed: () => false })
+    const doc = Object.assign(new EventEmitter(), { mainFrame: frame, gui: new AbortController(), isDestroyed: () => false })
     if (key) {
       doc.target = { key, name: 'Twins', platform, connectionId: key, state: 'ready', transport: 'usb' }
       doc.target.mirrorHeading = { name: key === 'b' ? '#2 · Twins' : 'Twins' }
@@ -56,6 +56,7 @@ async function fixture(t) {
         backend: () => ({
           signal, shell: async command => {
             commands.push(command)
+            if (command.startsWith('cd ')) return 'END'
             if (command.includes('mkdir ')) controls.onStage?.()
             return 'SCRCPY_FILES:ok'
           },
@@ -112,6 +113,21 @@ for (const platform of ['android', 'harmony']) {
     assert.deepEqual(await result, { status: 'error', error: 'unavailable' })
     assert.equal(commands.length, 1)
     assert.equal(leases.length, 1)
+  })
+
+  test(platform + ' releases the file queue when automation retains a closed GUI, never on a layout change', async t => {
+    const { document, file, main, live, commands } = await fixture(t)
+    const a = document('a', platform)
+    const pending = a.call('runMirrorMedia', 'id', [file])
+    await a.plan
+    a.doc.emit('hide')
+    const list = () => main.call('runDeviceFiles', 'a', { op: 'list', path: '/' }, 'list', live.get('a').connectionGeneration)
+    assert.equal((await list()).error, 'busy')
+    a.doc.gui.abort()
+    assert.equal((await pending).status, 'cancelled')
+    assert.equal((await a.call('runMirrorMedia', 'stale', [file])).error, 'unavailable')
+    assert.equal(commands.length, 1)
+    assert.equal((await list()).status, 'listed')
   })
 
   test(platform + ' releases the queue when its document navigates, exits or closes', async t => {

@@ -14,13 +14,14 @@ interface Upload {
   stage: 'preparing' | 'confirm' | 'progress' | 'result' | 'error'
   excluded: string[]
   batch?: DeviceFileBatch
-  error?: FileError | 'ios' | 'temporary'
+  error?: FileError | 'ios' | 'temporary' | 'unsupported'
   stopping?: boolean
 }
 
 function describe(error: NonNullable<Upload['error']>, platform?: MirrorPlatform) {
   if (error === 'ios') return t('mirrorMediaIos')
   if (error === 'temporary') return t('mirrorMediaTemporary')
+  if (error === 'unsupported') return t('mirrorMediaUnsupported')
   if ((error.error === 'permission' || error.error === 'directoryPermission') &&
     (platform === 'android' || platform === 'harmony')) {
     return t('mirrorMediaNoWrite', { path: mirrorMediaDirectory(platform) })
@@ -98,8 +99,11 @@ export default observer(function MirrorMediaDrop({ platform, connected, temporar
     const drop = (event: DragEvent) => {
       if (event.defaultPrevented || !event.dataTransfer?.files.length) return
       const blocked = !!pending.current || !!document.querySelector('dialog[open]')
-      const names = Array.from(event.dataTransfer.files, file => file.name)
-      if (!blocked && !names.some(isMirrorMedia)) {
+      const files = Array.from(event.dataTransfer.files)
+      const names = files.map(file => file.name)
+      const supported = names.some(isMirrorMedia)
+      // A media MIME hint may prevent installation, but never authorizes upload.
+      if (!blocked && !supported && !files.some(file => /^(image|video)\//i.test(file.type))) {
         if (!platform || platform === 'ios') event.preventDefault()
         return
       }
@@ -111,6 +115,8 @@ export default observer(function MirrorMediaDrop({ platform, connected, temporar
       if (platform === 'ios' || temporary || !connected || !platform) {
         setUpload({ stage: 'error', excluded, error: platform === 'ios' ? 'ios' : temporary ? 'temporary' :
           { status: 'error', error: 'unavailable' } })
+      } else if (!supported) {
+        setUpload({ stage: 'error', excluded, error: 'unsupported' })
       } else void prepare(excluded)
     }
     document.addEventListener('dragover', over, true)

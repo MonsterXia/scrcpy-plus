@@ -49,6 +49,9 @@ export class AutomationController {
   readonly attach: AutomationWindowHooks = source => {
     const { target, window, close } = source
     const contents = source.contents ?? window.webContents
+    // A retained automation lease can outlive the GUI and its file dialogs.
+    // Moving the view between windows does not release GUI ownership.
+    let guiLifetime = new AbortController()
     let restoreMain = source.gui
     const id = this.sessions.register(target, {
       close, cleanupState: source.cleanupState,
@@ -112,18 +115,25 @@ export class AutomationController {
     contents.on('did-start-navigation', navigation)
     return {
       state,
+      get guiSignal() { return guiLifetime.signal },
       hasGui: () => this.sessions.hasGui(id),
       inUse: () => this.sessions.inUse(id),
       closeBackend: () => this.sessions.terminate(id),
-      guiOpened: (show = true) => { this.sessions.claimGui(id, show); restoreMain = true },
+      guiOpened: (show = true) => {
+        this.sessions.claimGui(id, show)
+        if (guiLifetime.signal.aborted) guiLifetime = new AbortController()
+        restoreMain = true
+      },
       closeRequested: () => {
         mirrorRecording.interrupt(target.key)
         const gui = this.sessions.hasGui(id)
         const retained = this.sessions.releaseGui(id)
+        guiLifetime.abort()
         restoreMain = gui && !retained
         return retained
       },
       closed: () => {
+        guiLifetime.abort()
         mirrorRecording.interrupt(target.key)
         contents.removeListener('render-process-gone', crash)
         contents.removeListener('did-start-navigation', navigation)

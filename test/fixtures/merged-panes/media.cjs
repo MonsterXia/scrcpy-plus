@@ -192,7 +192,7 @@ async function exercise() {
     return file
   }
   const photo = source('晴天 & 1.PNG', nativeImage.createFromBitmap(Buffer.alloc(16, 100), { width: 2, height: 2 }).toPNG())
-  const other = source('other.jpg', nativeImage.createFromPath(photo).toJPEG(90))
+  const other = source('other.jfif', nativeImage.createFromPath(photo).toJPEG(90))
   const apk = source('app.apk', 'not an application')
   const hap = source('app.hap', 'not an application')
   const api = load('src/main/window/mergedMirrors.ts', {
@@ -319,7 +319,7 @@ async function exercise() {
   assert.ok(await a.read(`!!document.querySelector('button[data-media-upload="confirm"]:disabled')`))
   await dismiss(a, 'cancel')
   await h.read(`void main.on('deviceFileBatch', id => { window.mediaId = id })`)
-  await preview(h, 'cancel', [other], ['queued'])
+  await preview(h, 'cancel', [other, hap], ['queued'], labels.mirrorMediaPackagesExcluded)
   assert.ok(await h.read('window.mediaId'))
   await h.read('main.confirmMirrorMedia(window.mediaId)')
   assert.deepEqual(report.confirmations, [a.deviceKey, h.deviceKey, b.deviceKey, h.deviceKey])
@@ -337,7 +337,7 @@ async function exercise() {
   await drop(a, video)
   await stage(a, 'no-permission', 'error', labels.mirrorMediaNoWrite.replace('{{path}}', a.directory))
   await dismiss(a)
-  await preview(b, 'before-reconnect', [other], ['queued'])
+  await preview(b, 'before-reconnect', [other, apk], ['queued'], labels.mirrorMediaPackagesExcluded)
   b.backend.fileGeneration++
   await click(b, 'confirm')
   await stage(b, 'reconnected', 'error', labels.targetNotConnected)
