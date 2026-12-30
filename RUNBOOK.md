@@ -1,5 +1,36 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 设备接入、三端回归与产品演示（2026-12-30）
+
+[本轮 30 张工单](docs/maintenance/SOURCES.md#设备接入三端回归与产品演示)的离线工作均已合入。24 张已关闭，6 张保留实机验收。整合时还修复了草稿保存后的焦点和分栏测试中的点击时序问题。Windows x64 上使用隔离的 Electron 配置、模拟设备、合成数据和 Android 虚拟设备。未连接真实手机。
+
+### 本轮结果
+
+- [无线 Android](docs/scrcpy-plus/android-wireless-mirroring.md)区分首次配对和连接。配对码提交后清空，连接时另行确认端口。用模拟 ADB 核对错码、超时、取消和重复设备。两台 [Android 16 模拟器](docs/scrcpy-plus/android-emulator.md)实际显示 720 × 1280 画面，分别控制和停止。模拟器同号返回后需要重新选择。两台 AVD 与一个模拟 USB 目标在桌面、CLI 和 MCP 完成八轮混跑。注入单机断线后，该实例取消，另外两路完成。
+- [多机投屏](docs/scrcpy-plus/integration.md)在一块物理屏幕上划分两个逻辑显示区，核对窗口分配和模拟拔屏后的恢复。在两台 AVD 上分别读取合成选区，含空选区的八次比对均一致。测试未写入宿主剪贴板。复制入口仅面向常规 USB 投屏的 Android 11 及以上设备。
+- [触点映射](docs/scrcpy-plus/native-input.md)按分栏、应用和方向启用，失焦、换机或检测到方向变化后需要重新启用。查询前台应用和发送输入之间的短暂切换可能无法观测。Android 和鸿蒙只比较宽高时无法识别 180° 翻转。
+- [分栏拖放](script/check-merged-panes.cjs)先确认设备和目录。Android USB 目标为 `/sdcard/Download`，鸿蒙目标为 `/data/local/tmp`。中英文分别核对五个模拟目标文件，混合拖入未触发安装。厂商目录限制和相册收录待测。
+- [应用链接](docs/scrcpy-plus/app-links.md)把系统回执、前台应用与页面断言分开显示。Android、鸿蒙和 USB iPhone 的测试使用模拟清单、命令输出和回环服务。链接步骤按平台预检，回执不明时不会自动重发。
+- [测试环境和套件](docs/scrcpy-plus/automation/workflows.md)分别绑定部署映射、设备组合、数据集和视觉基准。模拟了平台缺失、同一设备重连、控件缺失和断线。两套环境运行同一套件，每张图 2,592,000 个像素。第一套未发现变化，第二套有 240,000 个像素发生变化。缺少基准时显示未完成。应用版本名相同的构建仍可能无法区分。
+- [首页](docs/scrcpy-plus/home.md)、[设备工具](docs/scrcpy-plus/device-tools.md)、测试项目、[质量分析](docs/scrcpy-plus/quality.md)和 [AI 助手](docs/scrcpy-plus/automation/mcp.md)沿用已有配置。验证最近项目跳转、布局切换、返回失败步骤和双入口权限状态。[受限探索](docs/scrcpy-plus/automation/exploration.md)仅支持离线示例或接入导航协议的 USB Android 调试应用。需先设置允许访问的页面、步数和时限，再逐步确认。用离线示例核对到达指定页、耗尽步数和人工接管。
+- [首次投屏](docs/scrcpy-plus/first-mirror.md)核对选择平台、授权、首帧、首次操作、断开与恢复。离线演示退出后不计作连接成功。[中文使用手册](docs/scrcpy-plus/user-guide.zh-CN.md)和[演示素材](docs/scrcpy-plus/showcase/README.md)区分开发构建与正式版。手册走查核对 64 处链接和 152 处界面用语。中英文各五张截图和 57.6 秒视频均取自 Windows Electron 窗口，设备响应和云杉湖步道页面为模拟。核对了第二步的三张检查点截图、模拟 iOS 在第三步的预设失败和实际导出的三步 JSON。
+
+### 整合验证
+
+核对了 30 张工单和两次跟进的 32 个合并提交。每份 PR 的最终提交均有独立审查记录，合入时 CI 通过。仅改文档的 #684 按规则跳过应用测试。其余 31 份均通过应用测试和两个目标平台的隔离 ASAR 审计。
+
+- [整合提交 `f989c5c9`](https://github.com/MonsterXia/scrcpy-plus/commit/f989c5c9b7b4e7fad840a04dc777d35124643640) 与 #764 已审提交的文件树一致。[主干 CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52787367130/job/163391594984) 通过 5,248 项、跳过 7 项。Windows x64、Node 22.22.2 的 `npm test` 通过 5,235 项、跳过 20 项。两边均无失败或取消，工具库两轮各 606 项通过、4 项待测。另跑本轮改动的 86 个测试文件，1,375 项全部通过。
+- 应用与构建脚本类型检查、lint、中英文词条、主进程、预加载及渲染构建通过。核对 42 个构建文件的摘要。离线 CLI 包验证了 44 个工具。对截至该提交改动的 40 份 Markdown 文件核对 244 处新增本地链接，其中 61 处包含章节定位。
+- Electron 45 的 `npm run verify:desktop` 通过 17 个场景、46 个实例。另跑两项虚拟摄像头模拟、中英文产品截图和演示录制，共 5 个实例。两组共 495 对截图与无障碍快照，所有实例均正常退出，临时配置已清理。另用[链接调试脚本](script/check-app-links.cjs)核对三端双语的 6 个实例和 44 对截图与快照。未发现意外 HDC 命令。
+- 曾复现保存 MCP 草稿后焦点丢失。[修复](https://github.com/MonsterXia/scrcpy-plus/pull/760)后连续三轮验证通过。分栏测试曾在点击生效前修改按键或滚动，[修复](https://github.com/MonsterXia/scrcpy-plus/pull/764)后用同样的 180 毫秒输入延迟复验通过。撤掉诊断后原命令连续通过三轮。整合版另用英文浅色和中文深色分别重跑 116 步分栏操作与 18 步媒体拖放，合计 408 张截图。
+- [离线播放器](docs/scrcpy-plus/showcase/watch.html)验证了中英文各 14 条字幕、5 个章节及双语跳转。素材清单核对 119 个现有文件。完整发行构建还需由 macOS 从同一提交生成未签名的 `IOS_WDA_IPA`。本轮未验证正式安装包，未签名或发布。
+
+### 保留的六项验收
+
+- [#636](https://github.com/MonsterXia/scrcpy-plus/issues/636) 需用标准 ADB 服务连接一台 USB Android 真机与两台 AVD，核对混跑、逐台断开与重接。[#646](https://github.com/MonsterXia/scrcpy-plus/issues/646) 需在两台获授权的 Android 设备上部署[通知伴侣](docs/scrcpy-plus/android-notifications.md)，核对 USB 套接字、授权与撤权、通知更新和移除、正文隐藏及设备间隔离。
+- [#647](https://github.com/MonsterXia/scrcpy-plus/issues/647) 和 [#648](https://github.com/MonsterXia/scrcpy-plus/issues/648) 的[虚拟摄像头](docs/scrcpy-plus/virtual-camera.md)已验证 Windows 原生构建、[macOS CI](https://github.com/MonsterXia/scrcpy-plus/actions/runs/52763029521/job/163308346952) 和模拟的逐次同意与停止。Apple Silicon 仅交叉编译。仍需授权环境检查签名安装、注册与系统权限、会议软件取帧、物理断线、重启和卸载。本地裁剪隐藏的区域也可能进入摄像头输出。
+- [#659](https://github.com/MonsterXia/scrcpy-plus/issues/659) 和 [#660](https://github.com/MonsterXia/scrcpy-plus/issues/660) 需在鸿蒙和 USB iPhone 的授权测试应用上验证真实链接注册、打开、拒绝、无匹配或浏览器接管、落地页和中途断线。
+
 ## 页面地图、投屏布局与离线检查（2026-12-30）
 
 本轮 30 张工单均已合入主干并关闭。[逐项来源](docs/maintenance/SOURCES.md#页面地图投屏布局与离线检查)列出工单、验证入口、PR、独立审查和 CI。以下结果来自 Windows x64 上的模拟设备、合成数据和隔离 Electron 配置。未连接实际手机。
