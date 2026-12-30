@@ -7,7 +7,8 @@ const fs = require('fs-extra')
 const load = require('./helpers/load-automation.cjs')
 const fixture = require('./helpers/workflow-fixture.cjs')
 const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
-const { folderSubtree } = load('src/common/automation/desktopWorkflow.ts')
+const { folderSubtree, currentHomeProject } = load('src/common/automation/desktopWorkflow.ts')
+const { scriptVersion } = load('src/automation/baselineFile.ts')
 const Store = load('src/main/lib/JsonFileStore.ts', { 'fs-extra': fs }).default
 
 const script = { version: 1, steps: [{ action: 'assert_app', name: 'org.example' }] }
@@ -38,6 +39,45 @@ async function addFolder(handle, name, parent = '') {
   assert.equal(result.error, undefined)
   return result.folders.at(-1).id
 }
+
+test('Home only receives project references, including legacy scripts without mappings, and makes no edits', async t => {
+  const { file, handle, open } = profile(t, [])
+  const home = { command: 'home-projects' }
+  assert.deepEqual(await handle(home), { projects: [] })
+  const folder = await addFolder(handle, 'Dev')
+  const mapped = require('../docs/scrcpy-plus/automation/sp-check-project.json')
+  const saveMapped = await handle({ ...save('测试项目', folder), script: mapped, groupId, includeProjects: true })
+  const reference = { name: '测试项目', folder, version: scriptVersion(mapped) }
+  assert.deepEqual(saveMapped.projects, [reference])
+  const { projects } = await handle({ ...save('Input'), script: typed, includeProjects: true })
+  assert.deepEqual(projects, [reference, { name: 'Input', folder: '', version: scriptVersion(typed) }])
+  const before = fs.readFileSync(file, 'utf8')
+  assert.deepEqual(await open()(home), { projects })
+  assert.deepEqual((await handle({ ...list, includeProjects: true })).projects, projects)
+  assert.deepEqual(await handle({ ...home, includeProjects: true }), invalid)
+  assert.deepEqual(await handle({ ...home, script: typed }), invalid)
+  assert.deepEqual(await handle({ ...save('Ignored'), includeProjects: 'yes' }), invalid)
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+})
+
+test('a Home jump requires a unique name in the original folder at the saved revision', async t => {
+  const { handle, open } = profile(t, [])
+  const home = { command: 'home-projects' }
+  const folder = await addFolder(handle, 'Tests')
+  const { projects: [entry] } = await handle({ ...save('Smoke', folder), includeProjects: true })
+  const current = async () => currentHomeProject((await open()(home)).projects, entry)
+  assert.equal(await current(), true)
+  await handle(save('Smoke'))
+  assert.equal(await current(), false)
+  await handle({ command: 'delete', name: 'Smoke', folder })
+  assert.equal(await current(), false)
+  await handle(move('Smoke', '', 'Smoke', folder))
+  assert.equal(await current(), true)
+  await handle({ ...save('Smoke', folder), replace: true, script: typed })
+  assert.equal(await current(), false)
+  await handle({ command: 'delete-folder', id: folder, confirm: true })
+  assert.equal(await current(), false)
+})
 
 test('flat bilingual profiles upgrade on first folder creation and still load and run after restart', async t => {
   const { file, open, handle } = profile(t)

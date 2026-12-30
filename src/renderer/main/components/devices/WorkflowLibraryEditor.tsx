@@ -2,12 +2,14 @@
 import { useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
-import { folderSubtree, type SavedWorkflow, type WorkflowCommand, type WorkflowFolder } from 'common/automation/desktopWorkflow'
+import {
+  folderSubtree, type HomeProject, type SavedWorkflow, type LibraryCommand, type WorkflowFolder,
+} from 'common/automation/desktopWorkflow'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import Style from './WorkflowLibrary.module.scss'
 
 export type Entry = WorkflowFolder | SavedWorkflow
-export type Library = { folders: WorkflowFolder[]; saved: SavedWorkflow[] }
+export type Library = { folders: WorkflowFolder[]; saved: SavedWorkflow[]; projects?: HomeProject[] }
 
 export function parentOf(entry: Entry) {
   return ('id' in entry ? entry.parent : entry.folder) ?? ''
@@ -57,7 +59,7 @@ interface Props {
   error?: string
   pending: boolean
   close: () => void
-  save: (command: WorkflowCommand, destination: string) => void
+  save: (command: LibraryCommand, destination: string) => void
 }
 
 export const WorkflowLibraryEditor = observer(function WorkflowLibraryEditor({

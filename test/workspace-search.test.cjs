@@ -24,6 +24,7 @@ async function fixture(t, devices = twins, locale = 'en-US') {
     selectPanel(page) { calls.push(page); this.panel = page },
   })
   const main = {
+    setMainStore: async () => {},
     getMainStore: async () => devices.map(phone => ({
       id: phone.platform + '/' + phone.key, alias: '实验室', favorite: false,
     })),

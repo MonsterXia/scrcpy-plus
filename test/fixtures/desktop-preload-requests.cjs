@@ -70,7 +70,7 @@ const args = {
   listForwards: [key], listReverses: [key], forward: [key, 'tcp:1000', 'tcp:2000'],
   reverse: [key, 'tcp:3000', 'tcp:4000'], removeForward: [key, 'tcp:1000', 'tcp:2000'],
   removeReverse: [key, 'tcp:3000', 'tcp:4000'], getUpdateState: [], updateAction: ['close'],
-  getMainStore: ['setting'], setMainStore: ['setting', false], getSettingsStore: ['setting'],
+  getMainStore: ['setting'], getHomeFavorites: [], setMainStore: ['setting', false], getSettingsStore: ['setting'],
   setSettingsStore: ['setting', 4], getScreencastStore: ['setting'], setScreencastStore: ['setting', null],
 }
 const aliases = {

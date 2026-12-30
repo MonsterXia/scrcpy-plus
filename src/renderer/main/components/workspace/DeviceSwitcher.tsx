@@ -5,6 +5,7 @@ import { deviceLabels, loadProfiles, originalName } from '../devices/deviceProfi
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
 import { isOverviewDevice } from '../../workspace'
+import { rememberDevice } from '../home/recents'
 import Style from './DeviceSwitcher.module.scss'
 
 export const platformNames = {
@@ -67,7 +68,10 @@ export default observer(function DeviceSwitcher({
         aria-describedby={hintId}
         value={selected?.key || ''}
         disabled={!store.ready || targets.length === 0}
-        onChange={(event) => store.selectOverviewTarget(event.target.value)}
+        onChange={(event) => {
+          const key = event.target.value
+          if (store.selectOverviewTarget(key)) rememberDevice(targets.find(item => item.key === key), store.targets)
+        }}
       >
         {targets.length === 0 && <option value="">{t('targetNotConnected')}</option>}
         {[...groups].map(([platform, devices]) => (

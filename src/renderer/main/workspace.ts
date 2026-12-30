@@ -9,7 +9,7 @@ export const navigationGroups = [
 ] as const
 
 type SidebarPage = (typeof navigationGroups)[number]['pages'][number]
-const mainPages = ['devices', 'settings', 'overview'] as const
+const mainPages = ['devices', 'settings', 'overview', 'home'] as const
 type MainPage = (typeof mainPages)[number]
 export type ToolPage = Exclude<SidebarPage, MainPage>
 export type WorkspacePage = MainPage | ToolPage
