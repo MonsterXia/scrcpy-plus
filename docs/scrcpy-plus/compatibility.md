@@ -32,7 +32,7 @@
 
 以下按源码 `cbb37599` 于 12-29 核对，适用于以上两种桌面系统。
 
-- Android USB 需调试授权。Windows 还需可用驱动。[直接 USB 和已有本机 ADB 服务](integration.md)分别枚举。已配对的手机可在「多端投屏」填写地址和连接端口。投屏前须在本机 5037 端口的 ADB 服务中就绪且唯一。已知限制包括[不发起配对、仅独立投屏、没有设备工具或自动化](android-wireless-mirroring.md#使用)。
+- Android USB 需调试授权。Windows 还需可用驱动。[直接 USB 和已有本机 ADB 服务](integration.md)分别枚举。在「多端投屏」可用配对码配对，已配对的手机直接填写地址和连接端口。投屏前须在本机 5037 端口的 ADB 服务中就绪且唯一。已知限制包括[仅独立投屏、没有设备工具或自动化](android-wireless-mirroring.md#使用)。
 - 鸿蒙 USB 需调试授权、HDC 可见和可用的 UITest。网络调试需另查系统、配对与 HDC 条件。[既有网络清单夹具](../maintenance/M2-5.md#已证实与待验收矩阵)无法确认 Plus 的真实网络发现、投屏或输入，两种桌面系统均未测。
 - USB iPhone 需解锁并信任电脑，Windows 需 Apple 移动设备驱动及服务。[设备发现及概览无需 WDA](ios-usb-wda.md#系统要求与升级)，未单独验证无 WDA 的发现。投屏、截图和输入需开发者模式以及已签名、正运行的 WDA。已知限制包括 Xcode 27.2 构建的 Runner 至少需要 iOS 17.0 才能安装，USB 自动启动至少需要 17.4。不能用切换至截图模式规避该条件。
 
