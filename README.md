@@ -50,7 +50,7 @@ Why do only two devices say **Saved offline**? Look at the iOS pane on the right
 
 <a href="docs/scrcpy-plus/showcase/en-mirrors.png"><img src="docs/scrcpy-plus/showcase/en-mirrors.png" width="680" alt="Android, HarmonyOS and iOS show the Spruce Lake trail side by side. The first two buttons say Saved offline in green. The third says Waiting for network in amber."></a>
 
-Windows x64 · master [`088e8d8b`](https://github.com/MonsterXia/scrcpy-plus/tree/088e8d8bbe242bc625903722cf22447c38b6e636) · version field 1.0.5 · simulated devices. These screens show work in development. See the [release notes](docs/releases/1.0.5.md) for the stable build. Select any screenshot to open the original.
+Windows x64 · master [`afed1f80`](https://github.com/MonsterXia/scrcpy-plus/tree/afed1f803c13bd8040855e0abc93aa1d7f7ae067) · version field 1.0.5 · simulated devices. These screens show work in development. See the [release notes](docs/releases/1.0.5.md) for the stable build. Select any screenshot to open the original.
 
 <details>
 <summary>See four more screens, from the test run to an exported reproduction script</summary>

@@ -50,7 +50,7 @@ Scrcpy Plus 支持在应用内使用 Apple ID 签名安装 WDA，并在应用运
 
 <a href="docs/scrcpy-plus/showcase/zh-mirrors.png"><img src="docs/scrcpy-plus/showcase/zh-mirrors.png" width="680" alt="Android、HarmonyOS 和 iOS 并排显示云杉湖步道。前两栏底部为绿色的“已离线保存”，第三栏为黄色的“等待网络”。"></a>
 
-Windows x64 · 主干 [`088e8d8b`](https://github.com/MonsterXia/scrcpy-plus/tree/088e8d8bbe242bc625903722cf22447c38b6e636) · 版本号 1.0.5 · 模拟设备。画面展示开发中的功能，下载版能力见[正式版说明](docs/releases/1.0.5.md)。点击截图查看原图。
+Windows x64 · 主干 [`afed1f80`](https://github.com/MonsterXia/scrcpy-plus/tree/afed1f803c13bd8040855e0abc93aa1d7f7ae067) · 版本号 1.0.5 · 模拟设备。画面展示开发中的功能，下载版能力见[正式版说明](docs/releases/1.0.5.md)。点击截图查看原图。
 
 <details>
 <summary>从三端运行到导出复现脚本，查看四张截图</summary>

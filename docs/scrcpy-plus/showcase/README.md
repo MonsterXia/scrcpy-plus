@@ -4,7 +4,7 @@
 
 ## 重拍步骤
 
-Windows x64，Node.js 22.22.2，Electron 45.0.0。界面取自[主干 `088e8d8b`](https://github.com/MonsterXia/scrcpy-plus/tree/088e8d8bbe242bc625903722cf22447c38b6e636)。开发构建与 [1.0.5 正式版](../../releases/1.0.5.md)使用相同的版本号，正式版功能以发行说明为准。请从包含本目录和[展示夹具](../../../test/fixtures/product/index.cjs)的同一次检出运行。
+Windows x64，Node.js 22.22.2，Electron 45.0.0。界面取自[主干 `afed1f80`](https://github.com/MonsterXia/scrcpy-plus/tree/afed1f803c13bd8040855e0abc93aa1d7f7ae067)。开发构建与 [1.0.5 正式版](../../releases/1.0.5.md)使用相同的版本号，正式版功能以发行说明为准。请从包含本目录和[展示夹具](../../../test/fixtures/product/index.cjs)的同一次检出运行。
 
 1. 在有图形桌面的 Windows 会话中打开仓库根目录。准备一个可容纳 1280 × 860 内容区的显示器，使用 100% 缩放。按[桌面验证指南](../../../.agents/skills/verify-scrcpy-plus/SKILL.md#launch)准备依赖和运行时。
 2. 逐条运行下列命令。每个验证场景都使用独立的临时配置。不要在同一检出同时构建。拍摄期间保持测试窗口可见。
@@ -32,7 +32,7 @@ npm run verify:desktop -- product-en
 
 ## Capture instructions
 
-Use a checkout that includes this directory and the [fixture](../../../test/fixtures/product/index.cjs). The screenshots show [master `088e8d8b`](https://github.com/MonsterXia/scrcpy-plus/tree/088e8d8bbe242bc625903722cf22447c38b6e636) on Windows x64 with Node.js 22.22.2 and Electron 45.0.0. The development build shares the 1.0.5 version field with the [stable release](../../releases/1.0.5.md). Check the release notes for shipped features.
+Use a checkout that includes this directory and the [fixture](../../../test/fixtures/product/index.cjs). The screenshots show [master `afed1f80`](https://github.com/MonsterXia/scrcpy-plus/tree/afed1f803c13bd8040855e0abc93aa1d7f7ae067) on Windows x64 with Node.js 22.22.2 and Electron 45.0.0. The development build shares the 1.0.5 version field with the [stable release](../../releases/1.0.5.md). Check the release notes for shipped features.
 
 1. Use a graphical Windows session at 100% display scale with room for a 1280 × 860 content area. Follow [desktop setup](../../../.agents/skills/verify-scrcpy-plus/SKILL.md#launch), then run the commands above one at a time from the repository root. Keep the test windows visible.
 2. Each run uses a temporary profile. Check for exit code 0 and `PASS … after cleanup`. In each printed evidence directory, verify that `report.json` has `passed` and `cleaned` set to true and zero unexpected HDC commands.
