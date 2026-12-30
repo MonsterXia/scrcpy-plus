@@ -27,12 +27,16 @@ export interface MirrorWindow extends BrowserWindow {
   layoutViews?: () => void
   holdMirrorPlacement?: () => () => void
   useMirrorPlacement?: (ratio: number) => boolean
+  mirrorIdentity?: () => string | undefined
+  syncMirrorDisplay?: () => void
+  skipSharedPosition?: boolean
 }
 
 interface WindowOptions {
   name: string
   mirrorTarget?: ITarget
   hasMirrorConflict?: (id: string) => boolean
+  watchMirrorDisplay?: (win: MirrorWindow, merged: boolean) => void
   width?: number
   height?: number
   minWidth?: number
@@ -306,6 +310,8 @@ export function create(options: WindowOptions): MirrorWindow {
     if (!contents.isDestroyed()) contents.send('focusWin')
   })
   namedWindows.set(name, win)
+  if (mirrorTarget) win.mirrorIdentity = () => trusted() ? identity : undefined
+  if (mirrorTarget || name === 'merged-mirrors') config.watchMirrorDisplay?.(win, !mirrorTarget)
 
   let pendingSave: ReturnType<typeof setTimeout> | undefined
   let pendingPosition: SavedWindow | undefined
@@ -330,7 +336,7 @@ export function create(options: WindowOptions): MirrorWindow {
     pendingSave = undefined
     try {
       if (onSavePos && !win.isDestroyed() && !win.isFullScreen()) onSavePos()
-      if (store && pendingPosition && namedWindows.get(name) === win && trusted()) {
+      if (store && pendingPosition && !win.skipSharedPosition && namedWindows.get(name) === win && trusted()) {
         store.set(name, { ...store.get<SavedWindow>(name), ...pendingPosition })
       }
     } catch (error) {

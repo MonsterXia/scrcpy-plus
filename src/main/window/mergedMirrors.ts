@@ -127,6 +127,7 @@ function release(tile: Tile) {
   view.setVisible(true)
   child.contentView.addChildView(view)
   tile.restorePlacement?.()
+  child.syncMirrorDisplay?.()
   const [width, height] = child.getContentSize()
   view.setBounds({ x: 0, y: 0, width, height })
   contents.send('mergedMirrorLabel', null)
@@ -235,7 +236,8 @@ function sync(initial = false, keepBounds = false, preset?: PreparedPreset) {
     (s) => !s.window.isDestroyed() && s.window.mirrorView,
   )
   const ids = new Set(active.map((s) => s.window.id))
-  if (tiles.size !== ids.size || active.some(s => !tiles.has(s.window.id))) host.restoreFrame?.()
+  const membershipChanged = tiles.size !== ids.size || active.some(s => !tiles.has(s.window.id))
+  if (membershipChanged) host.restoreFrame?.()
   if (initial && active.some((source) => source.window.isAlwaysOnTop())) {
     host.setAlwaysOnTop(true)
   }
@@ -246,6 +248,7 @@ function sync(initial = false, keepBounds = false, preset?: PreparedPreset) {
     closeMergedMirrors()
     return
   }
+  if (membershipChanged) host.syncMirrorDisplay?.()
   if (preset) {
     // Never match a replacement by its provider order or current title.
     manualOrder = preset.members.map(source => tiles.get(source.window.id)!)

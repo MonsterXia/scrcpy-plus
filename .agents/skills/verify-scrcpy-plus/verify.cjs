@@ -13,6 +13,7 @@ const { pathToFileURL } = require('node:url')
 const mergedVideo = require('../../../test/fixtures/automation-electron/merged-video.cjs')
 const comparison = require('../../../test/fixtures/automation-electron/comparison.cjs')
 const inspection = require('../../../test/fixtures/layout-inspection.cjs')
+const displayTest = require('../../../test/fixtures/mirror-displays.cjs')
 const startup = require('../../../test/fixtures/mirror-startup.cjs')
 const root = path.resolve(__dirname, '../../..')
 const pkg = require('../../../package.json')
@@ -73,6 +74,7 @@ function boot() {
     }
     const sessions = new Map()
     let layout = 'independent'
+    if (feature === 'mirrors') handlers.mirrorDisplays = displayTest.simulate(app, sessions, () => layout, audit)
     if (feature === 'groups') {
       const { restoreGroup } = require(path.join(app.getAppPath(), 'restore-group.cjs'))
       audit.groupRequests = []
@@ -660,6 +662,7 @@ async function mirrors(context) {
     await act(panel.locator('[data-layout="' + layout + '"]'))
     await panel.locator('[data-layout="' + layout + '"][aria-pressed="true"]:enabled').waitFor()
     await capture(layout)
+    if (layout === 'merged') await displayTest.drive(context, layout)
   }
   await stop(phone)
   await stop(pixel)
@@ -672,7 +675,6 @@ async function mirrors(context) {
     ['start', pixel], ['start', phone],
     ['layout', 'merged'], ['layout', 'independent'], ['stop', phone], ['stop', pixel]])
   await capture('stopped')
-  await require('../../../test/fixtures/mirror-guidance.cjs')(context, targets[1])
 }
 
 async function verifyReadOnlyExample({ page, flow, button, field, act, audit, capture, phone, pixel }) {
@@ -1137,6 +1139,13 @@ async function verify(feature) {
           bundle: true, platform: 'node', format: 'cjs',
         })
       }
+      if (feature === 'mirrors') {
+        await require('esbuild').build({
+          entryPoints: [path.join(root, 'src/main/window/displayAssignments.ts'), path.join(root, 'src/main/lib/JsonFileStore.ts')],
+          outdir: scratch, entryNames: '[name]', outExtension: { '.js': '.cjs' },
+          bundle: true, platform: 'node', format: 'cjs',
+        })
+      }
       if (feature === 'groups') {
         await require('esbuild').build({
           entryPoints: [path.join(root, 'src/main/window/restoreGroup.ts')], outfile: path.join(scratch, 'restore-group.cjs'),
@@ -1175,6 +1184,16 @@ async function verify(feature) {
       })
       const run = { feature, report, evidence, scratch, profile, disk, hdc }
       await withWindow(run, 'devices', recipes[feature])
+      if (feature === 'mirrors') {
+        const guidance = require('../../../test/fixtures/mirror-guidance.cjs')
+        for (const scene of ['restored', 'en-US', 'zh-CN']) {
+          const relaunch = { action: 'relaunch', panel: 'devices', scene }
+          report.steps.push(relaunch)
+          const drive = scene === 'restored' ? displayTest.restored : context => guidance(context, targets[1], scene)
+          await withWindow({ ...run, scene }, 'devices', drive, 'ready-mirrors-' + scene)
+          relaunch.completed = true
+        }
+      }
       if (feature === 'mcp') {
         const relaunch = { action: 'relaunch', panel: 'settings' }
         report.steps.push(relaunch)
@@ -1228,7 +1247,7 @@ async function verify(feature) {
         report.exits.every(exit => exit.code === 0 && !exit.signal)
     }
     assert.ok(report.cleaned)
-    const relaunches = feature === 'workflows' ? workflowScenes.length : feature === 'startup' ? Object.keys(startup.relaunches).length :
+    const relaunches = feature === 'mirrors' ? 3 : feature === 'workflows' ? workflowScenes.length : feature === 'startup' ? Object.keys(startup.relaunches).length :
       Number(['appearance', 'mcp', 'profiles', 'groups'].includes(feature))
     assert.equal(report.instances.length, 1 + relaunches)
     assert.deepEqual(report.exits.map(exit => exit.pid), report.instances.map(instance => instance.childPid))
