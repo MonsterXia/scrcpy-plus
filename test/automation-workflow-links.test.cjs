@@ -196,6 +196,7 @@ test('MCP launch permission, project mapping, oversized query, screen export and
   assert.deepEqual(incomplete.report.preflight.map(issue => issue.device), devices.slice(1))
   assert.ok((await f.run('desktop', { variableTargets: devices })).error)
   assert.ok((await f.run('desktop', { captureFailures: true })).error)
+  assert.ok((await f.run('desktop', { performance: [] })).error)
   assert.ok((await f.run('desktop', { variables: { ...variables, token: 'x'.repeat(4100) } })).error)
   assert.ok(!f.trace.includes('sessions.start'))
 })

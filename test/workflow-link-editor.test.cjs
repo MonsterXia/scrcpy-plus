@@ -16,7 +16,7 @@ const script = { version: 1, project, steps: [link] }
 const pause = { action: 'pause', ms: 10 }
 const datasetId = crypto.randomUUID()
 
-async function mount(t, suite = false) {
+async function mount(t, suite = false, extra = {}) {
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   t.after(async () => { await React.act(async () => root.unmount()); host.remove() })
@@ -24,6 +24,13 @@ async function mount(t, suite = false) {
   const main = {
     getMainStore: async () => [],
     async phoneWorkflow(request) {
+      if (request.command === 'environment-suite') {
+        const item = { name: 'Reader', version: 'abc', folder: '' }
+        const scenarios = [{ item, candidates: [], effectiveVersion: 'abc',
+          script: { ...script, steps: [{ ...link, url: url + '?item={item}' }] } }]
+        return { environmentSuite: { cases: scenarios, suite: { id: 'suite', name: 'Reader', items: [item] },
+          choices: [] } }
+      }
       if (request.command === 'environment-list') return { environments: [], datasets: [
         { id: datasetId, name: 'Saved', sensitive: [], rows: [{ name: 'First', values: { item: 'ordinary' } }] },
       ] }
@@ -54,6 +61,7 @@ async function mount(t, suite = false) {
   const render = (target = device) => React.act(async () => root.render(React.createElement(view.default ?? view.WorkflowSuiteDialog, {
     active: true, targets: [target], initial: keys, sessions: [], setBusy() {},
     devices: keys, name: () => device.name, setRunning() {}, parallelism: 1, requireAssertions: false,
+    ...extra,
   })))
   const find = selector => host.querySelector(selector)
   const click = selector => React.act(async () => find(selector).click())
@@ -156,6 +164,31 @@ test('even links without variables require connection-bound approval on run and 
     assert.deepEqual(call.variableTargets, [variableTarget([device], device.key)])
     for (const key of ['captureFailures', 'checkpoint', 'checkpoints', 'pageMap']) assert.ok(!Object.hasOwn(call, key))
   }
+})
+
+test('confirmation identifies a variable shared by a link and text entry without showing its value', async t => {
+  const { apply, fill, find, action, calls } = await mount(t)
+  await apply({ ...script, steps: [{ ...link, url: url + '?item={item}' }, { action: 'type', variable: 'item' }] })
+  await fill('[data-variable="item"]', 'synthetic-shared-value')
+  await action('flow-run')
+  const dialog = find('[role="dialog"]')
+  assert.ok(dialog.textContent.includes(util.t('flowLinkShared', { names: 'item' })))
+  assert.ok(!dialog.textContent.includes('synthetic-shared-value'))
+  await action('flow-risk-cancel')
+  assert.deepEqual(calls, [])
+})
+
+test('environment suite never fills a link parameter from a saved plain column', async t => {
+  const { find, calls } = await mount(t, true, {
+    environment: { name: 'Reader environment' },
+    preset: { members: [{ key: device.key, identity: variableTarget([device], device.key) }],
+      dataset: { id: datasetId, name: 'Plain', sensitive: [], rows: [{ name: 'First', values: { item: 'saved' } }] } },
+  })
+  assert.ok(!find('[data-row-variable="item"]'))
+  assert.equal(find('[data-variable="item"]').value, '')
+  assert.equal(find('[data-variable="item"]').type, 'password')
+  assert.equal(find('[data-action="suite-preview"]').disabled, true)
+  assert.deepEqual(calls, [])
 })
 
 test('suite review confirms only selected scripts with links and displays both outcomes', async t => {

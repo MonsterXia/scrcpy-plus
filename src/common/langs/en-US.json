@@ -918,6 +918,8 @@
   "flowLinkRiskHint": "Each listed link opens once on the indicated devices. The system may send the full link and its runtime values to a different app or browser. Use authorized test data only.",
   "flowLinkRiskRun": "Open links and run",
   "flowLinkPrivacy": "Runs with app links omit failure screenshots, image checkpoints, page maps, performance samples and attached logs.",
+  "flowLinkSuiteImages": "A later screenshot could show a link value. Clear all image baselines or run the scripts with links separately.",
+  "flowLinkShared": "Text entry will also type these link variables on the device. Check their destinations before continuing. {{names}}",
   "flowLinkSecrets": "Keep {{names}} marked as temporary and enter their values only at run time.",
   "flowLinkMissing": "Add a starting link for the platform of {{device}} in Test project or deselect this device.",
   "flowLinkOutcome": "Dispatch · {{dispatch}} Page · {{page}}",

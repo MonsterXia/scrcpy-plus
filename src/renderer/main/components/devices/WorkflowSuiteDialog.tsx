@@ -132,11 +132,15 @@ const SuiteRun = observer(function SuiteRun({
   const steps = useMemo(() => selected.flatMap(entry => entry.script.steps), [selected])
   const projects = selected.flatMap(entry => entry.script.steps.map(() => entry.script.project))
   const names = variableNames(steps)
-  const bindings = useWorkflowBindings(targets, devices, names, preset && datasetMatches(preset.dataset, names) ? preset : undefined)
+  const links = steps.filter(step => step.action === 'open_link')
+  const privateNames = variableNames(links)
+  const bindings = useWorkflowBindings(targets, devices, names, preset && datasetMatches(preset.dataset, names) &&
+    privateNames.every(key => preset.dataset.sensitive.includes(key)) ? preset : undefined)
   const identities = devices.map(key => variableTarget(targets, key))
   const scope = JSON.stringify([identities, groupConnections])
   const participants = devices.flatMap(key => targets.filter(target => target.key === key))
   const scoped = catalog ? scopeChoices(catalog, selected, [...new Set(participants.map(t => t.platform))], choices) : []
+  const incompatible = !!links.length && scoped.some(choice => choice.id)
   const review: TapReview = { active, targets, name, steps, projectAt: index => projects[index],
     readOnly: true, suggestions: new WeakMap(), change: () => {} }
   const stale = plan && scope !== plan.scope
@@ -146,7 +150,7 @@ const SuiteRun = observer(function SuiteRun({
   const missing = plan?.review?.selections.some(c => !c.id)
   const blocked = !!(plan?.review?.apps.some(app => !app.version) || (missing && !ack))
   async function preview() {
-    if (checking || !identities.every(id => id !== undefined)) return
+    if (checking || incompatible || !identities.every(id => id !== undefined)) return
     const next = { cases: selected, identities, scope, labels: new Map(devices.map(key => [key, name(key)])) }
     if (!environment) return setPlan(next)
     setChecking(true)
@@ -206,7 +210,7 @@ const SuiteRun = observer(function SuiteRun({
         {running && <button type="button" data-action="suite-cancel" data-tone="danger" disabled={stopping}
           onClick={() => { setStopping(true); controller.current?.abort() }}>{t(stopping ? 'flowCancelling' : 'flowCancel')}</button>}
         {!plan && <button type="button" data-action="suite-preview" data-tone="primary"
-          disabled={!ready || checking || (!!catalog && !scoped.length)} onClick={() => void preview()}>
+          disabled={!ready || checking || incompatible || (!!catalog && !scoped.length)} onClick={() => void preview()}>
           {t(checking ? 'suiteReviewing' : catalog ? 'suiteLink' : 'suitePreview')}</button>}
         {plan && !results && <WorkflowRunButton suite review={review} devices={devices}
           disabled={!ready || !!stale || blocked || issues.some(list => list.length > 0)} run={() => void start()} />}
@@ -235,9 +239,10 @@ const SuiteRun = observer(function SuiteRun({
                 onChange={event => setStop(event.currentTarget.checked)} />
               {t('suiteStop')}
             </label>
-            {!!names.length && <LinkVariables.Provider value={variableNames(steps.filter(step => step.action === 'open_link'))}>
+            {!!names.length && <LinkVariables.Provider value={privateNames}>
               <WorkflowVariables kind="run" bindings={bindings} name={name} />
             </LinkVariables.Provider>}
+            {incompatible && <p role="alert">{t('flowLinkSuiteImages')}</p>}
             {catalog && <SelectBaselines catalog={catalog} choices={scoped}
               change={(current, next) => {
                 const sameGroup = (c: SuiteChoice) => sameItem(c.item, current.item) && c.platform === current.platform

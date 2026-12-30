@@ -4,7 +4,7 @@ import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
 import type { WorkflowResponse } from 'common/automation/desktopWorkflow'
-import type { WorkflowStep } from 'common/automation/workflow'
+import { variableNames, type WorkflowStep } from 'common/automation/workflow'
 import { mappedApp, type WorkflowProject } from 'common/automation/workflowProject'
 import { variableTarget } from 'common/automation/workflowRetry'
 import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
@@ -100,6 +100,8 @@ const RunRisks = observer(function RunRisks({ review, devices, taps, links, clos
   close: () => void
   proceed: () => void
 }) {
+  const typed = variableNames(review.steps.filter(step => step.action === 'type'))
+  const shared = variableNames(review.steps.filter(step => step.action === 'open_link')).filter(key => typed.includes(key))
   const { name, steps, suggestions, change } = review
   const [editing, setEditing] = useState<number>()
   const [orientations, setOrientations] = useState<WorkflowResponse['orientations']>()
@@ -135,6 +137,7 @@ const RunRisks = observer(function RunRisks({ review, devices, taps, links, clos
         {!!links.length && <>
           <p>{t('flowLinkRiskHint')}</p>
           <p>{t('flowLinkPrivacy')}</p>
+          {!!shared.length && <p role="alert">{t('flowLinkShared', { names: shared.join(', ') })}</p>}
           {links.map(({ index, summary, applicable }) => (
             <section key={index} className={Style.suggestion} data-link-risk={index + 1}>
               <strong>{index + 1} · {summary}</strong>

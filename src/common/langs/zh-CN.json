@@ -918,6 +918,8 @@
   "flowLinkRiskHint": "下列每条链接将在对应设备上打开一次。系统可能把完整链接和运行变量值交给其他应用或浏览器。请仅使用获授权的测试数据。",
   "flowLinkRiskRun": "打开链接并运行",
   "flowLinkPrivacy": "含应用链接的运行不采集失败截图、图像检查点、页面地图、性能样本或关联日志。",
+  "flowLinkSuiteImages": "后续脚本的截图可能包含链接参数。请取消本组选中的所有图像基准，或单独运行含链接的脚本。",
+  "flowLinkShared": "文字输入步骤也会在设备上键入以下链接变量，请核对输入位置后再继续。{{names}}",
   "flowLinkSecrets": "请将 {{names}} 保留为临时输入，仅在运行时填写其值。",
   "flowLinkMissing": "请在「测试项目」中为 {{device}} 所在平台添加起始链接，或取消选择该设备。",
   "flowLinkOutcome": "派发 · {{dispatch}} 页面 · {{page}}",

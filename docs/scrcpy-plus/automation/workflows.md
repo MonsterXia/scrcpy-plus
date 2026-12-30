@@ -86,7 +86,9 @@
 
 命令行可用 `node dist/cli/index.cjs workflow validate --file docs/scrcpy-plus/automation/app-links.json --json` 离线检查。启动时明确传 `--allow-links`，用 `--variables-stdin` 从标准输入接收变量对象，勿将值写在命令行上。MCP 多设备模式使用 `phone_test` 或 `phone_replay`，需要 `launch` 权限和本次 `linkConfirmed: true`，只在用户明确同意后调用。不要在 MCP 会话中提供真实凭据，外部客户端可能记录工具参数。
 
-报告中的 `steps[].link.receipt` 是派发回执，`link.state` 是页面结论。仅 `accepted` 且 `matched` 表示实际前台和文字都符合预期。`unknown` 表示无法确认是否已打开，应先检查设备，禁止自动重发。报告和历史均不保存查询值。为避免页面回显参数，含链接的运行不附加失败截图、视觉检查点、页面地图和日志。MCP 关闭 `image`，CLI 不传视觉比较参数。
+报告中的 `steps[].link.receipt` 是派发回执，`link.state` 是页面结论。仅 `accepted` 且 `matched` 表示实际前台和文字都符合预期。`unknown` 表示无法确认是否已打开，应先检查设备，禁止自动重发。报告和历史均不保存查询值。为避免页面回显参数，含链接的运行不附加失败截图、视觉检查点、页面地图、性能样本和日志。MCP 关闭 `image`，CLI 不传视觉比较参数。
+
+套件中各脚本共用前台页面和同名变量。若文字输入与链接使用同名变量，参数也会被键入设备，请确认目标或改用其他变量名。链接列只接受临时值。环境套件选中含链接的脚本时，请将本组选中的全部图像基准清空，或单独运行链接脚本，防止后续截图保留落地页上的参数。
 
 ## 一份测试项目启动三端应用
 

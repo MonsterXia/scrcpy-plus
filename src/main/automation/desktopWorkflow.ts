@@ -433,7 +433,8 @@ export class DesktopWorkflow {
           const links = run.script.steps.some(step => step.action === 'open_link')
           if (links && value.linkConfirmed !== true) throw new AutomationFault('UNAUTHORIZED', 'Confirm app links before running')
           if (links && (!Array.isArray(value.variableTargets) || value.captureFailures || value.checkpoints !== undefined ||
-              value.checkpoint !== undefined || value.pageMap !== undefined || value.deploymentId !== undefined)) invalid()
+              value.checkpoint !== undefined || value.pageMap !== undefined || value.performance !== undefined ||
+              value.deploymentId !== undefined)) invalid()
           if (value.suite !== undefined && (value.retryOf !== undefined || value.deploymentId !== undefined)) invalid()
           const grant = pageGrant(value.pageMap, run.devices)
           if (grant && !this.deps.pageReader) invalid()
@@ -533,7 +534,7 @@ export class DesktopWorkflow {
               !links && this.deps.logs ? { scopes, source: this.deps.logs, project: run.script.project,
                 bindings: { timing, targets: attempt.logTargets } } : undefined,
               analysisScope(run, attempt.platforms))
-            if (!attempt.smoke && !abort.signal.aborted) {
+            if (!attempt.smoke && !links && !abort.signal.aborted) {
               const rows = this.repairs.capture(run, report, runInfo, missingTargets)
               if (rows) runInfo.repairRows = rows
             }
