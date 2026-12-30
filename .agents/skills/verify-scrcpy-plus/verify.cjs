@@ -24,6 +24,7 @@ const targets = [
 ].map(device => ({ ...device, transport: 'usb' }))
 
 function inventoryFor(feature, scene) {
+  if (feature === 'mcp' && scene === 'explore') return [{ ...targets[0], androidAttachment: 9 }, targets[2]]
   if (feature === 'merged-video') return mergedVideo.targets
   if (feature === 'comparison') return comparison.targets
   if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline'].includes(scene)) return [
@@ -1182,7 +1183,7 @@ async function verify(feature) {
         await withWindow(run, 'settings', drive, 'ready-drafts')
         relaunch.completed = true
         const explore = require('../../../test/fixtures/automation-electron/explore.cjs')
-        await withWindow(run, 'devices', explore, 'ready-explore')
+        await withWindow({ ...run, scene: 'explore' }, 'devices', explore, 'ready-explore')
       }
       if (feature === 'workflows') {
         for (const scene of workflowScenes) {

@@ -5,7 +5,7 @@ const { Client } = require('@modelcontextprotocol/client')
 const { StdioClientTransport } = require('@modelcontextprotocol/client/stdio')
 
 // Use only the closed sample. Never enumerate devices or open an input session.
-module.exports = async function drive({ page, disk, act, capture, profile, report }) {
+module.exports = async function drive({ app, page, disk, act, capture, profile, report }) {
   await act(page.locator('aside [data-action="settings"]'))
   const settings = page.locator('#panel-settings[aria-hidden="false"] [data-settings]')
   const panel = settings.locator('[data-mcp]')
@@ -22,6 +22,7 @@ module.exports = async function drive({ page, disk, act, capture, profile, repor
   assert.equal((await disk('settings')).mcp.mode, 'automation')
   const confirm = page.getByRole('alertdialog')
   async function review(trigger) {
+    await (await app.browserWindow(page)).evaluate(window => window.focus())
     await act(trigger)
     await confirm.locator('[data-confirm-cancel]:focus').waitFor()
     assert.ok(await confirm.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
@@ -55,6 +56,19 @@ module.exports = async function drive({ page, disk, act, capture, profile, repor
       await select(/^(Theme|主题)$/, theme)
       await page.locator('[data-workspace][data-theme="' + theme + '"]').waitFor()
       if (!await sample.evaluate(el => el.open)) await act(summary)
+      // Review-only path. No Android grant is submitted, even for a fixture.
+      const selector = sample.locator('[data-shop-device]')
+      assert.equal(await selector.locator('option').count(), 2)
+      await act(selector, 'selectOption', '9')
+      const appName = sample.getByRole('textbox', { name: /Test app package name|测试应用包名/ })
+      await act(appName, 'fill', 'io.scrcpyplus.verify.android')
+      await act(sample.locator('[data-code]'), 'fill', '000000000000')
+      await act(sample.locator('[data-permit="catalog"]'), 'check')
+      await act(sample.locator('[data-grant]'))
+      await confirm.getByText(/io\.scrcpyplus\.verify\.android.*android:pixel/).waitFor()
+      await capture('explore-device-' + locale, { locale, theme })
+      await act(confirm.locator('[data-confirm-cancel]'))
+      await act(selector, 'selectOption', 'demo-1')
       const { code } = await call('pair')
       assert.ok(typeof code === 'string' && code.length > 0)
       // act() records fill values. Keep the short-lived pairing code out of the report.
