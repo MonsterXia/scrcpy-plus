@@ -14,6 +14,7 @@ import type { WorkflowDraft } from './workflowDraft'
 import type { ProjectFileCommand, ProjectPreview } from './projectFiles'
 import type { ProjectEnvironment } from './projectEnvironment'
 import type { ProjectDataset } from './projectDataset'
+import type { SuiteRun, WorkflowSuite } from './workflowSuite'
 import type { RepairPreview } from './workflowRepair'
 import type { ReviewCommand, ReviewFinding, ReviewPreview } from './checkpointReview'
 import type { AnalysisEvidence, FailureAnalysis } from './failureAnalysis'
@@ -95,6 +96,8 @@ export type LibraryCommand = { includeProjects?: true } & (
 )
 export type WorkflowCommand =
   | LibraryCommand
+  | { command: 'suite-list' }
+  | { command: 'suite-save'; suite: WorkflowSuite; previous?: WorkflowSuite }
   | { command: 'home-projects' }
   | { command: 'environment-list' }
   | { command: 'environment-save'; environment: ProjectEnvironment; previous?: ProjectEnvironment; dataset?: ProjectDataset }
@@ -138,12 +141,14 @@ export type WorkflowCommand =
       omitted?: 'released' | 'broken'
     }
   | { command: 'preview-report' | 'save-report'; runId: number }
-  | { command: 'status' | 'discard' | 'cancel' }
+  | { command: 'status' | 'discard' }
+  | { command: 'cancel'; suiteToken?: string }
   | { command: 'finish'; prefix?: Workflow }
   | { command: 'record'; device: string; capacity?: number; suggestAssertions?: boolean; pageMap?: PageGrant }
   | { command: 'tap-orientations'; devices: string[] }
   | {
       command: 'run'
+      suite?: SuiteRun
       pageMap?: PageGrant
       deploymentId?: string
       devices: string[]
@@ -211,6 +216,7 @@ export interface RunTiming {
   rows: (DeviceTiming | null)[]
 }
 export interface WorkflowResponse {
+  suites?: WorkflowSuite[]
   environments?: ProjectEnvironment[]
   datasets?: ProjectDataset[]
   pageTrace?: PageTrace

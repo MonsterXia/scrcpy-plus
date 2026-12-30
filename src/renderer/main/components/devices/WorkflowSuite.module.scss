@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+  padding: 0;
+  margin: 0;
+
+  label:not(.choice) {
+    display: grid;
+    gap: 4px;
+  }
+
+  code {
+    font-size: 12px;
+    user-select: text;
+  }
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  > span {
+    flex: 1 1 220px;
+  }
+  [role='group'] {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+}
+.item, .row {
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--workspace-bg);
+}
+.item {
+  display: grid;
+  gap: 6px;
+  summary {
+    cursor: pointer;
+  }
+  &[data-suite-result='verified'] { color: var(--workspace-success); }
+  &[data-suite-result='failed'], &[data-suite-result='unknown'], &[data-suite-result='stale'] {
+    color: var(--workspace-danger);
+  }
+}

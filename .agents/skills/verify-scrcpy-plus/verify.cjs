@@ -1103,7 +1103,8 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 }
 
 async function verify(feature, only) {
-  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline', 'page-map', 'project-environments', 'environment-data']
+  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline',
+    'page-map', 'project-environments', 'environment-data', 'workflow-suites']
   if (only !== undefined) assert.ok(feature === 'workflows' && workflowScenes.includes(only))
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
