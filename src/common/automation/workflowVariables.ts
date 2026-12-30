@@ -2,6 +2,13 @@
 import type { WorkflowVariableRow } from './desktopWorkflow'
 import { invalid, isRecord } from './protocol'
 
+export const variablePattern = '^[A-Za-z][A-Za-z0-9_]{0,47}$'
+const validVariable = new RegExp(variablePattern)
+
+export function isVariableName(value: unknown) {
+  return typeof value === 'string' && validVariable.test(value) && value !== 'constructor'
+}
+
 function validValues(names: readonly string[], values: unknown): values is Record<string, string> {
   return isRecord(values) && Object.prototype.toString.call(values) === '[object Object]' &&
     Object.entries(values).every(([key, value]) =>

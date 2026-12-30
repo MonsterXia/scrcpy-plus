@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { ITarget } from 'common/types'
@@ -8,6 +8,8 @@ import { variableTarget } from 'common/automation/workflowRetry'
 import { variableRowError } from 'common/automation/workflowVariables'
 import type { ProjectDataset } from 'common/automation/projectDataset'
 import Style from './AutomationPanel.module.scss'
+
+export const LinkVariables = createContext<string[]>([])
 
 export type WorkflowBindings = Pick<
   Extract<WorkflowCommand, { command: 'run' }>,
@@ -76,6 +78,8 @@ interface Props {
 export const WorkflowVariables = observer(function WorkflowVariables({ kind, bindings, name }: Props) {
   const { devices, names, data, update, clear, error, dataset } = bindings
   const { variables, variableRows: rows } = data
+  const hidden = useContext(LinkVariables)
+  const sensitive = (key: string) => hidden.includes(key) || dataset?.sensitive.includes(key)
   const [preview, setPreview] = useState(false)
   useEffect(() => setPreview(false), [data])
   const toggle = () => {
@@ -94,9 +98,9 @@ export const WorkflowVariables = observer(function WorkflowVariables({ kind, bin
     <div className={Style.variableCells}>
       {names.map(key => (
         <label key={key}>
-          <span>{key}{dataset?.sensitive.includes(key) && ' · ' + t('environmentTemporary')}</span>
+          <span>{key}{sensitive(key) && ' · ' + t('environmentTemporary')}</span>
           <input
-            type={preview && !dataset?.sensitive.includes(key) ? 'text' : 'password'}
+            type={preview && !sensitive(key) ? 'text' : 'password'}
             spellCheck={false}
             autoComplete="new-password"
             maxLength={16384}
@@ -126,7 +130,7 @@ export const WorkflowVariables = observer(function WorkflowVariables({ kind, bin
         <button type="button" data-action="flow-rows" aria-pressed={!!rows} disabled={!devices.length} onClick={toggle}>
           {t('flowRows')}
         </button>
-        {rows && (
+        {rows && names.some(key => !sensitive(key)) && (
           <button type="button" data-action="flow-preview-values" aria-pressed={preview}
             onClick={() => setPreview(!preview)} onBlur={() => setPreview(false)}>
             {t('flowPreviewValues')}

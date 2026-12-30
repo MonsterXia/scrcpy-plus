@@ -245,6 +245,8 @@ export function workflowRequirements(
   script: Workflow, device: string, platform: PhonePlatform, requireAssertions = false,
 ): ProjectIssue[] {
   const issues: ProjectIssue[] = missingMappings(script, platform).map(key => ({ device, key, reason: 'missing-app' }))
+  const links = script.steps.filter(step => step.action === 'open_link')
+  if (links.length && !links.some(step => appliesTo(step, platform))) issues.push({ device, reason: 'unsupported' })
   if (requireAssertions && !hasApplicableChecks({ platform }, script.steps))
     issues.push({ device, reason: 'missing-assertion' })
   return issues

@@ -67,6 +67,13 @@ export class AutomationSessions {
     if (!entry.cleanup) return [...entry.leases.values()].find(lease => lease.clientRole === 'workflow')
   }
   workflowTarget(device: string) { return this.workflow(device)?.target }
+  unconfirmedLink(device: string, input: AbortSignal) {
+    // Stop queued actions on this lease. A late result must not interrupt
+    // a new owner, even if it has the same client ID and device key.
+    const owner = this.workflow(device)
+    if (owner?.input.signal === input)
+      owner.input.abort(new AutomationFault('OUTCOME_UNKNOWN', 'Link dispatch was not confirmed', 'unknown'))
+  }
   assertInputOwner(device: string, client: ClientIdentity) {
     const owner = this.workflow(device)
     if (owner && owner.clientId !== client.clientId)

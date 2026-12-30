@@ -61,7 +61,8 @@ export function automationTools(policy: McpPolicy) {
       additionalProperties: { type: 'string', minLength: 1, maxLength: 16384 },
     },
   }
-  const workflow = { ...batch, requireAssertions: { type: 'boolean' } }
+  const workflow = { ...batch, requireAssertions: { type: 'boolean' },
+    ...(policy.allow.includes('launch') && { linkConfirmed: { type: 'boolean' } }) }
   const recording = {
     type: 'object',
     required: ['version', 'steps'],
@@ -442,7 +443,7 @@ export class PhoneAutomation {
     const interactive = name === 'phone_parallel'
     const field = interactive ? 'step' : name === 'phone_test' ? 'steps' : 'recording'
     const fields = ['devices', 'image', 'variables', 'parallelism', field]
-    if (!interactive) fields.push('requireAssertions')
+    if (!interactive) fields.push('requireAssertions', 'linkConfirmed')
     if (name === 'phone_test') fields.push('project')
     if (Object.keys(params).some(key => !fields.includes(key))) invalid('Unknown workflow parameter')
     const script = interactive
@@ -454,6 +455,11 @@ export class PhoneAutomation {
       : params.recording
     if (script === undefined) invalid('No recording available. Provide a recording or stop one first.')
     const run = parseRun(script, { image: interactive, ...params }, this.policy.allow)
+    if (params.linkConfirmed !== undefined && typeof params.linkConfirmed !== 'boolean') invalid()
+    if (run.script.steps.some(step => step.action === 'open_link')) {
+      if (params.linkConfirmed !== true) throw new AutomationFault('UNAUTHORIZED', 'Confirm app links before running')
+      if (run.image) invalid('App link runs do not capture images')
+    }
     if (interactive && ('app' in run.script.steps[0] || 'control' in run.script.steps[0]))
       invalid('Use phone_test for project steps')
     const deadline =

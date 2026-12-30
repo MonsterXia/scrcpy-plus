@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "project": {
+    "apps": {
+      "reader": {
+        "android": "org.example.a",
+        "harmony": "org.example.h",
+        "ios": "org.example.i"
+      }
+    }
+  },
+  "steps": [
+    {
+      "action": "open_link",
+      "platform": "android",
+      "app": "reader",
+      "url": "notes://example.test/page?item={item}&token={token}",
+      "marker": "Chapter"
+    },
+    {
+      "action": "open_link",
+      "platform": "harmony",
+      "app": "reader",
+      "url": "https://example.test/page?item={item}&token={token}",
+      "marker": "Chapter"
+    },
+    {
+      "action": "open_link",
+      "platform": "ios",
+      "app": "reader",
+      "url": "reader://example.test/page?item={item}&token={token}",
+      "marker": "Chapter"
+    },
+    {
+      "action": "pause",
+      "ms": 2
+    }
+  ]
+}

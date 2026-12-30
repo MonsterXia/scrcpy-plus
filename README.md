@@ -38,6 +38,8 @@ Scrcpy Plus can sign and install WDA with your Apple ID and renew it while the a
 
 **Parallel tests and recording in this branch.** Open **Multi-device mirroring → Automation** to record one mirror, add assertions and run the script on selected devices. Switch the MCP tool mode to **Multi-device automation** to use the same scripts with your assistant. The installed app also includes the [workflow CLI and a sample test](docs/scrcpy-plus/automation/workflows.md).
 
+Use [workflow app links](docs/scrcpy-plus/automation/workflows.md#用应用链接启动场景) to open the selected route for each platform and check the landing page. Supply query values at runtime and review each launch before running.
+
 The shared local service, standalone Node CLI and [MCP stdio adapter](docs/scrcpy-plus/automation/mcp.md) expose sessions, screenshots, input, mirror window layouts, Android and Harmony workspace tools, and USB iOS overview. See the [automation guide](docs/scrcpy-plus/automation/README.md) and [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md). Windows installation and upgrade checks ran on hosted runners. Physical devices were tested on macOS only.
 
 ## Development prereleases

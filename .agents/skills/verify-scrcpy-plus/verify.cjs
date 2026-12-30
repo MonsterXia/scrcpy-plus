@@ -38,7 +38,8 @@ function inventoryFor(feature, scene) {
   if (feature === 'merged-video') return mergedVideo.targets
   if (isCamera(feature)) return virtualCamera.targets
   if (feature === 'comparison') return comparison.targets
-  if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline', 'project-environments', 'environment-data', 'environment-suite'].includes(scene)) return [
+  if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline', 'project-environments', 'environment-data',
+    'workflow-links', 'environment-suite'].includes(scene)) return [
     ...targets.slice(0, 2),
     { key: 'harmony-demo', name: 'Harmony fixture', platform: 'harmony', state: 'ready', transport: 'usb', connectionGeneration: 1 },
   ]
@@ -331,9 +332,18 @@ async function withWindow(run, panel, drive, readyName = 'ready-' + panel) {
     const capture = async (name, details = {}, target = page) => {
       assert.ok(!report.steps.some(step => step.capture === name), 'Duplicate evidence name: ' + name)
       const prefix = path.join(run.evidence, name)
-      await target.screenshot({ path: prefix + '.png' })
       const surface = target.locator(target === page ? '[data-workspace]' : '[data-tool-window]')
-      await fs.writeFile(prefix + '.aria.txt', await surface.ariaSnapshot())
+      // Playwright can include password values in an accessibility snapshot.
+      const mask = run.scene === 'workflow-links' ? [surface.locator('[data-variable]')] : []
+      // The link fixture asserts password fields. A screenshot mask over
+      // the background input would also obscure the confirmation dialog.
+      await target.screenshot({ path: prefix + '.png' })
+      let snapshot = await surface.ariaSnapshot()
+      for (const fields of mask) {
+        for (const value of await fields.evaluateAll(inputs => inputs.map(input => input.value).filter(Boolean)))
+          snapshot = snapshot.replaceAll(value, '[redacted]').replaceAll(encodeURIComponent(value), '[redacted]')
+      }
+      await fs.writeFile(prefix + '.aria.txt', snapshot)
       report.steps.push({ capture: name, ...details, audit: await audit() })
     }
     const act = async (locator, action = 'click', value) => {
@@ -1122,7 +1132,7 @@ async function workflows({ page, app, act, capture, disk, audit }) {
 
 async function verify(feature, only) {
   const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline',
-    'page-map', 'project-environments', 'environment-data', 'workflow-suites', 'environment-suite']
+    'page-map', 'project-environments', 'environment-data', 'workflow-suites', 'workflow-links', 'environment-suite']
   if (only !== undefined) assert.ok(feature === 'workflows' && workflowScenes.includes(only))
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')

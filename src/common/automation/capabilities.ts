@@ -8,6 +8,7 @@ const platformOperations: Record<string, readonly string[]> = {
   'input.scroll': ['android', 'harmony', 'ios'], 'input.text': ['android', 'harmony', 'ios'], 'input.key': ['android', 'harmony', 'ios'],
   'screen.snapshot': allPlatforms, 'webviews.list': allPlatforms, 'webviews.dom': allPlatforms, 'files.list': allPlatforms,
   'apps.start': allPlatforms, 'apps.stop': allPlatforms, 'apps.install': allPlatforms, 'apps.uninstall': allPlatforms,
+  'apps.link-check': allPlatforms, 'apps.link': allPlatforms,
   'apps.clear-data': ['android', 'harmony'], 'apps.clear-cache': ['android', 'harmony'],
   'overview.get': allPlatforms, 'apps.list': allPlatforms, 'apps.info': allPlatforms, 'apps.top': allPlatforms,
   'processes.list': allPlatforms, 'processes.stop': ['ios'], 'logs.capture': allPlatforms, 'layout.dump': allPlatforms,
