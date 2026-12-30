@@ -57,6 +57,13 @@ async function main() {
   await runScreenshotProbe({
     feature: 'app-links', scope: 'Electron UI, simulated Android discovery, catalog and link IPC',
     fixture: __filename, target: target.key,
+    // ariaSnapshot can include even password field values. Keep synthetic
+    // query data out of the evidence, including the confirmation backdrop.
+    redactSnapshot(snapshot) {
+      const safe = snapshot.replaceAll(link, base)
+      assert.ok(!/fixture-only|private-fragment/.test(safe))
+      return safe
+    },
     cases: [
       { language: 'en-US', theme: 'light', width: 960 },
       { language: 'zh-CN', theme: 'dark', width: 960 },

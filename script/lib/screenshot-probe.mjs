@@ -62,7 +62,7 @@ export async function waitUntil(check, reason) {
   }
 }
 
-async function verify(run, evidence, { feature, fixture, target, drive, configure }) {
+async function verify(run, evidence, { feature, fixture, target, drive, configure, redactSnapshot }) {
   const stem = stage => path.join(evidence, [run.language, run.variant, stage].filter(Boolean).join('-'))
   const scratch = await fs.mkdtemp(path.join(await fs.realpath(tmpdir()), feature + '-probe-'))
   const profile = path.join(scratch, 'profile')
@@ -110,7 +110,8 @@ async function verify(run, evidence, { feature, fixture, target, drive, configur
     await waitUntil(() => run.hdcPolls > 0, 'isolated HDC tracker')
     const capture = async stage => {
       await page.screenshot({ path: stem(stage) + '.png' })
-      await fs.writeFile(stem(stage) + '.aria.txt', await page.locator('body').ariaSnapshot())
+      const snapshot = await page.locator('body').ariaSnapshot()
+      await fs.writeFile(stem(stage) + '.aria.txt', redactSnapshot ? redactSnapshot(snapshot) : snapshot)
       run.steps.push(stage)
     }
     try {
