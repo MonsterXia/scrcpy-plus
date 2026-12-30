@@ -42,6 +42,7 @@ interface Host {
   win: MirrorWindow
   merged: boolean
   prior?: Rectangle
+  regroup?: boolean
 }
 
 function eligible(win: MirrorWindow) {
@@ -69,7 +70,7 @@ export function createDisplayAssignments(screen: Screen, mirrorsIn: (host: Elect
     }
   }
 
-  function recover(host: Host, regroup = false) {
+  function recover(host: Host) {
     const { win, merged } = host
     if (!eligible(win) || locked(win)) return
     const members = mirrorsIn(win)
@@ -79,10 +80,14 @@ export function createDisplayAssignments(screen: Screen, mirrorsIn: (host: Elect
     const preferred = choices.length === 1 && choices[0].label === saved?.label ? choices[0] : undefined
     // Never feed the coordinates of a particular combination into the shared
     // merged-window entry. A different set of panes has its own preference.
-    const bounds = regroup && host.prior ? host.prior : win.getBounds()
+    const bounds = host.regroup && host.prior ? host.prior : win.getBounds()
     const current = screen.getDisplayMatching(bounds)
-    if (regroup) host.prior = undefined
-    if (preferred && merged) {
+    if (host.regroup) {
+      host.prior = undefined
+      host.regroup = false
+      win.skipSharedPosition = false
+    }
+    if (saved && merged) {
       host.prior ??= bounds
       win.skipSharedPosition = true
     }
@@ -131,6 +136,7 @@ export function createDisplayAssignments(screen: Screen, mirrorsIn: (host: Elect
     const { win } = host
     if (change.action === 'clear' && key && row.saved) {
       try { store.set(key, null) } catch { return respond('saveFailed') }
+      win.skipSharedPosition = false
       return respond('cleared')
     }
     if (change.action !== 'move' || row.locked || typeof change.remember !== 'boolean' ||
@@ -138,16 +144,28 @@ export function createDisplayAssignments(screen: Screen, mirrorsIn: (host: Elect
     const index = snapshot.displays.findIndex(d => d.id === change.display)
     const display = snapshot.displays[index]
     if (!display || snapshot.displays.some((d, i) => i !== index && d.id === display.id)) return respond('changed')
-    if (host.merged) {
-      host.prior ??= win.getBounds()
-      win.skipSharedPosition = true
-    }
+    const expected = row.previews[index]
+    const before = win.getBounds()
+    const skip = win.skipSharedPosition
+    // Suppress the legacy debounced move/resize writer before setBounds,
+    // including synchronous resize notifications from the window manager.
+    if (host.merged) host.prior ??= before
+    win.skipSharedPosition = true
     try {
-      place(win, row.previews[index])
-      if (screen.getDisplayMatching(win.getBounds()).id !== display.id) return respond('moveFailed')
+      place(win, expected)
+      const actual = win.getBounds()
+      // Allow a single DIP of rounding between displays with different scaling.
+      if (screen.getDisplayMatching(actual).id !== display.id ||
+        Math.abs(actual.x - expected.x) > 1 || Math.abs(actual.y - expected.y) > 1 ||
+        Math.abs(actual.width - expected.width) > 1 || Math.abs(actual.height - expected.height) > 1) {
+        if (actual.x === before.x && actual.y === before.y && actual.width === before.width &&
+          actual.height === before.height) win.skipSharedPosition = skip
+        return respond('moveFailed')
+      }
     } catch { return respond('moveFailed') }
     if (change.remember && key) {
       try { store.set(key, { id: display.id, label: display.label }) } catch { return respond('saveFailed') }
+      if (!host.merged) win.skipSharedPosition = false
       return respond('saved')
     }
     return respond('moved')
@@ -156,25 +174,34 @@ export function createDisplayAssignments(screen: Screen, mirrorsIn: (host: Elect
     ++revision
     for (const host of hosts) safelyRecover(host)
   }
-  function safelyRecover(host: Host, regroup = false) {
+  function safelyRecover(host: Host) {
     // A compositor rejecting one move must not block recovery of the next window.
-    try { recover(host, regroup) } catch { console.warn('Unable to restore the mirror display') }
+    try { recover(host) } catch { console.warn('Unable to restore the mirror display') }
   }
   screen.on('display-added', recoverAll)
   screen.on('display-removed', recoverAll)
   screen.on('display-metrics-changed', recoverAll)
   function watch(win: MirrorWindow, merged: boolean) {
-    const host = { win, merged }
+    const host: Host = { win, merged }
     hosts.add(host)
     win.once('closed', () => hosts.delete(host))
-    win.syncMirrorDisplay = () => {
+    win.syncMirrorDisplay = change => {
       ++revision
-      safelyRecover(host, true)
+      // Keep a pending membership change across full screen and minimize.
+      if (change === 'regroup') host.regroup = true
+      safelyRecover(host)
     }
     const restore = () => safelyRecover(host)
     win.on('restore', restore)
     win.on('unmaximize', restore)
     win.on('leave-full-screen', restore)
+    const manual = () => {
+      if (merged && preference(assignment(true, mirrorsIn(win)))) return
+      host.prior = undefined
+      win.skipSharedPosition = false
+    }
+    win.on('will-move', manual)
+    win.on('will-resize', manual)
     if (!merged) restore()
   }
   return { watch, request }

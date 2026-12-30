@@ -28,7 +28,7 @@ export interface MirrorWindow extends BrowserWindow {
   holdMirrorPlacement?: () => () => void
   useMirrorPlacement?: (ratio: number) => boolean
   mirrorIdentity?: () => string | undefined
-  syncMirrorDisplay?: () => void
+  syncMirrorDisplay?: (change?: 'regroup') => void
   skipSharedPosition?: boolean
 }
 
@@ -316,7 +316,7 @@ export function create(options: WindowOptions): MirrorWindow {
   let pendingSave: ReturnType<typeof setTimeout> | undefined
   let pendingPosition: SavedWindow | undefined
   const capturePosition = () => {
-    if (!store || win.isDestroyed() || win.isFullScreen() || win.mirrorHost) return
+    if (!store || win.isDestroyed() || win.isFullScreen() || win.mirrorHost || win.skipSharedPosition) return
     const position: SavedWindow = {}
     const maximized = win.isMaximized()
     if (platform === 'win32') position.maximized = maximized
@@ -336,7 +336,7 @@ export function create(options: WindowOptions): MirrorWindow {
     pendingSave = undefined
     try {
       if (onSavePos && !win.isDestroyed() && !win.isFullScreen()) onSavePos()
-      if (store && pendingPosition && !win.skipSharedPosition && namedWindows.get(name) === win && trusted()) {
+      if (store && pendingPosition && namedWindows.get(name) === win && trusted()) {
         store.set(name, { ...store.get<SavedWindow>(name), ...pendingPosition })
       }
     } catch (error) {
@@ -346,7 +346,7 @@ export function create(options: WindowOptions): MirrorWindow {
     }
   }
   const scheduleSave = () => {
-    if (win.mirrorHost || (!store && !onSavePos)) return
+    if (win.mirrorHost || win.skipSharedPosition || (!store && !onSavePos)) return
     rememberPosition()
     clearTimeout(pendingSave)
     pendingSave = setTimeout(savePosition, 1000)

@@ -35,7 +35,7 @@ function setup(store = new Map()) {
     for (const old of members.get(host) ?? []) old.mirrorHost = undefined
     members.set(host, list)
     for (const child of list) child.mirrorHost = host
-    host.syncMirrorDisplay()
+    host.syncMirrorDisplay('regroup')
   }
   function disconnect() { screen.list = [primary]; screen.emit('display-removed') }
   function connect() { screen.list = [primary, left]; screen.emit('display-added') }
@@ -175,4 +175,74 @@ test('single-screen defaults and a manually placed unassigned window are not res
   f.connect()
   assert.deepEqual(a.writes, [])
   assert.equal(f.store.size, 0)
+})
+
+test('a membership change while maximized or fullscreen is applied on restore, including normal position tracking', () => {
+  for (const [flag, event] of [['max', 'unmaximize'], ['full', 'leave-full-screen'], ['minimized', 'restore']]) {
+    const f = setup(), a = f.make('a'), b = f.make('b'), c = f.make('c'), host = f.make(null, true)
+    f.merge(host, a, b)
+    assert.equal(f.move(host).result, 'saved')
+    host[flag] = true
+    f.merge(host, b, c)
+    assert.equal(host.box.x, -900)
+    host[flag] = false
+    host.emit(event)
+    assert.equal(host.box.x, 100)
+    assert.equal(host.skipSharedPosition, false)
+    host.box.x = 250
+    f.merge(host, a, b)
+    assert.equal(host.box.x, -900)
+    f.merge(host, b, c)
+    assert.equal(host.box.x, 250)
+  }
+})
+
+test('a display reconnected during borderless presentation is restored on exit without losing the group origin', () => {
+  const f = setup(), a = f.make('a'), b = f.make('b'), host = f.make(null, true)
+  f.merge(host, a, b)
+  f.move(host)
+  f.disconnect()
+  host.presentation = {}
+  f.connect()
+  assert.equal(host.box.x, 10)
+  host.presentation = undefined
+  host.syncMirrorDisplay()
+  assert.equal(host.box.x, -900)
+  f.merge(host, b)
+  assert.equal(host.box.x, 100)
+})
+
+test('a refused same-screen correction cannot save an off-screen position even when the screen ID matches', () => {
+  const f = setup(), a = f.make('a')
+  a.box.x = 1320
+  a.setBounds = () => {}
+  assert.equal(f.move(a, undefined, 1).result, 'moveFailed')
+  assert.equal(f.store.size, 0)
+  a.setBounds = next => { a.box = { ...next, x: next.x - 1 } }
+  assert.equal(f.move(a, undefined, 1).result, 'saved')
+})
+
+test('a one-time move does not leak through the automatic window position store', () => {
+  const f = setup(), a = f.make('a')
+  assert.equal(f.move(a, undefined, 2, false).result, 'moved')
+  assert.equal(a.skipSharedPosition, true)
+  a.emit('will-move')
+  assert.equal(a.skipSharedPosition, false)
+  assert.equal(f.store.size, 0)
+})
+
+test('forgetting a merged assignment resumes shared tracking without saving an assigned group as the default', () => {
+  const f = setup(), a = f.make('a'), b = f.make('b'), c = f.make('c'), host = f.make(null, true)
+  f.merge(host, a, b)
+  const saved = f.move(host)
+  host.emit('will-move')
+  assert.equal(host.skipSharedPosition, true)
+  const cleared = f.request({ action: 'clear', token: saved.token, window: host.id })
+  assert.equal(cleared.result, 'cleared')
+  assert.equal(host.skipSharedPosition, false)
+  assert.equal(host.box.x, -900)
+  host.emit('will-move')
+  host.box.x = 280
+  f.merge(host, b, c)
+  assert.equal(host.box.x, 280)
 })

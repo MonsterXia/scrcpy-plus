@@ -248,7 +248,7 @@ function sync(initial = false, keepBounds = false, preset?: PreparedPreset) {
     closeMergedMirrors()
     return
   }
-  if (membershipChanged) host.syncMirrorDisplay?.()
+  if (membershipChanged) host.syncMirrorDisplay?.('regroup')
   if (preset) {
     // Never match a replacement by its provider order or current title.
     manualOrder = preset.members.map(source => tiles.get(source.window.id)!)
