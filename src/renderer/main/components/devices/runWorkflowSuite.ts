@@ -106,9 +106,13 @@ export async function runWorkflowSuite(options: Options): Promise<SuiteResult[]>
     const cleanupFailed = report.results.some(row => row.cleanupFailed)
     results[index] = { item, status, cleanupFailed, report, runId: runInfo.id, historyFailed }
     onChange(results.slice())
-    if (cleanupFailed || report.preflight?.length || status === 'unknown' || status === 'cancelled' ||
-        (status === 'failed' && stopOnFailure) ||
-        report.results.some(row => row.steps.some(step => step.outcome === 'completed' || step.code === 'NOT_FOUND'))) break
+    // NOT_FOUND also covers a missing control on a healthy device. Only
+    // the runner can distinguish this from failure to acquire the target.
+    const interrupted = report.results.some((row, i) => row.steps.some(step =>
+      step.outcome === 'completed' || step.code === 'UNAVAILABLE' || step.code === 'UNAUTHORIZED' ||
+      (step.code === 'NOT_FOUND' && !response.suiteMissingControls?.includes(i))))
+    if (cleanupFailed || interrupted || report.preflight?.length || status === 'unknown' || status === 'cancelled' ||
+        (status === 'failed' && stopOnFailure)) break
   }
   const final = results.map(row => row.status === 'pending' ? { ...row, status: 'skipped' as const } : row)
   onChange(final)

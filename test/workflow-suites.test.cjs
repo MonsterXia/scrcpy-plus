@@ -4,6 +4,8 @@ const assert = require('node:assert/strict')
 const { randomUUID } = require('node:crypto')
 const load = require('./helpers/load-automation.cjs')
 const { DesktopWorkflow } = load('src/main/automation/desktopWorkflow.ts')
+const { runWorkflowSuite } = load('src/renderer/main/components/devices/runWorkflowSuite.ts')
+const { variableTarget } = load('src/common/automation/workflowRetry.ts')
 
 const list = { command: 'suite-list' }
 const missing = { error: 'NOT_FOUND' }
@@ -19,13 +21,20 @@ const save = (suite, previous) => ({ command: 'suite-save', suite, previous })
 async function setup(ready = async () => true) {
   const store = new Map()
   const calls = []
+  const inventory = [{ key, connectionId: 'fixture', platform: 'android', state: 'ready', transport: 'usb', androidAttachment: 12 }]
   const app = new DesktopWorkflow({
     store, ready, recorder: { refresh() {} },
     async call(op) {
       calls.push(op)
       switch (op) {
-        case 'devices.list': return { devices: [{ key, connectionId: 'fixture', platform: 'android',
-          state: 'ready', transport: 'usb', androidAttachment: 12 }] }
+        case 'devices.list': return { devices: inventory }
+        case 'screen.capture': return {
+          frame: { frameId: 'frame', sessionId: key, width: 480, height: 800, stale: false }, bytes: new Uint8Array(),
+        }
+        case 'layout.dump': return {
+          artifact: { mimeType: 'application/xml', width: 480, height: 800 },
+          bytes: Buffer.from('<hierarchy rotation="0"><node text="Other" bounds="[0,0][100,100]" /></hierarchy>'),
+        }
         case 'sessions.start': return { deviceKey: key, platform: 'android', sessionId: key, leaseId: key }
         case 'sessions.wait': return { state: 'running' }
         case 'sessions.release': return {}
@@ -38,7 +47,33 @@ async function setup(ready = async () => true) {
     await handle({ command: 'save', name, script: pause(index + 1) })
   const { saved, versions } = await handle(list)
   const items = saved.map(({ name }, i) => ({ name, folder: '', version: versions[i] }))
-  return { handle, store, calls, suite: { id: randomUUID(), name: 'Regression', items } }
+  return { handle, store, calls, inventory, suite: { id: randomUUID(), name: 'Regression', items } }
+}
+
+for (const mode of ['missing label', 'disconnected', 'unauthorized']) {
+  test('continuation distinguishes a missing control from a lost device: ' + mode, async () => {
+    const { handle, suite, inventory } = await setup()
+    await handle({ command: 'save', name: 'Tap', script: { version: 1, steps: [{ action: 'tap', label: 'Login' }] } })
+    const { saved, versions } = await handle(list)
+    suite.items[1] = { name: 'Tap', folder: '', version: versions[3] }
+    assert.ok((await handle(save(suite))).suites)
+    const dispatched = []
+    const results = await runWorkflowSuite({
+      cases: suite.items.map(item => ({ item, script: saved.find(entry => entry.name === item.name).script })),
+      suiteId: suite.id, devices: [key], variableTargets: [variableTarget(inventory, key)], bindings: { variables: {} },
+      parallelism: 1, requireAssertions: false, stopOnFailure: false, signal: new AbortController().signal,
+      onChange() {},
+      request(command) {
+        dispatched.push(command.suite.item.name)
+        if (dispatched.length === 2 && mode === 'disconnected') inventory.length = 0
+        if (dispatched.length === 2 && mode === 'unauthorized') inventory[0].state = 'unauthorized'
+        return handle(command)
+      },
+    })
+    assert.equal(results[1].report.results[0].steps[0].code, mode === 'missing label' ? 'NOT_FOUND' : 'UNAVAILABLE')
+    assert.deepEqual(results.map(row => row.status), ['executed', 'failed', mode === 'missing label' ? 'executed' : 'skipped'])
+    assert.equal(dispatched.length, mode === 'missing label' ? 3 : 2)
+  })
 }
 
 test('suite order and folder-scoped revisions survive restart without copying scripts or bindings', async () => {

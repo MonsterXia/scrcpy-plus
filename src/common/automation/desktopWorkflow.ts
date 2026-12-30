@@ -216,6 +216,7 @@ export interface RunTiming {
   rows: (DeviceTiming | null)[]
 }
 export interface WorkflowResponse {
+  suiteMissingControls?: number[]
   suites?: WorkflowSuite[]
   environments?: ProjectEnvironment[]
   datasets?: ProjectDataset[]

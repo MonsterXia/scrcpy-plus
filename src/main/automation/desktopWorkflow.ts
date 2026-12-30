@@ -520,6 +520,7 @@ export class DesktopWorkflow {
               historyFailed = true
             }
             return {
+              ...(suite && missingTargets.size && { suiteMissingControls: [...missingTargets] }),
               ...(historyFailed && { historyFailed }),
               ...(pages && { pageTrace: pages.trace(run.script, report, runInfo) }),
               report,
