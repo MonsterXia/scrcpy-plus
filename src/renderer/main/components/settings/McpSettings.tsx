@@ -5,6 +5,7 @@ import { t } from 'common/util'
 import type { McpClient, McpMode, McpPreferences, McpSetup, PhonePlatform } from 'common/automation/mcp'
 import { copyText } from 'share/renderer/lib/clipboard'
 import { McpActivityPanel } from './McpActivityPanel'
+import ExploreShop from './ExploreShop'
 import Style from './SettingsContent.module.scss'
 import Mcp from './McpSettings.module.scss'
 
@@ -266,6 +267,8 @@ export default observer(function McpSettings({ active }: { active: boolean }) {
             </pre>
           </details>
         )}
+        <ExploreShop active={active} enabled={p.mode === 'automation' && p.input && setup.ready}
+          androidEnabled={p.platforms.includes('android')} />
         <McpActivityPanel active={active} rows={setup.activity} busy={!!busy}
           clear={() => void refresh(undefined, true)} />
       </div>

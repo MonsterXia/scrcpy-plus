@@ -41,7 +41,7 @@
 
 ## 多设备自动化模式
 
-选择此模式并重新复制客户端配置。默认有 16 个工具，每台设备独立管理会话和编号。单机调用必须显式传 `device`，另有 `phone_parallel` 同步执行一个步骤、`phone_test` 执行多步断言、`phone_record` 录制单机动作并可[提交选定录制待审](workflows.md#将-mcp-录制交给桌面)、`phone_replay` 回放当前连接或外部提供的脚本。`phone_draft` 只提交待人工复核的脚本，见[生成与另存草稿](workflows.md#用现有-ai-客户端生成脚本草稿)。`phone_review` 只复核用户在桌面向本连接确认分享的[检查点画面](workflows.md#复核跨平台页面)。`phone_analyze_failure` 只接收用户授权分享的[失败步骤与脱敏日志](workflows.md#用-ai-分析失败)，成功读取后本连接仅可调用该工具，直至断开。关闭输入和应用启动后剩余 10 个工具，运行前逐步校验权限。用法、限制和报告格式见[多设备自动化](workflows.md)。
+选择此模式并重新复制客户端配置。默认有 17 个工具，每台设备独立管理会话和编号。单机调用必须显式传 `device`，另有 `phone_parallel` 同步执行一个步骤、`phone_test` 执行多步断言、`phone_record` 录制单机动作并可[提交选定录制待审](workflows.md#将-mcp-录制交给桌面)、`phone_replay` 回放当前连接或外部提供的脚本。`phone_explore` 仅在允许输入时提供，须独立连接并由用户[逐步确认限时探索](exploration.md)。`phone_draft` 只提交待人工复核的脚本，见[生成与另存草稿](workflows.md#用现有-ai-客户端生成脚本草稿)。`phone_review` 只复核用户在桌面向本连接确认分享的[检查点画面](workflows.md#复核跨平台页面)。`phone_analyze_failure` 只接收用户授权分享的[失败步骤与脱敏日志](workflows.md#用-ai-分析失败)，成功读取后本连接仅可调用该工具，直至断开。关闭输入和应用启动后剩余 10 个工具，运行前逐步校验权限。用法、限制和报告格式见[多设备自动化](workflows.md)。
 
 `phone_test` 和 `phone_replay` 可以在工具参数顶层传 `"requireAssertions": true`，[要求每台设备都执行断言](workflows.md#要求每台设备都执行断言)。若 `preflight` 中有 `missing-assertion`，本批设备都没有开始执行。请先复核对应平台和业务检查，再决定是否运行。
 
@@ -104,7 +104,7 @@ codex mcp add scrcpy-plus -- /absolute/node /absolute/dist/cli/mcp.cjs --profile
 
 2026-12-26，本机使用此分支的 macOS arm64 临时签名测试包。将设置页生成的默认 Codex TOML 放入独立的临时 CODEX_HOME 后，Codex CLI 0.180.0-alpha.5.1 的 app-server 发现了 9 个工具，并成功调用 `phone_list` 的 `statusOnly` 检查。同一宿主切换到多设备自动化配置后发现 13 个工具，`phone_record` 报告空闲，服务状态检查通过。这两次宿主检查都没有发起模型回合。另用 SDK 在 PATH 找不到 node 的环境确认工具清单、首次调用启动和再次调用复用。内置 CLI 也在相同环境下离线校验了三步示例。在 Android 真机上用专用 SP Check 验证了编号截图、按编号点击、输入后返回新图、断开回收与卸载后的应用清单，步骤见[真机指南](../../../test/device-regression/README.md#android-简化-mcp-专项)。
 
-`node script/check-automation-codex.mjs /absolute/new-private-report simple` 对照当前 Codex 配置检查默认九工具和桌面服务，无需连接手机。用设置页生成的多设备自动化配置启动宿主，将末尾的 `simple` 改为 `automation`，核验 16 个工具、服务状态和空闲录制状态。每次指定新的私有报告目录。`npm run verify:desktop -- workflows` 在模拟设备上验证桌面入口。`node --test test/automation-workflow.test.cjs test/automation-phone.test.cjs test/automation-controller.test.cjs` 覆盖临时会话、8 台目标的调度、取消、输入时序、手动接管和 MCP 报告。
+`node script/check-automation-codex.mjs /absolute/new-private-report simple` 对照当前 Codex 配置检查默认九工具和桌面服务，无需连接手机。用设置页生成的多设备自动化配置启动宿主，将末尾的 `simple` 改为 `automation`，核验 17 个工具、服务状态和空闲录制状态。每次指定新的私有报告目录。`npm run verify:desktop -- workflows` 在模拟设备上验证桌面入口。`node --test test/automation-workflow.test.cjs test/automation-phone.test.cjs test/automation-controller.test.cjs` 覆盖临时会话、8 台目标的调度、取消、输入时序、手动接管和 MCP 报告。
 
 2026-12-26，使用 macOS arm64 本地测试包和 SP Check 完成鸿蒙与 USB iPhone 双机验证，以及 Android、鸿蒙与 USB iPhone 三机验证。三机实测中，内置 MCP 并行获取编号截图、点击同名按钮并执行断言。故意检查 Android 专属标题时，只有鸿蒙和 iPhone 返回 `ASSERTION_FAILED` 并跳过下一步，Android 继续执行完成。
 

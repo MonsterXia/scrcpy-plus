@@ -598,7 +598,7 @@ Android 断开后，即使重新接入的设备显示相同的序列号、机型
 
 ## 让 AI 操作
 
-在「设置 → AI 与自动化」选择「多设备自动化」，测试连接并重新复制配置。默认 16 个工具。执行前先用 `phone_list` 获取设备标识，核对平台和状态。此模式中每次调用单机工具都要传 `device`。每台设备独立保存最近的观察，不能跨设备使用编号。
+在「设置 → AI 与自动化」选择「多设备自动化」，测试连接并重新复制配置。默认 17 个工具。执行前先用 `phone_list` 获取设备标识，核对平台和状态。此模式中每次调用单机工具都要传 `device`。每台设备独立保存最近的观察，不能跨设备使用编号。
 
 - `phone_parallel` 传 `{"devices":["A","B"],"step":{"action":"observe"}}`。结果按请求顺序返回，`results[i].screen.imageIndex` 指向 MCP `content` 中的图片，下标 0 是文字报告。换成 `{"action":"tap","label":"Tap 0"}` 就能在两个已授权的测试应用内分别点击同名控件。遇到重名时失败，支持再用 `role` 限定。传 `image:false` 可省略图片。
 - `phone_test` 传 `{"devices":["A","B"],"steps":[{"action":"wait","text":"SPProof"},{"action":"assert_not_text","text":"WRITE ERROR"}]}`。可指定 `parallelism` 和整体 `timeoutMs`。默认不返回画面，`image:true` 会尝试附加最终画面或断言失败后的诊断截图，可能含界面敏感信息。脚本返回的画面用于诊断，后续交互需重新观察。
@@ -607,6 +607,7 @@ Android 断开后，即使重新接入的设备显示相同的序列号、机型
 - 默认仍按比例保存点击。即使启用 `preferLabels`，显式坐标点击、输入框、疑似回显本次输入或无法可靠识别的控件也会保留比例坐标。控件没有文字时，观察列表里用作提示的标识符或类型名不能充当可回放的文字。停止结果中的 `coordinateTaps` 列出这些步骤的序号，从 1 开始。布局变化可能导致误点，请先核对这些步骤。跨连接只需转交 `recording` 对象，输入值在回放时另行提供。
 - 在同一连接用 `phone_record` 的 `submit` [将选定的录制交给桌面](#将-mcp-录制交给桌面)。
 - `phone_analyze_failure` 仅处理用户在问题草稿中授权的[失败步骤与脱敏日志](#用-ai-分析失败)，请使用专用连接。
+- `phone_explore` 用新连接执行[限时探索](exploration.md)，设备、应用、范围和每次导航都由桌面用户确认。
 - `phone_review` 只供当前连接[复核用户选定的检查点画面](#复核跨平台页面)，无需输入、启动应用或识别设备。
 - `phone_draft` 仅提交脚本草稿，不需要设备。详见[复核流程](#用现有-ai-客户端生成脚本草稿)。
 - `phone_replay` 传 `{"devices":["A","B"],"variables":{"input1":"demo"}}` 使用当前连接上次停止的录制。根据脚本提供全部变量，无输入步骤时省略 `variables`。若要跨连接使用，请把返回的 `recording` 对象保存在你控制的地方，或粘贴到桌面编辑器。回放桌面脚本时可直接传 `{"devices":["A"],"recording":{"version":1,"steps":[{"action":"observe"}]}}`。
