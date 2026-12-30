@@ -26,7 +26,7 @@ const targets = [
 function inventoryFor(feature, scene) {
   if (feature === 'merged-video') return mergedVideo.targets
   if (feature === 'comparison') return comparison.targets
-  if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline'].includes(scene)) return [
+  if (feature === 'workflows' && ['multi-checkpoint', 'run-timeline', 'project-environments'].includes(scene)) return [
     ...targets.slice(0, 2),
     { key: 'harmony-demo', name: 'Harmony fixture', platform: 'harmony', state: 'ready', transport: 'usb', connectionGeneration: 1 },
   ]
@@ -1099,8 +1099,9 @@ async function workflows({ page, app, act, capture, disk, audit }) {
   await capture('back-to-devices')
 }
 
-async function verify(feature) {
-  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline', 'page-map']
+async function verify(feature, only) {
+  const workflowScenes = ['repair', 'coordinate-risk', 'multi-checkpoint', 'assertion-suggestions', 'run-timeline', 'page-map', 'project-environments']
+  if (only !== undefined) assert.ok(feature === 'workflows' && workflowScenes.includes(only))
   const profiles = require('../../../test/fixtures/device-profiles.cjs')
   const groups = require('../../../test/fixtures/mirror-groups.cjs')
   const recipes = { doctor: async () => {}, appearance, mcp, overview, mirrors, profiles: profiles.drive, groups: groups.drive,
@@ -1174,7 +1175,7 @@ async function verify(feature) {
         throw error
       })
       const run = { feature, report, evidence, scratch, profile, disk, hdc }
-      await withWindow(run, 'devices', recipes[feature])
+      if (!only) await withWindow(run, 'devices', recipes[feature])
       if (feature === 'mcp') {
         const relaunch = { action: 'relaunch', panel: 'settings' }
         report.steps.push(relaunch)
@@ -1183,7 +1184,7 @@ async function verify(feature) {
         relaunch.completed = true
       }
       if (feature === 'workflows') {
-        for (const scene of workflowScenes) {
+        for (const scene of only ? [only] : workflowScenes) {
           const relaunch = { action: 'relaunch', panel: 'devices', scene }
           report.steps.push(relaunch)
           const drive = require('../../../test/fixtures/automation-electron/' + scene + '.cjs')
@@ -1228,7 +1229,7 @@ async function verify(feature) {
         report.exits.every(exit => exit.code === 0 && !exit.signal)
     }
     assert.ok(report.cleaned)
-    const relaunches = feature === 'workflows' ? workflowScenes.length : feature === 'startup' ? Object.keys(startup.relaunches).length :
+    const relaunches = only ? 0 : feature === 'workflows' ? workflowScenes.length : feature === 'startup' ? Object.keys(startup.relaunches).length :
       Number(['appearance', 'mcp', 'profiles', 'groups'].includes(feature))
     assert.equal(report.instances.length, 1 + relaunches)
     assert.deepEqual(report.exits.map(exit => exit.pid), report.instances.map(instance => instance.childPid))
@@ -1250,8 +1251,8 @@ async function verify(feature) {
 }
 
 async function main() {
-  assert.ok(process.argv.length <= 3, 'Specify a single scenario or omit it to run all')
-  if (process.argv[2]) return verify(process.argv[2])
+  assert.ok(process.argv.length <= 4, 'Specify a scenario and optional workflow scene, or omit both to run all')
+  if (process.argv[2]) return verify(process.argv[2], process.argv[3])
   for (const feature of ['doctor', 'appearance', 'mcp', 'overview', 'mirrors', 'profiles', 'groups', 'startup', 'comparison', 'merged-video', 'workflows']) await verify(feature)
 }
 

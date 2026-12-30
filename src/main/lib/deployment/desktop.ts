@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { BrowserWindow, dialog, type WebContents } from 'electron'
 import { getCurrentDevice } from '../devices'
+import type JsonFileStore from '../JsonFileStore'
 import { ProjectDeployment } from './deployment'
 import { androidDeployment } from './android'
 import { harmonyDeployment } from './harmony'
@@ -9,9 +10,10 @@ import { t } from '../../../common/util'
 
 const adapters = { android: androidDeployment, harmony: harmonyDeployment, ios: iosDeployment }
 
-export function desktopDeployment(contents: WebContents) {
+export function desktopDeployment(contents: WebContents, packages: JsonFileStore) {
   return new ProjectDeployment({
     current: getCurrentDevice,
+    packages,
     adapters,
     async choose(platform) {
       const window = BrowserWindow.fromWebContents(contents)
