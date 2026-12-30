@@ -74,6 +74,8 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 Android 应用详情的 [启动测量](../../../../docs/scrcpy-plus/android-launch.md) 通过 `android:measureApplication` 和 `android:cancelLaunch` 调用 `androidTools.ts`。主进程 `androidLaunch.ts` 用清单的连接代次和用户核对进程状态，复用应用启动和 UI Automator 层级读取。关闭抽屉、离开应用、切换连接或重载窗口都会取消检查。
 
+[Android 通知](../../../../docs/scrcpy-plus/android-notifications.md) 入口是设置页 `PhoneNotifications.tsx`。主窗口专用 `phoneNotifications` IPC 经 `main/lib/devices/phoneNotificationsIpc.ts` 交给 `phoneNotifications.ts` 管理单个内存会话。`androidNotificationSocket.ts` 按 USB 连接代次打开一次性本地套接字。`native/android-notifications/` 的前台伴侣通过 NotificationListenerService 和逐次确认过滤包名与字段。禁止将正文写入设置、日志、历史或自动化通道。
+
 [应用链接](../../../../docs/scrcpy-plus/app-links.md)从应用页 `AppLinks.tsx` 进入，`common/appLinks.ts` 校验输入并生成脱敏预览。主窗口文档拥有 `openAppLink` 和 `cancelAppLink`，由 `main/lib/devices/appLinks.ts` 管理单个活动检查。`androidLinks.ts` 按应用清单的 ADB 连接代次和当前用户派发一次限包 VIEW，复用 `androidInspection.ts` 和 `androidLaunch.ts` 读取前台和检查文本。
 
 鸿蒙链接通过 `checkAppLink` 在展示及确认前读取相同 HDC 代次下的 aa 选项。`main/lib/hdc/appLinks.ts` 对照当前应用清单发起隐式 URI 跳转，`bindHdcRoute` 的敏感命令不进入调试日志。系统决定处理应用，单独核对回执、前台 PID 和 UITest 归属文本。

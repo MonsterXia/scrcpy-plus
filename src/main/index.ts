@@ -17,6 +17,7 @@ import type { StartupRequest } from 'common/mirrorStartup'
 import { createAndroidLab, disposeAndroidTools, initAndroidTools, refreshAndroidWorkspace } from './lib/devices/androidTools'
 import { initDeviceFiles } from './lib/devices/deviceFiles'
 import { registerAndroidWireless } from './lib/devices/androidWireless'
+import { initPhoneNotifications } from './lib/devices/phoneNotificationsIpc'
 import { registerAppLinks } from './lib/devices/appLinks'
 import { initIosWdaTools } from './lib/devices/ios-wda-tools-ipc'
 import { initIosWorkspace } from './lib/devices/ios-workspace'
@@ -90,6 +91,7 @@ app.on('ready', () => {
   registerProblemReports()
   const workspace = initIosWorkspace(webContents, devices.getCurrentDevice)
   const disposeDeviceFiles = initDeviceFiles(webContents, devices.getCurrentDevice, refreshAndroidWorkspace)
+  const disposeNotifications = initPhoneNotifications(webContents, devices.getCurrentDevice)
   const reconcileWda = initIosWdaTools(devices.getCurrentDevice)
   const disposeOcr = initScreenshotOcr(webContents)
   const disposePackageAnalysis = initPackageAnalysis(webContents)
@@ -100,6 +102,7 @@ app.on('ready', () => {
       () => workspace.stopAll(),
       disposeAndroidTools,
       disposeDeviceFiles,
+      disposeNotifications,
       () => runtime.usbPorts.dispose(),
       () => runtime.iosWorkspace.dispose(),
       disposeOcr,

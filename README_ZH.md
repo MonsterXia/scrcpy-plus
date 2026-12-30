@@ -26,6 +26,8 @@ Scrcpy Plus 是基于 Scrcpy Harmony 改造的安卓、鸿蒙与 iOS 投屏工�
 
 在**应用 → 应用链接**预览链接并确认打开一次，分别核对前台应用和页面文本。安卓限定当前用户和目标包，鸿蒙由系统选择处理应用，其他应用也可能收到链接。USB iPhone 需信任电脑、启用开发者服务并运行 Scrcpy Plus WDA Runner。[链接收藏](docs/scrcpy-plus/app-links.md)会移除查询参数和片段。
 
+**设置 → [Android 通知](docs/scrcpy-plus/android-notifications.md)** 可查看一台可信 USB 手机上的指定应用新通知。需要单独安装伴侣应用并保持前台，每次在手机上确认。默认隐藏正文且静音，真机验证待完成。
+
 Windows 和 macOS 通过 USB 投屏 iPhone 时，共用 Xcode 27.2 构建的 WDA Runner。安装新版 Runner 需要 **iOS 17.0 或更高版本**，通过 USB 自动启动需要 **iOS 17.4 或更高版本**。ReplayKit 视频、截图和控制都需要运行中的 WDA。USB 设备发现和概览读取不依赖 WDA。更新桌面端前请阅读[升级说明](docs/scrcpy-plus/ios-usb-wda.md#系统要求与升级)。
 
 Scrcpy Plus 支持在应用内使用 Apple ID 签名安装 WDA，并在应用运行且手机连接时自动续签。此前已验证 iPhone 13 的视频、输入、重连和 [macOS 应用内准备与续签](docs/maintenance/ios-desktop-provisioning.md)。新版 Runner 已在开发构建中通过[真机转屏和重连测试](docs/maintenance/device-regression-2026-12-17.md#iphone-投屏专项)。macOS 正式版已通过 [Android、iPhone、鸿蒙三机 USB 回归](docs/maintenance/release-1.0.5.md#三机真机回归)，其中 iPhone 验证了 WDA 覆盖安装、转屏和文字输入。
