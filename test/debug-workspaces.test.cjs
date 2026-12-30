@@ -882,14 +882,14 @@ test('terminal create and input errors are visible and reset retries the actual 
   assert.ok(f.host.querySelector('[role="alert"]'))
 })
 
-async function logFixture(t, overrides = {}, onLogViewer, mocks = {}) {
+async function logFixture(t, overrides = {}, onLogViewer, mocks = {}, toolDevice = { key: 'A', name: 'Device' }) {
   const listeners = new Map(),
     closed = [],
     control = [],
     opens = [],
     downloads = []
   const f = await fixture(t, 'deviceLogs/DeviceLogs', {
-    store: observable({ toolDevice: { key: 'A', name: 'Device' }, panel: 'hilog' }),
+    store: observable({ toolDevice, panel: 'hilog' }),
     main: {
       on: (event, fn) => {
         listeners.set(event, fn)
@@ -924,6 +924,71 @@ async function logFixture(t, overrides = {}, onLogViewer, mocks = {}) {
   })
   return { ...f, listeners, closed, control, opens, downloads }
 }
+
+for (const [platform, generation] of [['android', 'androidAttachment'], ['harmony', 'connectionGeneration']]) {
+  test('quality reads only explicitly indexed exception totals for the current ' + platform + ' connection', async t => {
+    const shared = load('src/renderer/main/components/quality/logEvidence.ts')
+    const device = { key: platform + ':A', name: 'Device', platform, state: 'ready', [generation]: 1 }
+    const f = await logFixture(t, {}, undefined, { '../quality/logEvidence': shared }, device)
+    const read = (target = f.store.toolDevice) => ({ ...shared.logEvidence(target) })
+    const toggle = () => act(async () => f.host.querySelector('[data-log-exceptions]').click())
+    const select = panel => act(async () => runInAction(() => { f.store.panel = panel }))
+    const emit = (pid, message) => f.listeners.get('deviceLogEntry')('log', {
+      date: new Date(1000), pid, tid: 2, level: 6, tag: 'Runtime', processName: 'private.app', message,
+    })
+    await act(async () => f.opens[0].resolve('log'))
+    await act(async () => {
+      emit(42, 'FATAL EXCEPTION: main\n at private.app.run(Main.java:2)')
+      emit(43, 'RuntimeException: secret\n at private.app.run(Main.java:3)')
+      emit(44, 'FATAL EXCEPTION: main')
+      emit(45, 'ordinary error')
+    })
+    assert.deepEqual(read(), { state: 'empty' })
+    await toggle()
+    await select('quality')
+    assert.deepEqual(read(), { state: 'ready', crash: 1, stack: 1, partial: 1 })
+    assert.deepEqual(f.control, [['resume', 'log'], ['pause', 'log']])
+    assert.equal(f.opens.length, 1)
+    for (const other of [null, { ...device, key: platform + ':B' }, { ...device, [generation]: 2 },
+      { ...device, [generation]: undefined }, { ...device, state: 'offline' }, { ...device, ambiguousIdentity: true }]) {
+      assert.deepEqual(read(other), { state: 'released' })
+    }
+    await act(async () => runInAction(() => { f.store.toolDevice[generation]++ }))
+    assert.deepEqual(read(device), { state: 'released' })
+    assert.deepEqual(read(), { state: 'released' })
+    assert.deepEqual(f.closed, ['log'])
+    assert.equal(f.opens.length, 1)
+    await select('hilog')
+    await act(async () => f.opens[1].resolve('replacement'))
+    await toggle()
+    assert.deepEqual(read(), { state: 'ready', crash: 0, stack: 0, partial: 0 })
+    await act(async () => f.root.unmount())
+    assert.deepEqual(read(), { state: 'released' })
+  })
+}
+
+test('quality releases exception counts on close, clear and stream restart', async t => {
+  const shared = load('src/renderer/main/components/quality/logEvidence.ts')
+  const device = { key: 'A', platform: 'harmony', connectionGeneration: 7 }
+  const f = await logFixture(t, {}, undefined, { '../quality/logEvidence': shared }, device)
+  const read = () => ({ ...shared.logEvidence(device) })
+  const click = name => act(async () => button(f.host, name).click())
+  const append = () => act(async () => f.listeners.get('deviceLogEntry')('log', {
+    date: new Date(1000), pid: 1, tid: 2, level: 6, tag: 'Runtime', message: 'FATAL EXCEPTION: main',
+  }))
+  await act(async () => f.opens[0].resolve('log'))
+  await append()
+  for (const action of ['deviceLogExceptions', 'clear', 'restart']) {
+    await click('deviceLogExceptions')
+    assert.deepEqual(read(), { state: 'ready', crash: 0, stack: 0, partial: 1 })
+    await click(action)
+    assert.deepEqual(read(), { state: 'released' })
+    if (action === 'clear') await append()
+  }
+  await act(async () => f.opens[1].resolve('next'))
+  assert.deepEqual(read(), { state: 'released' })
+})
+
 test('device logs: closes late opens and restart generations, hiding pauses and showing resumes without reopening', async (t) => {
   const f = await logFixture(t)
   await act(async () => button(f.host, 'restart').click())

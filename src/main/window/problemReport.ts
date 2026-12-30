@@ -14,6 +14,7 @@ import { logsCurrent, registerReportLogs } from './reportLogs'
 import { offerRunRewind, registerRunRewind } from './runRewind'
 import { t } from 'common/util'
 import { reportDocument } from '../lib/reportDocument'
+import { rememberQualityExport } from '../lib/qualityExports'
 
 export interface ReportSource {
   connected: () => boolean
@@ -86,10 +87,12 @@ export function registerProblemReports() {
     if (!current()) return 'expired'
     try {
       await writeFileAtomically(filePath, html, rewind?.signal)
-    } catch (error) {
+    } catch {
       if (rewind?.signal.aborted) return 'expired'
-      throw error
+      // Filesystem errors can include the chosen destination and staging paths.
+      throw Error('Problem report save failed')
     }
+    rememberQualityExport('mirror', filePath)
     return true
   })
 }

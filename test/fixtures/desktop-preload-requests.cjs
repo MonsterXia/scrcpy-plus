@@ -43,7 +43,7 @@ const args = {
   applyMirrorLayout: [{ layout: 'side-by-side', deviceKeys: [key] }], showMergedMirrors: [],
   setReportRecording: [false], setReportRewind: [false], reportLogs: [], replyReportLogs: ['request', 'unavailable'],
   replyRunRewind: ['request', { status: 'shown', delta: -26 }],
-  reportDetails: [], saveProblemReport: [{ text: 'Sample report' }],
+  reportDetails: [], saveProblemReport: [{ text: 'Sample report' }], getQualityExports: [],
   stopMirrorSession: [session], nativeMirrorInfo: [], nativeMirrorOpen: [], androidQuality: ['smooth'], androidRecording: ['start', true],
   resetMirrorPreference: [], harmonyQuality: [1, 0.5],
   sampleAndroidProcess: ['android:fixture', 'request'], androidDraws: ['request', 10, 3],

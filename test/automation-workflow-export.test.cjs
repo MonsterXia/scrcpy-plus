@@ -107,7 +107,10 @@ test('native save requires the current owner and HTML extension, writes atomical
   t.after(() => fs.rm(dir, { recursive: true, force: true }))
   const filePath = path.join(dir, 'report.html')
   let selection = { canceled: true, filePath }
+  const quality = load('src/main/lib/qualityExports.ts')
+  const exportsList = () => quality.getQualityExports({ signal: new AbortController().signal })
   const { saveWorkflowReport } = load('src/main/automation/saveWorkflowReport.ts', {
+    '../lib/qualityExports': quality,
     electron: {
       BrowserWindow: { fromWebContents: () => ({ isDestroyed: () => false }) },
       dialog: { showSaveDialog: async () => selection },
@@ -123,7 +126,13 @@ test('native save requires the current owner and HTML extension, writes atomical
   selection = { filePath }
   await assert.rejects(save(() => { throw Error('Changed owner') }))
   assert.deepEqual(await fs.readdir(dir), [])
+  assert.deepEqual(await exportsList(), [])
   assert.equal(await save(), true)
   assert.equal(await fs.readFile(filePath, 'utf8'), '中文 & English')
   assert.deepEqual(await fs.readdir(dir), ['report.html'])
+  const [{ at }] = await exportsList()
+  assert.ok(Number.isSafeInteger(at))
+  assert.deepEqual(await exportsList(), [{ source: 'workflow', at, available: true }])
+  await fs.rename(filePath, path.join(dir, 'moved.html'))
+  assert.deepEqual(await exportsList(), [{ source: 'workflow', at, available: false }])
 })

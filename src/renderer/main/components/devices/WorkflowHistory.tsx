@@ -91,7 +91,7 @@ const Trends = observer(function Trends({ history, current }: { history: Workflo
 
 export const WorkflowHistoryDialog = observer(function WorkflowHistoryDialog({
   script, close,
-}: { script: Workflow; close: () => void }) {
+}: { script?: Workflow; close: () => void }) {
   const [history, setHistory] = useState<WorkflowHistory>()
   const [current, setCurrent] = useState<string>()
   const [compare, setCompare] = useState(false)
@@ -113,7 +113,7 @@ export const WorkflowHistoryDialog = observer(function WorkflowHistoryDialog({
       setPending(false)
     }
   }
-  const read = () => request({ command: 'history', script: script.steps.length ? script : undefined })
+  const read = () => request({ command: 'history', script: script?.steps.length ? script : undefined })
   useEffect(() => { void read() }, [])
   const changeLimit = (limit: HistoryLimit) => {
     if (history && limit && limit < history.entries.length) setConfirm(limit)

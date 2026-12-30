@@ -5,7 +5,7 @@
 ## Baseline preconditions
 
 - 使用当前构建和独立空配置。每次启动都须通过同实例的只读 Doctor 检查。
-- `appearance` 和 `mcp` 使用空设备列表。`profiles` 和 `groups` 从空列表刷新出同名设备，`comparison` 和 `merged-video` 使用三台模拟投屏。`overview`、`mirrors` 和 `workflows` 提供 Pixel fixture、iPhone fixture、Locked fixture，前两台可用，第三台待授权。
+- `appearance` 和 `mcp` 使用空设备列表。`profiles` 和 `groups` 从空列表刷新出同名设备，`comparison` 和 `merged-video` 使用三台模拟投屏。`overview`、`mirrors`、`workflows` 和 `quality` 提供 Pixel fixture、iPhone fixture、Locked fixture，前两台可用，第三台待授权。`quality` 重启后清空模拟设备列表。
 - `startup` 每次从空列表开始，分批发现模拟 USB 设备，覆盖迟到、未授权、身份冲突和重复发现。
 - `home` 从空配置开始，刷新出模拟 Android 和 USB iPhone，使用模拟应用目录。重启后两台设备均离线。
 - `tools` 从空设备列表开始，模拟鸿蒙、Android 及已信任和未信任的 USB iPhone。仅主动进入一次设备概览，读取模拟资料。
@@ -30,6 +30,7 @@
 | [macOS 虚拟摄像头](virtual-camera.md) | 另行检查选源同意、权限撤销、断线、停止、启用与移除指引和会议软件提示。Windows 上模拟 Mac 页面标识 | `npm run verify:desktop -- virtual-camera-mac` |
 | [Windows 虚拟摄像头](virtual-camera.md) | 另行检查独立和合并布局下的选源同意、权限撤销、断线与停止 | `npm run verify:desktop -- virtual-camera` |
 | [多设备自动化](workflows.md) | 测试项目与多端投屏共享草稿、录制、脚本库、回放、检查点、只读示例、失败重跑和报告预览 | `npm run verify:desktop -- workflows` |
+| [质量分析](quality.md) | 侧栏质量分析、手动开启运行历史、失败步骤、返回测试项目和重启恢复 | `npm run verify:desktop -- quality` |
 
 ## Driving conventions
 
