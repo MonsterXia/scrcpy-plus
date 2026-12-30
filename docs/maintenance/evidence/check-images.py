@@ -13,6 +13,16 @@ MASTER = "script/lib/app-icon-design.mjs"
 ICON_CONFIG = "build/ScrcpyPlus.icon/icon.json"
 # Reviewed additions after BASE. Keep the historical inventory reproducible.
 ADDITIONS = {
+    "docs/scrcpy-plus/showcase/en-comparison.png": "75a163c30272c9453e61d93bd49941ca65820f02",
+    "docs/scrcpy-plus/showcase/en-failure.png": "705b3c7108d37d43bbfd54fdabf26a04c1ecf6e0",
+    "docs/scrcpy-plus/showcase/en-mirrors.png": "5ff13e7f05cac03d051fa757506448b6f710e282",
+    "docs/scrcpy-plus/showcase/en-reproduction.png": "8f9ac810d9c0ec59c47fe8a901abbcd652056ea0",
+    "docs/scrcpy-plus/showcase/en-running.png": "55fa279200102877599503104f21ececaa68d3b7",
+    "docs/scrcpy-plus/showcase/zh-comparison.png": "3ec501845b8e23060a8b9d020edfa19d7dfd848e",
+    "docs/scrcpy-plus/showcase/zh-failure.png": "dabb95f7c77c3061732c19d6341220a86e3a7db3",
+    "docs/scrcpy-plus/showcase/zh-mirrors.png": "30f14ae833e11dcb2b5c47b841369bea66c0d5c9",
+    "docs/scrcpy-plus/showcase/zh-reproduction.png": "4857e33dcf1b3af90384d53f1a8f5fb0d20c4d68",
+    "docs/scrcpy-plus/showcase/zh-running.png": "b2b4e9352f93db4c81143829c577adafec8e720f",
     "test/device-apps/harmony/app_icon.svg": "3810a4bb47139a3a10875790096898ee22a7d87e",
     "vendor/ios-wda/scrcpy-plus-1024.png": "b1409900ea594469f70a89af633086fa2ee05d89",
 }

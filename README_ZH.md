@@ -44,6 +44,37 @@ Scrcpy Plus 支持在应用内使用 Apple ID 签名安装 WDA，并在应用运
 
 自动化功能提供共享本地服务、独立 Node CLI 与 [MCP stdio](docs/scrcpy-plus/automation/mcp.md)，支持会话、截图、输入、投屏窗口布局、Android 与 Harmony 工作区工具，以及 USB iOS 概览。参见[使用指南](docs/scrcpy-plus/automation/README.md)与 [Agent skill](.agents/skills/scrcpy-plus-automation/SKILL.md)。Windows 安装和升级在托管运行器上验收，真机测试只在 macOS 上执行。
 
+## 三端测试演示
+
+同一条步道，为什么只有两台设备显示「已离线保存」？在合并投屏中，最右侧的 iOS 样机仍在等待网络。这个差异是示例特意设置的。
+
+<a href="docs/scrcpy-plus/showcase/zh-mirrors.png"><img src="docs/scrcpy-plus/showcase/zh-mirrors.png" width="680" alt="Android、HarmonyOS 和 iOS 并排显示云杉湖步道。前两栏底部为绿色的“已离线保存”，第三栏为黄色的“等待网络”。"></a>
+
+Windows x64 · 主干 [`088e8d8b`](https://github.com/MonsterXia/scrcpy-plus/tree/088e8d8bbe242bc625903722cf22447c38b6e636) · 版本号 1.0.5 · 模拟设备。画面展示开发中的功能，下载版能力见[正式版说明](docs/releases/1.0.5.md)。点击截图查看原图。
+
+<details>
+<summary>从三端运行到导出复现脚本，查看四张截图</summary>
+
+**三台设备同时执行。** 先确认步道名称，等 2.5 秒并采集检查点，再检查离线状态。
+
+<a href="docs/scrcpy-plus/showcase/zh-running.png"><img src="docs/scrcpy-plus/showcase/zh-running.png" width="810" alt="自动化测试选中三台样机，三条进度条都显示已完成第一步。"></a>
+
+**找到失败的步骤。** 展开 iOS 结果，核对第 3 步期望的文字。
+
+<a href="docs/scrcpy-plus/showcase/zh-failure.png"><img src="docs/scrcpy-plus/showcase/zh-failure.png" width="810" alt="测试结果中 Android 与 HarmonyOS 通过，iOS 的第 3 步没有找到“已离线保存”。"></a>
+
+**对比同一步的画面。** 打开第 2 步的检查点，看三个按钮显示了什么。
+
+<a href="docs/scrcpy-plus/showcase/zh-comparison.png"><img src="docs/scrcpy-plus/showcase/zh-comparison.png" width="810" alt="对比画面按平台展示第二步结束时的三张截图，iOS 按钮仍为黄色。"></a>
+
+**生成复现脚本。** 从失败行进入「记录问题」，在导出预览中核对文字、勾选三步并导出 JSON。
+
+<a href="docs/scrcpy-plus/showcase/zh-reproduction.png"><img src="docs/scrcpy-plus/showcase/zh-reproduction.png" width="810" alt="导出预览中勾选了三个步骤，JSON 预览下方显示脚本已导出。"></a>
+
+</details>
+
+[重拍步骤与素材来源](docs/scrcpy-plus/showcase/README.md#重拍步骤)
+
 ## 开发预发布
 
 Windows x64 和 Apple Silicon Mac 的预发布安装包可在 [GitHub Releases](https://github.com/MonsterXia/scrcpy-plus/releases) 下载。下表列出近期版本的主要变更。
