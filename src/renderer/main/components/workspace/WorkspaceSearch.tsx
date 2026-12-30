@@ -6,6 +6,7 @@ import { Dialog, DialogFooter } from 'share/renderer/dialog/Dialog'
 import store from '../../store'
 import { connectionKey, retainApps, type AppDestination } from '../application/appSearch'
 import { loadProfiles } from '../devices/deviceProfiles'
+import { rememberDevice } from '../home/recents'
 import { searchResults, verifyResult, type SearchResult } from './searchResults'
 import { modalOpen } from './shortcutKeys'
 import Style from './WorkspaceSearch.module.scss'
@@ -99,6 +100,7 @@ const SearchDialog = observer(function SearchDialog({ onJump, close }: Props & {
       return
     }
     destination.current = result
+    if (result.device) rememberDevice(result.device, store.targets)
     onJump(result.app)
     store.selectPanel(result.page)
     close()

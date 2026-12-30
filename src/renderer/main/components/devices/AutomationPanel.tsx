@@ -6,6 +6,7 @@ import type { ITarget, MirrorSession } from 'common/types'
 import { mirrorStartAction } from 'common/mirrorSession'
 import type {
   FailureImage,
+  HomeProject,
   RecordingStatus,
   RunStatus,
   WorkflowResponse,
@@ -54,6 +55,7 @@ import { receiveDuringRun, workflowLogFor, type WorkflowLog } from '../deviceLog
 
 interface Props {
   active: boolean
+  projectJump?: HomeProject
   targets: ITarget[]
   initial: string[]
   sessions: MirrorSession[]
@@ -70,7 +72,7 @@ const errorMessages = {
   uncertain: () => t('flowUncertain'),
 }
 
-export default observer(function AutomationPanel({ active, targets, initial, sessions, setBusy }: Props) {
+export default observer(function AutomationPanel({ active, targets, initial, sessions, setBusy, projectJump }: Props) {
   const ready = targets.filter(
     (d) =>
       d.state === 'ready' && d.transport !== 'receiver' && (d.platform !== 'ios' || d.transport === 'usb'),
@@ -166,6 +168,22 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const bindings = useWorkflowBindings(targets, devices, names)
   const busy = !!(running || recording || pending || group.loading)
   const editing = panel === 'json' || panel === 'project'
+  const [libraryJump, setLibraryJump] = useState<HomeProject>()
+  const [jumpBlocked, setJumpBlocked] = useState(false)
+  useEffect(() => {
+    setJumpBlocked(false)
+    if (panel !== 'library') setLibraryJump(undefined)
+  }, [panel, active])
+  // Consume each Home click once. Never queue a change for when editing or a run ends.
+  useEffect(() => {
+    if (!projectJump || !active) return
+    if (running || pending || recording || (panel && panel !== 'library')) {
+      setJumpBlocked(true)
+      return
+    }
+    setLibraryJump(projectJump)
+    setPanel('library')
+  }, [projectJump])
   const labels = deviceLabels(targets)
   const name = (key: string) => {
     const item = labels.get(key)
@@ -567,6 +585,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             groupView.choose(item)
           }} />
       </section>
+      {jumpBlocked && <p role="status">{t('homeProjectSelect')}</p>}
       {!!notice && <p role="status">{notice}</p>}
       {!editing && script.reproduction && (
         <ReproductionNotice origin={script.reproduction} count={steps.length}
@@ -664,7 +683,8 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
         {panel === 'example' && (
           <WorkflowExample steps={steps} load={load} close={() => setPanel(undefined)} />
         )}
-        {panel === 'library' && <WorkflowLibrary active={active} script={script} groupId={group.groupId} change={load} />}
+        {panel === 'library' && <WorkflowLibrary active={active} script={script} groupId={group.groupId} change={load}
+          projectJump={libraryJump} busy={busy} />}
         {panel === 'drafts' && active && (
           <WorkflowDrafts
             close={(saved) => {

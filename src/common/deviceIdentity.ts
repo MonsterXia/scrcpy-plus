@@ -28,3 +28,24 @@ export function deviceId(device: ITarget, targets: ITarget[]) {
 export function appFavoritesKey(platform: ITarget['platform'], key: string, user?: string) {
   return 'appFavorites/' + JSON.stringify([platform, key, user ?? null])
 }
+
+export interface HomeFavorite {
+  owner: string
+  id: string
+  user?: string
+}
+
+// Project only local references, including pre-Home favorites for other Android users.
+export function favoriteReferences(value: unknown, key: string): HomeFavorite[] {
+  if (!Array.isArray(value) || !key.startsWith('appFavorites/')) return []
+  try {
+    const [platform, device, user] = JSON.parse(key.slice('appFavorites/'.length))
+    if (!['android', 'ios', 'harmony'].includes(platform) || typeof device !== 'string' ||
+        !/^[\w.:-]{1,256}$/.test(device) || key !== appFavoritesKey(platform, device, user) ||
+        (platform === 'android' ? typeof user !== 'string' || !/^\d+$/.test(user) : user !== null)) return []
+    const ids = value.filter((id): id is string => typeof id === 'string' && !!id.trim() && id.length <= 256)
+    return [...new Set(ids)].map(id => ({ owner: platform + '/' + device, id, user: user ?? undefined }))
+  } catch {
+    return []
+  }
+}

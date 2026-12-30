@@ -72,8 +72,9 @@ export default class JsonFileStore {
     return Object.hasOwn(data, key) ? copy(data[key]) : undefined
   }
 
-  each(visit: (value: unknown, key: string) => void) {
-    for (const [key, value] of Object.entries(this.#snapshot('read'))) visit(copy(value), key)
+  each(visit: (value: unknown, key: string) => void, prefix = '') {
+    const data = this.#snapshot('read')
+    for (const key of Object.keys(data)) if (key.startsWith(prefix)) visit(copy(data[key]), key)
   }
 
   on(event: 'change', listener: ChangeListener) {

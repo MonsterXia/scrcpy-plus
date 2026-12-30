@@ -7,6 +7,7 @@ import type { ITarget } from 'common/types'
 import { t } from 'common/util'
 import { copyPanelText } from '../../lib/util'
 import store from '../../store'
+import { rememberDevice } from '../home/recents'
 import { PanelLoading } from '../common/loading'
 import PortMappingModal from './PortMappingModal'
 import RemoteControllerModal from './RemoteControllerModal'
@@ -272,7 +273,10 @@ export default observer(function Overview({
           disabled={!ready}
           title={t(target ? 'screencast' : 'targetNotConnected')}
           onClick={() => {
-            if (ready && target) void runTool(() => main.showScreencast(target.key))
+            if (ready && target) void runTool(async () => {
+              await main.showScreencast(target.key)
+              rememberDevice(target, store.targets)
+            })
           }}
         >
           <StartMirrorIcon />

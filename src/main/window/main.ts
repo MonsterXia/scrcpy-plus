@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { app, screen, session, type BrowserWindow } from 'electron'
 import type { MirrorLayoutRequest } from 'common/types'
+import { favoriteReferences, type HomeFavorite } from 'common/deviceIdentity'
 import log from 'share/common/log'
 import { handleEvent } from 'share/main/lib/util'
 import { create, loadPage, sendAll } from 'share/main/lib/window'
@@ -69,6 +70,11 @@ function registerWorkspace() {
   const main = getMainStore()
   const settings = getSettingsStore()
   handleEvent('getMainStore', key => main.get(key))
+  handleEvent('getHomeFavorites', () => {
+    const items: HomeFavorite[] = []
+    main.each((value, key) => items.push(...favoriteReferences(value, key)), 'appFavorites/')
+    return items
+  })
   handleEvent('setMainStore', (key, value) => main.set(key, value))
   handleEvent('getSettingsStore', key => settings.get(key))
   handleEvent('setSettingsStore', (key, value) => { settings.set(key, value) })
