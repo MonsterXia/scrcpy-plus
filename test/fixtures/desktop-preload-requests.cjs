@@ -26,6 +26,7 @@ const args = {
   ],
   getTargets: [], getOverview: [key],
   diagnoseDevices: ['android'], openIosMirror: ['ios:01234567', 9, 'screenshots'],
+  connectWirelessAndroid: ['192.0.2.1', '37547'],
   openTemporaryAndroidMirror: ['android:wireless:192.0.2.1:5555', 7],
   getHarmonyWebviewBundle: [key], inspectHarmonyWebview: [key, 123, 'page', 1],
   getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], getMergedArrangement: [], focusMirror: [key],

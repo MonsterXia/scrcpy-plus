@@ -11,6 +11,7 @@ import Style from './Devices.module.scss'
 import { DeviceGuidance, DeviceHint } from './DeviceGuidance'
 import DeviceIcon from './DeviceIcon'
 import Diagnostics from './Diagnostics'
+import WirelessAndroid from './WirelessAndroid'
 import DeviceGroups from './DeviceGroups'
 import MirrorStartup from './MirrorStartup'
 import DeviceLab from './DeviceLab'
@@ -293,6 +294,7 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
         <h2 id="available-devices-heading">{t('plusAvailableDevices')}<span className={Style.count}>{readyCount}</span></h2>
         <div className={Style.rowActions}>
           <span data-device-counts className={Style.count}>{t('plusDeviceCounts', { found: allDevices.length, running: running.size })}</span>
+          {activePanel && <WirelessAndroid disabled={!!busy || workflowBusy} />}
           {activePanel && <DeviceGroups sessions={sessions} selection={selection} busy={!!busy} run={run} />}
           {activePanel && <MirrorStartup disabled={!!busy || workflowBusy} />}
           {activePanel && <DeviceLab disabled={!!busy || workflowBusy} />}
@@ -324,7 +326,8 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
           const attachment = temporaryAndroidAttachment(device)
           const status = device.ambiguousIdentity ? t('plusWirelessConflict')
             : !attachment && ready(device) ? t('plusDeviceUnavailable') : deviceStatus(device)
-          return <div key={`${key}:${attachment}`} className={Style.deviceRow} data-device-row={key}>
+          return <div key={`${key}:${attachment}`} className={Style.deviceRow} data-device-row={key}
+            data-wireless-attachment={emulator ? undefined : attachment} tabIndex={emulator ? undefined : -1}>
             <DeviceIcon device={attachment ? device : undefined} />
             <div className={Style.identity}><strong>{originalName(device)}</strong>
               <small>{platformName(device.platform)} · {t(emulator ? 'plusEmulator' : 'plusWireless')} · {connectionId}</small>
@@ -364,7 +367,9 @@ export default observer(function Devices({ primary, projectJump, shortcut }: {
         </div>
       </div>
       {!sessionRows.length && <p className={Style.empty}>{t('plusNoSessions')}</p>}
-      {sessionRows.sort((a, b) => favorite(b.deviceKey) - favorite(a.deviceKey)).map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}>
+      {sessionRows.sort((a, b) => favorite(b.deviceKey) - favorite(a.deviceKey)).map(session => <div className={Style.sessionRow} key={session.id} data-session-row={session.deviceKey}
+        data-wireless-attachment={session.temporaryAndroid?.transport === 'network' ? session.temporaryAndroid.attachment : undefined}
+        tabIndex={session.temporaryAndroid?.transport === 'network' ? -1 : undefined}>
         <DeviceIcon device={session.state === 'running' ? (session.temporaryAndroid ? temporaryAndroidByKey : connected).get(session.deviceKey) : undefined} />
         <div className={Style.identity}><strong>{androidUsbWait(session) ? session.name : labels.get(session.deviceKey)?.detail || session.name}</strong>
           <small>{sessionSource(session)}</small>

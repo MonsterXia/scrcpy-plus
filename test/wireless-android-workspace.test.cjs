@@ -40,14 +40,146 @@ async function render(t, targets, devices, sessions = []) {
     '../../store': store, 'common/util': language,
   }, { main }).default
   const host = document.createElement('div')
+  document.body.append(host)
   const root = createRoot(host)
-  t.after(async () => { await act(async () => root.unmount()) })
+  t.after(async () => { await act(async () => root.unmount()); host.remove() })
   await act(async () => root.render(React.createElement(Devices)))
   const query = selector => host.querySelector(selector)
   const row = (device, kind = 'device') => query(`[data-${kind}-row="${device.key}"]`)
   const click = el => act(async () => { el.click() })
   return { store, calls, main, language, query, row, click }
 }
+
+async function openConnection({ query, click }) {
+  await click(query('[data-action=wireless-android]'))
+  const address = query('input[name=address]'), port = query('input[name=port]')
+  const submit = query('[data-action=wireless-connect]')
+  assert.equal(document.activeElement, address)
+  assert.equal(address.value + port.value, '')
+  assert.equal(submit.disabled, true)
+  const fill = (input, value) => act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value)
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  })
+  const enter = async (ip = '192.0.2.1', number = '5555') => {
+    await fill(address, ip)
+    await fill(port, number)
+  }
+  return { address, port, enter, submit, cancel: query('[data-action=wireless-cancel]') }
+}
+
+test('wireless connect validates before IPC, translates errors in place and retries only on confirmation', async t => {
+  const ui = await render(t, [], [])
+  const { calls, language, main, click, query } = ui
+  let status
+  main.connectWirelessAndroid = async (...args) => { calls.push(args); return { status } }
+  const { enter, submit, address, port } = await openConnection(ui)
+  for (const [ip, number] of [['localhost', '5555'], ['192.0.2.1:5555', '5555'], ['192.0.2.1', '65536']]) {
+    await enter(ip, number)
+    assert.equal(submit.disabled, true)
+    assert.equal(query('[role=alert]').textContent, language.t('wirelessAndroidInvalid'))
+    await click(submit)
+  }
+  await enter(' [2001:db8::01] ', ' 5555 ')
+  assert.ok(query('[data-wireless-endpoint]').textContent.includes('[2001:db8::1]:5555'))
+  assert.deepEqual(calls, [])
+  for (const code of ['invalid', 'unpaired', 'unavailable', 'failed', 'ambiguous', 'pending']) {
+    status = code
+    await click(submit)
+    for (const locale of ['zh-CN', 'en-US']) {
+      await act(async () => language.i18n.locale(locale))
+      assert.equal(query('[role=alert]').textContent, language.t('wirelessAndroid' + code[0].toUpperCase() + code.slice(1)))
+      assert.equal(address.value, ' [2001:db8::01] ')
+      assert.equal(port.value, ' 5555 ')
+      assert.equal(submit.disabled, false)
+    }
+  }
+  assert.deepEqual(calls, Array(6).fill(['[2001:db8::01]', '5555']))
+  main.connectWirelessAndroid = async () => { throw Error('private ADB details') }
+  await click(submit)
+  assert.equal(query('[role=alert]').textContent, language.t('wirelessAndroidFailed'))
+})
+
+test('confirmation refreshes and focuses only the returned wireless row or its session, leaving USB selected', async t => {
+  const a = wireless(5555, 3), other = wireless(5556, 4)
+  const ui = await render(t, [usb], [other])
+  const { store, calls, main, row, click, query } = ui
+  main.connectWirelessAndroid = async (...args) => {
+    calls.push(['connect', ...args])
+    return { status: 'connected', key: a.key, attachment: 3 }
+  }
+  store.refreshTargets = async () => {
+    calls.push(['refresh'])
+    runInAction(() => store.temporaryAndroid.replace([other, a]))
+    return true
+  }
+  await click(row(usb).querySelector('input'))
+  for (const kind of ['device', 'session']) {
+    const { enter, submit } = await openConnection(ui)
+    await enter()
+    await click(submit)
+    assert.deepEqual(calls.splice(0), [['connect', '192.0.2.1', '5555'], ['refresh']])
+    assert.equal(query('[data-wireless-android]'), null)
+    assert.ok(row(a, kind))
+    assert.equal(document.activeElement, row(a, kind))
+    assert.ok(row(usb).querySelector('input').checked)
+    if (kind === 'device') {
+      await click(row(a).querySelector('[data-action=start-device]'))
+      assert.deepEqual(calls.splice(0), [['wireless', a.key, 3]])
+    }
+  }
+})
+
+test('a superseded refresh, conflicting key, changed attachment or stale session never redirects focus', async t => {
+  const a = wireless(5555, 3), other = wireless(5555, 4)
+  const ui = await render(t, [usb], [a], [session(other)])
+  const { store, calls, main, row, click, query, language } = ui
+  main.connectWirelessAndroid = async () => ({ status: 'connected', key: a.key, attachment: 3 })
+  const { enter, submit } = await openConnection(ui)
+  await enter()
+  for (const [devices, ok, ambiguous] of [[[a], undefined], [[a], false], [[a, other], true, true],
+    [[{ ...a, ambiguousIdentity: true }], true, true], [[{ ...a, state: 'offline' }], true],
+    [[{ ...a, transport: 'emulator' }], true], [[], true], [[other], true], [[a], true]]) {
+    store.refreshTargets = async () => {
+      runInAction(() => store.temporaryAndroid.replace(devices))
+      return ok
+    }
+    await click(submit)
+    assert.equal(query('[role=alert]').textContent, language.t(ambiguous ? 'wirelessAndroidAmbiguous' : 'wirelessAndroidPending'))
+    assert.notEqual(document.activeElement, row(a, 'session'))
+    assert.equal(submit.disabled, false)
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('dismissal and changing panels discard input and ignore late wireless replies', async t => {
+  const a = wireless(5555, 3)
+  const ui = await render(t, [], [a])
+  const { store, calls, main, click, query } = ui
+  const reply = { status: 'connected', key: a.key, attachment: 3 }
+  const request = Promise.withResolvers(), refresh = Promise.withResolvers()
+  main.connectWirelessAndroid = async () => { calls.push('connect'); return request.promise }
+  store.refreshTargets = async () => { calls.push('refresh'); return refresh.promise }
+  const first = await openConnection(ui)
+  await first.enter()
+  await click(first.submit)
+  assert.ok(first.submit.disabled && first.address.readOnly && first.port.readOnly)
+  await click(first.submit)
+  await click(first.cancel)
+  assert.equal(document.activeElement, query('[data-action=wireless-android]'))
+  const second = await openConnection(ui)
+  await act(async () => request.resolve(reply))
+  assert.deepEqual(calls, ['connect'])
+  assert.equal(document.activeElement, second.address)
+  await second.enter()
+  await click(second.submit)
+  await act(async () => runInAction(() => { store.panel = 'overview' }))
+  await act(async () => refresh.resolve(true))
+  await act(async () => runInAction(() => { store.panel = 'devices' }))
+  assert.deepEqual(calls, ['connect', 'connect', 'refresh'])
+  assert.equal(query('[data-wireless-android]'), null)
+  await openConnection(ui)
+})
 
 test('same-name emulators show the instance and open only the selected attachment', async t => {
   const avds = [5554, 5556].map((port, i) => ({ ...usb, key: 'android:emulator:emulator-' + port,
