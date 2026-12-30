@@ -306,14 +306,17 @@ function sync(initial = false, keepBounds = false, preset?: PreparedPreset) {
 
 // Reloading a saved combination can reuse the host, the same device keys and
 // even the same views. It never inherits a previously confirmed input.
-export function pinMergedTile(key: string, purpose: 'input' | 'video' = 'input') {
+export function pinMergedTile(key: string, purpose: 'input' | 'video' | 'selection' = 'input') {
   const parent = getMergedMirrorWindow(key)
   const tile = [...tiles.values()].find(t => t.source.deviceKey === key)
   if (!parent || !tile) return
   const original = arrangement
+  const paneRevision = revision
   // Recording reads the original document. An input preview additionally
   // belongs to the physical window in which the user confirmed it.
   return () => (purpose === 'video' || ((host?.presentation ?? host) === parent && !parent.isDestroyed())) &&
+    (purpose !== 'selection' || (revision === paneRevision && (!spotlight || spotlight === tile) &&
+      (!fullscreenTile || fullscreenTile === tile))) &&
     original === arrangement &&
     tiles.get(tile.id) === tile && !tile.contents.isDestroyed() &&
     sources().some(s => s.window === tile.source.window && s.deviceKey === key)

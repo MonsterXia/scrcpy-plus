@@ -27,9 +27,9 @@
 | [启动时自动投屏](mirrors.md) | 可信单机和组合、等待全员、部分失败、保留手动会话、停用和删除 | `npm run verify:desktop -- startup` |
 | [三端页面对比](mirrors.md) | 两到三台投屏对比、叠加、拼图、单栏重试与同步点击 | `npm run verify:desktop -- comparison` |
 | [合并分栏录制](mirrors.md) | 合并布局下选择两至三栏，取消或保存无声视频并解码核对 | `npm run verify:desktop -- merged-video` |
+| [macOS 虚拟摄像头](virtual-camera.md) | 另行检查选源同意、权限撤销、断线、停止、启用与移除指引和会议软件提示。Windows 上模拟 Mac 页面标识 | `npm run verify:desktop -- virtual-camera-mac` |
 | [Windows 虚拟摄像头](virtual-camera.md) | 另行检查独立和合并布局下的选源同意、权限撤销、断线与停止 | `npm run verify:desktop -- virtual-camera` |
-| [macOS 虚拟摄像头](virtual-camera.md) | 另行检查上述场景、扩展启用与移除指引和会议软件提示。Windows 上模拟 Mac 页面标识 | `npm run verify:desktop -- virtual-camera-mac` |
-| [多设备自动化](workflows.md) | 多端投屏中的录制、脚本库、回放、检查点、只读示例、失败重跑和报告预览 | `npm run verify:desktop -- workflows` |
+| [多设备自动化](workflows.md) | 测试项目与多端投屏共享草稿、录制、脚本库、回放、检查点、只读示例、失败重跑和报告预览 | `npm run verify:desktop -- workflows` |
 
 ## Driving conventions
 

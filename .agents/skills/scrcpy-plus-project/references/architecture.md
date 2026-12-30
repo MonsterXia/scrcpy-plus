@@ -255,9 +255,12 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 - [中英文对照](../../../../docs/scrcpy-plus/integration.md#中英文对照) 由设备与连接代次限定的 `useInspection` 在内存保留首张画面。`lib/layoutLocalization.ts` 只按唯一标识建议对应，`Localization.tsx` 在用户确认页面后展示两侧原始提示、手动对应和复核状态。每次刷新重建第二张结果。
 - [文字对比度](../../../../docs/scrcpy-plus/integration.md#文字对比度) 的 `Contrast.tsx` 仅读取当前内存截图的原始像素，`lib/layoutContrast.ts` 在 5 × 5 邻域核对纯色与透明度，分开显示取样、人工校正和复核标记。无额外设备读取或持久化。
 - [设备工具](../../../../docs/scrcpy-plus/device-tools.md)的一级入口为 `tools`，在 `workspace/DeviceTools.tsx` 使用 `DeviceSwitcher` 更改 `overviewTarget`。侧栏子入口与工具卡沿用 `workspace.ts` 的原页面，终端和日志仍由 `App.tsx` 的 `DeviceArea` 承载。USB iPhone 的文件卡跳到原 `shell` 页面，终端不可用。
+- [测试项目](../../../../docs/scrcpy-plus/automation/workflows.md#从测试项目进入)保留 `projects` 和原 `devices` 两个偏好值。`App.tsx` 在同一位置切换 Panel 的 ID，`Devices` 持有唯一编辑器与会话轮询。入口间保持 `AutomationPanel.active`，不重新导入设备、订阅或自动结束录制。离开该编辑器时沿用既有清理逻辑。
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。
 
 ## 投屏与输入链路
+
+USB Android 的反向复制入口在 `native-mirror/CopySelection.tsx`。`preload/main.ts` 只在可信的按钮点击分发期间转发一次读取，随时允许取消。主进程 `window/nativeMirror.ts` 的 `nativeMirrorSelection` 只接受本投屏页面的请求。`window/selectionCopy.ts` 在读取前和写入前检查焦点、分栏版本、会话、用户操作期限，写入电脑剪贴板后只返回状态。`devices/android.ts` 关闭 scrcpy 的剪贴板自动同步，复核 USB 连接、画面和 Android 用户。`devices/androidSelection.ts` 通过原连接临时运行随包的 `WorkspaceSelection.java`，仅读取前台允许复制的输入选区。清理时若连接身份无法复核，不会向另一台设备发送清理命令，原设备可能残留临时程序文件。没有自动化、CLI 或 MCP 读取入口。见[支持范围和验证方法](../../../../docs/scrcpy-plus/native-input.md)。
 
 鸿蒙 USB 断连由 `devices/index.ts` 的 HDC 事件和设备发现结果交给 `window/screencast.ts` 的 `reconcileConnection`。只为仍由用户持有的窗口保留最多 60 秒等待期。旧页面、输入队列和自动化租约立即失效。设备键、型号、品牌和连接类型须匹配，对等待中的窗口，已接受的 HDC 跟踪轮询（含清单未变）通过 `trackerSnapshot` 触发设备参数复核。与常规发现共享正在进行的读取，每次实际读取只确认一次，无需等待 Android 或 iOS。全平台发现只返回本次读取的快照，不能用后续跟踪结果替换。等候期间断开或发生键冲突的目标从本次清单移除，自动化操作须重新发现后才能使用新连接。连续两次独立读取确认同一新连接代次就绪后立即重载原窗口。再次掉线、目标冲突或发现失败均中断连续确认。该规则仅适用于桌面自动恢复，真机脚本主动重投仍单独核实连接稳定和测试页。新页面导航提交后重新注册自动化会话。等待时关闭窗口、切换 HDC 服务或失去 GUI 所有权均不自动续播。
 

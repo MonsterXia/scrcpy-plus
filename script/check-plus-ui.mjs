@@ -136,7 +136,8 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('[data-device-row]').length === 5 && document.querySelectorAll('[data-session-row]').length === 2)
     const feature = page.locator('[data-navigation="devices"]')
     assert.equal(await feature.locator('svg').count(), 1)
-    assert.equal(await page.locator('nav [data-navigation]').count(), 11)
+    assert.equal(await page.locator('nav [data-navigation]').count(), 12)
+    assert.equal(await page.locator('nav [data-navigation="projects"]').count(), 1)
     assert.equal(await page.locator('nav [data-navigation="tools"]').count(), 1)
     assert.equal(await page.locator('nav [data-navigation="home"]').count(), 1)
     const sidebarCases = []

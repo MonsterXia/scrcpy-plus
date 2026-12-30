@@ -178,6 +178,7 @@ export default observer(function Toolbar() {
           {t(store.scaleStatus === 'failed' ? 'settingsSaveFailed' : 'mirrorPreferenceTemporary')}
         </span>}
         {store.captureFailed && <span role="status" className={Style.modeHint}>{t('mirrorPreferenceRetry')}</span>}
+        <span className={Style.modeHint}>{t('mirrorSelectionHarmony')}</span>
       </>}>
         {deviceButtons.map(group => (
           <Fragment key={group[0].icon}>

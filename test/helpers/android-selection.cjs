@@ -30,6 +30,7 @@ module.exports = function androidSelection() {
     },
   }
   const android = load('src/main/lib/devices/android.ts', {
+    './androidSelection': {},
     './androidShell': {
       ...load('src/main/lib/devices/androidShell.ts'),
       async readAndroidShellOutput(adb, command) {
