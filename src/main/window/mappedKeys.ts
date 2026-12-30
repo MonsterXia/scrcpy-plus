@@ -198,7 +198,10 @@ class Mapping {
     sender.off('did-start-navigation', this.blur)
     sender.off('render-process-gone', this.blur)
     if (!this.contact) mappings.delete(sender)
-    if (this.app && !sender.isDestroyed()) sender.send('mappedKeysStopped', this.id, reason)
+    if (this.app && !sender.isDestroyed()) {
+      // A retiring frame may no longer accept IPC. Cleanup still owns up.
+      try { sender.send('mappedKeysStopped', this.id, reason) } catch { /* document already gone */ }
+    }
   }
 
   async stop(reason: MappingFailure): Promise<KeyMappingReply> {
@@ -214,6 +217,22 @@ export function isMappedTouch(contents: Electron.WebContents) {
 
 export function stopMappedKeys(contents: Electron.WebContents) {
   return mappings.get(contents)?.stop('changed')
+}
+
+// Stop new presses synchronously. The caller can then mark its session as
+// closing, but must leave the original GUI queue and transport in place long
+// enough to dispatch up. A lost transport must not prevent app shutdown.
+export function drainMappedKeys(contents: Electron.WebContents) {
+  const release = stopMappedKeys(contents)
+  if (!release) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<void>(resolve => {
+    timer = setTimeout(() => {
+      console.warn('Mapped touch cleanup timed out')
+      resolve()
+    }, 2000)
+  })
+  return Promise.race([release, limit]).finally(() => clearTimeout(timer))
 }
 
 export async function handleMappedKeys(event: Electron.IpcMainInvokeEvent, value: unknown,

@@ -180,13 +180,107 @@ test('two identically named Android panes cannot share presses or send mouse eve
   assert.equal(f.backends[0].inputs.shift().action, 'up')
   f.backends[0].busyForQuality = false
   assert.equal((await request(a, down)).status, 'pressed')
-  await assert.rejects(f.invoke('nativeMirrorInput', a, { type: 'touch', action: 'down', x: .5, y: .4, display }), /mapped touch/)
-  await assert.rejects(f.invoke('nativeMirrorInput', a, { type: 'touch', action: 'up', x: .5, y: .4, display }), /mapped touch/)
+  await f.invoke('nativeMirrorInput', a, { type: 'touch', action: 'down', x: .5, y: .4, display })
+  await f.invoke('nativeMirrorInput', a, { type: 'touch', action: 'up', x: .5, y: .4, display })
+  assert.equal(a.frames.filter(frame => frame[0] === 'mappedKeysBusy').length, 2)
   a.mirrorView.webContents.emit('blur')
   await request(a, { ...down, action: 'up' })
   assert.deepEqual(f.backends[0].inputs.map(m => [m.action, m.x, m.y]), [['down', .2, .5], ['up', .2, .5]])
   assert.deepEqual(f.backends[1].inputs, [])
   assert.equal((await request(a, down)).status, 'stopped')
+})
+
+test('a competing key does not quarantine iOS input during hold or buffered WDA release', async t => {
+  const { NativeInputFlow } = load('src/renderer/native-mirror/NativeInputFlow.ts')
+  const f = fixture()
+  t.after(() => f.nativeMirrors.dispose())
+  await f.nativeMirrors.start({ key: 'ios:12345678', connectionId: '12345678', connectionGeneration: 1,
+    name: 'Phone', platform: 'ios', transport: 'usb', state: 'ready' })
+  const win = f.windows[0]
+  win.isFocused = win.isVisible = win.mirrorView.webContents.isFocused = () => true
+  win.isMinimized = () => false
+  await f.invoke('nativeMirrorOpen', win)
+  const backend = f.backends[0], pending = Promise.withResolvers(), started = Promise.withResolvers()
+  backend.mappedForeground = async () => mainApp
+  backend.frame({ format: 'png', data: Uint8Array.of(137), timestamp: 1, rotation: 0 })
+  await f.invoke('nativeMirrorAck', win, 1, 'png')
+  const delivered = [], errors = []
+  backend.input = async (input, _display, accept, _current, mapped) => {
+    if (mapped && input.action === 'up') { started.resolve(); await pending.promise }
+    delivered.push(input.action ?? input.text ?? input.keyCode)
+    accept?.()
+  }
+  const ordinary = new NativeInputFlow(input => f.invoke('nativeMirrorInput', win, input), error => errors.push(error))
+  const request = value => f.invoke('nativeMirrorMappedKeys', win, value)
+  const { id } = await request(enable)
+  assert.ok(id)
+  const key = action => request({ action, id, code: 'KeyA' })
+  assert.equal((await key('down')).status, 'pressed')
+  const tick = () => new Promise(setImmediate)
+  assert.equal(ordinary.send({ type: 'key', keyCode: 66, display }), true)
+  await tick()
+  const up = key('up')
+  await started.promise
+  assert.equal(ordinary.send({ type: 'text', text: 'b', display }), true)
+  await tick()
+  assert.deepEqual(delivered, ['down'])
+  assert.equal(win.frames.filter(([name]) => name === 'mappedKeysBusy').length, 2)
+  pending.resolve()
+  assert.equal((await up).status, 'released')
+  await key('stop')
+  assert.equal(ordinary.send({ type: 'text', text: 'z', display }), true)
+  await tick()
+  for (const action of ['down', 'up']) assert.equal(ordinary.send({ type: 'touch', action, x: .4, y: .6, display }), true)
+  await tick()
+  assert.deepEqual(errors, [])
+  assert.deepEqual(delivered, ['down', 'up', 'z', 'down', 'up'])
+})
+
+for (const kind of ['stop', 'close', 'queue', 'retained']) test('Android releases before closing a mapped mirror via ' + kind, async t => {
+  const f = fixture({ androidMappingApp: async () => mainApp })
+  t.after(() => f.nativeMirrors.dispose())
+  const events = []
+  let retired = false
+  if (kind === 'queue' || kind === 'retained') f.nativeMirrors.setAutomationHooks(() => ({
+    hasGui: () => true, inUse: () => true, closeRequested: () => kind === 'retained', closed: () => true,
+    input: (phase, run) => {
+      if (retired) throw Error('Already discarded')
+      return run()
+    },
+    state(value) { if (value === 'stopping') { retired = true; events.push('discard') } },
+  }))
+  await f.nativeMirrors.start({ key: 'android:original', connectionId: 'original', name: 'Phone', state: 'ready',
+    platform: 'android', transport: 'usb' })
+  const win = f.windows[0]
+  win.isFocused = win.isVisible = win.mirrorView.webContents.isFocused = () => true
+  win.isMinimized = () => false
+  await f.invoke('nativeMirrorOpen', win)
+  const backend = f.backends[0], lifted = Promise.withResolvers(), ack = Promise.withResolvers()
+  backend.mappedAdb = async () => ({})
+  backend.input = async (input, _display, _signal, accept, before) => {
+    assert.equal(backend.closed, false)
+    await before?.()
+    accept?.()
+    events.push(input.action)
+    if (input.action === 'up') { lifted.resolve(); await ack.promise }
+  }
+  backend.close = async () => { if (!backend.closed) events.push('close'); backend.closed = true }
+  const request = value => f.invoke('nativeMirrorMappedKeys', win, value)
+  const { id } = await request(enable)
+  assert.ok(id)
+  assert.equal((await request({ action: 'down', code: 'KeyA', id })).status, 'pressed')
+  const session = f.nativeMirrors.list()[0].id
+  if (kind === 'close') {
+    let cancelled = false
+    win.emit('close', { preventDefault() { cancelled = true } })
+    assert.ok(cancelled)
+  }
+  const closing = f.nativeMirrors.stop(session, kind === 'retained' ? 'gui' : 'force')
+  await lifted.promise
+  assert.deepEqual(events, ['down', 'up'])
+  ack.resolve()
+  await closing
+  assert.deepEqual(events, ['down', 'up', ...kind === 'queue' ? ['discard'] : [], ...kind === 'retained' ? [] : ['close']])
 })
 
 test('Android reads only focus metadata and rejects editors, secondary displays, overlays and ambiguous replies', async () => {

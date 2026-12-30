@@ -5,7 +5,7 @@ import { observer } from 'mobx-react-lite'
 import { t } from 'common/util'
 import type { MirrorDisplay } from 'common/types'
 import { mappedDisplay, sameMappedDisplay, type IpcMappedKeys, type MappingFailure, type TouchBinding } from 'common/mappedKeys'
-import { listenMappedKeys } from '../lib/mappedKeyInput'
+import { guardMirrorRepeats, listenMappedKeys } from '../lib/mappedKeyInput'
 import Status from '../../components/MirrorStatus.module.scss'
 import Toolbar from './Toolbar.module.scss'
 import Editor from './MappedKeysEditor'
@@ -56,6 +56,7 @@ export default observer(function MappedKeys(props: Props) {
   const [editing, setEditing] = useState<View>()
   const [enabled, setEnabled] = useState<View & { id: string }>()
   useLayoutEffect(() => { latest.current = props })
+  useLayoutEffect(guardMirrorRepeats, [])
 
   const cancel = () => {
     pending.current = undefined
@@ -70,6 +71,7 @@ export default observer(function MappedKeys(props: Props) {
     setProblem(reason)
   }
   useLayoutEffect(() => {
+    const offBusy = main.on('mappedKeysBusy', () => setProblem('busy'))
     const unsubscribe = main.on('mappedKeysStopped', (id: string, reason: MappingFailure) => {
       if (id === active.current) {
         active.current = undefined
@@ -78,6 +80,7 @@ export default observer(function MappedKeys(props: Props) {
       }
     })
     return () => {
+      offBusy()
       unsubscribe()
       pending.current = undefined
       const id = active.current

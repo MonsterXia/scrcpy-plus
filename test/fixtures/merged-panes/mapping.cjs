@@ -95,6 +95,12 @@ module.exports = async function verifyMapping({ a, b, h, i, api, report, mouse, 
       assert.equal(source, tile.deviceKey)
       assert.equal(action, 'down')
       assert.ok((tile === a ? x > .52 : Math.abs(x - .5) < .01) && Math.abs(y - .5) < .01)
+      // Ordinary keys during a hold cannot reach the transport failure path.
+      for (const code of ['Enter', 'Z']) {
+        key(tile, 'keyDown', code)
+        key(tile, 'keyUp', code)
+      }
+      await until(() => tile.read(`document.querySelector('${active}')?.textContent.includes(${JSON.stringify(labels.mirrorMappingBusy)})`), 'busy input')
       if (tile === a) {
         key(a, 'keyDown', 'B')
         key(a, 'keyUp', 'B')
@@ -110,8 +116,13 @@ module.exports = async function verifyMapping({ a, b, h, i, api, report, mouse, 
         await b.window.focusMirrorTile()
         await until(() => step.events.length === first + 4, 'release on focus switch')
         assert.deepEqual(step.events[first + 3], [a.deviceKey, 'cancel'])
+        await b.read("document.querySelector('textarea[data-mapping-input]').focus()")
+        b.doc.sendInputEvent({ type: 'keyDown', keyCode: 'B', modifiers: ['isautorepeat'] })
         key(b, 'keyUp', 'B')
         await a.window.focusMirrorTile()
+        await a.read("document.querySelector('textarea[data-mapping-input]').focus()")
+        a.doc.sendInputEvent({ type: 'keyDown', keyCode: 'B', modifiers: ['isautorepeat'] })
+        key(a, 'keyUp', 'B')
       } else {
         await click(tile, active)
       }

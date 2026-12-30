@@ -13,7 +13,7 @@ import { AndroidRecording } from '../lib/devices/androidRecording'
 import { clipboard, dialog, ipcMain } from 'electron'
 import { pinMergedTile } from './mergedMirrors'
 import { SelectionCopy } from './selectionCopy'
-import { handleMappedKeys, isMappedTouch, stopMappedKeys } from './mappedKeys'
+import { drainMappedKeys, handleMappedKeys, isMappedTouch, stopMappedKeys } from './mappedKeys'
 import { nativeKeyTarget } from './nativeMappedKeys'
 import type { MirrorSelectionStatus } from 'common/types'
 import { fitNativeMirror } from './screencastBounds'
@@ -419,7 +419,7 @@ class NativeMirrors {
     win.on('close', event => {
       // After dispose() the final app.quit() must be able to close the
       // window even if best-effort backend cleanup reported a failure.
-      if (!this.disposed && !closingForUpdate && session.automation) {
+      if (!this.disposed && !closingForUpdate && (session.automation || isMappedTouch(contents))) {
         event.preventDefault()
         void this.stop(id, 'gui').catch(() => {})
         return
@@ -705,12 +705,12 @@ class NativeMirrors {
     const session = this.sessions.get(id)
     if (!session) return Promise.resolve()
     session.selection?.cancel()
-    void stopMappedKeys(session.contents)
+    const released = drainMappedKeys(session.contents)
     for (const respond of session.drawRequests.values()) respond()
     reportActions.stop(session.contents)
     if (reason === 'gui' && session.automation && !session.window.isDestroyed()) {
       if (session.info.cleanupOnly || !session.automation.closeRequested()) return session.automation.closeBackend()
-      return Promise.all([session.audio?.stop(), session.recording?.stop('closed')]).then(() => {})
+      return Promise.all([released, session.audio?.stop(), session.recording?.stop('closed')]).then(() => {})
     }
     const saved = session.recording?.stop('closed')
     const audio = session.audio?.stop()
@@ -721,10 +721,12 @@ class NativeMirrors {
     for (const call of session.setupCalls) call.abort(Error('cancelled'))
     session.firstOpen.resolve()
     const wasReady = session.ready
-    session.automation?.state('stopping')
     session.info.state = 'stopping'; session.ready = false; session.gate.reset()
     session.stopping = (async () => {
       try {
+        // state('stopping') discards the GUI queue which still owes up.
+        if (released) await released
+        session.automation?.state('stopping')
         if (audio) await audio
         await session.backend?.close()
       } finally { await saved }
@@ -1111,10 +1113,10 @@ class NativeMirrors {
       const revision = presentedIosRevision(session)
       const current = () => this.sessions.get(session.info.id) === session && session.ready && inUse(session) &&
         (session.automation?.hasGui() ?? session.gui) && session.info.state === 'running' && !session.androidWait &&
-        session.backend === backend && session.target === target && (backend instanceof AndroidMirror
-          ? backend.hasPaintedDisplay(display)
-          : !!revision && revision === presentedIosRevision(session) && display.geometryEpoch === session.iosDisplay?.first)
-      return nativeKeyTarget(backend instanceof AndroidMirror ? { android: backend } : { ios: backend },
+        session.backend === backend && session.target === target && (backend instanceof IosMirror
+          ? !!revision && revision === presentedIosRevision(session) && display.geometryEpoch === session.iosDisplay?.first
+          : backend.hasPaintedDisplay(display))
+      return nativeKeyTarget(backend instanceof IosMirror ? { ios: backend } : { android: backend },
         display, current, session.automation)
     }))
     ipcMain.handle('nativeMirrorInput', (event, input: NativeMirrorInput | { type: 'cancelPaste' }) => {
@@ -1124,7 +1126,15 @@ class NativeMirrors {
         return
       }
       validateNativeInput(input)
-      if (isMappedTouch(session.contents)) throw Error('A mapped touch is active')
+      if (isMappedTouch(session.contents)) {
+        // A competing input was never dispatched. Treating it as a failed
+        // transport would put the iOS input flow into permanent quarantine.
+        if (input.type === 'text' && (input.composition || input.paste)) void stopMappedKeys(session.contents)
+        else {
+          session.contents.send('mappedKeysBusy')
+          return
+        }
+      }
       // Chromium can end an outstanding composition before its renderer
       // sees blur. Check the owning view once, before queueing the commit.
       if (input.type === 'text' && input.composition && !session.contents.isFocused()) return

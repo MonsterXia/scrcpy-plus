@@ -1,5 +1,41 @@
 // SPDX-License-Identifier: MIT
-import type { IpcMappedKeys, MappingFailure, TouchBinding } from 'common/mappedKeys'
+import { mappingCode, type IpcMappedKeys, type MappingFailure, type TouchBinding } from 'common/mappedKeys'
+
+const consume = (event: Event) => { event.preventDefault(); event.stopImmediatePropagation() }
+const processing = (event: KeyboardEvent) =>
+  event.isComposing || event.keyCode === 229 || event.key === 'Process' || event.key === 'Dead'
+
+// A held key can keep repeating after cancellation, or in another pane. Only
+// repeat letter/digit presses that reached this input's ordinary key handlers.
+// A consumed mapping never bubbles to remember(), even after it is disabled.
+export function guardMirrorRepeats() {
+  const ordinary = new Set<string>()
+  const matches = (event: KeyboardEvent) => event.isTrusted && mappingCode(event.code) &&
+    event.target === document.activeElement &&
+    document.activeElement?.matches('textarea[data-mapping-input], textarea.screencast-keyboard-input')
+  const check = (event: KeyboardEvent) => {
+    if (!matches(event)) return
+    if (!event.repeat) ordinary.delete(event.code)
+    else if (!ordinary.has(event.code) && !processing(event)) consume(event)
+  }
+  const remember = (event: KeyboardEvent) => {
+    if (matches(event) && !event.repeat && !processing(event)) ordinary.add(event.code)
+  }
+  const release = (event: KeyboardEvent) => { ordinary.delete(event.code) }
+  const clear = () => ordinary.clear()
+  window.addEventListener('keydown', check, true)
+  window.addEventListener('keydown', remember)
+  window.addEventListener('keyup', release, true)
+  window.addEventListener('focusout', clear, true)
+  window.addEventListener('blur', clear)
+  return () => {
+    window.removeEventListener('keydown', check, true)
+    window.removeEventListener('keydown', remember)
+    window.removeEventListener('keyup', release, true)
+    window.removeEventListener('focusout', clear, true)
+    window.removeEventListener('blur', clear)
+  }
+}
 
 // Capture before either the native React key handler or ScreencastInput. A
 // document loses its grant when keyboard focus leaves its own input surface.
@@ -11,7 +47,6 @@ export function listenMappedKeys(input: HTMLTextAreaElement, canvas: HTMLCanvasE
   let held: string | undefined
   let releasing = false
   const codes = new Set(rows.map(row => row.code))
-  const consume = (event: Event) => { event.preventDefault(); event.stopImmediatePropagation() }
   const blur = () => { if (active) stop('stopped') }
   const verify = () => {
     if (!active) return false
@@ -35,10 +70,16 @@ export function listenMappedKeys(input: HTMLTextAreaElement, canvas: HTMLCanvasE
   }
   const press = (event: KeyboardEvent) => {
     if (!event.isTrusted || event.target !== input || !verify()) return
-    if (composing || event.isComposing || event.keyCode === 229 || event.key === 'Process' || event.key === 'Dead' ||
-        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !codes.has(event.code)) return
+    if (composing || processing(event) || event.altKey || event.ctrlKey || event.metaKey ||
+        (event.shiftKey && event.key === 'Tab')) return
+    if (!codes.has(event.code) || event.shiftKey) {
+      // A buffered iOS up can take as long as the gesture. An ordinary key
+      // during that interval must not reach the transport's failure path.
+      if (held && event.key !== 'Shift') { consume(event); notice('busy') }
+      return
+    }
     consume(event)
-    if (event.repeat || held === event.code) return
+    if (event.repeat || (held === event.code && !releasing)) return
     if (held || pointing()) { notice('busy'); return }
     held = event.code
     notice()
