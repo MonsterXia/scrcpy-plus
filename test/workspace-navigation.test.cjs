@@ -33,7 +33,7 @@ async function fixture(t, picker = false, liveStore) {
 test('workspace includes the files entry, allows settings without a device and disables mirroring', async t => {
   const f = await fixture(t)
   const buttons = [...f.host.querySelectorAll('button[data-navigation]')]
-  assert.equal(buttons.length, 12)
+  assert.equal(buttons.length, 13)
   assert.equal(f.host.querySelector('[data-action="screencast"]').disabled, true)
   await act(async () => f.host.querySelector('[data-action="settings"]').click())
   assert.deepEqual(f.opened, ['settings'])
@@ -41,6 +41,23 @@ test('workspace includes the files entry, allows settings without a device and d
   assert.equal(f.store.panel, 'shell')
   assert.ok(f.host.querySelector('header').textContent.startsWith('workspaceDebugging'))
   assert.equal(f.host.querySelector('[aria-current="page"]').dataset.navigation, 'shell')
+})
+
+test('Projects opens without a device and stays outside the collapsible tools group', async t => {
+  const { host, store, selected, opened } = await fixture(t)
+  const entry = host.querySelector('[data-navigation="projects"]')
+  await act(async () => host.querySelector('[data-action="toggle-tools"]').click())
+  assert.equal(entry.closest('[hidden]'), null)
+  assert.equal(entry.getAttribute('aria-label'), 'workspaceProjects')
+  assert.equal(entry.getAttribute('aria-controls'), 'panel-devices')
+  await act(async () => entry.click())
+  assert.equal(entry.getAttribute('aria-controls'), 'panel-projects')
+  assert.equal(store.panel, 'projects')
+  assert.deepEqual(selected, ['projects'])
+  assert.deepEqual([...host.querySelectorAll('[aria-current="page"]')], [entry])
+  assert.ok(host.querySelector('header').textContent.includes('workspaceProjects'))
+  assert.equal(host.querySelector('[data-action="screencast"]'), null)
+  assert.deepEqual(opened, [])
 })
 
 test('workspace forwards the restored Home layout shortcut without starting a mirror', async t => {
@@ -132,7 +149,7 @@ test('multi-device mirroring has a dedicated icon entry and preserves all Harmon
   assert.ok(entry.textContent.includes('plusPlatforms'))
   assert.equal(entry.closest('nav'), null)
   const ids = [...f.host.querySelectorAll('nav [data-navigation]')].map(button => button.dataset.navigation)
-  assert.deepEqual(ids, ['home','tools','overview','application','files','screenshot','shell','hilog','process','layout','webview'])
+  assert.deepEqual(ids, ['home','projects','tools','overview','application','files','screenshot','shell','hilog','process','layout','webview'])
   await act(async () => { runInAction(() => { f.store.toolDevice = { key:'android:a', platform:'android' } }); entry.click() })
   assert.equal(entry.disabled, false)
   assert.equal(entry.getAttribute('aria-current'), 'page')
