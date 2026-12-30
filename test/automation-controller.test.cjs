@@ -14,13 +14,13 @@ function fixture(device = target, inputRevision, paintedEpoch = device.platform 
  function report(win,state){handlers.get('automationFrameState')({sender:win.webContents,senderFrame:win.webContents.mainFrame},{state})}
  return {controller,windows,present,calls,report,handlers}
 }
-test('video columns follow rotation but cannot follow a new connection, document or GUI owner', async () => {
+for (const method of ['video', 'camera']) test(method + ' follows rotation but cannot follow a new connection, document or GUI owner', async () => {
   for (const change of ['generation', 'reconnect', 'document', 'closed']) {
     const device = { ...target, connectionGeneration: 5 }
     const f = fixture(device)
     await f.controller.start(device.key, ctx())
     const win = f.windows[0], sender = win.webContents
-    const pin = () => f.controller.videoColumn(device.key, 'test')
+    const pin = () => f.controller.videoColumn(device.key, 'test', method)
     f.present(win)
     assert.equal(pin(), undefined)
     win.hook.guiOpened()
@@ -30,7 +30,7 @@ test('video columns follow rotation but cannot follow a new connection, document
     let size = 360 * 640 * 4
     sender.send = (name, request) => {
       assert.equal(name, 'automationFrameRequest')
-      assert.equal(request.method, 'video')
+      assert.equal(request.method, method)
       f.handlers.get('automationFrameResult')({ sender, senderFrame: sender.mainFrame }, request.requestId,
         { ok: true, metadata: win.meta, rgba: new Uint8Array(size) })
     }

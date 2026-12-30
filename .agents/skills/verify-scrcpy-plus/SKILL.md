@@ -40,6 +40,8 @@ npm run verify:desktop -- appearance
 
 运行 `npm run verify:desktop` 依次检查 doctor、appearance、mcp、overview、home、mirrors、profiles、groups、startup、comparison、merged-video 和 workflows，也可以只选一项。真机回归另见[测试应用和验证指南](../../../test/device-regression/README.md)。
 
+在 Windows 上可另运行 `npm run verify:desktop -- virtual-camera`。此场景复用输出控制器，以模拟投屏和相机进程检查[选源与停止](features/virtual-camera.md)，不安装组件或访问系统摄像头。
+
 ```sh
 npm run verify:desktop -- appearance
 npm run verify:desktop -- mcp

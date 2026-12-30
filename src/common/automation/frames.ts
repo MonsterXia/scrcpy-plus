@@ -1,6 +1,6 @@
 import type { MirrorDisplay } from '../types'
 export interface FrameMetadata extends MirrorDisplay { sequence: number; capturedAt: number; generation: number }
-export type FrameMethod = 'metadata' | 'capture' | 'video'
+export type FrameMethod = 'metadata' | 'capture' | 'video' | 'camera'
 export type FrameState = { state: 'presented'; metadata: FrameMetadata } | { state: 'starting' | 'error' | 'disconnected' }
 export type FrameResponse = { ok: true; metadata: FrameMetadata; png?: Uint8Array; rgba?: Uint8Array } | { ok: false; code: 'UNAVAILABLE' | 'INTERNAL' }
 

@@ -11,6 +11,7 @@ import type { IpcAndroidAudio, IpcAndroidAudioAck, IpcAndroidPlaybackPreferences
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
 import type { IpcMergedVideo } from 'common/mergedVideo'
+import type { IpcVirtualCamera } from 'common/virtualCamera'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
 import type { IpcProjectDeployment } from 'common/automation/deployment'
 import type { AnalyzePackage } from 'common/packageAnalysis'
@@ -112,6 +113,8 @@ const named = bindNamed({
   chooseTapPrimary: invoke<() => void>,
   syncTap: invoke<IpcSyncTap>,
   mergedVideo: invoke<IpcMergedVideo>,
+  virtualCamera: invoke<IpcVirtualCamera>,
+  stopVirtualCamera: invoke<() => void>,
   stopMergedVideo: invoke<() => void>,
   restoreMirrorGroup: invoke<IpcRestoreGroup>,
   mirrorStartup: invoke<IpcMirrorStartup>,

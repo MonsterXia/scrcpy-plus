@@ -31,6 +31,7 @@ const args = {
   getMirrorSessions: [], arrangeMirrors: [], getMirrorLayout: [], getMergedArrangement: [], focusMirror: [key],
   chooseTapPrimary: [], syncTap: [{ command: 'status', group: 'test' }],
   mergedVideo: [{ command: 'read', token: 'test' }], stopMergedVideo: [],
+  virtualCamera: [{ command: 'status' }], stopVirtualCamera: [],
   restoreMirrorGroup: [{ layout: 'merged', members: [{ id: 'android/android:fixture' }] }],
   mirrorStartup: [{ action: 'read' }],
   mirrorDisplays: [{ action: 'read' }],

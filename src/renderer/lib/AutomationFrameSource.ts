@@ -1,6 +1,7 @@
 import type { FrameMetadata, FrameMethod, FrameResponse, FrameState } from '../../common/automation/frames'
 import type { MirrorDisplay } from '../../common/types'
 import { columnWidth, columnHeight } from '../../common/mergedVideo'
+import { cameraWidth, cameraHeight } from '../../common/virtualCamera'
 interface FrameRequest { requestId: string; method: FrameMethod; comparison?: boolean }
 interface FramePort {
   on(channel: string, listener: (value: FrameRequest) => void): () => void
@@ -48,14 +49,17 @@ export class AutomationFrameSource {
     const canvas = this.canvas(), meta = this.latest && { ...this.latest }
     if (canvas && meta && request.method === 'metadata') {
       result = { ok: true, metadata: meta }
-    } else if (canvas && meta && request.method === 'video' && canvas.width === meta.width && canvas.height === meta.height) {
+    } else if (canvas && meta && (request.method === 'video' || request.method === 'camera') &&
+        canvas.width === meta.width && canvas.height === meta.height) {
       // Scale before crossing IPC. Read only the device bitmap, never the surrounding document.
       try {
-        const context = new OffscreenCanvas(columnWidth, columnHeight).getContext('2d', { alpha: false })!
-        const scale = Math.min(columnWidth / meta.width, columnHeight / meta.height)
+        const width = request.method === 'camera' ? cameraWidth : columnWidth
+        const height = request.method === 'camera' ? cameraHeight : columnHeight
+        const context = new OffscreenCanvas(width, height).getContext('2d', { alpha: false })!
+        const scale = Math.min(width / meta.width, height / meta.height)
         const w = meta.width * scale, h = meta.height * scale
-        context.drawImage(canvas, (columnWidth - w) / 2, (columnHeight - h) / 2, w, h)
-        const pixels = context.getImageData(0, 0, columnWidth, columnHeight)
+        context.drawImage(canvas, (width - w) / 2, (height - h) / 2, w, h)
+        const pixels = context.getImageData(0, 0, width, height)
         result = { ok: true, metadata: meta, rgba: new Uint8Array(pixels.data.buffer) }
       } catch { result = { ok: false, code: 'INTERNAL' } }
     } else if (!this.encoding.has(comparison) && canvas && meta && request.method === 'capture') {
