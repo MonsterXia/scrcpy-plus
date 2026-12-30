@@ -51,7 +51,8 @@ test('Home only reads local references and navigates to an exact Android profile
   assert.equal(f.picks[0], device.key)
   assert.equal(f.picks[1].id, favorite.id)
   assert.equal(f.picks[1].user, favorite.user)
-  assert.deepEqual(f.calls.slice(-2), ['favorites', 'devices'])
+  assert.deepEqual(f.calls.slice(4), ['favorites', 'devices', 'homeRecents'])
+  assert.deepEqual(f.settings.get('homeRecents'), snapshot())
 })
 
 test('Home rejects new attachments on either side, revoked favorites, lost selection and late replies', async t => {
