@@ -4,6 +4,8 @@
 
 ## Sub-features
 
+- `npm run verify:desktop -- workflows environment-data` 在[独立配置](../../../../test/fixtures/automation-electron/environment-data.cjs)创建组合和具名数据集，核对英文与中文的成员、行分配、切换与设备换代清空输入、报告和历史排除临时值。
+
 - 可单独运行 `npm run verify:desktop -- workflows project-environments`。在[测试环境](../../../../test/fixtures/automation-electron/project-environments.cjs)中核对英文浅色和中文深色的三端标识、两种 Android 资源、缺项阻断、切换前取消、恢复原始脚本与本机环境。模拟应用同名，记录启动请求和点击回执，不执行安装。
 
 - `automation-ready` 继承已选择的设备，排除未授权设备，空脚本无法运行。

@@ -23,6 +23,9 @@ export function simulate(inventory: ITarget[], audit: {
   const timeline = process.env.PLUS_VERIFY_SCENE === 'run-timeline'
   const mapping = process.env.PLUS_VERIFY_SCENE === 'page-map'
   const environments = process.env.PLUS_VERIFY_SCENE === 'project-environments'
+  const dataset = process.env.PLUS_VERIFY_SCENE === 'environment-data'
+  if (dataset) Object.assign(globalThis, { datasetInventory: inventory })
+  const typed = new Set<string>()
   const foreground = new Map<string, string>()
   let route = 0
   let inspectedHome = false
@@ -33,7 +36,7 @@ export function simulate(inventory: ITarget[], audit: {
   for (const device of devices) {
     device.connectionId = device.key.slice(device.key.indexOf(':') + 1)
     if (device.platform === 'android') device.androidAttachment = 1
-    if (timeline && device.platform === 'ios') device.connectionGeneration = 1
+    if ((timeline || dataset) && device.platform === 'ios') device.connectionGeneration = 1
   }
   let logTime = 0
   let appTime = 0
@@ -334,7 +337,13 @@ export function simulate(inventory: ITarget[], audit: {
           }
         }
         case 'input.text':
-          if (params.text !== 'demo-binding') throw Error('Wrong variable')
+          if (dataset) {
+            // Verify the row and transient override at the device boundary
+            // without adding either value to the command log.
+            const account = platform === 'android' ? 'edited-for-run' : 'account-two'
+            if (params.text !== (typed.has(key) ? 'temporary-input-663' : account)) throw Error('Wrong data row')
+            typed.add(key)
+          } else if (params.text !== 'demo-binding') throw Error('Wrong variable')
           return { observationToken: 'text' }
         case 'input.key':
           if (!mapping || params.key !== 'back' || route !== 2) throw Error('Unexpected navigation')
