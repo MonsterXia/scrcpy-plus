@@ -87,7 +87,7 @@ export default observer(function NativeKeyboard({ ref, ios, send, focusTools, ca
     cancel, menu,
   }))
 
-  return <textarea ref={editor} className={Style.keyboard} tabIndex={-1}
+  return <textarea ref={editor} className={Style.keyboard} tabIndex={-1} data-mapping-input=""
     aria-label={t('plusInteractiveScreen')} aria-description={t('mirrorToolbarShortcut')}
     autoCapitalize="off" autoComplete="off" spellCheck={false}
     onBlur={cancel}

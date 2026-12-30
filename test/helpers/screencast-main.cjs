@@ -166,7 +166,9 @@ exports.screencastMain = function (
             getUserDataPath: () => 'synthetic-cache-not-written',
           }
         if (id === '../hdc') return { deviceEvents }
+        if (id === '../../window/mappedKeys') return options.mappedKeys ?? { isMappedTouch: () => false }
         if (id === './base') return {
+          HdcConnectionChanged: class extends Error {},
           bindHdcRoute(key, expectedGeneration) {
             if (expectedGeneration !== undefined && expectedGeneration !== (routeGenerations.get(key) ?? 1)) {
               throw new Error('HDC device lifetime changed')
@@ -174,7 +176,18 @@ exports.screencastMain = function (
             let route = cleanupRoutes.get(key)
             if (!route) cleanupRoutes.set(key, route = new AbortController())
             const { signal } = route
-            return { endpoint, signal, assertCurrent: () => signal.throwIfAborted() }
+            return {
+              endpoint, signal, generation: routeGenerations.get(key) ?? 1,
+              assertCurrent: () => signal.throwIfAborted(),
+              async shell(command, cancel) {
+                signal.throwIfAborted()
+                cancel?.throwIfAborted()
+                const result = await options.routeShell(key, command, cancel)
+                signal.throwIfAborted()
+                cancel?.throwIfAborted()
+                return result
+              },
+            }
           },
         }
         if (id === '../lib/store') return { getScreencastStore: () => screencastStore }
@@ -309,6 +322,7 @@ exports.screencastMain = function (
     closeCapture: win => load('../../src/main/lib/hdc/captureSessions.ts').closeCaptureWindow(win.webContents),
     trustedInput: (win, key, operation) => load('../../src/main/lib/hdc/captureSessions.ts').withTrustedCaptureInput(win.webContents, key, operation),
     inputGate: (...args) => load('../../src/main/lib/hdc/captureSessions.ts').setCaptureInputGate(...args),
+    inputQueue: () => new (load('../../src/main/automation/input.ts').DeviceInputQueue)(),
     prepare: (valid = () => true, key = 'synthetic-target') => load('../../src/main/lib/hdc/captureSessions.ts').prepareCapture(key, 0.5, valid, async () => drivers.get(key)),
     cancelPreparation: (key = 'synthetic-target') => load('../../src/main/lib/hdc/captureSessions.ts').cancelCapturePreparation(key),
     shutdown: () => load('../../src/main/lib/hdc/captureSessions.ts').shutdownCaptures(),

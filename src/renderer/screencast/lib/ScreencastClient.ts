@@ -1,4 +1,4 @@
-import type { CaptureFrameMetadata, ScreencastInputAction } from 'common/types'
+import type { CaptureFrameMetadata, MirrorDisplay, ScreencastInputAction } from 'common/types'
 import type { AutomationFrameSource } from '../../lib/AutomationFrameSource'
 import store from '../store'
 import H264Decoder from './H264Decoder'
@@ -120,6 +120,11 @@ export default class ScreencastClient {
 
   reportFrame() {
     return this.state === 'ready' && this.run?.painted && this.run.accepting && this.displaySize ? this.canvas : undefined
+  }
+  get pointing() { return !!this.run?.gesture }
+  mappingDisplay(): MirrorDisplay | undefined {
+    if (!this.reportFrame() || !this.run || !this.displaySize) return
+    return { ...this.displaySize, rotation: 0, geometryEpoch: this.run.generation }
   }
 
   getCaptureStats() {

@@ -5,7 +5,8 @@ import type {
   IpcReportLogs, IpcReportDetails, IpcSaveProblemReport,
 } from 'common/problemReport'
 import type { IpcReplyRunRewind } from 'common/runRewind'
-import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
+import type { DeviceFileRecovery, DeviceFileResult, RunDeviceFiles } from 'common/deviceFiles'
+import { isMirrorMedia } from '../common/mirrorMedia'
 import type { IpcAndroidDraws, IpcAndroidLab, IpcProcessSample } from 'common/androidPerformance'
 import type { IpcHarmonyProcessSample } from 'common/harmonyPerformance'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
@@ -29,6 +30,7 @@ import type * as Desktop from 'common/types'
 import type { HomeFavorite } from 'common/deviceIdentity'
 import type { IpcMirrorOpacity } from 'common/mirrorOpacity'
 import type { IpcMirrorFrame } from 'common/mirrorFrame'
+import type { IpcMappedKeys } from 'common/mappedKeys'
 import type { IpcGetMergedArrangement, IpcMergedPane } from 'common/mergedPane'
 import type { CancelScreenshotRecognition, RecognizeScreenshot } from 'common/screenshotOcr'
 import type { IpcRestoreGroup } from 'common/mirrorGroup'
@@ -100,6 +102,7 @@ const named = bindNamed({
     }
   },
   confirmDeviceFileBatch: invoke<(id: string) => Promise<void>>,
+  cancelMirrorMedia: invoke<(id: string) => Promise<void>>,
   listDeviceFileRecoveries: invoke<() => Promise<DeviceFileRecovery[]>>,
   dismissDeviceFileRecovery: invoke<(id: string) => Promise<void>>,
   cancelDeviceFiles: invoke<(id: string) => Promise<void>>,
@@ -155,6 +158,7 @@ const named = bindNamed({
   nativeMirrorOpen: invoke<Desktop.IpcNativeMirrorOpen>,
   nativeMirrorVideo: invoke<Desktop.IpcNativeMirrorVideo>,
   nativeMirrorInput: invoke<Desktop.IpcNativeMirrorInput>,
+  nativeMirrorMappedKeys: invoke<IpcMappedKeys>,
   nativeMirrorAck: invoke<Desktop.IpcNativeMirrorAck>,
   nativeMirrorFit: invoke<Desktop.IpcNativeMirrorFit>,
   beginMirrorApkBatch: invoke<Desktop.IpcBeginMirrorApkBatch>,
@@ -178,12 +182,43 @@ const named = bindNamed({
   stopCaptureScreen: invoke<Desktop.IpcStopCaptureScreen>,
   screencastKey: invoke<(code: number) => Promise<void>>,
   screencastInput: invoke<Desktop.IpcScreencastInput>,
+  screencastMappedKeys: invoke<IpcMappedKeys>,
   touchDown: invoke<Desktop.IpcTouchDown>,
   touchMove: invoke<Desktop.IpcTouchMove>,
   touchUp: invoke<Desktop.IpcTouchUp>,
   automationFrameState: invoke<(state: FrameState) => Promise<void>>,
   automationFrameResult: invoke<(requestId: string, result: FrameResponse) => Promise<void>>,
 })
+
+// The page can claim the current desktop drop once. Never accept a File,
+// string path or alternate destination from the page for a mirror transfer.
+let mediaDrop: DragEvent | undefined
+let mediaClick: MouseEvent | undefined
+window.addEventListener('drop', event => { mediaDrop = event.isTrusted ? event : undefined }, true)
+window.addEventListener('drop', () => { mediaDrop = undefined })
+window.addEventListener('click', event => {
+  mediaClick = event.isTrusted && event.target instanceof window.HTMLButtonElement &&
+    event.target.matches('button[data-media-upload="confirm"]:enabled') ? event : undefined
+}, true)
+window.addEventListener('click', () => { mediaClick = undefined })
+const sendMedia = invoke<(id: string, paths: string[]) => Promise<DeviceFileResult>>('runMirrorMedia')
+const startMedia = invoke<(id: string) => Promise<void>>('confirmMirrorMedia')
+async function runMirrorMedia(id: string): Promise<DeviceFileResult> {
+  const drop = mediaDrop
+  mediaDrop = undefined
+  if (!drop?.eventPhase || !drop.dataTransfer) return { status: 'error', error: 'invalid' }
+  const files = Array.from(drop.dataTransfer.files).filter(file => isMirrorMedia(file.name))
+  let paths: string[]
+  try { paths = files.map(file => webUtils.getPathForFile(file)) }
+  catch { return { status: 'error', error: 'invalid' } }
+  if (!paths.length || paths.some(path => !path)) return { status: 'error', error: 'invalid' }
+  return sendMedia(id, paths)
+}
+async function confirmMirrorMedia(id: string) {
+  if (!mediaClick?.eventPhase) return
+  mediaClick = undefined
+  return startMedia(id)
+}
 
 // Only the trusted click currently being dispatched can start one read.
 // Never leave transient user activation available for a later page callback.
@@ -205,6 +240,8 @@ export default {
   ...shared,
   ...deviceTools,
   ...named,
+  runMirrorMedia,
+  confirmMirrorMedia,
   nativeMirrorSelection,
   // Earlier desktop probes called these HDC-only methods by their unqualified names.
   /** @deprecated Use getHarmonyTargets for HDC or getDevices for the combined list. */

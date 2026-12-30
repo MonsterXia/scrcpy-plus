@@ -16,8 +16,9 @@ function setup(t) {
   const disk = new Map()
   const device = t.mock.fn(() => assert.fail('Drafts must not touch devices'))
   let access = all
+  const draftAccess = t.mock.fn(() => access)
   const desktop = new DesktopWorkflow({
-    draftAccess: () => access,
+    draftAccess,
     historyStore: { getForUpdate: device, set: device },
     recorder: { refresh: device, finish() {} },
     ready: device,
@@ -33,7 +34,7 @@ function setup(t) {
     assert.equal(device.mock.callCount(), 0)
   })
   return {
-    desktop, disk,
+    desktop, disk, draftAccess,
     grant: next => { access = next },
     submit: (params = args(), session = 'first') => desktop.submitDraft(params, session),
     list: async () => (await desktop.handle({ command: 'drafts' })).drafts,
@@ -120,23 +121,39 @@ test('submission rejects invalid contents and both sources of denied access with
   assert.equal(disk.size, 0)
 })
 
+test('counting pending drafts does not request review permissions or persist a script', async t => {
+  const { desktop, submit, grant, draftAccess, disk, reject } = setup(t)
+  const { id } = submit()
+  grant([])
+  draftAccess.mock.resetCalls()
+  assert.equal(desktop.pendingDrafts, 1)
+  assert.equal(desktop.pendingDrafts, 1)
+  assert.equal(draftAccess.mock.callCount(), 0)
+  assert.equal(disk.size, 0)
+  assert.deepEqual(await reject(id), { drafts: [] })
+})
+
 test('one pending proposal per client, with desktop rejection isolated by unique ID and no implicit save', async t => {
   const { submit, list, reject, save, disk, desktop } = setup(t)
+  assert.equal(desktop.pendingDrafts, 0)
   const first = submit()
   assert.deepEqual(first, { pending: true, id: first.id })
   assert.throws(() => submit(args(workflow(type))), { code: 'BUSY' })
   const second = submit(args(workflow(launch)), 'second')
+  assert.equal(desktop.pendingDrafts, 2)
   const drafts = await list()
   assert.deepEqual(drafts.map(item => item.script), [read, workflow(launch)])
   assert.notEqual(first.id, second.id)
   assert.equal(Object.hasOwn(drafts[0], 'clientId'), false)
   assert.deepEqual(await reject(first.id), { drafts: [drafts[1]] })
+  assert.equal(desktop.pendingDrafts, 1)
   const replacement = submit()
   assert.notEqual(replacement.id, first.id)
   assert.deepEqual(await save(first.id), { error: 'NOT_FOUND' })
   assert.deepEqual(await reject(first.id), { error: 'NOT_FOUND' })
   assert.deepEqual((await list()).map(item => item.id), [second.id, replacement.id])
   desktop.reset()
+  assert.equal(desktop.pendingDrafts, 0)
   assert.deepEqual(await list(), [])
   assert.equal(disk.size, 0)
 })
@@ -148,10 +165,12 @@ test('save rechecks current and original grants, validates edits, never overwrit
   assert.deepEqual((await list())[0].allow, view)
   assert.deepEqual(await save(id, workflow(type)), { error: 'UNAUTHORIZED' })
   assert.deepEqual(await save(id, { ...read, variables: {} }), { error: 'INVALID_ARGUMENT' })
+  assert.equal(desktop.pendingDrafts, 1)
   assert.equal(disk.size, 0)
   const edited = workflow({ action: 'assert_text', text: 'Done' })
   const saved = [{ script: edited, name: 'check' }]
   assert.deepEqual(await save(id, edited), { drafts: [], saved })
+  assert.equal(desktop.pendingDrafts, 0)
   assert.deepEqual(disk.get('scripts'), saved)
   const next = submit()
   grant(all)
@@ -181,14 +200,17 @@ test('reviewed drafts save to the library root without replacing a nested namesa
 })
 
 test('pending drafts are bounded and expire even if the timer has not fired yet', async t => {
-  const { submit, list, save, disk } = setup(t)
+  const { submit, list, save, disk, desktop } = setup(t)
   const now = Date.now()
   t.mock.method(Date, 'now', () => now)
   for (let i = 0; i < 8; i++) submit(args(), 'session-' + i)
   assert.throws(() => submit(), { code: 'BUSY' })
   const [draft] = await list()
   assert.equal(draft.expiresAt, now + 15 * 60 * 1000)
+  Date.now.mock.mockImplementation(() => draft.expiresAt - 1)
+  assert.equal(desktop.pendingDrafts, 8)
   Date.now.mock.mockImplementation(() => draft.expiresAt)
+  assert.equal(desktop.pendingDrafts, 0)
   assert.deepEqual(await save(draft.id), { error: 'NOT_FOUND' })
   assert.deepEqual(await list(), [])
   assert.equal(submit(args(), 'session-0').pending, true)

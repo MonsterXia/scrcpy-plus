@@ -34,7 +34,7 @@ import { clientRole } from '../../automation/clientIdentity'
 import { createAutomationService } from './service'
 import { nativeMirrors } from '../window/nativeMirror'
 import * as screencast from '../window/screencast'
-import { getCurrentDevice, getDevices } from '../lib/devices'
+import { getDevices, getCurrentDevice, getCurrentAutomationDevice, getAutomationDevices } from '../lib/devices'
 import { withTrustedCaptureInput, setCaptureInputGate } from '../lib/hdc/captureSessions'
 import { captureInputEndpoint } from '../lib/hdc/uitest'
 import { sendScreencastInput, sendScreencastSystemKey } from '../lib/hdc/screencastInput'
@@ -43,7 +43,7 @@ import { harmonyInput } from './adapters/harmony'
 const systemKeys: Record<string, number> = { home: 1, back: 2, power: 18, 'volume-up': 16, 'volume-down': 17 }
 const typingKeys: Record<string, number> = { enter: 2054, backspace: 2055, tab: 2049, up: 2012, down: 2013, left: 2014, right: 2015 }
 export function createAutomationRuntime(instanceId: string, version: string) {
-  const controller = new AutomationController({ instanceId, ipc: ipcMain, discover: getDevices, current: getCurrentDevice,
+  const controller = new AutomationController({ instanceId, ipc: ipcMain, discover: getAutomationDevices, current: getCurrentAutomationDevice,
     open: async (target,gui) => target.platform === 'harmony' ? screencast.showWin(target,gui) : nativeMirrors.start(target,gui),
     perform: async (source,action,geometry,context,checkPresentation) => {
       if (source.target.platform === 'android') {
@@ -91,21 +91,21 @@ export function createAutomationRuntime(instanceId: string, version: string) {
   screencast.setAutomationHooks(controller.attach)
   setCaptureInputGate((key,phase,operation) => controller.gui(key,phase,operation),
     key => controller.sessions.manualInput(key))
-  const service = createAutomationService({ instanceId,version,discover:getDevices,
+  const service = createAutomationService({ instanceId,version,discover:getAutomationDevices,
     running: key => controller.sessions.list().some(session => session.deviceKey === key && session.state === 'running') })
   registerSessionOperations(service, controller)
   registerWorkflowLinks(service, controller, getDevices, getCurrentDevice)
   service.register('mirrors.capture', (_params, context) => captureMergedWindow(getMergedMirrorWindow, context))
   service.register('mirrors.layout', async () => ({ layout: currentMirrorLayout() }))
   service.register('mirrors.arrange', async params => {
-    if (!controller.sessions.list().some(session => !['stopped', 'stopping'].includes(session.state)))
+    if (!controller.sessions.workspaceList().some(session => !['stopped', 'stopping'].includes(session.state)))
       throw new AutomationFault('UNAVAILABLE', 'No active mirror windows')
     setWorkspaceLayout({ layout: params.layout as MirrorLayout })
     return { layout: currentMirrorLayout() }
   })
   service.register('mirrors.focus', async params => {
     const device = params.device as string
-    if (!controller.sessions.list().some(session => session.deviceKey === device && !['stopped', 'stopping'].includes(session.state)))
+    if (!controller.sessions.workspaceList().some(session => session.deviceKey === device && !['stopped', 'stopping'].includes(session.state)))
       throw new AutomationFault('NOT_FOUND', 'No active mirror for this device')
     await focusWorkspaceMirror(device)
     return { completed: true }
@@ -121,7 +121,7 @@ export function createAutomationRuntime(instanceId: string, version: string) {
     list: (key,reverse,c) => reverse ? ports.listReverses(key,c) : ports.listForwards(key,c),
     add: (key,local,remote,reverse,c) => reverse ? ports.reverse(key,remote,local,c) : ports.forward(key,local,remote,c),
     remove: (key,local,remote,reverse,c) => reverse ? ports.removeReverse(key,remote,local,c) : ports.removeForward(key,local,remote,c),
-  }, discover: getDevices, shell: automationShell, host: (key,args,context,endpoint) => runHostCommand(endpoint,key,args,context), writeApp: async(action,key,p,context) => {
+  }, discover: getAutomationDevices, shell: automationShell, host: (key,args,context,endpoint) => runHostCommand(endpoint,key,args,context), writeApp: async(action,key,p,context) => {
     switch(action) {
       case 'start': return startBundle(key,p.bundle as string,p.ability as string,context)
       case 'stop': return stopBundle(key,p.bundle as string,context)

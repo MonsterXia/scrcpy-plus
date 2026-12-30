@@ -8,6 +8,7 @@ import {
 import type { Workflow } from 'common/automation/workflow'
 import ConfirmDialog from 'share/renderer/dialog/ConfirmDialog'
 import { rememberProject } from '../home/recents'
+import { draftRevision } from './draftLibrary'
 import { WorkflowShare } from './WorkflowShare'
 import { RegressionDialog } from './RegressionDialog'
 import { deletionMessage, libraryPaths, parentOf, WorkflowLibraryEditor, type Entry, type Library } from './WorkflowLibraryEditor'
@@ -49,6 +50,8 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({
 }: Props) {
   const [library, setLibrary] = useState<Library>({ folders: [], saved: [], projects: [] })
   const currentJump = useRef<HomeProject>(undefined)
+  const revision = draftRevision()
+  const loaded = useRef(revision)
   const [focus, setFocus] = useState<HomeProject>()
   const loadButton = useRef<HTMLButtonElement>(null)
   const [folder, setFolder] = useState('')
@@ -108,8 +111,16 @@ export const WorkflowLibrary = observer(function WorkflowLibrary({
       return
     }
     currentJump.current = projectJump
+    loaded.current = revision
     void update({ command: 'list' }, undefined, projectJump)
   }, [projectJump])
+  // The assistant can save a draft while this library is mounted but hidden.
+  // Refresh on return without discarding a search, name field or pending edit.
+  useEffect(() => {
+    if (!active || pending || prompt || loaded.current === revision) return
+    loaded.current = revision
+    void update({ command: 'list' })
+  }, [active, pending, prompt, revision])
   useEffect(() => {
     if (!active) {
       currentJump.current = undefined

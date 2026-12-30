@@ -75,6 +75,11 @@ export class WorkflowDrafts {
     return { pending: true as const, id }
   }
 
+  get size() {
+    this.expire()
+    return this.pending.size
+  }
+
   list(): WorkflowDraft[] {
     this.expire()
     const current = this.access()

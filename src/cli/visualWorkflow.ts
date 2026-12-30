@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { checkpointIdentity, digestPattern, idPattern, readLocalBaseline } from '../automation/baselineFile'
 import type { PhoneRequest } from '../automation/phoneSession'
-import { runWorkflow } from '../automation/workflowRunner'
+import { runWorkflow, workflowSource } from '../automation/workflowRunner'
 import { anchorFor } from '../common/automation/checkpointAnchors'
 import { baselineMatch, validThreshold, type BaselineImage } from '../common/automation/checkpointBaseline'
 import type { WorkflowCheckpoint } from '../common/automation/desktopWorkflow'
@@ -130,7 +130,7 @@ export async function runVisualWorkflow(
     checkpoints: valid ? { groups: new Map([[index, checkpoint]]), read: visualCapture(call) } : undefined,
   }).catch(() => undefined)
   const results: {
-    ordinal: number; workflowPassed: boolean
+    ordinal: number; workflowPassed: boolean; source?: DeviceReport['source']
     operations: ReturnType<typeof category>; assertions: ReturnType<typeof category>
     visual: Awaited<ReturnType<typeof compare>> & { elapsedMs: number }
   }[] = []
@@ -143,7 +143,7 @@ export async function runVisualWorkflow(
       : Date.now() >= deadline ? unavailable('TIMEOUT')
       : await compare(saved, checkpoint, i, rule, signal).catch(() => unavailable('INVALID_IMAGE'))
     results.push({
-      ordinal: i + 1, workflowPassed: row?.passed ?? false,
+      ordinal: i + 1, ...workflowSource(run.devices, device), workflowPassed: row?.passed ?? false,
       operations: category(run, report, row, false, blocked), assertions: category(run, report, row, true, blocked),
       visual: { ...visual, elapsedMs: Date.now() - started },
     })

@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import ToolbarIcon from 'share/renderer/components/ToolbarIcon'
 import { t } from 'common/util'
-import type { MirrorSession } from 'common/types'
+import type { MirrorDisplay, MirrorSession } from 'common/types'
+import MappedKeys from '../screencast/components/MappedKeys'
 import FloatingStyle from '../screencast/components/Toolbar.module.scss'
 import MirrorToolsPanel, { MirrorToolsSelect } from '../screencast/components/MirrorToolsPanel'
 import AndroidAudio from './AndroidAudio'
@@ -35,6 +36,8 @@ interface AndroidTools {
 export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
   toggle: RefObject<HTMLButtonElement | null>
   capture: () => HTMLCanvasElement | undefined
+  mappingDisplay: () => MirrorDisplay | undefined
+  pointing: () => boolean
   preferenceStatus: MirrorSession['preferenceStatus']
   resetting: boolean
   resetPreference: () => void
@@ -74,7 +77,10 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
         controls={panelId} onClick={() => setExpanded(!expanded)} />
     </div>, document.body)}
     <MirrorToolsPanel id={panelId} expanded={expanded}
-      onCollapse={() => { setExpanded(false); toggle.current?.focus() }} footer={temporaryAndroid ?
+      onCollapse={() => { setExpanded(false); toggle.current?.focus() }} footer={<>
+      <MappedKeys connected={connected && !transitioning} ios={!!ios} frame={props.capture} display={props.mappingDisplay}
+        pointing={props.pointing} request={main.nativeMirrorMappedKeys} collapse={() => setExpanded(false)} />
+      {temporaryAndroid ?
         <span className={FloatingStyle.modeHint}>{t('mirrorSelectionUnsupported')}</span> : <>{'onKey' in props ?
       <><CopySelection active={expanded && connected} busy={copying} setBusy={setCopying} />
         <AndroidAudio connected={connected} />
@@ -103,7 +109,7 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
       </button>}
       {props.preferenceStatus === 'temporary' && <p className={FloatingStyle.modeHint}>{t('mirrorPreferenceTemporary')}</p>}
       {props.preferenceStatus === 'failed' && <p role="alert" className={FloatingStyle.modeHint}>{t('settingsSaveFailed')}</p>}
-    </>}>
+    </>}</>}>
       {ios && <>
         <ToolbarIcon icon="circle" title={t('plusIosHome')} disabled={transitioning || !connected} onClick={ios.onHome} />
         <ToolbarIcon icon="setting" title={t('iosSetupTitle')} onClick={() => {

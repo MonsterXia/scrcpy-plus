@@ -7,6 +7,8 @@ import { pageConnection } from '../../common/automation/pageMap'
 import type { PageReader } from './workflowPages'
 import { AutomationFault, checkContext, FrameGenerationChanged } from '../../common/automation/protocol'
 import { DisplayChangedBeforeInput } from '../lib/devices/media'
+import { operationTargets } from './workflowDevices'
+import { isWorkflowEmulator } from '../../common/automation/workflowEmulator'
 import { AutomationSessions } from './sessions'
 import { clientRole, type ClientIdentity } from '../../automation/clientIdentity'
 import { mirrorRecording } from './mirrorRecording'
@@ -49,6 +51,9 @@ export class AutomationController {
   readonly attach: AutomationWindowHooks = source => {
     const { target, window, close } = source
     const contents = source.contents ?? window.webContents
+    // A retained automation lease can outlive the GUI and its file dialogs.
+    // Moving the view between windows does not release GUI ownership.
+    let guiLifetime = new AbortController()
     let restoreMain = source.gui
     const id = this.sessions.register(target, {
       close, cleanupState: source.cleanupState,
@@ -112,18 +117,25 @@ export class AutomationController {
     contents.on('did-start-navigation', navigation)
     return {
       state,
+      get guiSignal() { return guiLifetime.signal },
       hasGui: () => this.sessions.hasGui(id),
       inUse: () => this.sessions.inUse(id),
       closeBackend: () => this.sessions.terminate(id),
-      guiOpened: (show = true) => { this.sessions.claimGui(id, show); restoreMain = true },
+      guiOpened: (show = true) => {
+        this.sessions.claimGui(id, show)
+        if (guiLifetime.signal.aborted) guiLifetime = new AbortController()
+        restoreMain = true
+      },
       closeRequested: () => {
         mirrorRecording.interrupt(target.key)
         const gui = this.sessions.hasGui(id)
         const retained = this.sessions.releaseGui(id)
+        guiLifetime.abort()
         restoreMain = gui && !retained
         return retained
       },
       closed: () => {
+        guiLifetime.abort()
         mirrorRecording.interrupt(target.key)
         contents.removeListener('render-process-gone', crash)
         contents.removeListener('did-start-navigation', navigation)
@@ -182,7 +194,7 @@ export class AutomationController {
   async start(deviceKey: string, context: AutomationContext, existingOnly = false) {
     checkContext(context)
     const found = await this.options.discover()
-    const device = found.targets.find(item => item.key === deviceKey)
+    const device = operationTargets(found, deviceKey, 'sessions.start', context).find(item => item.key === deviceKey)
     if (!device) throw new AutomationFault(found.errors.length ? 'UNAVAILABLE' : 'NOT_FOUND', 'Device not found')
     if (device.state === 'offline' || (device.platform === 'harmony' && device.state !== 'ready') ||
       (device.platform === 'android' && device.state && device.state !== 'ready')) throw new AutomationFault('UNAVAILABLE', 'Device is not ready or needs authorization')
@@ -437,7 +449,16 @@ export class AutomationController {
     }
   }
   async capture(id: string, options: CaptureOptions, context: AutomationContext) {
+    const target = this.sources.get(id)?.target
+    const emulator = isWorkflowEmulator(target) && target
+    const verify = () => {
+      if (!emulator) return
+      this.sessions.requireLease(id, context.clientId)
+      this.sessions.assertInputOwner(emulator.key, context)
+      this.workflowCheck(emulator.key)?.()
+    }
     while (true) {
+      verify()
       checkContext(context)
       const presentation = this.presentations.get(id)
       try {
@@ -449,6 +470,7 @@ export class AutomationController {
         checkContext(context)
         if (this.presentations.get(id) !== presentation) continue
         if (!currentDisplay(source, result.metadata)) throw new AutomationFault('UNAVAILABLE', 'Waiting for a current frame')
+        verify()
         const frame = this.frames.issue(id, result.metadata, options)
         return { frame, bytes: result.png! }
       } catch (error) {

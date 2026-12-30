@@ -30,7 +30,7 @@ export function searchResults(discovery: SearchScope, query: string) {
   const term = query.trim().toLowerCase()
   const includes = (text: string) => text.toLowerCase().includes(term)
   const results: SearchResult[] = []
-  for (const page of ['devices', 'home', 'projects', 'quality', 'tools', 'settings'] as const) {
+  for (const page of ['devices', 'home', 'projects', 'quality', 'assistant', 'tools', 'settings'] as const) {
     const title = pageLabel(page, false, false)
     if (includes(title)) results.push({ id: page, page, title, detail: t('workspaceProduct') })
   }

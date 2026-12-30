@@ -62,6 +62,21 @@ test('a checkpoint stays available for comparison but out of the preview and fil
   assert.doesNotMatch(file, sensitive)
 })
 
+test('mixed workflow previews and HTML identify sources without disclosing emulator aliases or device keys', async () => {
+  const exporter = new WorkflowExport()
+  const results = ['emulator', 'device', 'private-unrecognized'].map((source, i) => ({
+    source, device: i ? 'android:private-usb' : 'android:emulator:emulator-5554@private-token',
+    passed: true, elapsedMs: 2, skipped: 0, steps: [{ index: 1, action: 'observe', ok: true, elapsedMs: 2 }],
+  }))
+  exporter.capture({ results, elapsedMs: 5 }, [{ action: 'observe' }], { id: 8 })
+  const { preview } = await exporter.handle('preview-report', 8)
+  assert.deepEqual(preview.devices.map(row => row.name), ['Device 1 · Emulator', 'Device 2 · Physical device', 'Device 3'])
+  const html = reportHtml(preview)
+  assert.match(html, /Device 1 · Emulator/)
+  assert.match(html, /Device 2 · Physical device/)
+  assert.doesNotMatch(JSON.stringify(preview) + html, /android:|emulator-5554|private/)
+})
+
 test('mixed outcomes export only aliases, timings and structured results in a standalone text-only file', async () => {
   const secret = 'private-account@example.org C:\\private\\input.png <img src="https://example.org">'
   const steps = [{ action: 'type', variable: 'input1' }, { action: 'assert_text', text: secret }]

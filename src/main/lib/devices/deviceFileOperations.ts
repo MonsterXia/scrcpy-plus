@@ -59,6 +59,7 @@ async function shellResult(backend: DeviceFileTransport, command: string, signal
   const value = /^SCRCPY_FILES:(\w+)$/.exec(output)?.[1]
   if (value === 'ok' || (value && /^[a-f0-9]{64}$/.test(value))) return value
   if (value === 'exists' || value === 'permission' || value === 'missing' ||
+      value === 'directoryMissing' || value === 'notDirectory' ||
       value === 'notFile' || value === 'notEmpty' || value === 'renameUnsupported' ||
       value === 'digestUnsupported' || value === 'cleanupFailed' || value === 'renameRecovery' || value === 'incomplete' ||
       value === 'publishUnsupported' || value === 'publishRecovery') throw new DeviceFileFailure(value)
@@ -215,8 +216,21 @@ function assertSource(expected: BigIntStats, actual: BigIntStats) {
       expected.ctimeNs !== actual.ctimeNs || expected.size !== actual.size) throw new DeviceFileFailure('incomplete')
 }
 
+// A preview must not create anything. The actual upload still checks for
+// conflicts again at staging and uses exclusive publication after confirmation.
+export async function checkUploadDestination(backend: DeviceFileBackend, directory: string, name: string) {
+  const folder = quote(directory)
+  const file = quote(deviceFilePath(directory, name))
+  const status = await shellResult(backend, `[ -e ${folder} ] || ${fail('directoryMissing')}
+[ -d ${folder} ] || ${fail('notDirectory')}
+[ -w ${folder} ] && [ -x ${folder} ] || ${fail('permission')}
+${entryExists(file)} && ${fail('exists')}
+${result('ok')}`, backend.signal)
+  if (status !== 'ok') throw new DeviceFileFailure('failed')
+}
+
 export async function uploadDeviceFile(backend: DeviceFileBackend, directory: string, local: string,
-  beginCommit = () => {}, confirmed?: BigIntStats) {
+  beginCommit = () => {}, confirmed?: BigIntStats, mirrorCurrent?: () => boolean) {
   const name = path.basename(local)
   const source = await lstat(local, { bigint: true })
   if (!isDeviceFileName(name) || !source.isFile()) throw new DeviceFileFailure('invalid')
@@ -238,12 +252,19 @@ mkdir ${staging} 2>/dev/null && ${result('ok')} || ${fail('permission')}`, Abort
     const digest = await localDigest(local, backend.signal)
     if (confirmed) assertSource(confirmed, await lstat(local, { bigint: true }))
     backend.signal.throwIfAborted()
+    if (mirrorCurrent && !mirrorCurrent()) throw new DeviceFileFailure('unavailable')
     await backend.send(local, payload)
     backend.signal.throwIfAborted()
     assertSource(confirmed ?? source, await lstat(local, { bigint: true }))
     if (await deviceDigest(backend, quote(payload)) !== digest) throw new DeviceFileFailure('incomplete')
     beginCommit()
     await backend.moveWithoutReplacing(payload, deviceFilePath(directory, name), true)
+    if (mirrorCurrent) {
+      // A successful copy alone does not verify the contents at the final
+      // pathname. Preserve staging if the published file cannot be confirmed.
+      const published = await deviceDigest(backend, destination).catch(() => undefined)
+      if (published !== digest) throw new DeviceFileFailure('publishRecovery', stage)
+    }
   } catch (error) {
     if (error instanceof UnconfirmedProcessCleanup) throw new DeviceFileFailure('publishRecovery', stage)
     if (error instanceof DeviceFileFailure && (error.recoveryPath ||

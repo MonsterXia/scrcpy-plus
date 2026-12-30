@@ -68,6 +68,7 @@ export default observer(function Workspace({
 }>) {
   const { theme, panel, overviewTarget, toolDevice, ready } = store
   const sharedPanel = panel === 'projects' ? 'panel-projects' : 'panel-devices'
+  const settingsPanel = panel === 'assistant' ? 'panel-assistant' : 'panel-settings'
   useMainFeedback(theme)
   const [jump, setJump] = useState<AppDestination>()
   const [run, setRun] = useState<QualityRun>()
@@ -148,6 +149,16 @@ export default observer(function Workspace({
             </svg>
             <span className={Style.navLabel}>{label('quality')}</span>
           </button>
+          <button type="button" className={Style.navItem} data-navigation="assistant"
+            aria-current={panel === 'assistant' ? 'page' : undefined} aria-controls={settingsPanel}
+            aria-label={label('assistant')} title={label('assistant')} onClick={() => store.selectPanel('assistant')}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3v3M2 12v3m20-3v3M9 12v2m6-2v2" />
+              <rect x="5" y="6" width="14" height="14" rx="4" />
+            </svg>
+            <span className={Style.navLabel}>{label('assistant')}</span>
+          </button>
           <div className={Style.toolEntry} data-active={!!group}>
             <button type="button" className={Style.navItem} data-navigation="tools"
               aria-current={panel === 'tools' ? 'page' : undefined} aria-controls="panel-tools"
@@ -203,7 +214,7 @@ export default observer(function Workspace({
             className={Style.navItem}
             data-action="settings"
             aria-current={panel === 'settings' ? 'page' : undefined}
-            aria-controls="panel-settings"
+            aria-controls={settingsPanel}
             aria-label={t('settings')}
             title={t('settings')}
             onClick={onOpenSettings}

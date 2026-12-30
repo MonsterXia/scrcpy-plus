@@ -152,6 +152,7 @@ export function initMcpDesktop(
       packaged: runtime.packaged,
       ready: service,
       tools: names.length,
+      pendingDrafts: flows.pendingDrafts,
       activity: activity.slice(),
     }
   })

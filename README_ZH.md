@@ -24,6 +24,8 @@ Scrcpy Plus 是基于 Scrcpy Harmony 改造的安卓、鸿蒙与 iOS 投屏工�
 
 合并窗口保留每台设备的实时画面和操作。将一个或多个 APK 拖到安卓投屏画面（包括合并窗口中的安卓分栏），即可依次安装到对应设备。如果安装期间切换了安卓用户，应用会停止这一批安装并列出跳过的文件。在概览中选中安卓手机后，可管理应用、截图、使用终端和 Logcat、查看进程和布局，以及调试前台应用已开放的 WebView。鸿蒙和 USB iPhone 共用紧凑工具栏，iPhone 可从模式下拉框切换 ReplayKit 视频与 WDA 截图。见[投屏说明](docs/scrcpy-plus/integration.md)。
 
+把图片或视频拖到安卓 USB 或鸿蒙投屏画面，包括合并窗口中的分栏。核对设备、文件夹和清单后再开始传输。已有同名文件会跳过。要安装 APK 或 HAP，请单独拖入安装包。见[投屏拖放图片和视频](docs/scrcpy-plus/integration.md#投屏拖放图片和视频)。
+
 在**应用 → 应用链接**预览链接并确认打开一次，分别核对前台应用和页面文本。安卓限定当前用户和目标包，鸿蒙由系统选择处理应用，其他应用也可能收到链接。USB iPhone 需信任电脑、启用开发者服务并运行 Scrcpy Plus WDA Runner。[链接收藏](docs/scrcpy-plus/app-links.md)会移除查询参数和片段。
 
 **设置 → [Android 通知](docs/scrcpy-plus/android-notifications.md)** 可查看一台可信 USB 手机上的指定应用新通知。需要单独安装伴侣应用并保持前台，每次在手机上确认。默认隐藏正文且静音，真机验证待完成。

@@ -139,3 +139,49 @@ test('wireless windows allow manual input only and cannot reconnect, install, re
   assert.equal(backends.length, 1)
   assert.equal(backends[0].inputs.length, 1)
 })
+
+test('workflow discovery binds emulators to their own alias without exposing raw Android or wireless rows', async t => {
+  const { api, update, nativeMirrors, windows, invoke, backends } = inventory(t)
+  const serial = 'emulator-5554'
+  const key = 'android:emulator:' + serial
+  const workflowKey = key + '@' + require('node:crypto').randomUUID()
+  const row = { ...wifi, transport: 'emulator', connectionId: serial, key, workflowKey }
+  update([wifi, row])
+  const found = await api.getAutomationDevices()
+  assert.deepEqual(found.targets, [usb])
+  assert.deepEqual(found.workflowEmulators, [{ ...row, key: workflowKey, source: 'emulator' }])
+  const [selected] = found.workflowEmulators
+  assert.deepEqual(api.getCurrentAutomationDevice(workflowKey), selected)
+  assert.equal(api.getCurrentAutomationDevice(key), undefined)
+  assert.equal(api.getCurrentDevice(workflowKey), undefined)
+  assert.equal(api.getMirrorPreferenceDevice(workflowKey), undefined)
+  await assert.rejects(api.startSelected(workflowKey))
+  await assert.rejects(nativeMirrors.start(row, false))
+  const registrations = []
+  nativeMirrors.setAutomationHooks(source => {
+    registrations.push([source.target.key, source.target.androidAttachment, source.gui])
+    return { inUse: () => true, hasGui: () => false, state() {}, closed() {} }
+  })
+  await nativeMirrors.start(selected, false)
+  assert.deepEqual(registrations, [[workflowKey, 7, false]])
+  const win = windows[0]
+  assert.equal((await invoke('nativeMirrorInfo', win)).target.key, key)
+  await invoke('nativeMirrorOpen', win)
+  assert.equal(backends[0].target.key, key)
+  assert.throws(() => nativeMirrors.inputBackend(key))
+  assert.throws(() => nativeMirrors.inputBackend(key + '@' + require('node:crypto').randomUUID()))
+  await nativeMirrors.inputBackend(workflowKey)({ type: 'key', keyCode: 4 }, new AbortController().signal)
+  assert.equal(backends[0].inputs.length, 1)
+  assert.equal(nativeMirrors.getWindows().length, 0)
+  await assert.rejects(invoke('beginMirrorApkBatch', win))
+  const replacement = { ...row, workflowKey: key + '@' + require('node:crypto').randomUUID(), androidAttachment: 10 }
+  update([replacement, wifi])
+  assert.equal((await api.getAutomationDevices()).workflowEmulators[0].key, replacement.workflowKey)
+  assert.equal(api.getCurrentAutomationDevice(workflowKey), undefined)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.ok(win.isDestroyed())
+  for (const rows of [[row, row], [{ ...row, state: 'offline' }], [wifi], [{ ...row, workflowKey: key }]]) {
+    update(rows)
+    assert.equal((await api.getAutomationDevices()).workflowEmulators, undefined)
+  }
+})

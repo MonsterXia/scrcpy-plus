@@ -151,6 +151,13 @@
 .targets {
   padding-bottom: 18px;
   border-bottom: 1px solid var(--workspace-line);
+  legend {
+    padding: 0 0 6px;
+    font-weight: 620;
+  }
+}
+.sources {
+  overflow-wrap: anywhere;
 }
 .dot {
   width: 9px;

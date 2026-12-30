@@ -1,3 +1,4 @@
+import { isWorkflowEmulator, selectWorkflowEmulator } from '../../common/automation/workflowEmulator'
 import { temporaryAndroidKey } from '../lib/devices/androidTarget'
 import { iosSetup, inspectContendedIos, offerStalledIos, prepareManagedIos, recoverManagedIos, setIosProvisioningBusy } from '../lib/ios-provisioning'
 import { waitForSetup } from '../lib/ios-provisioning/manager'
@@ -13,6 +14,8 @@ import { AndroidRecording } from '../lib/devices/androidRecording'
 import { clipboard, dialog, ipcMain } from 'electron'
 import { pinMergedTile } from './mergedMirrors'
 import { SelectionCopy } from './selectionCopy'
+import { drainMappedKeys, handleMappedKeys, isMappedTouch, retireMappedKeys, stopMappedKeys } from './mappedKeys'
+import { nativeKeyTarget } from './nativeMappedKeys'
 import type { MirrorSelectionStatus } from 'common/types'
 import { fitNativeMirror } from './screencastBounds'
 import { randomUUID } from 'node:crypto'
@@ -118,8 +121,12 @@ class NativeMirrors {
   constructor() { setIosProvisioningBusy(udid => this.snapshots.has(`ios:${udid}`) || [...this.sessions.values()].some(s => s.target.connectionId === udid && !!s.backend && !['error','disconnected','stopping'].includes(s.info.state))) }
   setAutomationHooks(hooks: AutomationWindowHooks) { this.automationHooks = hooks }
   private attachAutomation(session: Session) {
-    if (session.info.temporaryAndroid || !this.automationHooks) return
-    const { window: win, contents, target, gui, info: { id } } = session
+    if (!this.automationHooks) return
+    // The GUI owns the console row. Only the pinned alias is visible to
+    // workflow sessions. Other temporary targets have no automation hook.
+    const target = session.info.temporaryAndroid ? selectWorkflowEmulator(session.target) : session.target
+    if (!target) return
+    const { window: win, contents, gui, info: { id } } = session
     let cleanupFrame: Electron.WebFrameMain | undefined
     const observer: AutomationWindowObserver = this.automationHooks({
       target, mirrorId: id, window: win, contents, gui,
@@ -200,6 +207,7 @@ class NativeMirrors {
     for (const respond of session.drawRequests.values()) respond()
     session.gate.reset(true)
     reportActions.stop(session.contents)
+    retireMappedKeys(session.contents)
     session.automation?.closed()
     session.automation = undefined
     this.state(session, 'waiting')
@@ -340,9 +348,11 @@ class NativeMirrors {
     if (target.platform !== 'android' && !(target.platform === 'ios' && target.transport === 'usb')) {
       throw new Error('Unsupported mirror transport')
     }
+    const workflow = !gui && isWorkflowEmulator(target) ? target : undefined
+    if (workflow) target = { ...workflow, key: temporaryAndroidKey(true, workflow.connectionId) }
     const key = target.key
     const temporaryAndroid = target.platform === 'android' && (target.transport === 'network' || target.transport === 'emulator')
-    if (temporaryAndroid && (!gui || target.state !== 'ready' || target.ambiguousIdentity || !target.connectionId ||
+    if (temporaryAndroid && ((!gui && !workflow) || target.state !== 'ready' || target.ambiguousIdentity || !target.connectionId ||
         key !== temporaryAndroidKey(target.transport === 'emulator', target.connectionId) || !Number.isSafeInteger(target.androidAttachment) ||
         !target.androidAttachment || target.androidAttachment < 0)) throw Error('Temporary Android connection unavailable')
     const existing = [...this.sessions.values()].find(session => session.info.deviceKey === key)
@@ -417,7 +427,7 @@ class NativeMirrors {
     win.on('close', event => {
       // After dispose() the final app.quit() must be able to close the
       // window even if best-effort backend cleanup reported a failure.
-      if (!this.disposed && !closingForUpdate && session.automation) {
+      if (!this.disposed && !closingForUpdate && (session.automation || isMappedTouch(contents))) {
         event.preventDefault()
         void this.stop(id, 'gui').catch(() => {})
         return
@@ -458,6 +468,7 @@ class NativeMirrors {
       contents.off('did-navigate', navigated)
       contents.off('did-fail-load', failed)
       contents.off('render-process-gone', closeDocument)
+      retireMappedKeys(contents)
       const restoreMain = session.automation?.closed() ?? true
       closeDocument()
       if (restoreMain) windows.getWin('main')?.show()
@@ -512,6 +523,7 @@ class NativeMirrors {
     if (session.info.state !== 'running') {
       session.pasteEpoch = Symbol()
       session.selection?.cancel()
+      void stopMappedKeys(session.contents)
     }
     if (session.ready && !session.window.isDestroyed()) session.contents.send('nativeMirrorState', { ...session.info })
   }
@@ -560,6 +572,7 @@ class NativeMirrors {
     session.firstOpen.resolve()
     let backend: AndroidMirror | IosMirror | undefined = session.backend
     session.starting = (async () => {
+      if (backend) retireMappedKeys(session.contents)
       if (session.existingWdaOnly) {
         // Only the WDA client's atomic free-session claim is allowed. No
         // provisioning manager, Runner recovery or snapshot takeover here.
@@ -702,11 +715,12 @@ class NativeMirrors {
     const session = this.sessions.get(id)
     if (!session) return Promise.resolve()
     session.selection?.cancel()
+    const released = drainMappedKeys(session.contents)
     for (const respond of session.drawRequests.values()) respond()
     reportActions.stop(session.contents)
     if (reason === 'gui' && session.automation && !session.window.isDestroyed()) {
       if (session.info.cleanupOnly || !session.automation.closeRequested()) return session.automation.closeBackend()
-      return Promise.all([session.audio?.stop(), session.recording?.stop('closed')]).then(() => {})
+      return Promise.all([released, session.audio?.stop(), session.recording?.stop('closed')]).then(() => {})
     }
     const saved = session.recording?.stop('closed')
     const audio = session.audio?.stop()
@@ -717,10 +731,13 @@ class NativeMirrors {
     for (const call of session.setupCalls) call.abort(Error('cancelled'))
     session.firstOpen.resolve()
     const wasReady = session.ready
-    session.automation?.state('stopping')
     session.info.state = 'stopping'; session.ready = false; session.gate.reset()
     session.stopping = (async () => {
       try {
+        // state('stopping') discards the GUI queue which still owes up.
+        if (released) await released
+        retireMappedKeys(session.contents)
+        session.automation?.state('stopping')
         if (audio) await audio
         await session.backend?.close()
       } finally { await saved }
@@ -740,8 +757,9 @@ class NativeMirrors {
     return session.stopping
   }
   inputBackend(key: string, geometry: MirrorDisplay | undefined) {
-    const session = [...this.sessions.values()].find(session => session.info.deviceKey === key)
-    if (!session || session.info.temporaryAndroid || !session.ready || !inUse(session) || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
+    const session = [...this.sessions.values()].find(session => session.info.temporaryAndroid
+      ? selectWorkflowEmulator(session.target)?.key === key : session.info.deviceKey === key)
+    if (!session || !session.ready || !inUse(session) || session.info.state !== 'running' || !(session.backend instanceof AndroidMirror)) throw new Error('Control unavailable')
     const backend = session.backend
     return (input: NativeMirrorInput, signal: AbortSignal, onDispatch?: () => void) => {
       validateNativeInput(input)
@@ -814,6 +832,7 @@ class NativeMirrors {
     if (session.info.temporaryAndroid) throw Error('Report unavailable')
     const { backend, target } = session
     return {
+      guiSignal: session.automation?.guiSignal,
       connected: () => session.automation?.hasGui?.() !== false && !!backend && session.backend === backend && session.ready &&
         inUse(session) && session.info.state === 'running',
       target, backend,
@@ -921,6 +940,7 @@ class NativeMirrors {
             if (prepared.phase !== 'ready') return prepared
           }
           if (session.backend && !(release && stalled)) {
+            retireMappedKeys(session.contents)
             await session.backend.close()
             session.backend = undefined
             this.state(session, 'disconnected'); session.gate.reset()
@@ -1100,6 +1120,19 @@ class NativeMirrors {
         (window.mirrorHost ?? window) === host && (tile ? tile() : window.mirrorHost === window.presentation)
       return (session.selection ??= new SelectionCopy()).copy(host, current, signal => backend.readSelection(signal), clipboard)
     })
+    ipcMain.handle('nativeMirrorMappedKeys', (event, request) => handleMappedKeys(event, request, display => {
+      const session = this.owner(event)
+      const { backend, target } = session
+      if (!backend) throw Error('Control unsupported')
+      const revision = presentedIosRevision(session)
+      const current = () => this.sessions.get(session.info.id) === session && session.ready && inUse(session) &&
+        (session.automation?.hasGui() ?? session.gui) && session.info.state === 'running' && !session.androidWait &&
+        session.backend === backend && session.target === target && (backend instanceof IosMirror
+          ? !!revision && revision === presentedIosRevision(session) && display.geometryEpoch === session.iosDisplay?.first
+          : backend.hasPaintedDisplay(display))
+      return nativeKeyTarget(backend instanceof IosMirror ? { ios: backend } : { android: backend },
+        display, current, session.automation)
+    }))
     ipcMain.handle('nativeMirrorInput', (event, input: NativeMirrorInput | { type: 'cancelPaste' }) => {
       const session = this.owner(event)
       if (input?.type === 'cancelPaste') {
@@ -1107,6 +1140,15 @@ class NativeMirrors {
         return
       }
       validateNativeInput(input)
+      if (isMappedTouch(session.contents)) {
+        // A competing input was never dispatched. Treating it as a failed
+        // transport would put the iOS input flow into permanent quarantine.
+        if (input.type === 'text' && (input.composition || input.paste)) void stopMappedKeys(session.contents)
+        else {
+          session.contents.send('mappedKeysBusy')
+          return
+        }
+      }
       // Chromium can end an outstanding composition before its renderer
       // sees blur. Check the owning view once, before queueing the commit.
       if (input.type === 'text' && input.composition && !session.contents.isFocused()) return

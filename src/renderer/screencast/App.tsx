@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { observer } from 'mobx-react-lite'
 import usePackageDrop from '../lib/usePackageDrop'
+import MirrorMediaDrop from '../components/MirrorMediaDrop'
 import Screencast, { ScreencastStatus } from './components/Screencast'
 import Toolbar from './components/Toolbar'
 import statusStyles from '../components/MirrorStatus.module.scss'
@@ -24,11 +25,16 @@ export default observer(function MirrorPage() {
     }
   }, [attempt])
 
-  if (store.disconnected) return <div className={`${styles.container} ${statusStyles.theme}`} data-loading="true">
-    <ScreencastStatus disconnected />
-  </div>
+  const mediaDrop = <MirrorMediaDrop platform="harmony" connected={!!session && store.captureState === 'ready'} />
+  if (store.disconnected) return <>
+    {mediaDrop}
+    <div className={`${styles.container} ${statusStyles.theme}`} data-loading="true">
+      <ScreencastStatus disconnected />
+    </div>
+  </>
 
   return <>
+    {mediaDrop}
     <Toolbar />
     {session && <Screencast key={session.target.key} session={session} />}
     {store.failed && <div className={`${styles.container} ${statusStyles.theme}`} data-failed="true">

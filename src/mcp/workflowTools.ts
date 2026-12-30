@@ -17,6 +17,7 @@ import {
   type Workflow,
 } from '../common/automation/workflow'
 import { parseDraft } from '../common/automation/workflowDraft'
+import { workflowEmulatorSerial } from '../common/automation/workflowEmulator'
 import { findingsSchema, parseFindings } from '../common/automation/reviewFindings'
 import { analysisSchema, parseAnalysis } from '../common/automation/failureAnalysis'
 import { createPhoneIdentity } from '../automation/clientIdentity'
@@ -41,6 +42,10 @@ const review = transportOperations['workflow.review']
 const analysis = transportOperations['workflow.analysis']
 const exploration = transportOperations['workflow.explore']
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+function checkInteractiveDevices(devices: string[]) {
+  if (devices.some(workflowEmulatorSerial)) invalid('Local Android emulators require phone_test or phone_replay')
+}
+
 export function automationTools(policy: McpPolicy) {
   const step = stepSchema(policy.allow)
   const steps = { type: 'array', minItems: 1, maxItems: maxSteps, items: step }
@@ -76,7 +81,10 @@ export function automationTools(policy: McpPolicy) {
     ...Object.fromEntries(
       Object.entries(phoneTools).map(([name, def]) => [
         name,
-        name === 'phone_list' ? def : { ...def, required: ['device', ...def.required] },
+        name === 'phone_list' ? {
+          ...def,
+          description: def.description + ' Local Android emulators appear separately in workflowEmulators. Use their full device keys only in phone_test or phone_replay. Reselect after a disconnect.',
+        } : { ...def, required: ['device', ...def.required] },
       ]),
     ),
     phone_record: recordTool,
@@ -172,7 +180,7 @@ export class PhoneAutomation {
     private annotate: typeof annotateFrame,
     private start: Start,
   ) {
-    this.discovery = new PhoneController(call, policy.platforms)
+    this.discovery = new PhoneController(call, policy.platforms, { workflowPreview: true })
   }
 
   private controller(device: string) {
@@ -349,6 +357,7 @@ export class PhoneAutomation {
       invalid('Only stop accepts preferLabels')
     if (params.command === 'start') {
       const [device] = parseDevices([params.device])
+      checkInteractiveDevices([device])
       if (typeof this.submission === 'object' && this.submission.state === 'sending')
         throw new AutomationFault('BUSY', 'Submission in progress')
       if (this.active || this.busy.has(device)) throw new AutomationFault('BUSY', 'Recording or device busy')
@@ -434,6 +443,7 @@ export class PhoneAutomation {
         return this.discovery.run(name, params, deadline, signal)
       }
       const [device] = parseDevices([params.device])
+      checkInteractiveDevices([device])
       return this.reserve([device], async () => {
         await this.start(deadline, signal)
         const recorder = this.active?.device === device ? this.active.recorder : undefined
@@ -455,6 +465,7 @@ export class PhoneAutomation {
       : params.recording
     if (script === undefined) invalid('No recording available. Provide a recording or stop one first.')
     const run = parseRun(script, { image: interactive, ...params }, this.policy.allow)
+    if (interactive) checkInteractiveDevices(run.devices)
     if (params.linkConfirmed !== undefined && typeof params.linkConfirmed !== 'boolean') invalid()
     if (run.script.steps.some(step => step.action === 'open_link')) {
       if (params.linkConfirmed !== true) throw new AutomationFault('UNAUTHORIZED', 'Confirm app links before running')

@@ -1,5 +1,7 @@
 import { mirrorRecording } from '../../automation/mirrorRecording'
 import { reportActions } from '../../automation/reportActions'
+import { handleMappedKeys, isMappedTouch } from '../../window/mappedKeys'
+import { reportSource } from '../../window/screencast'
 import type { DeviceOperationContext } from '../../../common/automation/deviceContext'
 import { checkContext } from '../../../common/automation/protocol'
 import { toHierarchyXml } from './layoutXml'
@@ -9,7 +11,8 @@ import type { IpcGetDisplaySize } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { UiTestDriverPool } from './uitestDriverPool'
 import { deviceEvents } from '../hdc'
-import { captureInputTarget, gateCaptureInput, initCaptureIpc, prepareCapture, retireCaptureSessions, withCaptureInput, withCaptureTouch } from './captureSessions'
+import { bindMappedCapture, captureInputTarget, gateCaptureInput, hasMappedCaptureTouch, initCaptureIpc, prepareCapture,
+  retireCaptureSessions, withCaptureInput, withCaptureTouch } from './captureSessions'
 import { sendScreencastInput, sendScreencastSystemKey, validateScreencastInput } from './screencastInput'
 import { bindHdcRoute } from './base'
 export { cancelCapturePreparation, shutdownCaptures } from './captureSessions'
@@ -72,6 +75,7 @@ export function inputSystemKey(key: string, code: number, generation?: number, c
   const route = generation === undefined ? undefined : bindHdcRoute(key, generation)
   return gateCaptureInput(key, undefined, () => {
     route?.assertCurrent()
+    if (hasMappedCaptureTouch(key)) throw new Error('A mapped touch is active')
     return mirrorRecording.observe(key, () => sendScreencastSystemKey(key, code, route?.endpoint ?? endpoint, route?.signal),
       (capture, time, layout) => capture.harmonyInput(code, time, layout)).then(() => confirmed?.())
   })
@@ -94,12 +98,18 @@ export function init(c: DeviceClient) {
   handleEvent('dumpWindowHierarchy', dumpWindowHierarchy)
   handleEvent('getDisplaySize', getDisplaySize)
   initCaptureIpc(key => drivers.current().bindTarget(key))
+  ipcMain.handle('screencastMappedKeys', (event, request) =>
+    handleMappedKeys(event, request, display => bindMappedCapture(event, display, reportSource(event).connected)))
   ipcMain.handle('screencastKey', (event, code: number) => {
+    if (isMappedTouch(event.sender)) throw new Error('A mapped touch is active')
     const target = captureInputTarget(event)
     return inputSystemKey(target.key, code, target.connectionGeneration, reportActions.harmonyKey(event.sender, code))
   })
   for (const channel of ['touchDown', 'touchMove', 'touchUp'] as const) {
     ipcMain.handle(channel, (event, key, x, y, display) => {
+      // A previously queued mouse press may still need its own release.
+      // The capture queue checks the actual touch owner before any up.
+      if (channel !== 'touchUp' && isMappedTouch(event.sender)) throw new Error('A mapped touch is active')
       if (![x, y].every(value => Number.isInteger(value) && value >= 0 && value <= 16384)) {
         throw new Error('Invalid touch coordinates')
       }
@@ -111,6 +121,7 @@ export function init(c: DeviceClient) {
   }
   // Input contents must not be recorded by the generic handleEvent logger.
   ipcMain.handle('screencastInput', (event, id, action) => {
+    if (isMappedTouch(event.sender)) throw new Error('A mapped touch is active')
     validateScreencastInput(action)
     const confirmed = reportActions.harmonyInput(event.sender, action)
     return withCaptureInput(event, id, (key, signal) =>

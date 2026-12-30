@@ -200,6 +200,10 @@ React 组件 / MobX store
 
 Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFiles.tsx`，设备选择沿用 `overviewTarget`。由 `main/lib/devices/deviceFiles.ts` 验证主窗口来源和设备归属、在本地文件对话框之前固定连接，并按请求发送传输和最终写入阶段。Android 目录返回实际 ADB 连接代次，后续操作必须带回该代次。鸿蒙仍按 HDC 发现代次校验。目录沿用自动化目录读取，文件传输由 `deviceFileTransport.ts` 分派到 ADB Sync 或固定端点的 HDC 子进程，`deviceFileOperations.ts` 负责合法路径、暂存和设备端无覆盖发布，`src/common/hostFilePublish.ts` 供桌面和 Node 客户端无覆盖发布文件。文件请求按设备串行，取消在进入最终写入前生效。传输或清理结果无法确认时保留暂存路径，工作区在切换设备后仍可查看恢复提示。批量上传和多选下载使用 `deviceFileBatch.ts`，整队复用同一连接和单文件传输函数。预加载仅通过 `webUtils.getPathForFile` 从拖放的原生文件解析路径。主进程通过 `deviceFileBatch` 发送确认清单和逐项进度，`confirmDeviceFileBatch` 只放行当前队列。`FileBatch.tsx` 展示来源、目标与结果，取消时保留已经进入最终写入的项目。文件页只传输拖入的安装包。USB iPhone 文件仍使用原 AFC 工作区。
 
+投屏的 `renderer/components/MirrorMediaDrop.tsx` 在文档捕获阶段接管含媒体的拖放，排除安装包。独立窗口和合并分栏沿用同一 WebContents。预加载只在原生拖放期间用 `webUtils.getPathForFile` 解析一次文件，在可信点击时才确认。`window/mirrorMedia.ts` 复用投屏文档和后端校验，提供 Android 当前 ADB 租约代次或鸿蒙 HDC 代次。`deviceFiles.ts` 的 `runMirrorMedia` 固定目录、核对主文档与发现信息，按同一设备互斥，限制 `confirmMirrorMedia` 和 `cancelMirrorMedia` 的发送者。队列通过 `deviceFileBatch` 回传预览和进度，共用 `FileBatchRows.tsx`。媒体模式先只读检查写权限与冲突，发布后复核目标路径摘要。[用户说明](../../../../docs/scrcpy-plus/integration.md#投屏拖放图片和视频)
+
+`AutomationController` 通过 `guiSignal` 标识当前界面所有权。即使自动化租约保留了投屏文档，关闭投屏界面也会取消仍在等待确认的队列。仅合并或拆分窗口时保留队列。设备类型只由投屏来源决定，系统媒体类型提示只能阻止安装，不能授权上传。
+
 `hdc.ts` 的 `getHarmonyTargets` 返回 `HdcTarget[]`。它逐设备读取参数，部分失败时按原顺序保留成功结果。版本取可识别的点分数字，缺失或未知时返回空字符串并记警告。名称缺失时使用 `connectKey`，API 字段缺失时返回空字符串。`listTargets` 失败或非空列表中的设备均无法读取参数时，IPC 调用失败。正常无设备时返回空数组。预加载层的旧名 `getTargets` 和 `getOverview` 分别指向 `getHarmonyTargets` 和 `getHarmonyOverview`。
 
 `devices/index.ts` 的 `getDevices()` 汇总三端并返回 `DeviceDiscovery`。每个 `ITarget` 必须标明 `platform`，仅鸿蒙携带 `ohosVersion` 和 `sdkVersion`。主窗口 `refreshTargets()` 保留已返回的设备，把各平台的发现错误写入 `discoveryErrors`。整次调用失败时才清空可用列表、保留偏好、设置 `targetsError` 并返回 `false`。已被更新请求取代的结果会被丢弃。
@@ -265,6 +269,8 @@ Android 投屏通过 `lease.live()` 核对原 ADB 连接及传输身份。设备
 - 新增主面板通常需要同时修改 `App.tsx`、`workspace.ts` 的页面或分组定义、语言字典，状态逻辑按需要放入 `store/`。
 
 ## 投屏与输入链路
+
+投屏工具的[按键映射](../../../../docs/scrcpy-plus/native-input.md#按键映射)共用 `screencast/components/MappedKeys.tsx` 和 `MappedKeysEditor.tsx`。只在本页面暂存按键和坐标。`screencast/lib/mappedKeyInput.ts` 在当前投屏输入面聚焦且未使用输入法或修饰键时接管已绑定的物理键。主进程通过 `nativeMirrorMappedKeys`、`screencastMappedKeys` 调用 `window/mappedKeys.ts`，按原文档、宿主、分栏版本和设备前台身份验证。每次启用签发独立 ID，后续按键不能指定设备或新坐标。`mappedKeysStopped` 通知原页面。适配器在既有 GUI 输入队列中复核，Android 与 iOS 见 `window/nativeMappedKeys.ts`，鸿蒙见 `hdc/captureSessions.ts` 的 `bindMappedCapture` 及 `mappedForeground.ts`。清理只针对原接触点，iOS 在松键时才提交手势。
 
 USB Android 的反向复制入口在 `native-mirror/CopySelection.tsx`。`preload/main.ts` 只在可信的按钮点击分发期间转发一次读取，随时允许取消。主进程 `window/nativeMirror.ts` 的 `nativeMirrorSelection` 只接受本投屏页面的请求。`window/selectionCopy.ts` 在读取前和写入前检查焦点、分栏版本、会话、用户操作期限，写入电脑剪贴板后只返回状态。`devices/android.ts` 关闭 scrcpy 的剪贴板自动同步，复核 USB 连接、画面和 Android 用户。`devices/androidSelection.ts` 通过原连接临时运行随包的 `WorkspaceSelection.java`，仅读取前台允许复制的输入选区。清理时若连接身份无法复核，不会向另一台设备发送清理命令，原设备可能残留临时程序文件。没有自动化、CLI 或 MCP 读取入口。见[支持范围和验证方法](../../../../docs/scrcpy-plus/native-input.md)。
 
@@ -408,6 +414,8 @@ USB 拔插后如果旧 JPEG 控制连接已丢失，`captureSessions.ts` 将同�
 
 `src/automation/phoneHit.ts` 统一控件边界投影、中心像素和反向命中校验。编号点击、脚本的文字和资源 ID 点击、录制推荐、同步点击的按控件预览与确认都核对原中心、截图像素和设备取整后的落点。`phoneLayout.ts` 为此保留可见控件的边界，包括禁用控件。Android 的视频宽高只要有一轴不同，两个坐标都沿用服务端的矩阵转换和截断。`ios-layout.ts` 将 WDA 的异常可见性或启用标志记作 `availabilityUnknown`，这份布局仍可查看，但无法确认控件点击。文字可用类型消歧，同步跟随仍要求名称全局唯一。显式坐标和滑动沿用各自的输入路径。
 
+「AI 助手」与「设置」共用 `App.tsx` 中的一个 Panel、`SettingsContent` 和带固定 key 的 `McpSettings`。切换入口保留轮询和测试状态。助手只通过 `mcpSetup.pendingDrafts` 获取有效数量，点击「审核草稿」才挂载既有 `WorkflowDrafts` 对话框并核对剩余权限。保存后 `draftLibrary.ts` 仅递增当前窗口的版本号，已挂载的脚本库在返回时重读列表，保留搜索和名称。验证入口见[助手场景](../../verify-scrcpy-plus/features/assistant.md)。
+
 `src/main/index.ts` 为主窗口注册 `mcpDesktop.ts` 中的 `mcpSetup`、`testMcp` 和 `phoneWorkflow`，只接受该窗口主帧和预期 URL。`src/preload/main.ts` 向 `McpSettings.tsx` 提供同名桥接。`mcpConfig.ts` 根据当前可执行文件、profile 和设置生成 TOML 或 JSON，不接受任意命令。`mcpProbe.ts` 以同一命令启动短时子进程，验证握手、工具清单与同实例 doctor。打包版的 AI 客户端设置 `ELECTRON_RUN_AS_NODE=1` 启动 `app.asar/cli/mcp.cjs`，可在需要时通过 `src/automation/start.ts` 拉起桌面进程。`script/build-cli.mjs` 构建独立包和桌面复用的入口及声明。见 [MCP 文档](../../../../docs/scrcpy-plus/automation/mcp.md)。
 
 `main/automation/workflowRepair.ts` 在最近一次可核实的失败上处理主窗口 `phoneWorkflow` 的 `preview-repair`、`reject-repair` 和 `save-repair`。预览和另存时只读检查设备与控件。`WorkflowRepair.tsx` 使用 `common/automation/workflowRepair.ts` 限定用户主动复制的请求并验证回复，确认后仅新增脚本副本。见[复核找不到的点击目标](../../../../docs/scrcpy-plus/automation/workflows.md#复核找不到的点击目标)。
@@ -472,7 +480,9 @@ USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runt
 
 [Android USB 拔插恢复](../../../../docs/scrcpy-plus/android-usb-reconnect.md) 使用 `android.ts` 的 `androidUsbSource`、`androidAttachment` 和原传输证据。`devices/index.ts` 完成冲突标记后分设备调用 `nativeMirror.ts` 的 `reconcileAndroid`。确认丢失后关闭原后端及自动化租约，保留用户持有的窗口与合并视图。等待 60 秒期间，连续两份完整清单确认同一来源、同一身份的新代次才重载原生页面。原生页与多端投屏页用现有 `stopMirrorSession` 取消等待。首帧绘制由新后端确认。
 
-[本机 Android 模拟器](../../../../docs/scrcpy-plus/android-emulator.md)和[已连接的无线 Android](../../../../docs/scrcpy-plus/android-wireless-mirroring.md) 仅供多端投屏页单独启动。`androidServer.ts` 从已有本机 ADB 服务的 `host:devices-l` 区分端点和模拟器实例并核对 transport ID。模拟器另用 `host:track-devices-l` 监测服务重启和编号复用。`devices/index.ts` 仅在主窗口 `getDevices` 响应中单列 `temporaryAndroid`，不放入通用设备表。主文档用 `openTemporaryAndroidMirror(key, attachment)` 重新核验连接，`focusMirror` 需带同代次。`nativeMirror.ts` 隔离自动化、安装、录制和布局。传输失效即撤销租约，过期会话按 ID 停止，重连须重新选择。
+[本机 Android 模拟器](../../../../docs/scrcpy-plus/android-emulator.md)和[已连接的无线 Android](../../../../docs/scrcpy-plus/android-wireless-mirroring.md) 可在多端投屏页单独启动。`androidServer.ts` 从已有本机 ADB 服务的 `host:devices-l` 区分端点和模拟器实例并核对 transport ID。模拟器另用 `host:track-devices-l` 监测服务重启和编号复用。`devices/index.ts` 仅在主窗口 `getDevices` 响应中单列 `temporaryAndroid`，不放入通用设备表。主文档用 `openTemporaryAndroidMirror(key, attachment)` 重新核验连接，`focusMirror` 需带同代次。`nativeMirror.ts` 隔离安装、录制和布局。无线端点不参加工作流。传输失效即撤销租约，过期会话按 ID 停止，重连须重新选择。
+
+`android.ts` 在监测中的模拟器连接上分配随机 `workflowKey`，`common/automation/workflowEmulator.ts` 校验选择标识与实例编号。`getAutomationDevices` 另列 `workflowEmulators`，`automation/service.ts` 仅给工作流执行方合并候选，普通设备工具不选择模拟器。`workflowDevices.ts` 限制操作范围。控制器按选择标识租用会话，原生窗口和 ADB 按原始行标识与代次核对连接。`workflowRetry.ts` 将模拟器标为临时身份。`workflowRunner.ts` 逐实例固定目标，混跑结果保留 `source`。见[桌面、CLI 与 MCP 选择规则](../../../../docs/scrcpy-plus/automation/workflows.md#选择本机-android-模拟器)。
 
 `devices/androidWireless.ts` 向活动主文档提供 `connectWirelessAndroid(address, port)`。`WirelessAndroid.tsx` 预览端点并等待确认。主进程复用 `common/androidEndpoint.ts` 严格校验 IP 和端口，通过本机已有 ADB 发出一次 `host:connect`，不启动或重启服务。`refreshTemporaryAndroid` 等待旧轮询并取新清单，仅向界面返回匹配端点且代次有效的行标识或分类状态。定位后仍由用户单独启动投屏。
 

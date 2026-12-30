@@ -9,11 +9,12 @@ import {
 import type { ITarget } from 'common/types'
 import type { DeviceFileConnection } from './deviceFileTransport'
 import {
-  DeviceFileFailure, downloadDeviceFile, listDeviceFiles, uploadDeviceFile,
+  checkUploadDestination, DeviceFileFailure, downloadDeviceFile, listDeviceFiles, uploadDeviceFile,
 } from './deviceFileOperations'
 
 export type BatchRequest = Extract<DeviceFileRequest, { op: 'batchUpload' | 'batchDownload' }>
 interface Context {
+  media?: boolean
   target: ITarget
   connection: DeviceFileConnection
   signal: AbortSignal
@@ -28,6 +29,22 @@ export function saveName(name: string) {
   if (process.platform !== 'win32') return name
   const safe = name.replace(/[<>:"\\|?*]/g, '_').replace(/[. ]+$/, '')
   return /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(safe) ? '_' + safe : safe || 'download'
+}
+
+async function mediaDestinationExists(context: Context, directory: string, name: string) {
+  const timeout = AbortSignal.timeout(15000)
+  const signal = AbortSignal.any([context.signal, timeout])
+  const backend = context.connection.backend({ signal, deadline: Date.now() + 15000 })
+  try {
+    await checkUploadDestination(backend, directory, name)
+    signal.throwIfAborted()
+    return false
+  } catch (cause) {
+    context.signal.throwIfAborted()
+    if (timeout.aborted) throw new DeviceFileFailure('timeout')
+    if (cause instanceof DeviceFileFailure && cause.code === 'exists') return true
+    throw cause
+  }
 }
 
 async function prepare(request: BatchRequest, paths: string[], context: Context) {
@@ -54,6 +71,18 @@ async function prepare(request: BatchRequest, paths: string[], context: Context)
       } catch (cause) {
         item.status = 'skipped'
         item.error = cause instanceof DeviceFileFailure ? cause.code : 'permission'
+      }
+    }
+    if (context.media) {
+      const names = new Set<string>()
+      for (const item of sources.keys()) {
+        signal.throwIfAborted()
+        if (!context.current()) throw new DeviceFileFailure('unavailable')
+        if (names.has(item.name) || await mediaDestinationExists(context, request.path, item.name)) {
+          item.status = 'skipped'
+          item.error = 'exists'
+        }
+        names.add(item.name)
       }
     }
   } else {
@@ -86,7 +115,9 @@ export async function runDeviceFileBatch(request: BatchRequest, paths: string[],
   const { batch, sources, destination } = await prepare(request, paths, context)
   signal.throwIfAborted()
   if (!current()) throw new DeviceFileFailure('unavailable')
-  if (batch.items.some(row => row.status === 'queued')) await context.confirm(batch)
+  if (batch.items.some(row => row.status === 'queued' || (context.media && row.error === 'exists'))) {
+    await context.confirm(batch)
+  }
   let disconnected = false
   for (const [index, item] of batch.items.entries()) {
     if (item.status !== 'queued') continue
@@ -114,7 +145,7 @@ export async function runDeviceFileBatch(request: BatchRequest, paths: string[],
       const backend = connection.backend({ signal: transfer, deadline: Date.now() + 600000 })
       const commit = () => phase('committing')
       if (request.op === 'batchUpload') {
-        await uploadDeviceFile(backend, request.path, item.local, commit, sources.get(item))
+        await uploadDeviceFile(backend, request.path, item.local, commit, sources.get(item), context.media ? current : undefined)
       } else {
         await downloadDeviceFile(backend, deviceFilePath(request.path, item.name), item.local, commit, destination)
       }
