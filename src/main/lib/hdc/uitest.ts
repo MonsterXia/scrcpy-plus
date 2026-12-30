@@ -107,8 +107,12 @@ export function init(c: DeviceClient) {
   handleEvent('dumpWindowHierarchy', dumpWindowHierarchy)
   handleEvent('getDisplaySize', getDisplaySize)
   initCaptureIpc(key => drivers.current().bindTarget(key))
-  ipcMain.handle('screencastMappedKeys', (event, request) =>
-    handleMappedKeys(event, request, display => bindMappedCapture(event, display, reportSource(event).connected)))
+  ipcMain.handle('screencastMappedKeys', async (event, request) => {
+    const operated = request?.action === 'up' ? firstMirrorInput(event) : undefined
+    const reply = await handleMappedKeys(event, request, display => bindMappedCapture(event, display, reportSource(event).connected))
+    if (reply.status === 'released') operated?.()
+    return reply
+  })
   ipcMain.handle('screencastKey', (event, code: number) => {
     if (isMappedTouch(event.sender)) throw new Error('A mapped touch is active')
     const target = captureInputTarget(event)
