@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isWorkflowEmulator } from './workflowEmulator'
 import type { DeviceReport } from './workflow'
 import { AutomationFault, isRecord } from './protocol'
 import { deviceIdentityStatus } from '../deviceIdentity'
@@ -34,6 +35,11 @@ export function workflowConnection(inventory: unknown, device: string) {
   if (target?.state !== 'ready') return
   const { platform, transport, connectionId, connectionGeneration, androidAttachment } = target
   if (typeof connectionId !== 'string' || !connectionId.trim()) return
+  if (isWorkflowEmulator(target)) {
+    if (matches.length !== 1) return
+    return { connection: JSON.stringify(connectionFields(target)), status: 'transient' as const,
+      logTarget: undefined, platform: target.platform }
+  }
   if (platform === 'harmony') {
     if (device !== connectionId || !Number.isSafeInteger(connectionGeneration)) return
   } else {

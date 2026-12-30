@@ -81,6 +81,7 @@ export interface PlatformSkip {
 export interface DeviceReport {
   smoke?: import('./smoke').SmokeEvidence
   device: string
+  source?: 'emulator' | 'device'
   passed: boolean
   elapsedMs: number
   steps: StepReport[]

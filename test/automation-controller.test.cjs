@@ -1164,3 +1164,39 @@ test('queued app launches obey the same owner and takeover rules as gestures',as
   await f.controller.sessions.releaseLease(leaseId,script)
   assert.equal(await start(ctx()),1)
 })
+
+test('an emulator workflow owns its frames and queued input only on the selected attachment', async () => {
+  const raw = 'android:emulator:emulator-5554'
+  const key = raw + '@' + require('node:crypto').randomUUID()
+  const selected = { ...target, key, workflowKey: key, connectionId: 'emulator-5554',
+    state: 'ready', transport: 'emulator', transientIdentity: true, androidAttachment: 7 }
+  const f = fixture()
+  const script = { ...ctx('workflow-1'), clientRole: 'workflow', deadline: Date.now() + 10000 }
+  let row = selected
+  f.controller.options.current = value => value === row.key ? row : undefined
+  f.controller.options.discover = async () => ({ targets: [target], workflowEmulators: [row], errors: [] })
+  await assert.rejects(f.controller.start(raw, script), { code: 'NOT_FOUND' })
+  await assert.rejects(f.controller.start(key, ctx()), { code: 'NOT_FOUND' })
+  const { sessionId, leaseId } = await f.controller.start(key, script)
+  f.present(f.windows[0])
+  const { sessions } = f.controller
+  assert.equal(sessions.workflowTarget(key).status, 'transient')
+  assert.equal(sessions.workflowTarget(key).logTarget, undefined)
+  await assert.rejects(f.controller.capture(sessionId, {}, ctx()), { code: 'UNAUTHORIZED' })
+  assert.ok((await f.controller.capture(sessionId, {}, script)).bytes)
+  const gate = Promise.withResolvers()
+  const ahead = f.controller.queue.automatic(key, script, () => gate.promise)
+  const pending = f.controller.input(sessionId, { type: 'key', key: 'home' }, undefined, script)
+  const replacement = raw + '@' + require('node:crypto').randomUUID()
+  row = { ...selected, key: replacement, workflowKey: replacement, androidAttachment: 8 }
+  gate.resolve()
+  await ahead
+  await assert.rejects(pending, { code: 'NOT_FOUND', outcome: 'not-started' })
+  await assert.rejects(f.controller.capture(sessionId, {}, script), { code: 'NOT_FOUND' })
+  await assert.rejects(f.controller.start(key, script), { code: 'NOT_FOUND' })
+  await sessions.releaseLease(leaseId, script)
+  const next = await f.controller.start(replacement, script)
+  assert.notEqual(next.leaseId, leaseId)
+  assert.notEqual(next.sessionId, sessionId)
+  await sessions.releaseLease(next.leaseId, script)
+})

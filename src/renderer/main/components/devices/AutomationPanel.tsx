@@ -62,6 +62,7 @@ interface Props {
   projectPage?: boolean
   projectJump?: HomeProject
   targets: ITarget[]
+  emulators?: ITarget[]
   initial: string[]
   sessions: MirrorSession[]
   setBusy: (busy: boolean) => void
@@ -77,12 +78,16 @@ const errorMessages = {
   uncertain: () => t('flowUncertain'),
 }
 
-export default observer(function AutomationPanel({ active, projectPage, targets, initial, sessions, setBusy, projectJump }: Props) {
-  const ready = targets.filter(
+export default observer(function AutomationPanel({
+  active, projectPage, targets: phones, emulators = [], initial, sessions, setBusy, projectJump,
+}: Props) {
+  const ready = phones.filter(
     (d) =>
       d.state === 'ready' && d.transport !== 'receiver' && (d.platform !== 'ios' || d.transport === 'usb'),
   )
-  const keys = ready.map((device) => device.key)
+  const targets = [...phones, ...emulators]
+  const runTargets = [...ready, ...emulators]
+  const keys = runTargets.map(device => device.key)
   const [draft, setScript] = useState<Workflow>({ version: 1, steps: [] })
   const [selection, setSelection] = useState<{
     profile: ProjectEnvironment; script: Workflow; preset?: DatasetAssignment; originalGroup?: string
@@ -91,8 +96,11 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
   const script = selection?.script ?? draft
   const group = useWorkflowGroup(active, initial, keys, targets, sessions, !script.reproduction)
   const { devices, select: setSelected } = group
-  const pages = usePageMap(active, script, devices, targets)
-  const selectable = keys.filter(group.selectable)
+  const selectedEmulators = devices.filter(key => emulators.some(device => device.key === key))
+  const selectedPhones = devices.filter(key => !selectedEmulators.includes(key))
+  const hasEmulators = selectedEmulators.length > 0
+  const pages = usePageMap(active, script, devices, phones)
+  const selectable = ready.map(device => device.key).filter(group.selectable)
   const stream = workflowLogFor(ready)
   const availableLog = stream && devices.includes(stream.device) ? stream : undefined
   const [log, setLog] = useState<WorkflowLog>()
@@ -204,8 +212,10 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
     setLibraryJump(projectJump)
     setPanel('library')
   }, [projectJump])
-  const labels = deviceLabels(targets)
+  const labels = deviceLabels(phones)
   const name = (key: string) => {
+    const emulator = emulators.find(device => device.key === key)
+    if (emulator) return 'Android · ' + emulator.connectionId
     const item = labels.get(key)
     if (!item) return t('targetNotConnected')
     const platform = item.device.platform === 'ios' ? 'iOS' : item.device.platform === 'android' ? 'Android' : 'HarmonyOS'
@@ -268,7 +278,7 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
     return false
   }
   async function record() {
-    if (devices.length !== 1 || busy) return
+    if (devices.length !== 1 || hasEmulators || busy) return
     reset()
     bindings.clear()
     setPending(true)
@@ -478,9 +488,14 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
     }
   }, [!!running, !!recording, pending, recording?.stopped])
 
-  const all = devices.length === Math.min(selectable.length, maxDevices)
-  const canRecord = !selection && !busy && !editing && devices.length === 1 && steps.length < maxSteps
-  const missing = ready.filter(target => devices.includes(target.key)).flatMap(target =>
+  const phoneLimit = Math.min(selectable.length, maxDevices - selectedEmulators.length)
+  const all = selectedPhones.length === phoneLimit
+  const selectLabel = emulators.length
+    ? all ? t('flowDeselectPhysical') : t('flowSelectPhysical', { count: phoneLimit })
+    : all ? t('flowDeselect') : ready.length > maxDevices ? t('flowSelectFirst', { count: maxDevices }) : t('flowSelectAll')
+  const canRecord = !selection && !busy && !editing && !hasEmulators && devices.length === 1 && steps.length < maxSteps
+  const participants = runTargets.filter(target => devices.includes(target.key))
+  const missing = participants.flatMap(target =>
     workflowRequirements(script, target.key, target.platform, requireAssertions && !!steps.length),
   )
   const canRun = !busy && !editing && steps.length > 0 && !!devices.length && bindings.ready && !missing.length
@@ -488,7 +503,8 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
   const tapReview = { active, targets, steps, change, suggestions: suggestions.current, name, readOnly: !!selection,
     projectAt: () => script.project }
   const hasApps = !!script.project && !!Object.keys(script.project.apps).length
-  const deploy = () => setDeployment(devices.map(key => ({ ...ready.find(d => d.key === key)! })))
+  const canDeploy = hasApps && !busy && !editing && !hasEmulators && !!selectedPhones.length
+  const deploy = () => setDeployment(selectedPhones.map(key => ({ ...ready.find(d => d.key === key)! })))
   const blocked = !!selection || busy || editing
 
   return (
@@ -501,7 +517,7 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
           {t('projectWorkspaceSettings')}
         </button>
         <button type="button" data-project-link="deploy" aria-haspopup="dialog"
-          disabled={!hasApps || !devices.length || busy || editing} onClick={deploy}>{t('deployTitle')}</button>
+          disabled={!canDeploy} onClick={deploy}>{t('deployTitle')}</button>
         <button type="button" data-project-link="data" disabled={!names.length || busy || editing}
           onClick={() => dataArea.current?.focus()}>{t('projectRunData')}</button>
         <button type="button" data-project-link="history" aria-haspopup="dialog" disabled={busy}
@@ -516,18 +532,14 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
               {devices.length} / {keys.length}
             </span>
           </h2>
-          {keys.length > 1 && (
+          {ready.length > 1 && (
             <button
               type="button"
               data-action="flow-select"
-              disabled={busy || !selectable.length}
-              onClick={() => setSelected(all ? [] : selectable.slice(0, maxDevices))}
+              disabled={busy || !phoneLimit}
+              onClick={() => setSelected(all ? selectedEmulators : [...selectable.slice(0, phoneLimit), ...selectedEmulators])}
             >
-              {all
-                ? t('flowDeselect')
-                : keys.length > maxDevices
-                ? t('flowSelectFirst', { count: maxDevices })
-                : t('flowSelectAll')}
+              {selectLabel}
             </button>
           )}
           {hasApps && (
@@ -538,11 +550,10 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
             </button>
           )}
           {selection?.profile.suiteId && <button type="button" data-action="flow-environment-suite" aria-haspopup="dialog"
-            disabled={busy || editing || !devices.length} onClick={() => showSuites('environment')}>{t('suiteDefault')}</button>}
+            disabled={busy || editing || !selectedPhones.length} onClick={() => showSuites('environment')}>{t('suiteDefault')}</button>}
           {hasApps && (
             <button type="button" data-action="flow-deploy" aria-haspopup="dialog"
-              disabled={busy || editing || !devices.length}
-              onClick={deploy}>
+              disabled={!canDeploy} onClick={deploy}>
               {t('deployTitle')}
             </button>
           )}
@@ -550,12 +561,12 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
             Object.keys(script.project.controls ?? {}).length >= 2 && (
             <>
             <button type="button" data-action="flow-compare-layout" aria-haspopup="dialog"
-              disabled={busy || editing || devices.length < 2}
+              disabled={busy || editing || hasEmulators || devices.length < 2}
               onClick={() => setComparison(devices.map(key => ({ ...ready.find(d => d.key === key)! })))}>
               {t('layoutCompareTitle')}
             </button>
             <button type="button" data-action="flow-entries" aria-haspopup="dialog"
-              disabled={busy || editing || !!selection}
+              disabled={busy || editing || hasEmulators || !!selection}
               onClick={() => setEntries(devices.map(key => ({ ...ready.find(d => d.key === key)! })))}>
               {t('entriesTitle')}
             </button>
@@ -601,7 +612,7 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
           {active && !hasLinks && <WorkflowPerformancePicker targets={ready.filter(target => devices.includes(target.key))}
             name={name} disabled={busy} selected={sampling} onChange={setSampling} />}
         </div>
-        {!!keys.length && (
+        {!!ready.length && (
           <div className={Style.devices}>
             {ready.map((target) => {
               const key = target.key
@@ -623,6 +634,24 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
             })}
           </div>
         )}
+        {!!emulators.length && (
+          <fieldset data-flow="emulators" disabled={busy || !!group.groupId}>
+            <legend>{t('flowEmulators')}</legend>
+            <div className={Style.devices}>
+              {emulators.map(({ key, connectionId }) => {
+                const selected = devices.includes(key)
+                return (
+                  <label key={key} data-selected={selected}>
+                    <input type="checkbox" data-flow-emulator={connectionId} checked={selected}
+                      disabled={!selected && devices.length >= maxDevices}
+                      onChange={() => setSelected(selected ? devices.filter(d => d !== key) : [...devices, key])} />
+                    <span>{name(key)}</span>
+                  </label>
+                )
+              })}
+            </div>
+          </fieldset>
+        )}
         {!recording && recommendationTarget && (
           <label className={Style.recommend}>
             <input type="checkbox" data-flow="suggest-assertions" disabled={!canRecord}
@@ -643,7 +672,7 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
           </div>
         ) : (
           <div className={Style.bar}>
-            <p>{t(keys.length ? 'flowChoose' : 'flowNoTargets')}</p>
+            <p>{t(emulators.length ? 'flowEmulatorHint' : keys.length ? 'flowChoose' : 'flowNoTargets')}</p>
             {!!keys.length && (
               <label className={Style.strict}>
                 <input
@@ -669,10 +698,10 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
       {!!notice && <p role="status">{notice}</p>}
       {!editing && script.reproduction && (
         <ReproductionNotice origin={script.reproduction} count={steps.length}
-          targets={ready.filter(target => devices.includes(target.key)).map(target => target.platform)} />
+          targets={participants.map(target => target.platform)} />
       )}
       {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
-      {suites && <WorkflowSuiteDialog active={active} targets={targets} devices={devices} name={name}
+      {suites && <WorkflowSuiteDialog active={active} targets={phones} devices={selectedPhones} name={name}
         environment={suites === 'environment' && selection?.profile.suiteId ? selection.profile : undefined}
         preset={suites === 'environment' ? selection?.preset : undefined}
         groupConnections={group.connections} parallelism={parallelism} requireAssertions={requireAssertions}
@@ -833,8 +862,14 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
       )}
       <div ref={runArea} className={Style.execution}>
         {hasLinks && !editing && <p data-flow="link-privacy">{t('flowLinkPrivacy')}</p>}
-        {!busy && !editing && <ControlPreview script={script} name={name}
-          targets={ready.filter(target => devices.includes(target.key))} />}
+        {!busy && !editing && <ControlPreview script={script} name={name} targets={participants} />}
+        {!busy && !editing && hasEmulators && (
+          <div className={`${Style.bar} ${Style.sources}`} data-flow="source-preview">
+            {devices.map(key => <span key={key}>
+              {t(selectedEmulators.includes(key) ? 'plusEmulator' : 'flowPhysicalDevice')} · {name(key)}
+            </span>)}
+          </div>
+        )}
         {!busy && !editing && !!missing.length && <ProjectIssues issues={missing} name={name} environment={!!selection} />}
         {historyFailed && <p role="alert">{t('historyWriteFailed')}</p>}
         <div className={Style.bar}>
@@ -899,7 +934,7 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
             <strong>{t('flowRunning')}</strong>
             {running.progress.map(({ device, completed }) => (
               <div key={device}>
-                <span>{name(device)}</span>
+                <span>{runName(device)}</span>
                 <progress max={running.steps} value={completed} />
                 {completed} / {running.steps}
               </div>
@@ -940,7 +975,7 @@ export default observer(function AutomationPanel({ active, projectPage, targets,
                   report={report}
                   review={tapReview}
                   runInfo={runInfo}
-                  targets={targets}
+                  targets={phones}
                   name={runName}
                   names={names}
                   retry={(selected, data) => void run(selected, data, runInfo.id)}

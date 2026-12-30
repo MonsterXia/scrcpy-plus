@@ -1,3 +1,5 @@
+import { clientRole } from '../../automation/clientIdentity'
+import { emulatorOperations, workflowDevices } from './workflowDevices'
 import type { DeviceDiscovery } from '../../common/types'
 import { AutomationFault, checkContext, failure, parseRequest, publicSchema, success } from '../../common/automation/protocol'
 import type { AutomationContext, AutomationRequest, AutomationResult } from '../../common/automation/protocol'
@@ -9,15 +11,21 @@ export type OperationHandler = (params: Record<string, unknown>, context: Automa
 export function createAutomationService(options: ServiceOptions) {
   const handlers = new Map<string, OperationHandler>()
   const status = () => ({ instanceId: options.instanceId, version: options.version, apiVersion: 1, pid: process.pid })
-  const discover = async () => {
+  const discover = async (workflow = false) => {
     const result = await options.discover()
-    return { devices: result.targets.map(target => ({ ...target, capabilities: deviceCapabilities(target, new Set(handlers.keys()), options.running?.(target.key)) })),
+    const emulators = workflowDevices(result)
+    const enabled = new Set(handlers.keys())
+    const tools = emulatorOperations(enabled)
+    const rows = workflow ? [...result.targets, ...emulators] : result.targets
+    return { devices: rows.map(target => ({ ...target, capabilities: deviceCapabilities(target,
+        target.transport === 'emulator' ? tools : enabled, options.running?.(target.key)) })),
+      ...(!workflow && emulators.length ? { workflowEmulators: emulators } : {}),
       errors: result.errors.map(platform => ({ platform, code: 'DISCOVERY_FAILED' })) }
   }
   handlers.set('service.status', async () => status())
   handlers.set('doctor', async () => ({ ...status(), ready: true, ...(externalWda && { wdaMode: 'external' }) }))
   handlers.set('schema', async () => publicSchema())
-  handlers.set('devices.list', discover)
+  handlers.set('devices.list', (_params, context) => discover(clientRole(context) === 'workflow'))
   handlers.set('devices.capabilities', async params => {
     const result = await discover()
     const device = result.devices.find(device => device.key === params.device)

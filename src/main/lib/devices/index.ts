@@ -4,6 +4,7 @@ import type { DeviceDiscovery, HarmonyTarget, ITarget } from 'common/types'
 import { handleEvent } from 'share/main/lib/util'
 import { deviceEvents, diagnoseHdc, getHarmonyTargetSnapshot, getHarmonyOverview } from '../hdc'
 import { diagnoseAndroid, discoverAndroid, getAndroidOverview, isCurrentTemporaryAndroid, setAndroidConflictHandler } from './android'
+import { selectWorkflowEmulator, workflowEmulatorSerial } from '../../../common/automation/workflowEmulator'
 import { temporaryAndroidKey } from './androidTarget'
 import { diagnoseIos, discoverIos, getIosOverview, isCurrentIos } from './ios-usbmux'
 import { nativeMirrors } from '../../window/nativeMirror'
@@ -14,7 +15,7 @@ export const mirrorSessions = nativeMirrors
 type DesktopStartup = Pick<ReturnType<typeof createMirrorStartup>, 'manual' | 'discovered' | 'dispose'>
 let mirrorStartup: DesktopStartup | undefined
 let current = new Map<string, ITarget>()
-// Each temporary ADB transport is an explicit, temporary GUI choice, never a tool or saved target.
+// Ordinary discovery never includes temporary transports or workflow selectors.
 let temporaryAndroid: ITarget[] = []
 
 function temporaryAndroidDevice(key: string, attachment: number) {
@@ -258,6 +259,28 @@ async function discover(): Promise<DeviceDiscovery> {
   if (iphones) void mirrorSessions.reconcileIos(iphones)
   return { targets, errors }
 }
+// Workflow devices are separate even on the automation discovery path. A
+// selector from a previous connection cannot fall back to a current number.
+function workflowEmulators() {
+  return temporaryAndroid.flatMap(row => {
+    if (row.platform !== 'android' || !row.workflowKey || !row.androidAttachment ||
+        current.has(row.workflowKey) || temporaryAndroidDevice(row.key, row.androidAttachment) !== row) return []
+    const selected = selectWorkflowEmulator(row)
+    return selected ? [selected] : []
+  })
+}
+
+export async function getAutomationDevices(): Promise<DeviceDiscovery> {
+  const result = await getDevices()
+  const emulators = workflowEmulators()
+  return emulators.length ? { ...result, workflowEmulators: emulators } : result
+}
+
+export function getCurrentAutomationDevice(key: string) {
+  if (workflowEmulatorSerial(key)) return workflowEmulators().find(row => row.key === key)
+  return getCurrentDevice(key)
+}
+
 export function getCurrentDevice(key: string) {
   return current.get(key)
 }

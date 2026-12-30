@@ -1,3 +1,5 @@
+import { isWorkflowEmulator } from '../../../common/automation/workflowEmulator'
+import type { ITarget } from '../../../common/types'
 import { listShellDirectory } from './directoryListing'
 import { automationAppInfo } from './applicationInfo'
 import { withAndroidAdb, getAndroidOverview, installAndroidApk } from '../../lib/devices/android'
@@ -18,6 +20,10 @@ import { waitForRead } from './waitForRead'
 import { withInstallationSource } from './installSource'
 import { workspaceArtifact } from './workspaceArtifacts'
 import { captureLogcat } from './logcat'
+
+function catalogTarget(target: ITarget) {
+  return isWorkflowEmulator(target) ? androidAttachmentTarget(target) : target.key
+}
 
 function packageName(value: unknown) {
   try { return packageArgument(value as string) }
@@ -58,9 +64,9 @@ export const androidTools: TargetTools = {
   'overview.get': (_p, c, target) => waitForRead(c, () => getAndroidOverview(target)),
   'apps.list': (p, c, target) => waitForRead(c, async () => {
     if (typeof p.matchLabel !== 'string' && !p.withAndroidUser) {
-      return androidGetBundles(target.key, p.userOnly !== true, expectedUser(p))
+      return androidGetBundles(catalogTarget(target), p.userOnly !== true, expectedUser(p))
     }
-    const { names, scope } = await androidGetBundleCatalog(target.key, p.userOnly !== true, expectedUser(p))
+    const { names, scope } = await androidGetBundleCatalog(catalogTarget(target), p.userOnly !== true, expectedUser(p))
     checkContext(c)
     const result = (bundles: string[]) => p.withAndroidUser
       ? { bundles, androidUserId: Number(scope.androidUserId) } : bundles
@@ -70,7 +76,7 @@ export const androidTools: TargetTools = {
     // Drop icons after each batch. Pin metadata reads to the enumerated user.
     for (let index = 0; index < names.length; index += 64) {
       checkContext(c)
-      const apps = await androidGetBundleInfos(target.key, names.slice(index, index + 64), c.signal, scope.androidUserId)
+      const apps = await androidGetBundleInfos(catalogTarget(target), names.slice(index, index + 64), c.signal, scope.androidUserId)
       for (const app of apps) if (app.label.trim().toLowerCase() === label) matches.push(app.bundleName)
     }
     return result(matches)
@@ -78,7 +84,7 @@ export const androidTools: TargetTools = {
   'apps.info': async (p, c, target) => {
     const reader = new AbortController()
     const signal = AbortSignal.any([c.signal, reader.signal])
-    const [info] = await waitForRead(c, () => androidGetBundleInfos(target.key, [packageName(p.bundle)], signal, expectedUser(p)))
+    const [info] = await waitForRead(c, () => androidGetBundleInfos(catalogTarget(target), [packageName(p.bundle)], signal, expectedUser(p)))
       .finally(() => reader.abort())
     if (!info) throw new AutomationFault('UNAVAILABLE', 'Application metadata is unavailable')
     return automationAppInfo(info)

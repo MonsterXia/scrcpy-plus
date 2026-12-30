@@ -1,3 +1,4 @@
+import { selectWorkflowEmulator } from '../../common/automation/workflowEmulator'
 import { observer } from 'mobx-react-lite'
 import { AutomationFrameSource } from '../lib/AutomationFrameSource'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -334,7 +335,7 @@ export default observer(function App() {
         androidUsb = androidInput && value.target.transport === 'usb' && !value.temporaryAndroid
         setInfo(value)
         if (androidUsb && (value.state === 'waiting' || pendingWait === id)) return waitForUsb()
-        if (!value.temporaryAndroid) frames = new AutomationFrameSource(main, () => canvas.current)
+        if (!value.temporaryAndroid || selectWorkflowEmulator(value.target)) frames = new AutomationFrameSource(main, () => canvas.current)
         if (value.quality) setQuality(value.quality)
         setPreferenceStatus(value.preferenceStatus)
         connectionState = value.state
