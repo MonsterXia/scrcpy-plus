@@ -220,6 +220,8 @@ Android 与鸿蒙「文件」面板在 `renderer/main/components/files/DeviceFil
 
 `common/mirrorSession.ts` 的 `mirrorStartAction` 供设备页、录制入口和组合匹配共用。仅启动中、授权中和运行中的窗口可以复用。失败或断连的在用窗口可由用户重试连接，组合恢复跳过这类窗口。等待设备、正在停止和只待清理的窗口都阻止启动。批量启动时，设备页保留仍在线且就绪的受阻设备的勾选，等旧窗口消失后允许再次点击启动。
 
+[测试套件](../../../../docs/scrcpy-plus/automation/workflows.md#将脚本编排为测试套件)用 `phoneWorkflow` 的 `suite-list`、`suite-save` 管理本机有序版本引用。`WorkflowSuiteEditor.tsx` 维护脚本顺序，`WorkflowSuiteDialog.tsx` 复核本轮目标、脚本和变量，`runWorkflowSuite.ts` 逐项调用 `run` 并用 `cancel.suiteToken` 定向取消。`main/automation/workflowSuites.ts` 在服务准备前后核对套件和脚本版本，单次历史与会话清理沿用桌面执行器。
+
 [本机数据集](../../../../docs/scrcpy-plus/automation/workflows.md#关联组合与数据集)由 `common/automation/projectDataset.ts` 校验，`projectEnvironments.ts` 通过现有环境 IPC 一次写入普通数据、敏感列名和本机引用。没有数据集时仍兼容旧数组。`useWorkflowGroup.ts` 按连接代次和原成员顺序生成预览，`WorkflowVariables.tsx` 只为相同连接填入普通值，本轮输入走既有变量预检。
 
 [测试环境](../../../../docs/scrcpy-plus/automation/workflows.md#切换测试环境)由 `WorkflowEnvironments.tsx` 经 `phoneWorkflow` 的 `environment-list` 和 `environment-save` 管理，`main/automation/projectEnvironments.ts` 在本机脚本库单独保存配置。`common/automation/projectEnvironment.ts` 从原始项目按别名解析标识和两类 Android 资源 ID。`AutomationPanel.tsx` 在确认后把相同快照交给预检、部署和回放，保留原稿。
@@ -459,6 +461,8 @@ USB iPhone 的自动化输入从 `automation/controller.ts` 经 `automation/runt
 [Android USB 拔插恢复](../../../../docs/scrcpy-plus/android-usb-reconnect.md) 使用 `android.ts` 的 `androidUsbSource`、`androidAttachment` 和原传输证据。`devices/index.ts` 完成冲突标记后分设备调用 `nativeMirror.ts` 的 `reconcileAndroid`。确认丢失后关闭原后端及自动化租约，保留用户持有的窗口与合并视图。等待 60 秒期间，连续两份完整清单确认同一来源、同一身份的新代次才重载原生页面。原生页与多端投屏页用现有 `stopMirrorSession` 取消等待。首帧绘制由新后端确认。
 
 [本机 Android 模拟器](../../../../docs/scrcpy-plus/android-emulator.md)和[已连接的无线 Android](../../../../docs/scrcpy-plus/android-wireless-mirroring.md) 仅供多端投屏页单独启动。`androidServer.ts` 从已有本机 ADB 服务的 `host:devices-l` 区分端点和模拟器实例并核对 transport ID。模拟器另用 `host:track-devices-l` 监测服务重启和编号复用。`devices/index.ts` 仅在主窗口 `getDevices` 响应中单列 `temporaryAndroid`，不放入通用设备表。主文档用 `openTemporaryAndroidMirror(key, attachment)` 重新核验连接，`focusMirror` 需带同代次。`nativeMirror.ts` 隔离自动化、安装、录制和布局。传输失效即撤销租约，过期会话按 ID 停止，重连须重新选择。
+
+`devices/androidWireless.ts` 向活动主文档提供 `connectWirelessAndroid(address, port)`。`WirelessAndroid.tsx` 预览端点并等待确认。主进程复用 `common/androidEndpoint.ts` 严格校验 IP 和端口，通过本机已有 ADB 发出一次 `host:connect`，不启动或重启服务。`refreshTemporaryAndroid` 等待旧轮询并取新清单，仅向界面返回匹配端点且代次有效的行标识或分类状态。定位后仍由用户单独启动投屏。
 
 Android USB 投屏拖入 APK 时，`nativeMirror.ts` 以发送窗口、主文档和当前 `AndroidMirror` 实例校验批次。每个后端串行复用自己的 ADB 连接，通过 sync 上传独立临时文件，执行 `pm install --user … -r` 前再次核验批次，结束后清理临时文件。重连或切换画质会使旧批次失效，即使设备键和 ADB 连接未变也不例外。派发前失效返回 `connection-changed`，派发后断连且结果不明返回 `unconfirmed-after-disconnect`，已确认成功则返回 `installed-before-disconnect` 并刷新应用列表。三种情况均停止剩余文件。合并分栏沿用同一 WebContents。
 

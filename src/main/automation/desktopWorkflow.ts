@@ -39,6 +39,7 @@ import { ProjectTransfer } from './projectTransfer'
 import { LocalWorkflowHistory, scriptVersion, type HistoryStore } from './workflowHistory'
 import { workflowLibrary, type LibraryStore } from './workflowLibrary'
 import { projectEnvironments } from './projectEnvironments'
+import { suiteId, suiteRun, workflowSuites } from './workflowSuites'
 
 interface Dependencies {
   deployment?: ProjectDeployment
@@ -82,7 +83,7 @@ export class DesktopWorkflow {
   private rewind?: RunRewinds
   private retries = new WorkflowRetry()
   private repairs: WorkflowRepair
-  private running?: { status: RunStatus; abort: AbortController }
+  private running?: { status: RunStatus; abort: AbortController; suiteToken?: string }
   private history?: LocalWorkflowHistory
   constructor(private deps: Dependencies) {
     this.reviews = new CheckpointReview(deps.reviewPlatforms)
@@ -256,6 +257,13 @@ export class DesktopWorkflow {
           fields(value, 'environment', 'previous', 'dataset')
           if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
           return projectEnvironments(this.deps.store, value)
+        case 'suite-list':
+          fields(value)
+          return workflowSuites(this.deps.store, value)
+        case 'suite-save':
+          fields(value, 'suite', 'previous')
+          if (this.running || recorder.status) throw new AutomationFault('BUSY', 'Busy')
+          return workflowSuites(this.deps.store, value)
         case 'regression-library': {
           fields(value)
           const library = workflowLibrary(this.deps.store, { command: 'list' })
@@ -391,18 +399,21 @@ export class DesktopWorkflow {
           }
         }
         case 'cancel':
-          fields(value)
+          fields(value, 'suiteToken')
+          if (value.suiteToken !== undefined && suiteId(value.suiteToken) !== this.running?.suiteToken) return {}
           if (this.running) {
             this.running.status.cancelling = true
             this.running.abort.abort()
           }
           return { running: this.running?.status }
         case 'run': {
-          fields(value, 'devices', 'script', 'variables', 'variableRows', 'variableTargets', 'requireAssertions',
+          fields(value, 'devices', 'script', 'suite', 'variables', 'variableRows', 'variableTargets', 'requireAssertions',
             'parallelism', 'captureFailures', 'checkpoint', 'checkpoints', 'retryOf', 'groupConnections', 'performance', 'deploymentId', 'pageMap')
           if (value.captureFailures !== undefined && typeof value.captureFailures !== 'boolean') invalid()
           if (this.running || recorder.status || this.comparison.busy) throw new AutomationFault('BUSY', 'Busy')
           const run = parseRun(value.script, value)
+          if (value.suite !== undefined && (value.retryOf !== undefined || value.deploymentId !== undefined)) invalid()
+          const suite = value.suite === undefined ? undefined : suiteRun(this.deps.store, value.suite, run.script)
           const grant = pageGrant(value.pageMap, run.devices)
           if (grant && !this.deps.pageReader) invalid()
           const pages = grant && new WorkflowPages(grant, this.deps.pageReader!, run.script)
@@ -435,7 +446,7 @@ export class DesktopWorkflow {
           }
           const abort = new AbortController()
           let timeline: WorkflowPerformance | undefined
-          this.running = { status, abort }
+          this.running = { status, abort, suiteToken: suite?.token }
           try {
             if (!(await this.deps.ready())) throw new AutomationFault('UNAVAILABLE', 'Service offline')
             if (value.groupConnections !== undefined) {
@@ -475,6 +486,8 @@ export class DesktopWorkflow {
                 status.progress[deviceIndex].completed = completed
               },
             }
+            // Library edits during service startup must invalidate the preview before leasing.
+            suite?.check()
             const report = attempt.smoke
               ? await runSmoke(attempt.smoke, run, value.retryOf !== undefined, options)
               : await runWorkflow(run, options)
@@ -507,6 +520,7 @@ export class DesktopWorkflow {
               historyFailed = true
             }
             return {
+              ...(suite && missingTargets.size && { suiteMissingControls: [...missingTargets] }),
               ...(historyFailed && { historyFailed }),
               ...(pages && { pageTrace: pages.trace(run.script, report, runInfo) }),
               report,

@@ -26,6 +26,16 @@ function temporaryAndroidDevice(key: string, attachment: number) {
       target.connectionId && key === temporaryAndroidKey(target.transport === 'emulator', target.connectionId)) return target
 }
 
+// A pre-existing poll may have read the list before host:connect completed.
+// Wait for it to settle, then request a post-connect snapshot.
+export async function refreshTemporaryAndroid(signal: AbortSignal) {
+  if (refreshing) await refreshing
+  signal.throwIfAborted()
+  await getDevices()
+  signal.throwIfAborted()
+  return temporaryAndroid
+}
+
 export async function openTemporaryAndroidMirror(owner: { signal: AbortSignal }, key: string, attachment: number) {
   owner.signal.throwIfAborted()
   if (!temporaryAndroidDevice(key, attachment) || !await isCurrentTemporaryAndroid(key, attachment))
