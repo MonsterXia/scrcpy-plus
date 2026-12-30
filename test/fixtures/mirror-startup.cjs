@@ -70,7 +70,7 @@ exports.simulate = (app, inventory, audit, mainStore) => {
     },
   }
   for (const channel of ['phoneWorkflow', 'mergedVideo', 'androidRecording', 'setReportRecording', 'syncTap',
-    'compareMirror', 'projectDeployment', 'openIosMirror', 'openTemporaryAndroidMirror', 'restoreMirrorGroup', 'applyMirrorLayout']) {
+    'compareMirror', 'projectDeployment', 'openIosMirror', 'connectWirelessAndroid', 'openTemporaryAndroidMirror', 'restoreMirrorGroup', 'applyMirrorLayout']) {
     handlers[channel] = () => {
       audit.unexpected.push(channel)
       throw Error('Unexpected startup operation: ' + channel)

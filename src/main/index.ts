@@ -16,6 +16,7 @@ import { getMainStore, getMirrorStartupStore } from './lib/store'
 import type { StartupRequest } from 'common/mirrorStartup'
 import { createAndroidLab, disposeAndroidTools, initAndroidTools, refreshAndroidWorkspace } from './lib/devices/androidTools'
 import { initDeviceFiles } from './lib/devices/deviceFiles'
+import { registerAndroidWireless } from './lib/devices/androidWireless'
 import { registerAppLinks } from './lib/devices/appLinks'
 import { initIosWdaTools } from './lib/devices/ios-wda-tools-ipc'
 import { initIosWorkspace } from './lib/devices/ios-workspace'
@@ -78,6 +79,7 @@ app.on('ready', () => {
     () => createAndroidLab(devices.getCurrentDevice), runtime.pageReader)
   initHarmonyToolDocument(webContents)
   registerAppLinks()
+  registerAndroidWireless(devices.refreshTemporaryAndroid)
   registerHarmonyToolHandler('sampleHarmonyProcess', createHarmonyProcessSampler(devices.getCurrentDevice))
   registerHarmonyToolHandler('openTemporaryAndroidMirror', devices.openTemporaryAndroidMirror)
   const startup = createMirrorStartup({ ...workspaceMirrors, groups: getMainStore(), store: getMirrorStartupStore(),
