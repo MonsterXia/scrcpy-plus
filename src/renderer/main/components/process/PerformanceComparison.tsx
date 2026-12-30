@@ -115,7 +115,7 @@ export default observer(function PerformanceComparison({ capture, close }: { cap
       else if (capture) {
         const entry = summarize({ id: crypto.randomUUID(), version, model, scenario,
           bundle: capture.bundle, process: capture.process }, capture.points.slice(0, amount))
-        if (!readSummaries([entry]).length) throw Error('Invalid summary')
+        if (!checkedSummaries([entry])) throw Error('Invalid summary')
         next.push(entry)
       }
       await main.setMainStore(key, next)

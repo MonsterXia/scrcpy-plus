@@ -2,7 +2,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const load = require('./helpers/load-automation.cjs')
-const { summarize, readSummaries, compare } = load('src/renderer/main/components/process/performanceSummary.ts')
+const { summarize, readSummaries, checkedSummaries, compare } = load('src/renderer/main/components/process/performanceSummary.ts')
 
 const app = { id: 'A', version: '1.0', model: 'Pixel', scenario: 'Scroll', bundle: 'org.test', process: 'org.test:ui' }
 const other = { ...app, id: 'B', version: '2.0' }
@@ -114,4 +114,8 @@ test('invalid persisted conditions, counters and distributions cannot produce co
   assert.deepEqual(readSummaries({ bogus: true }), [])
   assert.deepEqual(readSummaries([null, 'bogus', [], ...bad]), [])
   assert.deepEqual(readSummaries([...bad, saved]), [saved])
+  assert.deepEqual(checkedSummaries([saved]), [saved])
+  assert.deepEqual(checkedSummaries(undefined), [])
+  assert.equal(checkedSummaries([saved, ...bad]), undefined)
+  assert.equal(checkedSummaries([saved, saved]), undefined)
 })
