@@ -14,6 +14,20 @@ type MainPage = (typeof mainPages)[number]
 export type ToolPage = Exclude<SidebarPage, MainPage>
 export type WorkspacePage = MainPage | ToolPage
 
+export interface HomeShortcut { destination: 'mirror' | 'workflow' }
+export interface HomePreferences {
+  layout: 'daily' | 'testing'
+  start: 'last' | 'home' | 'devices'
+}
+
+export function homePreferences(saved?: unknown): HomePreferences {
+  const prefs = saved && typeof saved === 'object' ? saved as Partial<HomePreferences> : {}
+  return {
+    layout: prefs.layout === 'testing' ? 'testing' : 'daily',
+    start: prefs.start === 'home' || prefs.start === 'devices' ? prefs.start : 'last',
+  }
+}
+
 const workspacePages = new Set<string>([
   ...mainPages,
   ...navigationGroups.flatMap(({ pages }) => [...pages]),

@@ -64,15 +64,21 @@ Windows 退出前按 NSIS 的应用 GUID 查询本机安装登记，核对当前
 
 主窗口持有自身 BrowserWindow，设置广播与镜像布局 IPC 按进程注册。关闭时若存在鸿蒙投屏窗口或原生镜像会话，则隐藏主窗口；无会话时请求退出，应用已开始退出时放行关闭。投屏窗口按设备键登记实际文档。自动化可保留窗口；其余关闭路径在销毁前失效捕获 owner，直接销毁则在 `closed` 中补做清理。随后删除该设备的登记，按自动化所有权决定是否显示主窗。恢复位置与按首帧调整大小见 `src/main/window/screencastBounds.ts`。设备停止仍需异步确认，见 [捕获会话所有权](../../../../docs/maintenance/M2-3-capture-ownership.md)。
 
+主窗口的 `mirrorDisplays` 通过主文档校验后访问 `src/main/window/displayAssignments.ts`。窗口工厂登记独立或合并宿主，预览只返回窗口编号、标题、显示器和逻辑坐标。应用前重新核对该文档的一次性预览、成员、可用区域与保存状态。仅用主进程计算的坐标移动窗口。明确保存的分配按稳定设备身份或合并成员集合写入 `data/window.json`，不借用独立窗口的分配。
+
 ## IPC 边界
 
 [首页](../../../../docs/scrcpy-plus/home.md)在 `components/home`。本机最近设备与脚本引用存入 `main.json` 的 `homeRecents`。主窗口通过 `getHomeFavorites` 只投影既有应用收藏，`phoneWorkflow({ command: 'home-projects' })` 只返回脚本名称、文件夹 ID 和版本摘要。脚本库可用 `includeProjects: true` 取得随同次读取或保存返回的摘要。首页不请求完整脚本和绑定值。导航到应用沿用 `ApplicationJump`，导航到脚本沿用已挂载的 `Devices` 和 `AutomationPanel`。
+
+布局及启动页在 `main.json` 的 `homePreferences`。主窗口 Store 一次读取 `panel` 和 `homePreferences`，手动导航优先，旧配置默认为日常投屏和上次页面。最近设备的可选 `mirroredAt` 仅用于日常布局排序，记录成功发起投屏的时间。首页快捷入口只切换现有面板，运行中保留取消控件。
 
 Android 应用详情的 [启动测量](../../../../docs/scrcpy-plus/android-launch.md) 通过 `android:measureApplication` 和 `android:cancelLaunch` 调用 `androidTools.ts`。主进程 `androidLaunch.ts` 用清单的连接代次和用户核对进程状态，复用应用启动和 UI Automator 层级读取。关闭抽屉、离开应用、切换连接或重载窗口都会取消检查。
 
 [Android 通知](../../../../docs/scrcpy-plus/android-notifications.md) 入口是设置页 `PhoneNotifications.tsx`。主窗口专用 `phoneNotifications` IPC 经 `main/lib/devices/phoneNotificationsIpc.ts` 交给 `phoneNotifications.ts` 管理单个内存会话。`androidNotificationSocket.ts` 按 USB 连接代次打开一次性本地套接字。`native/android-notifications/` 的前台伴侣通过 NotificationListenerService 和逐次确认过滤包名与字段。禁止将正文写入设置、日志、历史或自动化通道。
 
 [应用链接](../../../../docs/scrcpy-plus/app-links.md)从应用页 `AppLinks.tsx` 进入，`common/appLinks.ts` 校验输入并生成脱敏预览。主窗口文档拥有 `openAppLink` 和 `cancelAppLink`，由 `main/lib/devices/appLinks.ts` 管理单个活动检查。`androidLinks.ts` 按应用清单的 ADB 连接代次和当前用户派发一次限包 VIEW，复用 `androidInspection.ts` 和 `androidLaunch.ts` 读取前台和检查文本。
+
+鸿蒙链接通过 `checkAppLink` 在展示及确认前读取相同 HDC 代次下的 aa 选项。`main/lib/hdc/appLinks.ts` 对照当前应用清单发起隐式 URI 跳转，`bindHdcRoute` 的敏感命令不进入调试日志。系统决定处理应用，单独核对回执、前台 PID 和 UITest 归属文本。
 
 多端投屏的连接诊断（`devices/Diagnostics.tsx` → `diagnoseDevices` → `src/main/lib/devices/index.ts`）不运行全量发现和会话清理。Android 只枚举 WebUSB 和已有 ADB，接口错误跟随原 USB 对象，枚举成功不代表授权。鸿蒙只探测当前 HDC 服务握手与有限 param get，控制和画面状态取自当前文档采集代次，首绘使用投屏页面已有回执。渲染端因视频失败重启 JPEG 时通过 `startCaptureScreen` 的 `videoFallback` 标记与无解码器的普通 JPEG 区分。iPhone 复核 usbmux DeviceID，用无清理的 inspect 和 WDA GET /status 检查开发者模式及 Runner。版本符合下限不证明服务可用。仅显式点击才经 `openIosMirror` 复核设备并打开准备或截图模式，已有投屏使用 `focusMirror`。模拟范围见[多端投屏验证](../../verify-scrcpy-plus/features/mirrors.md)。
 
@@ -477,6 +483,8 @@ Android 投屏通过独立的 scrcpy 会话 ID 和临时 JAR 路径启动。`And
 原生投屏失败的 `MirrorSession/NativeMirrorInfo.connectionIssue` 为固定分类，不承载原始异常：Android ACCESS/BUSY通过nativeMirrorState/info IPC给renderer双语提示；重试/恢复清除。直接 USB 仍由后端独占，不自动 detach 其他 ADB；有常规序列号时先经 `devices/androidServer.ts` 尝试复用已运行的本机 ADB，按序列号匹配并固定 transport ID，关闭只回收自己的 socket；服务不可用时才枚举并连接同一设备的原生 USB，开始 USB 认证／写入后不换通道。发现入口并行查询直接 USB 与本机 5037 服务，服务中的常规序列号去重后使用与直接 USB 一致的 `android:<serial>` 标识，连接不再要求先取得 USB 描述符；服务不可用不影响直接 USB 设备，查询三秒超时。共享window.ts的延迟位置保存及ready兜底必须先核对窗口存活。真实Codex宿主探针为 `script/check-automation-codex.mjs`，其结果与SDK模拟测试分开。
 
 [合并分栏录制](../../../../docs/scrcpy-plus/merged-video.md)由主窗口的 `MergedVideoDialog` 发起。主进程在 `mcpDesktop.ts` 校验 `mergedVideo` 的主文档，通过 `pinMergedTile` 和 `controller.videoColumn` 固定所选视图及连接。各视图响应帧桥的 `video` 请求，只发送定尺寸画布像素。主窗口合成并编码 VP8，主进程封装并提交 WebM。入选分栏可通过 `stopMergedVideo` 请求停止。
+
+[虚拟摄像头](../../../../docs/scrcpy-plus/virtual-camera.md)由主窗口 `VirtualCameraDialog` 发起。主文档的 `virtualCamera` 请求经 `mcpDesktop.ts` 绑定独立或合并投屏的 `videoColumn(key, id, 'camera')`。所选分栏只接收 `virtualCameraActive` 和帧请求，可用 `stopVirtualCamera` 停止。主进程 `automation/virtualCamera.ts` 控制连接、状态和背压，`lib/cameraProcess.ts` 管理固定助手和清帧回执。Windows 可选组件在 `native/virtual-camera/windows` 独立构建，不随桌面打包。
 
 合并投屏由 `main/window/mergedMirrors.ts` 把各独立窗口原有的 `mirrorView` 移入同一个 BrowserWindow，并按设备比例与 44 个逻辑像素的可见标题高度设置 bounds。macOS 将各视图顶边向上移 28 个逻辑像素，文档内部等量下移标题和按钮，AppKit 的标题栏命中区域落在可见内容外；HTML 全屏时视图填满宿主。独立与合并始终使用同一个 WebContents 绑定会话、解码、工具栏和输入队列。新建镜像时由 `main/window/mirrorTitle.ts` 根据设备名、型号和系统分配唯一标题，独立窗口使用 `MirrorTarget.mirrorTitle`，合并分栏使用 `MirrorSource.heading` 的设备名和型号／系统两行，主进程将标题高度一并发给视图。拆分时将视图挂回各自窗口并恢复标题与尺寸，批量显示后仅激活一个窗口。独立窗口的焦点通知只同步界面状态，避免再次激活镜像文档而争抢焦点。原生菜单回调发回打开菜单的文档，菜单坐标包含设备视图在宿主窗口内的偏移。
 

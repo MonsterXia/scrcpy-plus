@@ -8,7 +8,7 @@ import { rememberDevice } from '../home/recents'
 import Panel from './Panel'
 import { notify } from 'share/renderer/lib/util'
 import store from '../../store'
-import { deviceLogsPage, hasIosTools, isToolPage, navigationGroups, type WorkspacePage } from '../../workspace'
+import { deviceLogsPage, hasIosTools, isToolPage, navigationGroups, type HomeShortcut, type WorkspacePage } from '../../workspace'
 import brandLight from '../../../assets/icon.png'
 import brandDark from '../../../assets/icon-dark.png'
 import StartMirrorIcon from './StartMirrorIcon'
@@ -42,7 +42,7 @@ function StartMirroring({ ready, device }: { ready: boolean; device: ITarget | n
     if (!device) return
     try {
       await main.showScreencast(device.key)
-      rememberDevice(device, store.targets)
+      rememberDevice(device, store.targets, true)
     } catch {
       notify(t('commonErr'), { icon: 'error' })
     }
@@ -68,7 +68,13 @@ export default observer(function Workspace({
   feedback,
   onOpenSettings,
   onProject,
-}: PropsWithChildren<{ feedback?: ReactNode; onOpenSettings: () => void; onProject: (project: HomeProject) => void }>) {
+  onShortcut,
+}: PropsWithChildren<{
+  feedback?: ReactNode
+  onOpenSettings: () => void
+  onProject: (project: HomeProject) => void
+  onShortcut: (shortcut: HomeShortcut) => void
+}>) {
   const { theme, panel, overviewTarget, toolDevice, ready } = store
   useMainFeedback(theme)
   const [jump, setJump] = useState<AppDestination>()
@@ -187,7 +193,7 @@ export default observer(function Workspace({
         <div className={Style.content}>
           <ApplicationJump.Provider value={panel === 'application' ? jump : undefined}>
             <Panel id="home" active={panel === 'home'}>
-              {panel === 'home' && <Home onProject={onProject} onApp={setJump} />}
+              {panel === 'home' && <Home onProject={onProject} onApp={setJump} onShortcut={onShortcut} />}
             </Panel>
             {children}
           </ApplicationJump.Provider>

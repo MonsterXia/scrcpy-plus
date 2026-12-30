@@ -17,6 +17,9 @@ export interface LinkResult {
 }
 
 export type OpenAppLink = (id: string, request: LinkRequest) => Promise<LinkResult>
+export type LinkTarget = Pick<LinkRequest, 'platform' | 'key' | 'connectionGeneration'>
+export type LinkCapability = 'uri' | 'viewData' | 'unavailable' | 'disconnected'
+export type CheckAppLink = (target: LinkTarget) => Promise<LinkCapability>
 
 // Keep the literal path. URL normalization (including dot segments) can
 // otherwise make the preview and saved destination differ from the dispatch.
@@ -40,10 +43,12 @@ export function previewLink(value: string) {
 export function validLinkRequest(request: LinkRequest) {
   return !!request && typeof request.key === 'string' && !!request.key &&
     Number.isSafeInteger(request.connectionGeneration) && request.connectionGeneration > 0 &&
-    typeof request.app === 'string' && /^[a-z][\w]*(?:\.[a-z][\w]*)*$/i.test(request.app) &&
+    typeof request.app === 'string' && /^[a-z][\w.]{0,254}$/i.test(request.app) &&
     typeof request.marker === 'string' && !!request.marker.trim() && request.marker.length <= 256 &&
-    !!previewLink(request.url) && request.platform === 'android' &&
-    typeof request.androidUserId === 'string' && /^\d+$/.test(request.androidUserId)
+    !!previewLink(request.url) &&
+    ((request.platform === 'harmony' && request.androidUserId === undefined) ||
+      (request.platform === 'android' && /^[a-z]\w*(?:\.[a-z]\w*)*$/i.test(request.app) &&
+        typeof request.androidUserId === 'string' && /^\d+$/.test(request.androidUserId)))
 }
 
 export interface FavoriteLink {

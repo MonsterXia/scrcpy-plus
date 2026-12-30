@@ -17,7 +17,7 @@ import DeviceLogs from './components/deviceLogs/DeviceLogs'
 import SettingsContent from './components/settings/SettingsContent'
 import Workspace from './components/workspace/Workspace'
 import CompatibilityHelp from './components/help/Compatibility'
-import { deviceLogsPage, hasIosTools, isToolPage, type ToolPage } from './workspace'
+import { deviceLogsPage, hasIosTools, isToolPage, type HomeShortcut, type ToolPage } from './workspace'
 import IosDeviceTools from './components/ios/IosDeviceTools'
 import IosWdaTools from './components/ios/IosWdaTools'
 import IosWebTools from './components/ios/IosWebTools'
@@ -123,6 +123,7 @@ export default observer(function App() {
   const { panel, ready, toolDevice } = store
   const [primary, setPrimary] = useState<{ key: string }>()
   const [projectJump, setProjectJump] = useState<HomeProject>()
+  const [shortcut, setShortcut] = useState<HomeShortcut>()
   useEffect(() => main.on('chooseTapPrimary', (key: string) => {
     store.selectPanel('devices')
     setPrimary({ key })
@@ -135,12 +136,13 @@ export default observer(function App() {
   const revision = useAndroidTools(ready && isToolPage(panel) && toolDevice?.platform === 'android' ? toolDevice.key : undefined)
 
   return (
-    <Workspace onOpenSettings={openSettings} onProject={setProjectJump} feedback={<><DeviceFileRecoveryNotices /><ClosedRecordingResults /><CompatibilityHelp /></>}>
+    <Workspace onOpenSettings={openSettings} onProject={setProjectJump} onShortcut={setShortcut}
+      feedback={<><DeviceFileRecoveryNotices /><ClosedRecordingResults /><CompatibilityHelp /></>}>
       <Panel id="settings" active={panel === 'settings'}>
         <SettingsContent />
       </Panel>
       <Panel id="devices" active={panel === 'devices'}>
-        <Devices primary={primary} projectJump={projectJump} />
+        <Devices primary={primary} projectJump={projectJump} shortcut={shortcut} />
       </Panel>
       <Panel id="overview" active={panel === 'overview'}>
         {ready ? <Overview onOpenSettings={openSettings} /> : <PanelLoading />}

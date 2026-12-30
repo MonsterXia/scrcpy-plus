@@ -9,6 +9,7 @@ async function fixture(t, picker = false) {
   const selected = [], pending = [], notices = [], opened = []
   const store = observable({
     theme: 'light', panel: 'application', ready: true,
+    homePreferences: { layout: 'daily', start: 'last' },
     targets: [], toolDevice: null, overviewTarget: null, targetsError: false,
     selectPanel(id) { this.panel = id; selected.push(id) },
     selectOverviewTarget(key) { this.overviewTarget = this.targets.find(d => d.key === key) },
@@ -24,7 +25,8 @@ async function fixture(t, picker = false) {
   const root = createRoot(host)
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
   await act(async () => root.render(React.createElement(Workspace,
-    { onOpenSettings: () => opened.push('settings') }, React.createElement('div', null, 'page content'))))
+    { onOpenSettings: () => opened.push('settings'), onShortcut: shortcut => opened.push(shortcut.destination) },
+    React.createElement('div', null, 'page content'))))
   return { store, host, selected, pending, notices, opened, unmount: () => root.unmount() }
 }
 
@@ -39,6 +41,21 @@ test('workspace includes the files entry, allows settings without a device and d
   assert.equal(f.store.panel, 'shell')
   assert.ok(f.host.querySelector('header').textContent.startsWith('workspaceDebugging'))
   assert.equal(f.host.querySelector('[aria-current="page"]').dataset.navigation, 'shell')
+})
+
+test('workspace forwards the restored Home layout shortcut without starting a mirror', async t => {
+  const f = await fixture(t)
+  for (const [layout, destination] of [['daily', 'mirror'], ['testing', 'workflow']]) {
+    await act(async () => {
+      runInAction(() => { f.store.homePreferences.layout = layout })
+      f.host.querySelector('[data-navigation="home"]').click()
+    })
+    const shortcut = f.host.querySelector('[data-home-shortcut]')
+    assert.equal(shortcut.dataset.homeShortcut, destination)
+    await act(async () => shortcut.click())
+    assert.equal(f.store.panel, 'devices')
+  }
+  assert.deepEqual(f.opened, ['mirror', 'workflow'])
 })
 
 test('device picker preserves network keys, refresh is single-flight and failure stays distinct from empty', async t => {

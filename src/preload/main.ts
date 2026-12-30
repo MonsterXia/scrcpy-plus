@@ -6,11 +6,12 @@ import type { DeviceFileRecovery, RunDeviceFiles } from 'common/deviceFiles'
 import type { IpcAndroidDraws, IpcAndroidLab, IpcProcessSample } from 'common/androidPerformance'
 import type { IpcHarmonyProcessSample } from 'common/harmonyPerformance'
 import type { MeasureAndroidLaunch } from 'common/androidLaunch'
-import type { OpenAppLink } from 'common/appLinks'
+import type { CheckAppLink, OpenAppLink } from 'common/appLinks'
 import type { IpcAndroidAudio, IpcAndroidAudioAck, IpcAndroidPlaybackPreferences } from 'common/androidAudio'
 import type { IpcAndroidRecording } from 'common/androidRecording'
 import type { IpcSyncTap } from 'common/automation/tapGroup'
 import type { IpcMergedVideo } from 'common/mergedVideo'
+import type { IpcVirtualCamera } from 'common/virtualCamera'
 import type { IpcPhoneWorkflow } from 'common/automation/desktopWorkflow'
 import type { IpcProjectDeployment } from 'common/automation/deployment'
 import type { AnalyzePackage } from 'common/packageAnalysis'
@@ -29,6 +30,7 @@ import type { IpcGetMergedArrangement, IpcMergedPane } from 'common/mergedPane'
 import type { CancelScreenshotRecognition, RecognizeScreenshot } from 'common/screenshotOcr'
 import type { IpcRestoreGroup } from 'common/mirrorGroup'
 import type { IpcMirrorStartup } from 'common/mirrorStartup'
+import type { IpcMirrorDisplays } from 'common/mirrorDisplays'
 import type { IpcGetStore, IpcSetStore } from 'share/common/types'
 import shared from 'share/preload/main'
 import { invoke } from 'share/preload/util'
@@ -72,6 +74,7 @@ const named = bindNamed({
 
   getDevices: invoke<Desktop.IpcGetDevices>,
   openAppLink: invoke<OpenAppLink>,
+  checkAppLink: invoke<CheckAppLink>,
   cancelAppLink: invoke<(id: string) => void>,
   runWorkspaceShortcut: invoke<Desktop.IpcRunWorkspaceShortcut>,
   diagnoseDevices: invoke<Desktop.IpcDiagnoseDevices>,
@@ -113,9 +116,12 @@ const named = bindNamed({
   chooseTapPrimary: invoke<() => void>,
   syncTap: invoke<IpcSyncTap>,
   mergedVideo: invoke<IpcMergedVideo>,
+  virtualCamera: invoke<IpcVirtualCamera>,
+  stopVirtualCamera: invoke<() => void>,
   stopMergedVideo: invoke<() => void>,
   restoreMirrorGroup: invoke<IpcRestoreGroup>,
   mirrorStartup: invoke<IpcMirrorStartup>,
+  mirrorDisplays: invoke<IpcMirrorDisplays>,
   compareMirror: invoke<CompareMirror>,
   getMirrorLayout: invoke<Desktop.IpcGetMirrorLayout>,
   getMergedArrangement: invoke<IpcGetMergedArrangement>,

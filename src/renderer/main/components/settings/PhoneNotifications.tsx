@@ -219,16 +219,9 @@ const Inbox = observer(function Inbox({ deviceKey, attachment }: { deviceKey: st
           </button>
         )}
         {view.state === 'active' && (
-          <>
-            {body && (
-              <button type="button" data-inbox-hide="" onClick={() => stop('paused')}>
-                {t('phoneInboxHide')}
-              </button>
-            )}
-            <button type="button" data-inbox-pause="" onClick={() => stop('paused')}>
-              {t('phoneInboxPause')}
-            </button>
-          </>
+          <button type="button" data-inbox-pause="" onClick={() => stop('paused')}>
+            {body ? t('phoneInboxHide') : t('phoneInboxPause')}
+          </button>
         )}
         {(live || view.state !== 'off') && (
           <button type="button" data-inbox-revoke="" onClick={() => stop('off')}>

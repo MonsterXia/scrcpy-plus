@@ -4,6 +4,7 @@ import type { AutomationContext } from '../../common/automation/protocol'
 import type { FrameMetadata, FrameMethod, FrameState } from '../../common/automation/frames'
 import { frameMetadata } from './frames'
 import { columnBytes } from '../../common/mergedVideo'
+import { cameraBytes } from '../../common/virtualCamera'
 interface Contents { mainFrame: unknown; isDestroyed(): boolean; send(channel: string, value: unknown): void }
 interface FrameEvent { sender: Contents; senderFrame: unknown }
 interface Ipc { handle(channel: string, callback: (event: FrameEvent, ...args: any[]) => unknown): unknown }
@@ -22,8 +23,9 @@ export class AutomationFrameBridge {
       try {
         if (!isRecord(result) || result.ok !== true) throw new AutomationFault('UNAVAILABLE', 'Frame source is not ready')
         const meta = frameMetadata(result.metadata)
-        if (pending.method === 'video') {
-          if (!(result.rgba instanceof Uint8Array) || result.rgba.byteLength !== columnBytes)
+        if (pending.method === 'video' || pending.method === 'camera') {
+          const bytes = pending.method === 'camera' ? cameraBytes : columnBytes
+          if (!(result.rgba instanceof Uint8Array) || result.rgba.byteLength !== bytes)
             throw new AutomationFault('INTERNAL', 'Invalid video column')
           pending.finish(undefined, { metadata: meta, rgba: result.rgba })
           return

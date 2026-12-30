@@ -144,7 +144,7 @@ async function drive({ app, page, audit, act, capture, disk, waitFor }) {
   await inbox.locator('li').waitFor({ state: 'detached' })
   await send({ ...other, body: 'fixture-sensitive' })
   await inbox.getByText('fixture-sensitive').waitFor()
-  await act(field('hide'))
+  await act(inbox.getByRole('button', { name: '隐藏正文并暂停' }))
   await state('paused')
   assert.equal(await field('body').isChecked(), false)
   assert.ok(!(await inbox.textContent()).includes('fixture-sensitive'))

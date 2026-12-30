@@ -82,6 +82,7 @@ function load(cleanup = {}, windowAvailable = true) {
     './window/workspaceShortcuts': () => ({ registerWorkspaceShortcuts: emit('shortcuts') }),
     './window/mirrorOpacity': () => ({ initMirrorOpacity() {} }),
     './window/mirrorFrame': () => ({ initMirrorFrame() {} }),
+    './window/mirrorDisplays': () => ({ initMirrorDisplays() {} }),
     './window/mirrorStartup': () => ({ createMirrorStartup(ops) {
       assert.equal(ops.groups, groups)
       assert.equal(ops.store, startupStore)

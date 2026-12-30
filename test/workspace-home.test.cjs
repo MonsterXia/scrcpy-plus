@@ -13,10 +13,15 @@ const project = { folder: 'lab', name: 'Smoke', version: 'a'.repeat(64) }
 const snapshot = () => ({ devices: [{ id: owner, name: device.name }], projects: [project] })
 const plain = value => JSON.parse(JSON.stringify(value))
 
-async function fixture(t, { targets = [device], saved = snapshot(), library = [project] } = {}) {
-  const calls = [], picks = []
+async function fixture(t, { targets = [device], saved = snapshot(), library = [project], layout = 'daily' } = {}) {
+  const calls = [], picks = [], preferences = []
   const store = observable({
     panel: 'home', targets, ready: true, discoveryErrors: [],
+    homePreferences: { layout, start: 'last' }, homeSaving: false, homeSaveFailed: false,
+    async saveHomePreferences(value) {
+      preferences.push(plain(value))
+      this.homePreferences = value
+    },
     selectPanel(page) { this.panel = page },
     selectOverviewTarget(key) { picks.push(key); return true },
   })
@@ -37,11 +42,100 @@ async function fixture(t, { targets = [device], saved = snapshot(), library = [p
   const root = createRoot(host)
   t.after(async () => { await act(async () => root.unmount()); host.remove() })
   const choose = selected => picks.push(plain(selected))
-  await act(async () => root.render(React.createElement(Home, { onApp: choose, onProject: choose })))
+  await act(async () => root.render(React.createElement(Home, { onApp: choose, onProject: choose, onShortcut: choose })))
   const row = kind => host.querySelector('[data-home="' + kind + '"]')
   const click = kind => act(async () => row(kind).click())
-  return { host, calls, store, main, row, click, picks, settings, recents: source('recents.ts') }
+  return { host, calls, store, main, row, click, picks, settings, preferences, recents: source('recents.ts') }
 }
+
+test('changing Home priorities and startup only rearranges the existing records', async t => {
+  const saved = snapshot()
+  saved.devices.unshift({ id: 'harmony/lab', name: 'Lab', mirroredAt: 10 },
+    { id: 'harmony/recent', name: 'Recent' }, { id: 'harmony/latest', name: 'Latest', mirroredAt: 20 })
+  const f = await fixture(t, { saved })
+  const reads = f.calls.slice()
+  const groups = () => [...f.host.querySelectorAll('[data-home-group]')].map(node => node.dataset.homeGroup)
+  const names = () => [...f.host.querySelectorAll('[data-home="device"] strong')].map(node => node.textContent)
+  const button = id => f.host.querySelector('[data-home-layout="' + id + '"]')
+  assert.equal(button('daily').getAttribute('aria-pressed'), 'true')
+  assert.deepEqual(groups(), ['devices', 'apps', 'projects'])
+  assert.deepEqual(names(), ['Latest', 'Lab', 'Recent', 'Pixel'])
+  await act(async () => button('testing').click())
+  assert.equal(button('testing').getAttribute('aria-pressed'), 'true')
+  assert.deepEqual(groups(), ['projects', 'devices', 'apps'])
+  assert.deepEqual(names(), saved.devices.map(entry => entry.name))
+  const start = f.host.querySelector('[data-home-start]')
+  await act(async () => {
+    start.value = 'devices'
+    start.dispatchEvent(new window.Event('change', { bubbles: true }))
+  })
+  await act(async () => f.host.querySelector('[data-action="home-reset"]').click())
+  assert.deepEqual(f.preferences, [
+    { layout: 'testing', start: 'last' }, { layout: 'testing', start: 'devices' }, { layout: 'daily', start: 'last' },
+  ])
+  assert.equal(start.value, 'last')
+  assert.deepEqual(names(), ['Latest', 'Lab', 'Recent', 'Pixel'])
+  assert.deepEqual(f.calls, reads)
+  assert.deepEqual(f.picks, [])
+  assert.equal(f.store.panel, 'home')
+  assert.deepEqual(f.settings.get('homeRecents'), saved)
+})
+
+test('Home shortcuts pass only a destination without picking a device or running a workflow', async t => {
+  for (const [layout, destination] of [['daily', 'mirror'], ['testing', 'workflow']]) {
+    const f = await fixture(t, { layout })
+    const reads = f.calls.slice()
+    assert.deepEqual(f.picks, [])
+    await act(async () => f.host.querySelector('[data-home-shortcut="' + destination + '"]').click())
+    assert.deepEqual(f.picks, [{ destination }])
+    assert.equal(f.store.panel, 'devices')
+    assert.deepEqual(f.calls, reads)
+    assert.deepEqual(f.preferences, [])
+    assert.deepEqual(f.settings.get('homeRecents'), snapshot())
+  }
+})
+
+test('Home prevents edits before restoration and during a save, then exposes a failed save for retry', async t => {
+  const f = await fixture(t)
+  const button = f.host.querySelector('[data-home-layout="testing"]')
+  const reset = f.host.querySelector('[data-action="home-reset"]')
+  const start = f.host.querySelector('[data-home-start]')
+  for (const state of [{ ready: false }, { ready: true, homeSaving: true }]) {
+    await act(async () => runInAction(() => Object.assign(f.store, state)))
+    for (const control of [button, reset, start]) assert.equal(control.getAttribute('aria-disabled'), 'true')
+    await act(async () => {
+      button.click()
+      reset.click()
+      start.value = 'home'
+      start.dispatchEvent(new window.Event('change', { bubbles: true }))
+    })
+  }
+  assert.deepEqual(f.preferences, [])
+  await act(async () => runInAction(() => {
+    f.store.homeSaving = false
+    f.store.homeSaveFailed = true
+  }))
+  assert.equal(f.host.querySelector('[role="alert"]').textContent, 'settingsSaveFailed')
+  assert.equal(button.getAttribute('aria-pressed'), 'false')
+  await act(async () => button.click())
+  assert.deepEqual(f.preferences, [{ layout: 'testing', start: 'last' }])
+})
+
+test('a later overview visit preserves the last mirror time without promoting non-mirror visits', async t => {
+  const saved = snapshot()
+  saved.devices[0].mirroredAt = 'not a timestamp'
+  const f = await fixture(t, { saved })
+  const { rememberDevice, readRecents } = f.recents
+  assert.deepEqual(plain(await readRecents()), snapshot())
+  rememberDevice(device, [device], true)
+  const mirrored = plain(await readRecents()).devices[0]
+  assert.ok(Number.isSafeInteger(mirrored.mirroredAt) && mirrored.mirroredAt > 0)
+  const other = { ...device, key: 'android:other', name: 'Other', connectionId: 'other' }
+  rememberDevice(other, [other, device])
+  assert.deepEqual(plain(await readRecents()).devices, [{ id: 'android/android:other', name: 'Other' }, mirrored])
+  rememberDevice(device, [other, device])
+  assert.deepEqual(plain(await readRecents()).devices, [mirrored, { id: 'android/android:other', name: 'Other' }])
+})
 
 test('Home only reads local references and navigates to an exact Android profile without launching', async t => {
   const f = await fixture(t)

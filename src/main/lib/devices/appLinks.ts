@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { validLinkRequest, type LinkRequest, type LinkResult } from 'common/appLinks'
+import { validLinkRequest, type LinkRequest, type LinkResult, type LinkTarget } from 'common/appLinks'
+import { checkHarmonyLink, openHarmonyLink } from '../hdc/appLinks'
 import { registerHarmonyToolHandler } from '../hdc/toolDocument'
 import { openAndroidLink } from './androidLinks'
 
 export function registerAppLinks() {
+  registerHarmonyToolHandler('checkAppLink', (owner, target: LinkTarget) =>
+    checkHarmonyLink(target, owner.signal))
   let active: { id: string; controller: AbortController } | undefined
   registerHarmonyToolHandler('cancelAppLink', (_owner, id: string) => {
     if (active?.id === id) active?.controller.abort()
@@ -15,6 +18,7 @@ export function registerAppLinks() {
     active = { id, controller }
     const signal = AbortSignal.any([owner.signal, controller.signal])
     try {
+      if (request.platform === 'harmony') return await openHarmonyLink(request, signal)
       return await openAndroidLink(request, signal)
     } catch {
       // Never forward device output or command strings across IPC.

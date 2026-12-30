@@ -275,7 +275,7 @@ export default observer(function Overview({
           onClick={() => {
             if (ready && target) void runTool(async () => {
               await main.showScreencast(target.key)
-              rememberDevice(target, store.targets)
+              rememberDevice(target, store.targets, true)
             })
           }}
         >
