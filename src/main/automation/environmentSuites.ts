@@ -108,10 +108,23 @@ export class EnvironmentSuites {
     }))
     const raw = this.store.get(key(profile))
     const choices: SuiteChoice[] = []
-    if (isRecord(raw) && raw.suiteId === suite.id && equal(raw.apps, profile.apps) && Array.isArray(raw.choices)) {
+    if (isRecord(raw) && raw.suiteId === suite.id && Array.isArray(raw.choices)) {
+      const sameMapping = equal(raw.apps, profile.apps)
       for (const value of raw.choices) {
-        // Stale or damaged links never become a new image by position or name.
-        try { choices.push(...choicesFor([value], entries)) } catch { /* Require a fresh selection. */ }
+        // A removed/replaced image must leave a visible, unbound step. A
+        // surviving sibling checkpoint must not silently narrow coverage.
+        if (!isRecord(value) || !isRecord(value.item)) continue
+        const { item, index } = value
+        const platform = phonePlatforms.find(p => p === value.platform)
+        const entry = entries.find(row => row.item.name === item.name && row.item.folder === item.folder)
+        if (!entry || !platform || typeof index !== 'number' ||
+            !Number.isSafeInteger(index) || index < 1 || index > entry.script.steps.length ||
+            !appliesTo(entry.script.steps[index - 1], platform)) continue
+        const pinned = sameMapping && equal(item, entry.item) && entry.candidates.find(candidate =>
+          candidate.index === index && candidate.platform === platform &&
+          candidate.id === value.id && candidate.revision === value.revision)
+        choices.push({ item: entry.item, index, platform,
+          ...(pinned && { id: pinned.id, revision: pinned.revision }) })
       }
     }
     return { suite, cases: entries, choices }

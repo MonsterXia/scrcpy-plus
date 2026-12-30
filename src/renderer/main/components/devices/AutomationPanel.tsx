@@ -174,7 +174,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
   const runArea = useRef<HTMLDivElement>(null)
   const names = variableNames(steps)
   const bindings = useWorkflowBindings(targets, devices, names, selection?.preset)
-  const [suites, showSuites] = useState(false)
+  const [suites, showSuites] = useState<'library' | 'environment'>()
   const [suiteRunning, setSuiteRunning] = useState(false)
   const busy = !!(running || recording || pending || group.loading || suiteRunning)
   const editing = panel === 'json' || panel === 'project'
@@ -498,7 +498,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
             </button>
           )}
           {selection?.profile.suiteId && <button type="button" data-action="flow-environment-suite" aria-haspopup="dialog"
-            disabled={busy || editing || !devices.length} onClick={() => showSuites(true)}>{t('suiteDefault')}</button>}
+            disabled={busy || editing || !devices.length} onClick={() => showSuites('environment')}>{t('suiteDefault')}</button>}
           {!!script.project && !!Object.keys(script.project.apps).length && (
             <button type="button" data-action="flow-deploy" aria-haspopup="dialog"
               disabled={busy || editing || !devices.length}
@@ -633,9 +633,10 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
       )}
       {showHistory && active && <WorkflowHistoryDialog script={script} close={() => setShowHistory(false)} />}
       {suites && <WorkflowSuiteDialog active={active} targets={targets} devices={devices} name={name}
-        environment={selection?.profile} preset={selection?.preset}
+        environment={suites === 'environment' && selection?.profile.suiteId ? selection.profile : undefined}
+        preset={suites === 'environment' ? selection?.preset : undefined}
         groupConnections={group.connections} parallelism={parallelism} requireAssertions={requireAssertions}
-        close={() => showSuites(false)} setRunning={value => {
+        close={() => showSuites(undefined)} setRunning={value => {
           if (value) {
             clearResults()
             bindings.clear()
@@ -739,7 +740,7 @@ export default observer(function AutomationPanel({ active, targets, initial, ses
           <WorkflowExample steps={steps} load={load} close={() => setPanel(undefined)} />
         )}
         {panel === 'library' && <WorkflowLibrary active={active} script={script} groupId={group.groupId} change={load}
-          projectJump={libraryJump} busy={busy} openSuites={() => showSuites(true)} />}
+          projectJump={libraryJump} busy={busy} openSuites={() => showSuites('library')} />}
         {panel === 'drafts' && active && (
           <WorkflowDrafts
             close={(saved) => {

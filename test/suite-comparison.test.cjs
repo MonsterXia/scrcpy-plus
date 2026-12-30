@@ -141,6 +141,7 @@ test('honors ignored pixels and aligned critical thresholds without passing miss
     { ...dev, status: 'passed', changed: 0, total: 1 })
   assert.equal((await run({ regions: [{ ...left, width: 2 }] })).status, 'unavailable')
   assert.equal((await run({ critical: [critical] })).status, 'unavailable')
+  assert.equal((await run({ critical: [critical] }, undefined, Uint8Array.of(11, 20))).status, 'unavailable')
   const moved = { icon: { ...left, x: 1 } }
   assert.equal((await run({ critical: [critical] }, moved)).status, 'different')
   assert.equal((await run({ critical: [{ ...critical, threshold: '100' }] }, moved)).status, 'passed')

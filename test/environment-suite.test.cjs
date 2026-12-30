@@ -148,6 +148,28 @@ test('multiple checkpoints on one script and platform dispatch only bound indice
   assert.deepEqual(result.visuals.map(v => [v.index, v.status]).sort(), [[1, 'passed'], [2, 'missing'], [3, 'passed']])
 })
 
+for (const change of ['deleted', 'edited']) {
+  test('keeps the ' + change + ' baseline in scope beside a valid checkpoint and requires review', async t => {
+    const smoke = { ...pause(1), steps: [1, 2, 3].map(ms => ({ action: 'pause', ms })) }
+    const { dev, handle, catalog, pin, review, run, captures, restart } = await setup(t, { smoke })
+    const first = await pin(dev, 1)
+    const third = await pin(dev, 3)
+    assert.ok((await review(dev, [first, third])).environmentReview)
+    if (change === 'deleted') await handle({ command: 'baseline-delete', id: first.id })
+    else await handle({ command: 'baseline-regions', id: first.id, revision: first.revision, regions: [] })
+    restart()
+    const { cases, choices } = await catalog(dev)
+    assert.deepEqual(choices, [unbound(first.item), third])
+    const { environmentReview } = await review(dev, choices)
+    const silent = run(environmentReview, cases[0], [3])
+    delete silent.suite.acknowledge
+    captures.length = 0
+    assert.deepEqual(await handle(silent), stale)
+    assert.deepEqual(captures, [])
+    assert.deepEqual((await catalog(dev)).choices, choices)
+  })
+}
+
 test('a shared checkpoint captures only the device whose platform has a reviewed baseline', async t => {
   const { handle, dev, catalog, review, run, pin, captures } = await setup(t, { withHarmony: true })
   const android = await pin(dev)
@@ -363,7 +385,7 @@ for (const change of ['library script', 'app mapping', 'installed version', 'att
     assert.deepEqual(await handle(request), stale)
     assert.deepEqual(await handle(request), stale)
     assert.ok(!calls.includes('sessions.start'))
-    if (updated) assert.deepEqual((await catalog(updated)).choices, [])
+    if (updated) assert.deepEqual((await catalog(updated)).choices, [unbound(choice.item)])
   })
 }
 

@@ -42,8 +42,8 @@ export async function suiteComparison(
     try {
       const counts = await renderDifference(canvas, baseline.png, row.shot.png, width, height, signal,
         { regions, critical, currentAnchors: row.anchors })
-      const { status } = visualSummary(counts, '0', critical, false, false, row.anchors)
-      if (status === 'unavailable') return unavailable
+      const { status, complete } = visualSummary(counts, '0', critical, false, false, row.anchors)
+      if (!complete || status === 'unavailable') return unavailable
       return { ...entry, status: status === 'pass' ? 'passed' : 'different', changed: counts.changed, total: counts.total }
     } finally {
       canvas.width = canvas.height = 0
