@@ -16,6 +16,8 @@
 | [macOS 13+ · Apple Silicon DMG](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/Scrcpy-Plus-1.0.5-mac-arm64.dmg) | Drag the app into Applications. The app and DMG are signed with Developer ID and notarized. The ZIP is for in-app updates. |
 | [Standalone CLI/MCP · TGZ](https://github.com/MonsterXia/scrcpy-plus/releases/download/v1.0.5/scrcpy-plus-cli-1.0.5.tgz) | Requires Node.js 22.12 or later and a matching desktop app running on the same computer. |
 
+**[Chinese user guide · 中文使用手册](docs/scrcpy-plus/user-guide.zh-CN.md)** covers `master` at `afed1f80` on Windows x64 and Apple silicon Macs running macOS 13 or later. Stable 1.0.5 supports USB mirroring for Android, HarmonyOS and iPhone. Enable debugging on Android and HarmonyOS. On iPhone, trust the computer and run a signed WebDriverAgent. The first-run guide, sample orders, Test projects and AI assistant require the source build described in the guide.
+
 Users of 1.0.5-dev.7 can update in the app with **Check for Updates**. Leave **Beta Update** off to get stable releases only. Install 1.0.5 manually if you use dev.6 or earlier. Intel Mac installers remain available for [older releases](https://github.com/MonsterXia/scrcpy-plus/releases).
 
 Scrcpy Plus is the continuation of this project, now hosted at `MonsterXia/scrcpy-plus`. Update checks and issue links use the new repository. Existing Harmony users should manually install Plus; no automatic settings migration is provided. Existing Plus settings and application identity remain unchanged. Release history is preserved; the inherited Harmony documentation below describes historical versions. See the [migration record](docs/maintenance/scrcpy-plus-rename.md).
@@ -208,7 +210,8 @@ Echo and other third-party materials retain their own terms. The desktop [packag
 
 The local packages retain source credits for [hdckit](https://github.com/liriliri/hdckit) (HDC client), [Luna](https://github.com/liriliri/luna) (UI components), and [Licia](https://github.com/liriliri/licia) (utilities).
 
-- [Scrcpy Plus 1.0.5 installation and upgrades](docs/releases/1.0.5.md#english) · [Scrcpy Harmony 1.0.4 user guide](docs/user-guide.md)
+- [Scrcpy Plus user guide (Chinese)](docs/scrcpy-plus/user-guide.zh-CN.md) · [1.0.5 installation and upgrades](docs/releases/1.0.5.md#english)
+- Earlier guides for the [1.0.5 workspace](docs/user-guide-1.0.5.md) and [Scrcpy Harmony 1.0.4](docs/user-guide.md)
 - [Build guide](docs/build-guide.md): Set up a clean checkout, build, and launch Electron on Windows/macOS.
 - [Repository guide](docs/repository-guide.md): Source layout, generated outputs and the local build flow.
 - [Dependency maintenance](vendor/README.md): Modify local packages, preserve provenance and update upstream snapshots.
