@@ -63,9 +63,37 @@ test('native input checks are opt-in on both desktop architectures without packa
   for (const step of job.steps.filter(step => step.uses)) assert.match(step.uses, /^actions\/[\w-]+@[a-f0-9]{40}$/)
   assert.equal(job.steps.at(-1).run, 'node script/check-native-ime.cjs')
   assert.equal(job.steps.at(-1).env.SCRCPY_PLUS_INPUT_TARGET, '${{ matrix.target }}')
+  assert.equal(job.steps.at(-1).env.SCRCPY_PLUS_HOSTED_PASTE, '1')
   for (const [name, other] of Object.entries(ci.jobs)) {
     if (name !== 'native-input') assert.doesNotMatch(JSON.stringify(other), /verify_native_input/)
   }
+})
+
+test('only the manual native-input job can use a disposable runner clipboard', async () => {
+  const { withHostedPaste } = require('../script/lib/hosted-paste.cjs')
+  const env = {
+    SCRCPY_PLUS_HOSTED_PASTE: '1', SCRCPY_PLUS_INPUT_TARGET: 'win32-x64',
+    GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted', GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_WORKFLOW: 'CI', GITHUB_JOB: 'native-input',
+  }
+  const calls = []
+  const clipboard = { writeText: text => calls.push(text), clear: () => calls.push('clear') }
+  const check = async () => calls.push('check')
+  await withHostedPaste({}, 'win32-x64', clipboard, 'fixture', check)
+  for (const override of [
+    { SCRCPY_PLUS_HOSTED_PASTE: 'true' }, { SCRCPY_PLUS_INPUT_TARGET: 'darwin-arm64' },
+    { GITHUB_ACTIONS: 'false' }, { RUNNER_ENVIRONMENT: 'self-hosted' }, { GITHUB_EVENT_NAME: 'push' },
+    { GITHUB_WORKFLOW: 'Release' }, { GITHUB_JOB: 'test' },
+  ]) {
+    await assert.rejects(withHostedPaste({ ...env, ...override }, 'win32-x64', clipboard, 'fixture', check))
+  }
+  assert.deepEqual(calls, [])
+  await withHostedPaste(env, 'win32-x64', clipboard, 'fixture', check)
+  assert.deepEqual(calls, ['fixture', 'check', 'clear'])
+  calls.length = 0
+  await assert.rejects(withHostedPaste({ ...env, SCRCPY_PLUS_INPUT_TARGET: 'darwin-arm64' },
+    'darwin-arm64', clipboard, 'fixture', async () => { throw Error('probe failed') }), /probe failed/)
+  assert.deepEqual(calls, ['fixture', 'clear'])
 })
 
 test('PR installers use the non-publishing MIT preflight and verify the CLI tarball', () => {
