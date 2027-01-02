@@ -165,6 +165,33 @@ test('CLI arguments preserve spaces, flags, negative deltas and Unicode without 
   assert.throws(() => cliArgs('input.tap', { x: NaN }))
 })
 
+test('SP Check uses the requested Android platform without falling back to a different SDK', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'SP Check sdk '))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  for (const name of ['script/build-test-apps.mjs', 'test/device-apps/build.py', 'test/device-apps/apps.json']) {
+    const file = path.join(dir, name)
+    await fs.mkdir(path.dirname(file), { recursive: true })
+    await fs.copyFile(path.resolve(__dirname, '..', name), file)
+  }
+  const jar = path.join(dir, 'platforms/android-36/android.jar')
+  await fs.mkdir(path.dirname(jar), { recursive: true })
+  await fs.writeFile(jar, '')
+  function failure(platform) {
+    const env = { ...process.env, ANDROID_HOME: dir, SP_ANDROID_BUILD_TOOLS: '' }
+    if (platform === undefined) delete env.ANDROID_PLATFORM
+    else env.ANDROID_PLATFORM = platform
+    const run = spawnSync(process.execPath, ['script/build-test-apps.mjs', '--unsigned', '--platform', 'android'],
+      { cwd: dir, env, encoding: 'utf8' })
+    assert.equal(run.status, 1, run.stderr)
+    return run.stderr
+  }
+  assert.match(failure(), /platforms;android-35/)
+  // Only the selected jar exists. No real compiler or signing tools are run.
+  assert.match(failure('36'), /Install Android SDK build-tools/)
+  assert.match(failure('37'), /platforms;android-37/)
+  assert.match(failure('36/../android-36'), /ANDROID_PLATFORM/)
+})
+
 test('package verification accepts a relocated pair and rejects tampering, wrong bundle and traversal', async t => {
   const { loadPackages, targets } = await load('config')
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'SP 检查 '))
