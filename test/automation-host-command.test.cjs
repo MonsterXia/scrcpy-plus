@@ -1,6 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path')
 const load=require('./helpers/load-automation.cjs'),{spawn, execFile}=require('node:child_process')
 const { EventEmitter, once } = require('node:events')
+const { renameSync } = require('node:fs')
 const { PassThrough } = require('node:stream')
 const { setTimeout: delay } = require('node:timers/promises')
 const host=()=>load('src/main/lib/hdc/hostCommand.ts',{'node:child_process':{spawn:(bin,args,options)=>spawn(process.execPath,[bin,...args],options)}})
@@ -57,12 +58,24 @@ test('abort terminates the foreground child of a Windows HDC .cmd wrapper before
  const started = path.join(dir, 'started.pid')
  const release = path.join(dir, 'allow-write')
  const output = path.join(dir, 'capture.jpeg')
+ const workerDir = path.join(dir, 'worker')
+ await fs.mkdir(workerDir)
+ // Only this child holds the directory as its Windows working directory.
+ // A process that later receives its PID cannot keep the directory busy.
+ function workerActive() {
+  try { renameSync(workerDir, path.join(dir, 'released')); return false }
+  catch (error) {
+   if (error.code !== 'EBUSY') throw error
+   return true
+  }
+ }
  await fs.writeFile(wrapper, `@echo off\r\n@"${process.execPath}" "%~dp0foreground child.cjs" %*\r\n`)
  await fs.writeFile(path.join(dir, 'foreground child.cjs'), `
 const fs = require('node:fs')
 const path = require('node:path')
 const output = process.argv.at(-1)
 const release = path.join(__dirname, 'allow-write')
+process.chdir(path.join(__dirname, 'worker'))
 fs.writeFileSync(path.join(__dirname, 'pid.tmp'), String(process.pid))
 fs.renameSync(path.join(__dirname, 'pid.tmp'), path.join(__dirname, 'started.pid'))
 const deadline = setTimeout(() => process.exit(2), 15_000)
@@ -108,20 +121,23 @@ const waiting = setInterval(() => {
    reportSnapshotTransfer: active => transferStates.push(active),
   })
  const stopped = pending.then(() => null, error => error)
- const pid = Number(await waitForFile(started))
- assert.ok(Number.isSafeInteger(pid) && pid > 0)
- assert.deepEqual(transferStates, [true])
- controller.abort()
- const error = await stopped
+ let pid, error
+ try {
+  pid = Number(await waitForFile(started))
+  assert.ok(Number.isSafeInteger(pid) && pid > 0)
+  assert.deepEqual(transferStates, [true])
+  assert.equal(workerActive(), true)
+ } finally {
+  controller.abort()
+  error = await stopped
+ }
  assert.ok(tree, 'must wait for the real tree termination result')
  assert.equal(path.basename(tree.file), 'taskkill.exe')
  assert.deepEqual(tree.args, ['/PID', String(wrapperProcess.pid), '/T', '/F'])
  assert.notEqual(wrapperProcess.exitCode, null)
 
  // Check liveness before yielding to the write that opens the late-write gate.
- let survived = false
- try { survived = process.kill(pid, 0) }
- catch (error) { assert.equal(error.code, 'ESRCH') }
+ const survived = workerActive()
  await fs.writeFile(release, '')
  if (survived) await waitForFile(output)
  if (tree.failure) {
