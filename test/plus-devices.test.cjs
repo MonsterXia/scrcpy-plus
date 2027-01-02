@@ -1331,6 +1331,26 @@ test('device playback uses one isolated raw audio socket and parses fragmented T
   }
 })
 
+test('only Android emulators request frequent keyframes to recover from video backpressure', async t => {
+  const { AdbScrcpyOptions3_3_3 } = await import('@yume-chan/adb-scrcpy')
+  const f = attachmentFixture(t, true)
+  f.state.local.push(networkRow(), { serial: 'emulator-5554', state: 'device', transportId: 75n, emulator: true })
+  const { targets, temporaryAndroid } = await f.android.discoverAndroid()
+  const devices = [...targets, ...temporaryAndroid]
+  assert.deepEqual(devices.map(device => device.transport).sort(), ['emulator', 'network', 'usb'])
+  for (const device of devices) {
+    const mirror = new f.AndroidMirror(device)
+    try {
+      await startPainted(mirror)
+      const options = new AdbScrcpyOptions3_3_3(f.clients.at(-1).options)
+      const codec = options.serialize().filter(arg => arg.startsWith('video_codec_options='))
+      assert.deepEqual(codec, device.transport === 'emulator' ? ['video_codec_options=i-frame-interval=1'] : [])
+    } finally {
+      await mirror.close()
+    }
+  }
+})
+
 test('Android presets serialize the requested caps and leave another lease alive', async t => {
   const { AdbScrcpyOptions3_3_3 } = await import('@yume-chan/adb-scrcpy')
   const f = androidFixture(directory(t))
