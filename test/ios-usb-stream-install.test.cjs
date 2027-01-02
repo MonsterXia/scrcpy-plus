@@ -31,7 +31,7 @@ for (const mode of ['clean installation', 'upgrade', 'release installation']) {
       mkdir() {}, access() {}, validateIosProvisioning() {}, stat: () => ({ size: 1 }),
       readFile: file => file instanceof URL ? '{"productName":"Fixture App","version":"1"}' : Buffer.from('icon'),
       verifyTrustedMacArtifact() {}, runSigningCommand: () => argv.includes('--release') ? 'CDHash=abcd' : 'Signature=adhoc',
-      verifyMacUpdateMetadata: () => ({ updateArchive: { file: 'update.zip' } }), writeFile() {},
+      verifyMacReleaseFiles: () => ({ updateArchive: { file: 'update.zip' } }), writeFile() {},
       execFileSync(command, args, options) {
         calls.push({ command, args: [...args], timeout: options.timeout })
         if (args[0] === 'script/audit-harmony-native.mjs' && auditFailure) throw auditFailure

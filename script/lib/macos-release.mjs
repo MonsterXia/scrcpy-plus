@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import yaml from 'js-yaml'
+import { cliArchivePath, sha256 } from './cli-archive.mjs'
 import { verifyUpdateArtifact } from './update-artifact.mjs'
 import { buildBlockMap } from 'app-builder-lib/out/targets/blockmap/blockmap.js'
 
@@ -52,7 +53,7 @@ export async function finalizeMacArtifact(event, { profile, keychain, teamId, ru
 
 export async function verifyMacUpdateMetadata(file, version) {
   const directory = path.dirname(file)
-  const names = (await readdir(directory)).filter(name => name.endsWith('-mac.yml'))
+  const names = (await readdir(directory)).filter(name => name.endsWith('-mac.yml')).sort()
   assert.ok(names.length > 0, 'Missing macOS update metadata')
   const diskImage = { file: path.basename(file), ...await verifyUpdateArtifact(file) }
   const archive = file.replace(/\.dmg$/, '.zip')
@@ -60,6 +61,9 @@ export async function verifyMacUpdateMetadata(file, version) {
   for (const name of names) {
     const metadata = yaml.load(await readFile(path.join(directory, name), 'utf8'))
     assert.equal(metadata.version, version, 'Update metadata version mismatch')
+    // The in-app updater requires a single matching ZIP. Extra archives
+    // can leave a valid release without a download button.
+    assert.ok(Array.isArray(metadata.files) && metadata.files.length === 2, 'Expected exactly one ZIP and one DMG')
     for (const artifact of [diskImage, updateArchive]) {
       const assetName = artifact.file.replaceAll(' ', '-')
       const entries = metadata.files?.filter(item => item.url === assetName)
@@ -71,6 +75,38 @@ export async function verifyMacUpdateMetadata(file, version) {
     assert.equal(metadata.sha512, updateArchive.sha512, 'Legacy update metadata hash mismatch')
   }
   return { sha256: diskImage.sha256, sha512: diskImage.sha512, size: diskImage.size, metadata: names, updateArchive }
+}
+
+// Capture the release inputs at installation and recompute them immediately
+// before the upload list is emitted. Only the installation job checks trust.
+export async function verifyMacReleaseFiles(file, version) {
+  const read = name => readFile(path.join(path.dirname(file), name))
+  const notary = await read('verification-notary-mac-arm64.json')
+  assert.equal(JSON.parse(notary.toString('utf8')).status, 'Accepted', 'Missing accepted DMG notarization')
+  return {
+    ...await verifyMacUpdateMetadata(file, version),
+    latestMacSha256: sha256(await read('latest-mac.yml')),
+    notarySha256: sha256(notary),
+    cliSha256: sha256(await read(path.basename(cliArchivePath(version)))),
+  }
+}
+
+export async function verifyMacRelease(file, version, env) {
+  const receipt = path.join(path.dirname(file), 'verification-mac-arm64.json')
+  const report = JSON.parse(await readFile(receipt, 'utf8'))
+  assert.equal(report.version, version)
+  assert.equal(report.architecture, 'arm64')
+  assert.equal(report.installer, path.basename(file))
+  assert.match(env.GITHUB_SHA ?? '', /^[a-f0-9]{40}$/)
+  assert.equal(report.sourceCommit, env.GITHUB_SHA)
+  assert.equal(report.runUrl, `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`)
+  for (const key of ['developerIdSignature', 'appNotarization', 'dmgNotarization', 'gatekeeper', 'installationAndStartup', 'cleanup']) {
+    assert.equal(report[key], 'passed', 'Missing macOS verification: ' + key)
+  }
+  const artifacts = await verifyMacReleaseFiles(file, version)
+  for (const [key, value] of Object.entries(artifacts)) {
+    assert.deepEqual(report[key], value, 'macOS release changed after installation: ' + key)
+  }
 }
 
 export function macReleaseConfig({ argv, env, platform }) {

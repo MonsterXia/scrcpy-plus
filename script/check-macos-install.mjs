@@ -4,7 +4,7 @@ import { access, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile 
 import { constants } from 'node:fs'
 import path from 'node:path'
 import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
-import { runSigningCommand, verifyTrustedMacArtifact, verifyMacUpdateMetadata } from './lib/macos-release.mjs'
+import { runSigningCommand, verifyTrustedMacArtifact, verifyMacReleaseFiles } from './lib/macos-release.mjs'
 
 assert.ok(
   process.platform === 'darwin' && process.env.GITHUB_ACTIONS === 'true' &&
@@ -98,7 +98,7 @@ try {
     assert.match(options.teamId || '', /^[A-Z0-9]{10}$/, 'APPLE_TEAM_ID required for release verification')
     await verifyTrustedMacArtifact(application, options)
     await verifyTrustedMacArtifact(dmg, { ...options, kind: 'dmg' })
-    releaseMetadata = await verifyMacUpdateMetadata(dmg, pkg.version)
+    releaseMetadata = await verifyMacReleaseFiles(dmg, pkg.version)
     const unzipped = path.join(root, 'update-archive')
     const updateApp = path.join(unzipped, `${pkg.productName}.app`)
     run('ditto', ['-x', '-k', path.join(path.dirname(dmg), releaseMetadata.updateArchive.file), unzipped], 120_000)
