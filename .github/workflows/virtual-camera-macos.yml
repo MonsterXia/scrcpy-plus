@@ -12,11 +12,25 @@ permissions:
 
 jobs:
   camera:
-    runs-on: macos-15-intel
+    name: camera (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Build both Mac architectures and test synthetic frames without activation
-        run: bash native/virtual-camera/macos/build.sh "$RUNNER_TEMP/camera-build" --universal
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          echo "Native camera tests on $(uname -m)"
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+          bash native/virtual-camera/macos/build.sh "$RUNNER_TEMP/camera-build" --universal
