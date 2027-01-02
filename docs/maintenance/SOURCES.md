@@ -1,5 +1,56 @@
 # 维护来源记录
 
+## 剩余工单的离线验收
+
+2027-01-02，逐一核对 20 张开放工单。以下十二个 PR 已合入，涉及 10 张工单。每行记录最终提交的独立审查、应用测试与合并提交。测试数按各自的 CI 记录列出，不相加。所有工单仍有实机、授权环境或正式候选验收，详见[本轮记录](../../RUNBOOK.md#剩余工单的离线验收2027-01-02)。
+
+| 工单 | 改动与验证入口 | PR | 已审提交 | CI 通过 / 跳过 | 合并 |
+| --- | --- | --- | --- | --- | --- |
+| [#647](https://github.com/MonsterXia/scrcpy-plus/issues/647)、[#648](https://github.com/MonsterXia/scrcpy-plus/issues/648) | [虚拟摄像头的迟到帧和停止清理](../scrcpy-plus/virtual-camera.md) | [#766](https://github.com/MonsterXia/scrcpy-plus/pull/766) | [`8ce19af1`](https://github.com/MonsterXia/scrcpy-plus/pull/766#issuecomment-8300194332) | [5,258 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53254915791/job/164920617451) | [`a1e8f4ff`](https://github.com/MonsterXia/scrcpy-plus/commit/a1e8f4fffe2ef29681d06e022807e7b5cc35476d) |
+| [#541](https://github.com/MonsterXia/scrcpy-plus/issues/541) | [保留 USB iPhone 性能受限原因](ios-performance.md) | [#767](https://github.com/MonsterXia/scrcpy-plus/pull/767) | [`c5f60520`](https://github.com/MonsterXia/scrcpy-plus/pull/767#issuecomment-8300469056) | [5,248 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53256488202/job/164925514907) | [`73954e6f`](https://github.com/MonsterXia/scrcpy-plus/commit/73954e6f3d10eeda7e011b11d9f24cdb427a53b8) |
+| [#507](https://github.com/MonsterXia/scrcpy-plus/issues/507) | [核对 macOS 安装回执和待上传附件](macos-release-ci.md) | [#768](https://github.com/MonsterXia/scrcpy-plus/pull/768) | [`4d669bac`](https://github.com/MonsterXia/scrcpy-plus/pull/768#issuecomment-8300212690) | [5,248 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53254106339/job/164918339640) | [`06e172cc`](https://github.com/MonsterXia/scrcpy-plus/commit/06e172cc2b2e5eadbaf5f250b6066e38f0648fca) |
+| [#506](https://github.com/MonsterXia/scrcpy-plus/issues/506) | [核对正式候选的客户端归档及 Windows 卸载](installed-automation-acceptance.md) | [#769](https://github.com/MonsterXia/scrcpy-plus/pull/769) | [`ed79dc3d`](https://github.com/MonsterXia/scrcpy-plus/pull/769#issuecomment-8300295984) | [5,251 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53254273551/job/164918749343) | [`0a0a9929`](https://github.com/MonsterXia/scrcpy-plus/commit/0a0a99293b32a5c54f11135e397d79b26ef94f8e) |
+| [#632](https://github.com/MonsterXia/scrcpy-plus/issues/632) | [关闭手机显示并保留 USB 投屏](../scrcpy-plus/android-avd-checks.md#手机显示开关) | [#770](https://github.com/MonsterXia/scrcpy-plus/pull/770) | [`439e4627`](https://github.com/MonsterXia/scrcpy-plus/pull/770#issuecomment-8300994432) | [5,277 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53260469259/job/164938146337) | [`a01a4509`](https://github.com/MonsterXia/scrcpy-plus/commit/a01a4509f50b6618fb13f724a1258c498f5ef1d7) |
+| [#636](https://github.com/MonsterXia/scrcpy-plus/issues/636) | [模拟器视频积压后的关键帧恢复](../scrcpy-plus/android-emulator.md#双实例关机与冷启动) | [#771](https://github.com/MonsterXia/scrcpy-plus/pull/771) | [`78870ed0`](https://github.com/MonsterXia/scrcpy-plus/pull/771#issuecomment-8301396240) | [5,278 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53262284186/job/164943931865) | [`70bf6a69`](https://github.com/MonsterXia/scrcpy-plus/commit/70bf6a69f0403ced938fa9373a24f291ee15cac6) |
+| [#406](https://github.com/MonsterXia/scrcpy-plus/issues/406)、[#510](https://github.com/MonsterXia/scrcpy-plus/issues/510) | [选择 SP Check 的 Android 编译平台](../../test/device-regression/README.md) | [#772](https://github.com/MonsterXia/scrcpy-plus/pull/772) | [`b84ad8b8`](https://github.com/MonsterXia/scrcpy-plus/pull/772#issuecomment-8301400407) | [5,278 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53262832859/job/164945572527) | [`df6672af`](https://github.com/MonsterXia/scrcpy-plus/commit/df6672af27a134120439b8136ae2df9600b859d4) |
+| [#491](https://github.com/MonsterXia/scrcpy-plus/issues/491) | [托管 Windows 和 macOS 系统粘贴验证](../scrcpy-plus/native-input.md#2027-01-02-复验) | [#773](https://github.com/MonsterXia/scrcpy-plus/pull/773) | [`a509f349`](https://github.com/MonsterXia/scrcpy-plus/pull/773#issuecomment-8301670213) | [5,280 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53264896021/job/164952072027) | [`ab28d163`](https://github.com/MonsterXia/scrcpy-plus/commit/ab28d1635f6a306b63fc7b2040e72a21f761b63a) |
+| [#648](https://github.com/MonsterXia/scrcpy-plus/issues/648) | [Apple Silicon 和 Intel 原生相机合成帧测试](../../.github/workflows/virtual-camera-macos.yml) | [#774](https://github.com/MonsterXia/scrcpy-plus/pull/774) | [`dd5a134f`](https://github.com/MonsterXia/scrcpy-plus/pull/774#issuecomment-8301961084) | [5,281 / 7](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53267018622/job/164958850448) | [`d5c7cfd3`](https://github.com/MonsterXia/scrcpy-plus/commit/d5c7cfd3c77b854c1c5438b4ded29aeae31c57b6) |
+| [#406](https://github.com/MonsterXia/scrcpy-plus/issues/406) | [Windows HDC 包装器停止与未确认清理](../../test/automation-host-command.test.cjs) | [#775](https://github.com/MonsterXia/scrcpy-plus/pull/775) | [`9abdacd4`](https://github.com/MonsterXia/scrcpy-plus/pull/775#issuecomment-8302537043) | [5,282 / 9](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53270748105/job/164971353367) | [`6796d017`](https://github.com/MonsterXia/scrcpy-plus/commit/6796d01768c69876e1618a22c946700893555abe) |
+| [#506](https://github.com/MonsterXia/scrcpy-plus/issues/506) | [独立 CLI 视觉检查点的本机时钟复核](../scrcpy-plus/automation/workflows.md#在-ci-中检查指定基准) | [#776](https://github.com/MonsterXia/scrcpy-plus/pull/776) | [`61b16be4`](https://github.com/MonsterXia/scrcpy-plus/pull/776#issuecomment-8302911942) | [5,291 / 9](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53272694515/job/164977000343) | [`6a542443`](https://github.com/MonsterXia/scrcpy-plus/commit/6a542443dd5710b35589dc25f65522122db86fcc) |
+| [#406](https://github.com/MonsterXia/scrcpy-plus/issues/406) | [Windows 鸿蒙投屏残留记录的并发认领](screencast-orphan-recovery.md#windows-并发认领2027-01-02) | [#777](https://github.com/MonsterXia/scrcpy-plus/pull/777) | [`a797124b`](https://github.com/MonsterXia/scrcpy-plus/pull/777#issuecomment-8303346611) | [5,293 / 12](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53275253720/job/164985157625) | [`1a1b5ff6`](https://github.com/MonsterXia/scrcpy-plus/commit/1a1b5ff6d117dd419e238fcfc292c515149f8898) |
+
+[安装预检对应的主干应用测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53267848454/job/164961388642)通过 5,281 项，跳过 7 项。两轮工具库测试各通过 606 项、4 项待测，类型、lint 和双平台 ASAR 审计通过。相机组件的 [Apple Silicon](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53267018548/job/164958697783) 与 [Intel](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53267018548/job/164958697554) 作业分别执行了写入和扩展测试。
+
+[安装预检](installed-automation-acceptance.md#两平台安装与升级记录2027-01-02)记录了 `d5c7cfd3` 在 [Windows x64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53268552836/job/164964403222) 和 [macOS arm64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53268552836/job/164964403273) 上的全新安装与升级结果。此后 #775 只改了 Windows HDC 包装器的测试文件，未替换预检制品。
+
+Windows x64 上 `d5c7cfd3` 的首次整合全测有一个 HDC 包装器取消用例失败。原命令重跑通过 5,268 项，跳过 20 项。另按原顺序复现时，系统已终止两个子进程，包装器也已退出，但 `taskkill` 未确认根进程终止，返回 255。应用保留不可重试的 `OUTCOME_UNKNOWN` 及传输标志。测试现在核对实际系统回执，清理成功时仍要求 `CANCELLED`。两种情况均要求没有存活的前台子进程、迟写或误停的兄弟进程。
+
+合入 #775 后的[主干测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53271662826/job/164973541362)通过 5,282 项，跳过 9 项。Windows 在已审提交上通过 5,271 项，跳过 20 项。两边均无失败，工具库两轮各 606 项通过、4 项待测。
+
+复核 #506 的独立 CLI 时，一次额外组合测试出现工作流通过、视觉检查点缺图的情况。单独运行原测试 12 次均通过，连续调用打包客户端后复现。在 `6796d017` 的临时诊断包中，三轮各 96 次，依次有 13、0、34 次缺图。46 次画面时间比接收时钟超前 1 毫秒，1 次超前 2 毫秒。每次都已释放会话。结果来自本机回环服务与合成图像，不能推算真机失败率。
+
+#776 对这种微小的时差在原截止时间内等待一次，保留原时间戳再检查。三份未加探针的独立包各跑 96 次，288 次均通过。另两轮诊断共 192 次，记录到两次超前 1 毫秒，复核时均已追平。没有追加截图或重放操作。
+
+合入 #776 后的[主干测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53273427208/job/164979251346)通过 5,291 项，跳过 9 项。Windows 在已审提交上通过 5,280 项，跳过 20 项。两边均无失败。
+
+Windows 的鸿蒙投屏恢复曾有一轮双进程测试失败，原始日志无法确认具体原因。后续用两个进程[同时认领一条记录](screencast-orphan-recovery.md#windows-并发认领2027-01-02)，确认两次改名都能成功，继而调用两次清理。#777 修复后，改名前同步放行 64 轮、同时申请管道 128 轮、两组并行 192 轮及自然调度 320 轮，均只调用了一次模拟清理。
+
+合入 #777 后的[主干测试](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53276520815/job/164989216307)通过 5,293 项，跳过 12 项。Windows 在已审提交上通过 5,285 项，跳过 20 项。两边均无失败，工具库两轮各 606 项通过、4 项待测。
+
+在 `1a1b5ff6` 上重新构建后，[Windows x64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53277381525/job/164993405897) 和 [macOS arm64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53277381525/job/165005492487) 再次通过全新安装、从公开 1.0.5 升级、自动化工具检查与卸载。两平台各自的安装包和客户端摘要见[安装记录](installed-automation-acceptance.md#两平台安装与升级记录2027-01-02)。
+
+### 其他十张工单的验证来源
+
+| 工单 | 本轮依据 | 边界 |
+| --- | --- | --- |
+| [#426](https://github.com/MonsterXia/scrcpy-plus/issues/426) | [无线标签下的投屏与断连](../scrcpy-plus/android-avd-checks.md#投屏与重连) | 复核已有 AVD 和模拟清单。真实无线连接待验。 |
+| [#490](https://github.com/MonsterXia/scrcpy-plus/issues/490)、[#492](https://github.com/MonsterXia/scrcpy-plus/issues/492) | [组合输入、切栏与断线](../scrcpy-plus/android-avd-checks.md#两台模拟器合并投屏与显示恢复)、[双平台输入](../scrcpy-plus/native-input.md#2027-01-02-复验) | 本轮新增双 AVD 和托管结果。物理键盘、手机与拔线待验。 |
+| [#501](https://github.com/MonsterXia/scrcpy-plus/issues/501) | [从离线状态进入演示](../scrcpy-plus/android-avd-checks.md#从离线状态进入演示) | 新增脚本前离线和三台模拟目标接入，未插入手机。 |
+| [#505](https://github.com/MonsterXia/scrcpy-plus/issues/505) | [签名测试](../../test/windows-signature.test.cjs)、[Windows 发行](windows-release-ci.md) | 模拟签名和实际未签名预检，未调用正式签名服务。 |
+| [#539](https://github.com/MonsterXia/scrcpy-plus/issues/539)、[#540](https://github.com/MonsterXia/scrcpy-plus/issues/540) | [Android 性能](../scrcpy-plus/performance.md)、[鸿蒙性能](../scrcpy-plus/harmony-performance.md) | 复算既有 AVD 两个应用的速率，复核鸿蒙模拟读数。 |
+| [#646](https://github.com/MonsterXia/scrcpy-plus/issues/646) | [双 AVD 通知与前台撤权](../scrcpy-plus/android-notifications.md#android-16-虚拟设备验证) | 新增 Android 系统服务验证，消息为合成数据，未使用真实 USB。 |
+| [#659](https://github.com/MonsterXia/scrcpy-plus/issues/659)、[#660](https://github.com/MonsterXia/scrcpy-plus/issues/660) | [应用链接](../scrcpy-plus/app-links.md) | 复核既有 HDC 模拟与 WDA 回环结果。实际路由待验。 |
+
 ## 设备接入、三端回归与产品演示
 
 2026-12-30，30 张工单在无需真实手机的范围内完成，24 张已关闭，6 张保留实机验收。各行链接到工单、验证入口、PR、最终提交的独立审查及 CI。测试数量按各自提交列出，不相加。#684 仅改文档，CI 执行文档检查并按规则跳过应用测试。整合证据和后续验收见[维护记录](../../RUNBOOK.md#设备接入三端回归与产品演示2026-12-30)。
