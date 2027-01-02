@@ -9,6 +9,7 @@ inline constexpr GUID CameraClsid = {0x740928d2,0x4579,0x452f,{0x81,0x93,0x27,0x
 inline constexpr GUID FrameProperty = {0xd39c9eeb,0xc9d1,0x4eb4,{0x92,0xaa,0xa3,0xc0,0x83,0x98,0xa4,0x43}};
 inline constexpr ULONG FrameWidth = 640, FrameHeight = 360, FrameBytes = FrameWidth * FrameHeight * 4;
 inline constexpr ULONG FrameWrite = 1, FrameClear = 2;
+inline constexpr ULONGLONG FrameTimeoutMs = 800;
 
 // A separate, write-only mailbox in each MF source. No globally named memory,
 // files or sockets. Expire even if the writer disappears mid-transfer.
@@ -35,7 +36,7 @@ public:
         }
         if (property->Id != FrameWrite || !data || size != FrameBytes) return E_INVALIDARG;
         std::memcpy(pixels, data, FrameBytes);
-        expires = GetTickCount64() + 800;
+        expires = GetTickCount64() + FrameTimeoutMs;
         return S_OK;
     }
 

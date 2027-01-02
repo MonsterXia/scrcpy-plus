@@ -3,7 +3,7 @@
 #include <mfapi.h>
 #include <mferror.h>
 #include <mfvirtualcamera.h>
-#include <istream>
+#include <algorithm>
 #include <ostream>
 #include <vector>
 #include "frame.h"
@@ -16,10 +16,33 @@ inline char failureCode(HRESULT hr) {
     return 'E';
 }
 
+// The host is the only reader of this private pipe. A blocking read of a
+// whole frame could resume long after the source expired and refill it with
+// old pixels. Use one deadline even if bytes keep arriving in small chunks.
+inline HRESULT readFrame(HANDLE input, BYTE* pixels) {
+    const auto deadline = GetTickCount64() + FrameTimeoutMs;
+    DWORD offset = 0;
+    while (offset < FrameBytes) {
+        if (GetTickCount64() >= deadline) return E_FAIL;
+        DWORD available = 0;
+        if (!PeekNamedPipe(input, nullptr, 0, nullptr, &available, nullptr))
+            return GetLastError() == ERROR_BROKEN_PIPE && !offset ? S_FALSE : E_FAIL;
+        if (!available) {
+            Sleep(2);
+            continue;
+        }
+        DWORD count = 0;
+        if (!ReadFile(input, pixels + offset, (std::min)(available, FrameBytes - offset), &count, nullptr) ||
+            !count) return E_FAIL;
+        offset += count;
+    }
+    return GetTickCount64() < deadline ? S_OK : E_FAIL;
+}
+
 // The stream is private to the parent. Never place a frame in a log, a
 // named mapping or a user-writable file. EOF and a partial frame both revoke.
 template<typename Camera>
-int streamCamera(Camera& camera, std::istream& input, std::ostream& output) {
+int streamCamera(Camera& camera, HANDLE input, std::ostream& output) {
     std::vector<BYTE> pixels(FrameBytes);
     auto send = [&](ULONG id, ULONG length) {
         ULONG unused = 0;
@@ -28,12 +51,17 @@ int streamCamera(Camera& camera, std::istream& input, std::ostream& output) {
     };
     HRESULT hr = camera.Start(nullptr);
     if (FAILED(hr)) {
-        camera.Shutdown();
+        // Until Start succeeds this is only a configuration or a reopened
+        // camera. Remove could invalidate an existing session we don't own.
+        // https://learn.microsoft.com/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-imfvirtualcamera-start
+        if (FAILED(camera.Shutdown())) hr = E_FAIL;
         output << failureCode(hr) << std::flush;
         return 1;
     }
     output << 'R' << std::flush;
-    while (output && input.read(reinterpret_cast<char*>(pixels.data()), FrameBytes)) {
+    while (output) {
+        hr = readFrame(input, pixels.data());
+        if (hr != S_OK) break; // S_FALSE is clean EOF between frames.
         hr = send(FrameWrite, FrameBytes);
         SecureZeroMemory(pixels.data(), pixels.size());
         if (FAILED(hr)) break;
@@ -47,9 +75,10 @@ int streamCamera(Camera& camera, std::istream& input, std::ostream& output) {
     const HRESULT stopped = camera.Stop();
     const HRESULT removed = camera.Remove();
     const HRESULT shutdown = camera.Shutdown();
-    if (SUCCEEDED(hr) && (input.gcount() || !input.eof())) hr = E_FAIL;
+    if (!output) hr = E_FAIL;
+    // A permission error alone would imply the stream was safely torn down.
     for (HRESULT cleanup : {cleared, stopped, removed, shutdown})
-        if (SUCCEEDED(hr) && FAILED(cleanup)) hr = cleanup;
+        if (FAILED(cleanup)) hr = E_FAIL;
     output << (FAILED(hr) ? failureCode(hr) : 'C') << std::flush;
     return FAILED(hr) || !output ? 1 : 0;
 }

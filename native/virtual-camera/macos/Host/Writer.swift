@@ -164,7 +164,8 @@ func writerSample(_ rgba: Data?) throws -> CMSampleBuffer {
 
 func readWriterFrame(fd: Int32, authorized: () -> Bool = { true }) throws -> Data? {
     var data = Data(count: writerFrameBytes)
-    let deadline = DispatchTime.now() + .milliseconds(1250)
+    // Do not turn a late partial frame into a fresh timestamp after expiry.
+    let deadline = DispatchTime.now() + .milliseconds(CameraFormat.frameTimeoutMs)
     let length = try data.withUnsafeMutableBytes { (buffer: UnsafeMutableRawBufferPointer) -> Int in
         guard let start = buffer.baseAddress else { throw WriterFailure.failed }
         var offset = 0
@@ -181,7 +182,7 @@ func readWriterFrame(fd: Int32, authorized: () -> Bool = { true }) throws -> Dat
             let n = Darwin.read(fd, start.advanced(by: offset), buffer.count - offset)
             if n < 0 && errno == EINTR { continue }
             if n == 0 && offset == 0 { return 0 }
-            guard n > 0 else { throw WriterFailure.failed }
+            guard n > 0, DispatchTime.now() < deadline else { throw WriterFailure.failed }
             offset += n
         }
         return offset
@@ -214,10 +215,11 @@ func writerSession(authorized: () -> Bool, open: () throws -> WriterSink, read: 
         failure = error as? WriterFailure ?? .failed
     }
     if let sink {
+        // A failed clear or stop takes precedence even when access was revoked.
         do { try sink.submit(writerSample(nil)) }
-        catch { failure = failure ?? .failed }
+        catch { failure = .failed }
         do { try sink.stop() }
-        catch { failure = failure ?? .failed }
+        catch { failure = .failed }
     }
     do { try emit(failure?.rawValue ?? "C") }
     catch { return 1 }

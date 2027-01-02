@@ -85,11 +85,13 @@ struct WriterTest {
         let idleFD = idle.fileHandleForReading.fileDescriptor
         expectFailure(.denied) { _ = try readWriterFrame(fd: idleFD, authorized: { false }) }
         expectFailure(.failed) { _ = try readWriterFrame(fd: idleFD) }
+        idle.fileHandleForWriting.write(payload.prefix(9))
+        expectFailure(.failed) { _ = try readWriterFrame(fd: idleFD) }
         idle.fileHandleForWriting.closeFile()
         idle.fileHandleForReading.closeFile()
 
         for mode in ["complete", "denied", "busy", "missing", "revoke", "stalled", "truncated",
-                     "stopError", "clearError", "brokenOutput"] {
+                     "stopError", "clearError", "brokenOutput", "lateRevoke", "revokeClearError", "revokeStopError"] {
             var status = "", reads = 0, writes = 0, stops = 0
             var allowed = mode != "denied"
             let code = writerSession(authorized: { allowed }, open: {
@@ -101,14 +103,19 @@ struct WriterTest {
                     if mode == "stalled" && writes == 1 { throw WriterFailure.failed }
                     verify(sample, black: writes == 1 || writes == 3 || ["revoke", "truncated", "stalled"].contains(mode))
                     if mode == "clearError" && writes == 3 { throw WriterFailure.failed }
+                    if mode == "revokeClearError" && writes == 3 { throw WriterFailure.denied }
                 }, stop: {
                     stops += 1
                     if mode == "stopError" { throw WriterFailure.failed }
+                    if mode == "revokeStopError" { throw WriterFailure.denied }
                 })
             }, read: {
                 reads += 1
                 if mode == "truncated" { throw WriterFailure.failed }
                 if mode == "revoke" { allowed = false }
+                if reads == 2 && ["lateRevoke", "revokeClearError", "revokeStopError"].contains(mode) {
+                    throw WriterFailure.denied
+                }
                 return reads == 1 ? frame : nil
             }, emit: {
                 if mode == "brokenOutput" && $0 == "A" { throw WriterFailure.failed }
@@ -122,6 +129,9 @@ struct WriterTest {
             case "revoke", "truncated":
                 precondition(status == (mode == "revoke" ? "RD" : "RE"))
                 precondition(stops == 1 && writes == 2 && reads == 1)
+            case "lateRevoke", "revokeClearError", "revokeStopError":
+                precondition(status == (mode == "lateRevoke" ? "RAD" : "RAE"))
+                precondition(stops == 1 && writes == 3 && reads == 2)
             case "stalled":
                 precondition(status == "E" && stops == 1 && writes == 2 && reads == 0)
             case "brokenOutput":

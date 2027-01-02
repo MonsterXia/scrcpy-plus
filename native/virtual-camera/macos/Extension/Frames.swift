@@ -10,7 +10,7 @@ enum CameraError: Error {
 // Only the provider's serial queue touches the writer session or its single cached frame.
 final class CameraFrames {
     static let duration = CMTime(value: 1, timescale: Int32(CameraFormat.fps))
-    static let timeout: UInt64 = 800_000_000
+    static let timeout = UInt64(CameraFormat.frameTimeoutMs) * 1_000_000
     static func nanoseconds(_ time: CMTime) -> UInt64? {
         guard time.isNumeric, time.epoch == 0, time.value >= 0 else { return nil }
         let scaled = CMTimeConvertScale(time, timescale: 1_000_000_000, method: .default)

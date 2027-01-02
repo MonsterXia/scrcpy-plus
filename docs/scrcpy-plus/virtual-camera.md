@@ -28,7 +28,7 @@ native\virtual-camera\windows\build.cmd .device-regression\camera-win
 | CameraSource.dll | Windows Frame Server 加载的 COM 视频源。单路 YUY2，640 × 360，15 fps，使用 Media Foundation 分配缓冲区和调度采样 |
 | CameraHost.exe | 桌面主进程启动的会话助手。检查本机组件，启用当前用户的临时摄像头，传帧，停止并移除 |
 | source-test.exe | 从绝对路径直接加载本次编译的 DLL，用合成色块核对 COM 激活、样本、方向、清帧、隔离、重启和卸载 DLL |
-| host-test.exe | 使用替身调用系统边界，检查完整帧、截断、拒绝、占用、组件缺失、撤权和停止失败 |
+| host-test.exe | 用真实匿名管道和相机替身检查完整帧、截断、停写、拒绝、占用、组件缺失、撤权和停止失败 |
 
 仅在获得授权的独立环境中评估安装。管理员需要审核来源、满足签名和组织信任要求，使用受保护的 `%ProgramFiles%\Scrcpy Plus Camera` 目录部署 **CameraHost.exe** 和 **CameraSource.dll**。仅管理员可更改文件，Frame Server 需有读取和执行权。登记 64 位 COM 类 `HKLM\SOFTWARE\Classes\CLSID\{740928D2-4579-452F-8193-277F55CE9D4B}\InprocServer32`，默认值为 DLL 完整路径（REG_SZ），`ThreadingModel` 为 `Both`。没有自注册入口，无需安装驱动或常驻服务。若该类已被其他路径占用，应停止部署。卸载前停止输出，退出使用者并核实临时摄像头已经消失。管理员只移除仍指向本次安装的类注册和本组件文件。若系统仍持有 DLL，等正常释放后再清理。
 
@@ -56,7 +56,10 @@ bash native/virtual-camera/macos/build.sh .device-regression/camera-mac
 
 - 主窗口主文档通过 `virtualCamera` 发送状态、启动和停止请求。主进程按设备键、投屏 ID、GUI 所有权和连接代次固定唯一来源。只向该投屏文档的 `AutomationFrameSource` 请求已绘制的设备画布。换文档或连接会使在途帧失效。所选分栏也可以通过 `stopVirtualCamera` 停止。
 - 投屏文档按已绘制的方向居中缩放到不透明画布。每帧 921,600 字节 RGBA，最多每秒 15 次，一次只等一帧。静态屏幕允许重复采样。读帧限时 500 毫秒。解码器重置时先送黑帧，超过 1.5 秒仍无画面则停止。
-- 主进程只启动固定助手。助手通过标准输出发单字节状态，`R` 表示就绪，`A` 确认本帧，标准输入 EOF 表示停止，`C` 确认清理。拒绝、占用、缺失、不支持和错误分别为 `D B M U E`。启动限时 15 秒，每帧确认限时 1 秒，关闭超时后仅终止本次子进程。异常退出或缺少清理回执显示失败。
+- 主进程只启动固定助手。助手通过标准输出发单字节状态，`R` 表示就绪，`A` 确认本帧，标准输入 EOF 表示停止，`C` 确认清理。拒绝、占用、缺失、不支持和错误分别为 `D B M U E`。启动限时 15 秒，每帧确认限时 1 秒，关闭超时后仅终止本次子进程。
+- 助手已启动但尚未就绪时停止，主进程须收到 `RC`。有一帧待确认时须收到 `AC`，其余正常停止只收 `C`。回执缺失、顺序错误、多余字节或异常退出均显示失败。若撤权后清帧或停止也失败，助手优先返回 `E`，提示无法确认共享状态。
+- 助手主动报告错误时，以单个错误码结束。Windows 的 [Start](https://learn.microsoft.com/en-us/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-imfvirtualcamera-start) 失败时只关闭本次相机对象并核对结果。此时对象可能指向已有相机，不能直接移除。若关闭也失败，助手返回 `E`。
+- 两端助手每次等待读取下一帧的时限为 800 毫秒，与各自的缓存过期时间一致。即使管道保持打开，未在时限内读满一帧也会丢弃已收到的字节、请求清帧并停流。恢复后需要重新选源和同意。
 - Windows 采用 [MFCreateVirtualCamera](https://learn.microsoft.com/en-us/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-mfcreatevirtualcamera) 的 Session 和 CurrentUser 参数。通过 [SendCameraProperty](https://learn.microsoft.com/en-us/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-imfvirtualcamera-sendcameraproperty) 向[自定义媒体源](https://learn.microsoft.com/en-us/windows-hardware/drivers/stream/frame-server-custom-media-source)发送只写属性。每个实例只保留一帧，停流清空，超过 800 毫秒未写入后下次采样输出黑色。停止时先请求清帧，留出两个采样周期，再调用 Stop、Remove、Shutdown。
 
 - macOS 固定启动 `CameraHost --stream`。写入端检查系统相机授权，仅向指定 UID 的单个输出流提交 640 × 360、15 fps 的不透明 BGRA。启动时先送黑帧，队列取走后才请求投屏。逐帧复查授权。EOF 后再次送黑帧并停流。回执只能证明样本离开队列，会议软件是否显示需另验。
