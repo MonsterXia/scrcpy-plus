@@ -14,21 +14,27 @@ export class AndroidDisplayPower {
     result: Promise<Result>
   }
   private needsRestore = false
-  private lostOff = false
-  private lostOn = false
+  private missingRestores = 0
 
   constructor(private write: (action: Mode) => Promise<unknown>) {}
 
   get busy() { return !!this.pending }
   line(line: string) {
+    if (line.endsWith('\r')) line = line.slice(0, -1)
+    // No request ids. Account for every earlier unanswered restore before
+    // trusting a reply for a retry, including replies between requests.
+    if (this.missingRestores && line === '[server] INFO: Device display turned on') {
+      this.missingRestores--
+      return
+    }
     const pending = this.pending
     if (!pending) return
     const expected = '[server] INFO: Device display turned ' + pending.action
-    if (line === expected || line === expected + '\r') pending.receipt()
+    if (line === expected) pending.receipt()
   }
 
   request(action: Mode, cleanup = false): Promise<Result> {
-    if (this.pending || (action === 'off' ? this.needsRestore || this.lostOff : !this.needsRestore))
+    if (this.pending || (action === 'off' ? this.needsRestore : !this.needsRestore))
       return Promise.resolve('unavailable')
     // The server may receive the bytes even if the write later fails.
     this.needsRestore = true
@@ -39,22 +45,21 @@ export class AndroidDisplayPower {
       clearTimeout(timer)
       this.pending = undefined
       if (!ok) {
-        // Replies carry no request id. Don't trust a late line for another
-        // command in the same direction, even on a best-effort restore.
-        if (action === 'off') this.lostOff = true
-        else this.lostOn = true
+        if (action === 'on' && !accepted) this.missingRestores++
         resolve('unconfirmed')
       } else if (action === 'off') resolve('off-accepted')
       else {
+        // The 3.3.3 controller processes these commands and logs their
+        // results synchronously in order. An accepted restore also rules
+        // out a later off receipt from the preceding attempt.
         this.needsRestore = false
-        resolve(this.lostOff ? 'unsupported' : 'on-accepted')
+        resolve('on-accepted')
       }
     }
     const timer = setTimeout(() => finish(false), cleanup ? 800 : 1500)
     this.pending = {
       action, result: promise, cancel: () => finish(false),
       receipt: () => {
-        if (action === 'on' && this.lostOn) return
         accepted = true
         if (written) finish(true)
       },

@@ -2493,7 +2493,6 @@
   "androidDisplayPending": "正在等待手机响应…",
   "androidDisplayOffAccepted": "手机已接受熄屏请求，可继续在电脑上操作。",
   "androidDisplayOnAccepted": "手机已接受恢复显示请求。",
-  "androidDisplayUnsupported": "手机已接受恢复显示请求，本次投屏无法使用“仅电脑显示”。",
   "androidDisplayUnavailable": "设备可能不支持此操作。请确认当前 USB 投屏已显示画面后重试。",
   "androidDisplayUnconfirmed": "无法确认手机屏幕的显示状态。",
   "androidDisplayRecovery": "若恢复显示后屏幕仍未亮起，请按手机电源键唤醒。",

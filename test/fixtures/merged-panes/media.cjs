@@ -237,6 +237,10 @@ async function exercise() {
     })
     assert.equal(await tile.read('document.documentElement.lang'), locale)
     assert.equal(await tile.read('document.body.classList.contains("-theme-with-dark-background")'), report.theme === 'dark')
+    // An attachment alone allows media transfers, but cannot pin display power
+    // when discovery did not establish the USB source.
+    if (tile.platform === 'android')
+      assert.equal(await tile.read('!!document.querySelector("[data-display-power]")'), false)
   }))
 
   // The two opaque synthetic canvases supply VP8 keyframes via Chromium's WebP encoder.

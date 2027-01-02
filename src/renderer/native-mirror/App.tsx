@@ -71,9 +71,10 @@ export default observer(function App() {
   const touchEpoch = useRef<number | undefined>(undefined)
   const touchCrop = useRef<string | undefined>(undefined)
   const lastPoint = useRef({ x: 0, y: 0 })
-  const android = info?.target.platform === 'android'
+  const target = info?.target
+  const android = target?.platform === 'android'
   const temporaryAndroid = !!info?.temporaryAndroid
-  const iosUsb = info?.target.platform === 'ios' && info.target.transport === 'usb'
+  const iosUsb = target?.platform === 'ios' && target.transport === 'usb'
   const interactive = android || iosUsb
   const canType = interactive && status === 'running' && !setupDialog && !cleanupOnly && error !== 'plusNativeDecodeError'
   useLayoutEffect(() => {
@@ -480,7 +481,8 @@ export default observer(function App() {
       {temporaryAndroid ? <span>{t(info?.temporaryAndroid?.transport === 'emulator' ? 'plusEmulatorReselect' : 'plusWirelessReselect')}</span> : <button className={StatusStyle.retryButton} type="button" onClick={() => void reconnect(true)}>{t('plusReconnectControl')}</button>}
     </div>}
     {android && <Toolbar temporaryAndroid={temporaryAndroid} capture={reportFrame} quality={quality} qualityReset={qualityReset} paints={paints} toggle={toolsToggle}
-      usbDisplay={info?.target.transport === 'usb' && !info.target.ambiguousIdentity && !info.target.transientIdentity}
+      usbDisplay={target.transport === 'usb' && !!target.androidUsbSource && !!target.androidAttachment &&
+        !target.ambiguousIdentity && !target.transientIdentity}
       displayPower={displayPower}
       mappingDisplay={mappingDisplay} pointing={pointing}
       preferenceStatus={preferenceStatus} resetting={resetting} resetPreference={resetPreference}

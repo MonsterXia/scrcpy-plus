@@ -97,6 +97,8 @@ async function exercise() {
   const { add, tiles, present } = require('./devices.cjs')(report)
   const a = add('android', 'Twins', [52, 143, 181])
   const b = add('android', 'Twins', [33, 146, 118])
+  Object.assign(a.target, { androidAttachment: 1, androidUsbSource: 'adb' })
+  Object.assign(b.target, { androidAttachment: 2, androidUsbSource: 'direct' })
   const h = add('harmony', 'Harmony', [193, 119, 42])
   const i = add('ios', 'iPhone', [137, 83, 164])
   const active = [...tiles]

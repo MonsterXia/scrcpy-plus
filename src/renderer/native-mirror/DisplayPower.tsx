@@ -9,7 +9,6 @@ function hint(state?: AndroidDisplayPowerState) {
     case 'off-accepted': return t('androidDisplayOffAccepted')
     case 'on-accepted': return t('androidDisplayOnAccepted')
     case 'unconfirmed': return t('androidDisplayUnconfirmed')
-    case 'unsupported': return t('androidDisplayUnsupported')
     default: return t('androidDisplayHint')
   }
 }
@@ -24,7 +23,6 @@ export default observer(function DisplayPower({ active, display, state, busy, se
   const [failed, setFailed] = useState(false)
   const restore = state === 'off-accepted' || state === 'unconfirmed'
   const action = restore ? 'on' : 'off'
-  const blocked = busy || state === 'unsupported'
   async function change() {
     const epoch = display()?.geometryEpoch
     if (!epoch) { setFailed(true); return }
@@ -36,8 +34,8 @@ export default observer(function DisplayPower({ active, display, state, busy, se
   }
   return <>
     <button type="button" className={Style.resetQuality} data-display-power={action}
-      disabled={!active} aria-disabled={blocked} aria-describedby="display-power-hint"
-      onClick={event => { if (event.isTrusted && !blocked) void change() }}>
+      disabled={!active} aria-disabled={busy} aria-describedby="display-power-hint"
+      onClick={event => { if (event.isTrusted && !busy) void change() }}>
       {t(restore ? 'androidDisplayOn' : 'androidDisplayOff')}
     </button>
     <span className={Style.modeHint} id="display-power-hint" role={failed || state === 'unconfirmed' ? 'alert' : 'status'}>

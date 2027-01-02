@@ -39,7 +39,7 @@ module.exports = async function verifyPower({ a, b, h, i, report, mouse, center,
     assert.equal(epoch, tile.sequence)
     step.actions.push([tile.deviceKey, action])
     if (tile === a && action === 'off') await hold.promise
-    const outcome = tile === b ? (action === 'off' ? 'unconfirmed' : 'unsupported') : action + '-accepted'
+    const outcome = tile === b && action === 'off' ? 'unconfirmed' : action + '-accepted'
     tile.doc.send('androidDisplayPowerState', outcome)
     return true
   })
@@ -73,7 +73,8 @@ module.exports = async function verifyPower({ a, b, h, i, report, mouse, center,
     assert.equal(await b.read(`document.querySelector('${hint}').role`), 'alert')
     step.captures.push(await capturePane(b, 'display-unconfirmed'))
     await click(b, button)
-    await status(b, labels.androidDisplayUnsupported, true)
+    await status(b, labels.androidDisplayOnAccepted)
+    assert.equal(await b.read(`document.querySelector('${button}').dataset.displayPower`), 'off')
     await hide(b)
     await show(a)
     await status(a, labels.androidDisplayOffAccepted)

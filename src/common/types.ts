@@ -111,7 +111,7 @@ export type IpcNativeMirrorInput = (input: NativeMirrorInput | { type: 'cancelPa
 export type MirrorSelectionStatus = 'copied' | 'cancelled' | 'empty' | 'unavailable' | 'unsupported' | 'write-failed' | 'timeout' | 'busy'
 export type IpcNativeMirrorSelection = (action: 'copy' | 'cancel') => Promise<MirrorSelectionStatus>
 /** Replies describe the server request, never the measured brightness of a phone. */
-export type AndroidDisplayPowerState = 'off-accepted' | 'on-accepted' | 'unconfirmed' | 'unsupported'
+export type AndroidDisplayPowerState = 'off-accepted' | 'on-accepted' | 'unconfirmed'
 export type IpcAndroidDisplayPower = (action: 'off' | 'on', epoch: number) => Promise<boolean>
 // A normal acknowledgement releases the frame slot. True confirms decoded
 // video, while 'png' confirms a successful canvas draw without starting video.

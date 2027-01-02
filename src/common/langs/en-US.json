@@ -2493,7 +2493,6 @@
   "androidDisplayPending": "Waiting for the phone to respond…",
   "androidDisplayOffAccepted": "The phone accepted the display-off request. You can keep using the mirror.",
   "androidDisplayOnAccepted": "The phone accepted the restore request.",
-  "androidDisplayUnsupported": "The phone accepted the restore request, but computer-only display is unavailable for this session.",
   "androidDisplayUnavailable": "The phone may not support this action. Check that this USB mirror is active and try again.",
   "androidDisplayUnconfirmed": "The phone’s display state is unknown.",
   "androidDisplayRecovery": "If the screen stays dark after restoring, press the phone’s power button to wake it.",

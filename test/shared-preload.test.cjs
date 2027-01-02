@@ -116,16 +116,20 @@ test('display power consumes only a live, trusted click for that direction', asy
   setup()
   const invoke = mock.fn(async (...args) => args)
   const electron = { ipcRenderer: { invoke } }
-  const capture = []
+  const capture = [], bubble = []
   const bridge = load('src/preload/main.ts', {
     electron, 'share/preload/main': { default: {}, __esModule: true },
     'share/preload/util': load('src/share/preload/util.ts', { electron }),
   }, { window: {
     HTMLButtonElement: window.HTMLButtonElement,
-    addEventListener(name, listener, first) { if (name === 'click' && first) capture.push(listener) },
+    addEventListener(name, listener, first) { if (name === 'click') (first ? capture : bubble).push(listener) },
   } }).default
   const button = document.createElement('button')
-  const click = (options = {}) => capture.forEach(listener => listener({ target: button, isTrusted: true, eventPhase: 2, ...options }))
+  const click = (options = {}) => {
+    const event = { target: button, isTrusted: true, eventPhase: 2, ...options }
+    capture.forEach(listener => listener(event))
+    return event
+  }
   const off = () => bridge.androidDisplayPower('off', 7)
   click()
   assert.equal(await off(), false)
@@ -146,6 +150,16 @@ test('display power consumes only a live, trusted click for that direction', asy
   assert.equal(await off(), false)
   assert.equal(invoke.mock.callCount(), 0)
   button.removeAttribute('aria-disabled')
+  const dispatched = click()
+  dispatched.eventPhase = 3
+  bubble.forEach(listener => listener(dispatched))
+  // A later window listener still runs in the bubble phase. The activation
+  // must already have expired even before eventPhase drops back to zero.
+  const stale = off()
+  dispatched.eventPhase = 0
+  assert.equal(await stale, false)
+  assert.equal(await off(), false)
+  assert.equal(invoke.mock.callCount(), 0)
   click()
   assert.deepEqual(await off(), ['androidDisplayPower', 'off', 7])
   assert.equal(await off(), false)
