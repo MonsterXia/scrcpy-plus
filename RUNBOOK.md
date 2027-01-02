@@ -10,9 +10,9 @@
 | --- | --- | --- |
 | #406、#510 | [三端测试](test/device-regression/README.md)的默认、并行、iOS 稳定性和 Android MCP 四种计划均已离线生成。SP Check 测试包现在沿用 `ANDROID_PLATFORM`。用 35、36、36.1 各编出两个无签名版本，用 36 另验两份同证书开发包。复核[三端模拟的项目映射](docs/scrcpy-plus/automation/workflows.md)与 Android AVD 前台正反例。Windows [鸿蒙投屏恢复](docs/maintenance/screencast-orphan-recovery.md#windows-并发认领2027-01-02)已拦截同一记录的并发认领。 | 按[安装版记录](docs/maintenance/installed-automation-acceptance.md#windows-安装版的三端-usb-记录)完成三端 USB 回归。同批启动三端 SP Check、核对前台与 SPProof，另让一台前台不符。 |
 | #426 | 复核[模拟 USB 与无线并存](docs/scrcpy-plus/android-wireless-mirroring.md)和[无线标签下的 AVD 投屏](docs/scrcpy-plus/android-avd-checks.md#投屏与重连)。后者实际显示首帧并收到点击，断开后旧标识失效。 | 使用已有 ADB 服务和同一手机的真实无线及 USB 连接，核对只操作指定传输，停止后原有连接保留。 |
-| #490、#491 | [两台 AVD](docs/scrcpy-plus/android-avd-checks.md#中文输入与粘贴)交换分栏并读回提交、换行与表情。Windows、macOS 在[临时环境中](docs/scrcpy-plus/native-input.md)各通过 8 组模拟输入和 8 组系统剪贴板检查。三种粘贴路径分别核对唯一文本、两栏请求和可信事件数。 | 在安装版上使用实际系统输入法、物理键盘及原生菜单，对 Android 和 USB iPhone 核对独立和合并投屏。 |
+| #490、#491 | [两台 AVD](docs/scrcpy-plus/android-avd-checks.md#中文输入与粘贴)交换分栏并读回提交、换行与表情。Windows、macOS 在[临时环境中](docs/scrcpy-plus/native-input.md#2027-01-02-复验)各通过 8 组模拟输入和 8 组系统剪贴板检查。三种粘贴路径分别核对唯一文本、两栏请求和可信事件数。 | 在安装版上使用实际系统输入法、物理键盘及原生菜单，对 Android 和 USB iPhone 核对独立和合并投屏。 |
 | #492、#632 | 新增 Android USB 投屏的手机显示开关。两台 AVD 使用测试 USB 标签，完成[九轮合并投屏与显示恢复](docs/scrcpy-plus/android-avd-checks.md#两台模拟器合并投屏与显示恢复)。指定一台关闭显示后仍可点击，另一台保持原样。停止、退出和中断后充电亮屏设置恢复，断开时的组词和待返回粘贴均未重放。 | 核对实体面板、厂商限制、物理拔线与[同号替换](docs/scrcpy-plus/android-usb-reconnect.md)。恢复回执永久丢失时需用手机按键确认或重新投屏。 |
-| #501 | [订单演示](docs/scrcpy-plus/android-avd-checks.md#演示期间接入)在页面首个脚本执行前即离线，复测放大、叠加、拼图、模拟接入和拖放。退出保留原选择，13 个图片地址全部释放。 | 演示中插入真机，核对没有误发安装、投屏或输入操作。 |
+| #501 | [订单演示](docs/scrcpy-plus/android-avd-checks.md#从离线状态进入演示)在页面首个脚本执行前即离线，复测放大、叠加、拼图、模拟接入和拖放。退出保留原选择，13 个图片地址全部释放。 | 演示中插入真机，核对没有误发安装、投屏或输入操作。 |
 | #636 | [两台 AVD](docs/scrcpy-plus/android-emulator.md#双实例关机与冷启动)分别验证执行和排队时关停、冷启动与旧选择失效。缩短模拟器请求的关键帧间隔后，受控视频积压下另一台仍能完成点击和断言。 | 在标准 ADB 上以桌面、CLI 和 MCP 混跑两台 AVD 与一台 USB 手机。观察低帧率下的恢复耗时和额外编码开销。 |
 
 ### 通知、相机与设备工具
@@ -27,7 +27,7 @@
 ### 安装、升级与发行
 
 - #505 的五项 Windows 签名与打包门禁测试通过，使用模拟签名结果。正式发行须在授权环境核对应用和安装器的签名、时间戳及发布者。
-- #506 补强 Windows 的 HDC 退出和 NSIS 卸载检查。修复[独立 CLI 的视觉检查点](docs/scrcpy-plus/automation/workflows.md#在-ci-中检查指定基准)在本机时钟相差 1 至 2 毫秒时偶发的缺图误报。正式候选的双端升级验收要求同一份独立 CLI/MCP 归档。[非发布安装预检](docs/maintenance/installed-automation-acceptance.md)从公开 1.0.5 升级到临时版本，两个平台分别构建客户端，验证重启、更新取消与重试、配置保留和卸载。
+- #506 补强 Windows 的 HDC 退出和 NSIS 卸载检查。修复[独立 CLI 的视觉检查点](docs/scrcpy-plus/automation/workflows.md#在-ci-中检查指定基准)在本机时钟相差 1 至 2 毫秒时偶发的缺图误报。正式候选的双端升级验收要求同一份独立 CLI/MCP 归档。[非发布安装预检](docs/maintenance/installed-automation-acceptance.md#两平台安装与升级记录2027-01-02)从公开 1.0.5 升级到临时版本，两个平台分别构建客户端，验证重启、更新取消与重试、配置保留和卸载。
 - #507 的 [macOS 附件检查](docs/maintenance/macos-release-ci.md)会拒绝安装验收后替换附件、改写回执和混入其他更新文件。正式版本和附件仍需确定。先对同批候选重验安装升级和真机项目，获得发布授权后再核对下载入口、稳定及 Beta 更新和回退。
 
 ## 设备接入、三端回归与产品演示（2026-12-30）
