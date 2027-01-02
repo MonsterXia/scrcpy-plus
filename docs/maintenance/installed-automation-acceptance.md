@@ -41,7 +41,48 @@ Windows x64 和 macOS arm64 两个打包作业从同一提交构建。源码仍�
 
 Electron 45 的独立 Doctor 和两次模拟空设备启动均正常退出，临时配置已移除。使用桌面验证技能的临时包和回环 HDC 边界，英文浅色、中文深色分别载入只读示例，用本地 Electron 和 `dist/cli/index.cjs` 校验，再点击 MCP 测试连接，均显示 9 个工具。独立临时 npm 包中 CLI 与 MCP 返回的实例一致，版本与 PID 均匹配本次桌面。两轮 tgz 的 SHA-256 均为 `305577e32836f0704a23a4b63a3b4e9742fe9173a472113199cf49eb4239df4f`。
 
-以上是本地运行与模拟边界的结果。尚未由此验证安装版 ASAR、真实签名、从 1.0.5 到更高版本的两平台升级或真机投屏。
+12 月的检查仅覆盖本地运行和模拟环境。两平台安装版 ASAR 和从 1.0.5 升级的预检记录见下文。正式签名与真机投屏仍待验证。
+
+## 两平台安装与升级记录（2027-01-02）
+
+在一次性托管环境全新安装临时版本 `1.0.6-preflight.0`，清理后从[公开的 1.0.5](release-1.0.5.md#公开附件)原位升级。三轮都核对了起点安装包的 SHA-256。
+
+- Windows x64 为 `81eb535cbbd592267a71a42d078f90d8e6ea97b77da24f9d010cafc1411d536c`。
+- macOS arm64 为 `2692c439317c1e4a82e088e3bec07f5dcb2ae700883fb8d8391d4096b5571aa8`。
+
+下表按构建列出预检版的摘要和安装日志。每个平台内，全新安装和原位升级使用同一份新版安装包与同一份独立客户端。
+
+| 源提交 | 托管环境与日志 | 应用签名 | SHA-256 |
+| --- | --- | --- | --- |
+| [`a01a4509`](https://github.com/MonsterXia/scrcpy-plus/commit/a01a4509f50b6618fb13f724a1258c498f5ef1d7) | [Windows Server 2025 x64 (10.0.26100)](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53262003152/job/164945232186) | `NotSigned` | 安装包 `6f88f91cb9efcff674df63ee9fc0a6e364a7f49c0d66c76b9469afcb732430d9`<br>CLI/MCP `18a962326a3e46e3fc30896899d20ee022fdd50276349957425da87b2d53ef51` |
+| [`a01a4509`](https://github.com/MonsterXia/scrcpy-plus/commit/a01a4509f50b6618fb13f724a1258c498f5ef1d7) | [macOS 15.8.3 arm64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53262003152/job/164945232185) | `ad-hoc` | 安装包 `1dd4cf794522fe1d9da476df5d061593bc10d37c5069f232c0bb94329d94c3b4`<br>CLI/MCP `c94417bb08fb8bf9cbba1fa89aacbe73af7db9c979d51e6847aeb3ea68725170` |
+| [`d5c7cfd3`](https://github.com/MonsterXia/scrcpy-plus/commit/d5c7cfd3c77b854c1c5438b4ded29aeae31c57b6) | [Windows Server 2025 x64 (10.0.26100)](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53268552836/job/164964403222) | `NotSigned` | 安装包 `b8adf95421af97477fd6e9dbca034418d9645d214aec978fa9ba87a19be444e7`<br>CLI/MCP `18a962326a3e46e3fc30896899d20ee022fdd50276349957425da87b2d53ef51` |
+| [`d5c7cfd3`](https://github.com/MonsterXia/scrcpy-plus/commit/d5c7cfd3c77b854c1c5438b4ded29aeae31c57b6) | [macOS 15.8.3 arm64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53268552836/job/164964403273) | `ad-hoc` | 安装包 `5b4916f9cf4e2342d6ba4f8001b600c05fa356818c93fefc66b9390ffe12360c`<br>CLI/MCP `c94417bb08fb8bf9cbba1fa89aacbe73af7db9c979d51e6847aeb3ea68725170` |
+| [`1a1b5ff6`](https://github.com/MonsterXia/scrcpy-plus/commit/1a1b5ff6d117dd419e238fcfc292c515149f8898) | [Windows Server 2025 x64 (10.0.26100)](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53277381525/job/164993405897) | `NotSigned` | 安装包 `8a0a6e6fa7dc2b596ce948ed7b04ca9edf084192ee146a3a5c45819a75e86997`<br>CLI/MCP `223fc2b965627b0dd2435dca6896a91244b2a11a91b218e9e3c2f4bb5ad9ae68` |
+| [`1a1b5ff6`](https://github.com/MonsterXia/scrcpy-plus/commit/1a1b5ff6d117dd419e238fcfc292c515149f8898) | [macOS 15.8.3 arm64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53277381525/job/165005492487) | `ad-hoc` | 安装包 `4519c26ef7691ab022c433518662f5ad6e4459fe4dec58b0e4d658c062131111`<br>CLI/MCP `3480251ad84c5bfbfe8c7ae5c148715e8012ac79e8c34792d9df96e4ead4291e` |
+
+在 `1a1b5ff6` 这一轮，GitHub 因 macOS arm64 运行器容量不足取消了前 2 次打包调度（[第 1 次排队](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53277381525/job/164993405918)、[第 2 次排队](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53277381525/job/165000447274)），均未执行构建。表中引用同一次工作流单独重跑成功的 macOS 作业和首次执行的 Windows 作业。两份回执的源提交相同。
+
+两端均在临时工作区运行 Electron 45.0.0。多端投屏页的自动化示例、内置 CLI 校验、内置 MCP 的 9 个工具、独立客户端版本和桌面实例核对均通过。启动时检查英语、深色主题、磁盘中的 50% 缩放与置顶设置及一条模拟设备配置。基线启动时 Beta 更新关闭，升级与重启时为开启。稳定与 Beta 检查、离线、取消及恢复均通过，预检版另验了本地下载失败和重试。
+
+全新安装检查覆盖 Windows 当前用户及所有用户的卸载。升级后复核当前用户卸载。macOS 移除了临时应用副本。两端均核对退出和临时目录清理。Windows 应用及安装器未签名，macOS 使用临时签名。两个平台分别打包独立客户端，摘要不同。三轮均未发布。正式候选仍需在同一批制品上重验，并按上文要求让两端读取同一个通用归档。
+
+## Windows 安装版的三端 USB 记录
+
+[#406](https://github.com/MonsterXia/scrcpy-plus/issues/406) 要逐台记录实际手机行为。上述 Windows 托管环境未接入手机。下表中的未测项无法从安装预检、Android 虚拟设备或历史 macOS 记录推断。
+
+| USB 目标 | 手机系统与接入条件 | 发现与授权 | 投屏首帧与输入 | 拔插与恢复 | 停止与清理 |
+| --- | --- | --- | --- | --- | --- |
+| Android | 系统未测。需单独记录直连或本机 ADB 服务及 USB 调试授权 | 未测 | 未测 | 未测 | 未测 |
+| 鸿蒙 | 系统未测。需记录 HDC 就绪、USB 连接模式与调试授权 | 未测 | 未测 | 未测 | 未测 |
+| iPhone | 系统未测。需记录信任、开发者服务和所用 WDA 或广播路径 | 未测 | 未测 | 未测 | 未测 |
+
+三台并行时单台拔线的影响也未测。取得授权后的核对方法如下。
+
+1. 对照最终安装器 SHA-256、源提交、应用版本、签名状态和 Windows x64 系统版本。按[三端测试指南](../../test/device-regression/README.md)准备相同版本的检出、独立测试配置和 SP Check。将本地配置的 `app` 指向实际安装的可执行文件，`profile` 指向专用绝对路径。仅选择获准测试的设备。实机预检会访问设备，与 `--plan` 不同。
+2. 分别记录设备系统、USB 来源、授权结果、首个可操作画面以及测试应用实际收到的点击计数或文字。脚本使用外部 WDA，按版本、配置路径和进程核对桌面与 CLI、MCP 连接。常规回归使用检出构建的客户端，内置客户端的安装检查另记。
+3. 分开测试用户打开的投屏与自动化会话。记录断线时是否保留原窗口、恢复首帧或需要手动重开。核实旧输入没有重放，旧租约已结束。[Android 原位置恢复](../scrcpy-plus/android-usb-reconnect.md)有身份与首帧要求。`--replug` 只覆盖鸿蒙 HDC 场景。三台并行时，另记断开一台后其余两台各自的画面与实际输入结果。
+4. 对照测试前后的会话、租约、端口、进程、应用清单和临时文件。逐格填入通过、失败或未测、原因和脱敏证据。保留失败及复测结果，省略设备标识、配对材料、用户路径和输入原文。
 
 ## 复验范围
 

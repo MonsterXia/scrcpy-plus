@@ -80,3 +80,13 @@ gh workflow run ci.yml --ref master -f verify_native_input=true
 两端还要各有 8 组 `PASS hosted paste`。仅上述手动作业在 GitHub 一次性运行器上写入含中文、换行和表情的测试文字，结束时清空运行器剪贴板。通过 Chromium 调试协议派发 Ctrl+V 或带粘贴编辑命令的 Cmd+V，另执行 Electron 编辑命令和应用右键菜单项。前两条路径核对浏览器生成的粘贴事件，右键菜单通过实际的 `navigator.clipboard.readText()` 读取。三条路径各用不同的文字，逐次检查事件增量和两个分栏的请求，只允许所选分栏发出一次完整请求。日常本机验证仍使用内存数据。
 
 两端均使用模拟设备和模拟输入传输。系统中文候选窗、物理键盘、原生弹出菜单与安装版需另验。实际手机上屏结果待用获授权的 Android 和 iPhone 分别复核。需在两种窗口布局下核对文本、退格、取消和切换时的目标，保留平台与连接方式记录。
+
+### 2027-01-02 复验
+
+[Windows x64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53264902019/job/164952034397) 与 [macOS arm64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53264902019/job/164952034418) 均在提交 `a509f349` 上通过 8 组常规和 8 组托管粘贴验证。两个作业均报告 Electron 45.0.0 和临时配置。每条路径收到首个请求后再观察 35 毫秒，分别核对文本、两栏请求与可信事件增量。前一路的旧文本不能替代后一路的缺失请求。有限的观察期不能排除任意长的延迟。清理逻辑会请求清空剪贴板，未回读清空结果，进程被强制终止时可能跳过该步骤。
+
+在主干提交 `d5c7cfd3` 上，[Windows x64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53268552836/job/164963568643) 和 [macOS arm64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53268552836/job/164963569015) 均再次通过。每个平台按语言（中英文）、布局（独立窗口和合并分栏）与模拟目标（Android 和 iOS）核对了八种组合，每种各有一次常规检查和一次托管粘贴检查。
+
+修复独立 CLI 和 Windows 投屏恢复后，主干提交 `1a1b5ff6` 的 [Windows x64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53277381525/job/164991931663) 和 [macOS arm64](https://github.com/MonsterXia/scrcpy-plus/actions/runs/53277381525/job/164991931197) 复验均通过。各有 8 组常规检查和 8 组托管粘贴检查，均使用临时配置。
+
+[Android 16 双 AVD](android-avd-checks.md#中文输入与粘贴)另用内存测试文字，核对实际控制通道与两栏接收结果。单路断开场景覆盖了组词中断及延迟返回的菜单读取。两类证据分别覆盖桌面系统剪贴板和虚拟设备接收端。

@@ -1,5 +1,35 @@
 # Scrcpy Plus 跨平台改造（2026-11-03）
 
+## 剩余工单的离线验收（2027-01-02）
+
+[20 张开放工单](docs/maintenance/SOURCES.md#剩余工单的离线验收)已逐项核对。下表区分本轮新结果与沿用的既有证据。未接入实际手机，未启用系统摄像头，未使用正式签名或发布。各项仍保留需要硬件、系统权限或正式候选的验收。
+
+### 投屏与自动化
+
+| 工单 | 已核对 | 仍需验证 |
+| --- | --- | --- |
+| #406、#510 | [三端测试](test/device-regression/README.md)的默认、并行、iOS 稳定性和 Android MCP 四种计划均已离线生成。SP Check 测试包现在沿用 `ANDROID_PLATFORM`。用 35、36、36.1 各编出两个无签名版本，用 36 另验两份同证书开发包。复核[三端模拟的项目映射](docs/scrcpy-plus/automation/workflows.md)与 Android AVD 前台正反例。Windows [鸿蒙投屏恢复](docs/maintenance/screencast-orphan-recovery.md#windows-并发认领2027-01-02)已拦截同一记录的并发认领。 | 按[安装版记录](docs/maintenance/installed-automation-acceptance.md#windows-安装版的三端-usb-记录)完成三端 USB 回归。同批启动三端 SP Check、核对前台与 SPProof，另让一台前台不符。 |
+| #426 | 复核[模拟 USB 与无线并存](docs/scrcpy-plus/android-wireless-mirroring.md)和[无线标签下的 AVD 投屏](docs/scrcpy-plus/android-avd-checks.md#投屏与重连)。后者实际显示首帧并收到点击，断开后旧标识失效。 | 使用已有 ADB 服务和同一手机的真实无线及 USB 连接，核对只操作指定传输，停止后原有连接保留。 |
+| #490、#491 | [两台 AVD](docs/scrcpy-plus/android-avd-checks.md#中文输入与粘贴)交换分栏并读回提交、换行与表情。Windows、macOS 在[临时环境中](docs/scrcpy-plus/native-input.md#2027-01-02-复验)各通过 8 组模拟输入和 8 组系统剪贴板检查。三种粘贴路径分别核对唯一文本、两栏请求和可信事件数。 | 在安装版上使用实际系统输入法、物理键盘及原生菜单，对 Android 和 USB iPhone 核对独立和合并投屏。 |
+| #492、#632 | 新增 Android USB 投屏的手机显示开关。两台 AVD 使用测试 USB 标签，完成[九轮合并投屏与显示恢复](docs/scrcpy-plus/android-avd-checks.md#两台模拟器合并投屏与显示恢复)。指定一台关闭显示后仍可点击，另一台保持原样。停止、退出和中断后充电亮屏设置恢复，断开时的组词和待返回粘贴均未重放。 | 核对实体面板、厂商限制、物理拔线与[同号替换](docs/scrcpy-plus/android-usb-reconnect.md)。恢复回执永久丢失时需用手机按键确认或重新投屏。 |
+| #501 | [订单演示](docs/scrcpy-plus/android-avd-checks.md#从离线状态进入演示)在页面首个脚本执行前即离线，复测放大、叠加、拼图、模拟接入和拖放。退出保留原选择，13 个图片地址全部释放。 | 演示中插入真机，核对没有误发安装、投屏或输入操作。 |
+| #636 | [两台 AVD](docs/scrcpy-plus/android-emulator.md#双实例关机与冷启动)分别验证执行和排队时关停、冷启动与旧选择失效。缩短模拟器请求的关键帧间隔后，受控视频积压下另一台仍能完成点击和断言。 | 在标准 ADB 上以桌面、CLI 和 MCP 混跑两台 AVD 与一台 USB 手机。观察低帧率下的恢复耗时和额外编码开销。 |
+
+### 通知、相机与设备工具
+
+| 工单 | 已核对 | 仍需验证 |
+| --- | --- | --- |
+| #646 | [Android 通知](docs/scrcpy-plus/android-notifications.md#android-16-虚拟设备验证)用两台 AVD 验证授权、拒绝、更新、移除、断开与隔离。另测前台异步撤权，诊断副本中两条等待发送的更新均未送达。 | 两台 Android 手机实际 USB 接入，核对系统授权、通知范围、撤权、断开与隐私。 |
+| #647、#648 | [虚拟摄像头](docs/scrcpy-plus/virtual-camera.md)修复迟到帧和取消、撤权时的清理回执。Windows 用 DLL 和管道验证合成帧。两个 Mac 架构分别执行写入与扩展的合成帧测试。 | 重新部署独立组件。需具备签名与系统授权条件，复测会议软件取帧、占用、方向、撤权、断连、重启和卸载。 |
+| #539、#540、#541 | 复算 [Android 两个应用](docs/scrcpy-plus/performance.md)的既有 AVD 收发增量和四个速率，复核[鸿蒙 VmRSS 模拟验证](docs/scrcpy-plus/harmony-performance.md)。修复 [iPhone](docs/maintenance/ios-performance.md)备用查询失败时丢失服务受限原因的问题。 | 对照授权设备的原始读数，核对厂商权限、应用切换、暂停、进程变化、断线及资源释放。 |
+| #659、#660 | 复核[应用链接](docs/scrcpy-plus/app-links.md)已有的 HDC 模拟及 WDA 回环结果，区分请求、前台应用和页面断言。 | 用已注册测试链接的鸿蒙和 iPhone 应用验证实际落地、系统拒绝、浏览器回退与断连。 |
+
+### 安装、升级与发行
+
+- #505 的五项 Windows 签名与打包门禁测试通过，使用模拟签名结果。正式发行须在授权环境核对应用和安装器的签名、时间戳及发布者。
+- #506 补强 Windows 的 HDC 退出和 NSIS 卸载检查。修复[独立 CLI 的视觉检查点](docs/scrcpy-plus/automation/workflows.md#在-ci-中检查指定基准)在本机时钟相差 1 至 2 毫秒时偶发的缺图误报。正式候选的双端升级验收要求同一份独立 CLI/MCP 归档。[非发布安装预检](docs/maintenance/installed-automation-acceptance.md#两平台安装与升级记录2027-01-02)从公开 1.0.5 升级到临时版本，两个平台分别构建客户端，验证重启、更新取消与重试、配置保留和卸载。
+- #507 的 [macOS 附件检查](docs/maintenance/macos-release-ci.md)会拒绝安装验收后替换附件、改写回执和混入其他更新文件。正式版本和附件仍需确定。先对同批候选重验安装升级和真机项目，获得发布授权后再核对下载入口、稳定及 Beta 更新和回退。
+
 ## 设备接入、三端回归与产品演示（2026-12-30）
 
 [本轮 30 张工单](docs/maintenance/SOURCES.md#设备接入三端回归与产品演示)的离线工作均已合入。24 张已关闭，6 张保留实机验收。整合时还修复了草稿保存后的焦点和分栏测试中的点击时序问题。Windows x64 上使用隔离的 Electron 配置、模拟设备、合成数据和 Android 虚拟设备。未连接真实手机。
