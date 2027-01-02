@@ -83,12 +83,22 @@ jobs:
           github-token: ${{ github.token }}
           name: ${{ matrix.artifact }}
           path: release/plus-update-input/candidate
+      # Only the macOS artifact contains the universal CLI/MCP archive.
+      - name: Get the same candidate client on Windows
+        if: matrix.target == 'win-x64'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          run-id: '${{ inputs.candidate_run }}'
+          github-token: ${{ github.token }}
+          name: macos-release-arm64
+          path: release/plus-update-input/client
       - name: Verify in-place upgrade and installed update checks
         timeout-minutes: 11
         env:
           UPDATE_TARGET: ${{ matrix.target }}
           BASELINE_SHA: ${{ steps.provenance.outputs.baseline }}
           CANDIDATE_SHA: ${{ steps.provenance.outputs.candidate }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run }}
           STABLE_VERSION: ${{ inputs.stable_version }}
           BETA_VERSION: ${{ inputs.beta_version }}
           CANDIDATE_CHECK_ONLY: ${{ inputs.candidate_check_only }}

@@ -112,7 +112,9 @@ try {
 } finally {
   # HDC can outlive the UI; the runner is isolated and has no user's devices.
   $hdc = Join-Path $installDir 'resources/hdc/hdc.exe'
-  if (Test-Path -LiteralPath $hdc) { & $hdc kill }
+  if (!(Test-Path -LiteralPath $hdc -PathType Leaf)) { throw 'Installed HDC is missing' }
+  & $hdc kill
+  if ($LASTEXITCODE -ne 0) { throw "Installed HDC cleanup failed: $LASTEXITCODE" }
 }
 
 $extractorHash = (Get-Content -Raw -LiteralPath "$installer.nsis7z.sha256").Trim()
@@ -144,10 +146,10 @@ function Uninstall-FromTestPath([string]$mode) {
   $uninstaller = Join-Path $installDir "Uninstall $($pkg.productName).exe"
   $process = Start-Process -FilePath $uninstaller -ArgumentList "/S /$mode" -PassThru -Wait
   if ($process.ExitCode -ne 0) { throw "Silent uninstall failed: $($process.ExitCode)" }
-  foreach ($file in (@($executable, $uninstaller, (Join-Path $installDir 'licenses/nsis')) + @(Get-TestShortcuts $mode))) {
+  foreach ($file in (@($executable, $uninstaller, (Join-Path $installDir 'licenses/nsis'), $installDir) + @(Get-TestShortcuts $mode))) {
     if (Test-Path -LiteralPath $file) { throw "Uninstall left $file" }
   }
-  Write-Host "Silent $mode uninstall removed the application, uninstaller, shortcuts and NSIS notices"
+  Write-Host "Silent $mode uninstall removed the installation directory and shortcuts"
 }
 
 $userLinks = @(Get-TestShortcuts 'currentuser')

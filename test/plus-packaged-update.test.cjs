@@ -42,12 +42,18 @@ test('current packaged update workflow uses CI artifacts and keeps the historica
   const { strategy, steps } = workflow.jobs.update
   assert.deepEqual(strategy.matrix.include.map(row => row.target), ['win-x64', 'mac-arm64'])
   const downloads = steps.filter(step => step.uses?.startsWith('actions/download-artifact@'))
-  assert.deepEqual(downloads.map(step => step.with['run-id']), ['${{ inputs.baseline_run }}', '${{ inputs.candidate_run }}'])
+  assert.deepEqual(downloads.map(step => step.with['run-id']), [
+    '${{ inputs.baseline_run }}', '${{ inputs.candidate_run }}', '${{ inputs.candidate_run }}',
+  ])
+  assert.equal(downloads[2].if, "matrix.target == 'win-x64'")
+  assert.equal(downloads[2].with.name, 'macos-release-arm64')
+  assert.equal(downloads[2].with.path, 'release/plus-update-input/client')
   assert.match(steps.find(step => step.name === 'Validate Release Build inputs').run, /head_branch.*master/)
   const acceptance = steps.find(step => step.run?.includes('script/check-plus-packaged-update.mjs'))
   assert.equal(workflow.on.workflow_dispatch.inputs.candidate_check_only.default, false)
   assert.ok(acceptance['timeout-minutes'] > 0 && acceptance['timeout-minutes'] < workflow.jobs.update['timeout-minutes'])
   assert.equal(acceptance.env.CANDIDATE_CHECK_ONLY, '${{ inputs.candidate_check_only }}')
+  assert.equal(acceptance.env.CANDIDATE_RUN, '${{ inputs.candidate_run }}')
   assert.ok((await fs.readFile('.github/workflows/update-acceptance.yml', 'utf8')).includes('1.0.1'))
 })
 
@@ -196,9 +202,19 @@ test('installation cleanup rejects incomplete exits and requires the NSIS uninst
   assert.match(calls[0][1].at(-1), /\/S \/currentuser.*-Wait/)
   assert.equal(report.cleanup.uninstall, 'failed')
   await fs.access(executable)
-  await cleanInstallation(root, report, { ...options, run() {
+  const leftover = path.join(location, 'resources', 'hdc', 'hdc.exe')
+  await fs.mkdir(path.dirname(leftover), { recursive: true })
+  await fs.writeFile(leftover, 'fixture')
+  await assert.rejects(cleanInstallation(root, report, { ...options, run() {
     require('node:fs').unlinkSync(executable)
     require('node:fs').unlinkSync(uninstaller)
+  } }), /Removal left Installed Apps/)
+  assert.equal(report.cleanup.uninstall, 'failed')
+  assert.notEqual(report.cleanup.scratchRemoved, true)
+  await fs.access(leftover)
+  await fs.writeFile(uninstaller, 'fixture')
+  await cleanInstallation(root, report, { ...options, run() {
+    require('node:fs').rmSync(location, { recursive: true })
   } })
   assert.deepEqual(report.cleanup, { uninstall: 'NSIS currentuser', scratchRemoved: true })
   await assert.rejects(fs.lstat(root), { code: 'ENOENT' })
