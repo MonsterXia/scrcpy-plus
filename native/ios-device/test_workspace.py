@@ -410,6 +410,44 @@ class PerformanceWorkspaceTests(unittest.IsolatedAsyncioTestCase):
                         await self.read('processes', sampling=True)
                     self.assertEqual(self.rows, [])
 
+    async def test_only_sampling_preserves_the_developer_reason_on_generic_pid_relay_failure(self):
+        self.dvt.return_value.__aenter__.side_effect = InvalidServiceError()
+        for version, reason in [('16.7', 'developer-services'), ('17.3', 'developer-usb-version')]:
+            self.session.lockdown.request.return_value['Value'] = version
+            for error in (DeviceServiceError('device-error'), ValueError('invalid service frame'),
+                          plistlib.InvalidFileException()):
+                with self.subTest(version=version, error=error):
+                    self.trace.side_effect = error
+                    with self.assertRaises(type(error)) as plain:
+                        await self.read('processes')
+                    self.assertIs(plain.exception, error)
+                    with self.assertRaises(ValueError) as failure:
+                        await self.read('processes', sampling=True)
+                    self.assertEqual(workspace.error_code(failure.exception, 'processes'), reason)
+                    self.assertEqual(self.rows, [])
+        self.tap.sample_once.assert_not_awaited()
+
+    async def test_sampling_keeps_actionable_pid_relay_errors_and_cancellation(self):
+        self.dvt.return_value.__aenter__.side_effect = InvalidServiceError()
+        for error in (DeviceServiceError('disconnected'), DeviceServiceError('trust-computer'),
+                      DeviceServiceError('device-locked'), ConnectionResetError(), TimeoutError(),
+                      ValueError('result-limit'), asyncio.CancelledError()):
+            with self.subTest(error=error):
+                self.trace.side_effect = error
+                with self.assertRaises(type(error)) as failure:
+                    await self.read('processes', sampling=True)
+                self.assertIs(failure.exception, error)
+                self.assertEqual(self.rows, [])
+
+    async def test_generic_pid_relay_error_does_not_turn_transport_failures_into_permissions(self):
+        self.trace.side_effect = DeviceServiceError('device-error')
+        for error in (ConnectionResetError(), TimeoutError()):
+            with self.subTest(error=error):
+                self.dvt.return_value.__aenter__.side_effect = error
+                with self.assertRaises(type(error)):
+                    await self.read('processes', sampling=True)
+                self.assertEqual(self.rows, [])
+
     async def test_only_sampling_annotates_pid_fallback_without_granting_ownership(self):
         self.dvt.return_value.__aenter__.side_effect = InvalidServiceError()
         for version, reason in [('16.7', 'developer-services'), ('17.3', 'developer-usb-version')]:

@@ -318,7 +318,15 @@ async def process_rows(lockdown, udid, sampling=False):
         reason = 'developer-usb-version' if isinstance(error, UnsupportedUsbDeveloperVersion) else 'developer-services'
         # Without a developer service, os_trace still exposes PID/name. It
         # does not establish a process-to-bundle identity for termination.
-        payload = bounded(await pid_list(udid))
+        try:
+            payload = bounded(await pid_list(udid))
+        except Exception as fallback:
+            # Malformed frames and service refusals can both become generic relay errors.
+            if not sampling or error_code(fallback, 'processes') != 'device-error':
+                raise
+            if isinstance(error, (ConnectionError, TimeoutError)):
+                raise error
+            raise ValueError(reason) from fallback
         processes = [{'pid': int(pid), 'name': value.get('ProcessName')}
                      for pid, value in payload.items() if isinstance(value, dict) and re.fullmatch('[0-9]{1,10}', str(pid))]
         users = set()
