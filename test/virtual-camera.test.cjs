@@ -208,3 +208,15 @@ test('real pipe reports rejection, revocation, protocol errors and missing clear
   const silent = await helper(t, "process.stdin.resume(); process.stdout.write('R')").connected
   await assert.rejects(silent.close(), /unconfirmed/)
 })
+
+test('startup rejection is terminal only after the helper has finished cleanup', async t => {
+  for (const [reply, code, expected] of [
+    ['D', 1, 'denied'], ['E', 1, 'failed'],
+    ['DE', 1, 'Camera cleanup unconfirmed'], ['D', 3, 'Camera cleanup unconfirmed'],
+  ]) {
+    const { connected } = helper(t, `process.exitCode = ${code}; process.stdout.write('${reply}')`)
+    await assert.rejects(connected, { message: expected })
+  }
+  const missing = spawn(process.execPath + '.not-installed', [], { windowsHide: true })
+  await assert.rejects(connectCamera(missing, new AbortController().signal, () => {}), { message: 'missing' })
+})

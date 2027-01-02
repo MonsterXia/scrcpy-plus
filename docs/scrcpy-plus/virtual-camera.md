@@ -58,6 +58,7 @@ bash native/virtual-camera/macos/build.sh .device-regression/camera-mac
 - 投屏文档按已绘制的方向居中缩放到不透明画布。每帧 921,600 字节 RGBA，最多每秒 15 次，一次只等一帧。静态屏幕允许重复采样。读帧限时 500 毫秒。解码器重置时先送黑帧，超过 1.5 秒仍无画面则停止。
 - 主进程只启动固定助手。助手通过标准输出发单字节状态，`R` 表示就绪，`A` 确认本帧，标准输入 EOF 表示停止，`C` 确认清理。拒绝、占用、缺失、不支持和错误分别为 `D B M U E`。启动限时 15 秒，每帧确认限时 1 秒，关闭超时后仅终止本次子进程。
 - 助手已启动但尚未就绪时停止，主进程须收到 `RC`。有一帧待确认时须收到 `AC`，其余正常停止只收 `C`。回执缺失、顺序错误、多余字节或异常退出均显示失败。若撤权后清帧或停止也失败，助手优先返回 `E`，提示无法确认共享状态。
+- 助手主动报告错误时，以单个错误码结束。Windows 的 [Start](https://learn.microsoft.com/en-us/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-imfvirtualcamera-start) 失败时只关闭本次相机对象并核对结果。此时对象可能指向已有相机，不能直接移除。若关闭也失败，助手返回 `E`。
 - 两端助手每次等待读取下一帧的时限为 800 毫秒，与各自的缓存过期时间一致。即使管道保持打开，未在时限内读满一帧也会丢弃已收到的字节、请求清帧并停流。恢复后需要重新选源和同意。
 - Windows 采用 [MFCreateVirtualCamera](https://learn.microsoft.com/en-us/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-mfcreatevirtualcamera) 的 Session 和 CurrentUser 参数。通过 [SendCameraProperty](https://learn.microsoft.com/en-us/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-imfvirtualcamera-sendcameraproperty) 向[自定义媒体源](https://learn.microsoft.com/en-us/windows-hardware/drivers/stream/frame-server-custom-media-source)发送只写属性。每个实例只保留一帧，停流清空，超过 800 毫秒未写入后下次采样输出黑色。停止时先请求清帧，留出两个采样周期，再调用 Stop、Remove、Shutdown。
 

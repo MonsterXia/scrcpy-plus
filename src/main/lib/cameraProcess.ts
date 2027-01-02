@@ -53,7 +53,8 @@ export async function connectCamera(child: ChildProcessWithoutNullStreams, signa
     stopping = true
     // EOF can race with the native startup or a pending write. Only accept
     // the outstanding reply (if any) followed by one final clear.
-    remaining = !started ? 'RC' : ack ? 'AC' : 'C'
+    // A native error is itself terminal, emitted after cleanup instead of C.
+    remaining = failure ? '' : !started ? 'RC' : ack ? 'AC' : 'C'
     ready.reject(signal.reason)
     ack?.reject(Error('cancelled'))
     child.stdin.end()
@@ -92,13 +93,16 @@ export async function connectCamera(child: ChildProcessWithoutNullStreams, signa
     fail('failed')
     signal.removeEventListener('abort', end)
     clearTimeout(timer)
-    closed.resolve(code === 0 && remaining === '')
+    // Spawn failure has no child to clean up. A helper that reports a
+    // terminal error normally exits with 1, never a crash or forced kill.
+    const expectedExit = code === 0 || (!!failure && code === 1)
+    closed.resolve(child.pid === undefined || (expectedExit && remaining === ''))
   })
   deadline(15000)
   signal.addEventListener('abort', end, { once: true })
   if (signal.aborted) end()
   async function confirmClose() {
-    if (!await closed.promise && !failure) throw Error('Camera cleanup unconfirmed')
+    if (!await closed.promise) throw Error('Camera cleanup unconfirmed')
   }
   try { await ready.promise }
   catch (error) { await confirmClose(); throw error }

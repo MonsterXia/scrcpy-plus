@@ -59,6 +59,12 @@ int main() {
     check({{}, E_ACCESSDENIED}, FrameBytes, "SX", "D", 1);
     check({{}, MF_E_VIDEO_DEVICE_LOCKED}, FrameBytes, "SX", "B", 1);
     check({{}, REGDB_E_CLASSNOTREG}, FrameBytes, "SX", "M", 1);
+    for (HRESULT reason : { E_ACCESSDENIED, MF_E_VIDEO_DEVICE_LOCKED, REGDB_E_CLASSNOTREG }) {
+        TestCamera rejected;
+        rejected.start = reason;
+        rejected.shutdown = E_FAIL;
+        check(rejected, 0, "SX", "E", 1);
+    }
     check({{}, S_OK, E_ACCESSDENIED}, FrameBytes, "SFCTRX", "RD", 1);
     check({{}, S_OK, S_OK, E_FAIL}, FrameBytes, "SFCTRX", "RAE", 1);
     // Revocation after an accepted frame must not mask failed cleanup.

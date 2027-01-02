@@ -51,7 +51,10 @@ int streamCamera(Camera& camera, HANDLE input, std::ostream& output) {
     };
     HRESULT hr = camera.Start(nullptr);
     if (FAILED(hr)) {
-        camera.Shutdown();
+        // Until Start succeeds this is only a configuration or a reopened
+        // camera. Remove could invalidate an existing session we don't own.
+        // https://learn.microsoft.com/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-imfvirtualcamera-start
+        if (FAILED(camera.Shutdown())) hr = E_FAIL;
         output << failureCode(hr) << std::flush;
         return 1;
     }
