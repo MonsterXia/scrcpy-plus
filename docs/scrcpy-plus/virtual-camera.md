@@ -40,7 +40,9 @@ native\virtual-camera\windows\build.cmd .device-regression\camera-win
 bash native/virtual-camera/macos/build.sh .device-regression/camera-mac
 ```
 
-[构建脚本](../../native/virtual-camera/macos/build.sh)按本机架构编译宿主和 [Core Media I/O 相机扩展](https://developer.apple.com/documentation/coremediaio/creating-a-camera-extension-with-core-media-i-o)，校验属性列表和中英文资源。在命令末尾加 `--universal` 可同时编译并校验 arm64 和 x86_64 两种架构，专用 CI 采用此选项。扩展位于 `Scrcpy Plus Camera.app/Contents/Library/SystemExtensions`。构建不提供发行签名，不启动宿主或扩展，只在本机架构运行两个测试程序。
+[构建脚本](../../native/virtual-camera/macos/build.sh)按本机架构编译宿主和 [Core Media I/O 相机扩展](https://developer.apple.com/documentation/coremediaio/creating-a-camera-extension-with-core-media-i-o)，校验属性列表和中英文资源。在命令末尾加 `--universal` 可同时编译并校验 arm64 和 x86_64 两种架构。扩展位于 `Scrcpy Plus Camera.app/Contents/Library/SystemExtensions`。构建不提供发行签名，不启动宿主或扩展，只在本机架构运行两个测试程序。
+
+[相机组件 CI](../../.github/workflows/virtual-camera-macos.yml) 在 Apple Silicon 和 Intel 两种 Mac 上分别运行。每个作业先核对 `uname -m`，再以 `--universal` 构建并在当前架构执行下列测试。检查日志时应在两个作业中都看到写入端和扩展测试通过。Intel 检查只针对独立相机组件，桌面应用仍按 arm64 发行。
 
 - `WriterTest` 使用管道、合成帧和单槽队列检查方向、颜色、拒绝、撤权、忙碌、超时、EOF 和停止失败。
 - `ExtensionTest` 在内存中把写入端生成的真实样本交给扩展帧缓存，验证首尾色块和停止时的黑帧，再检查写入者筛选、隔离拷贝、时间戳与迟到帧。测试替代签名核验和系统传输，不查询实际相机。

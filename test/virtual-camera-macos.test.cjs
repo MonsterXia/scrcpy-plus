@@ -8,6 +8,29 @@ const read = file => readFileSync(join(__dirname, '../native/virtual-camera/maco
 const host = 'com.monsterxia.scrcpyplus.camera'
 const team = 'EXAMPLE123'
 
+test('the camera PR runs synthetic frames on native Apple Silicon and Intel runners', () => {
+  const { load } = require('js-yaml')
+  const file = '.github/workflows/virtual-camera-macos.yml'
+  const workflow = load(readFileSync(join(__dirname, '..', file), 'utf8'))
+  assert.deepEqual(workflow.on.pull_request.paths, ['native/virtual-camera/macos/**', file])
+  assert.deepEqual(workflow.permissions, { contents: 'read' })
+  const job = workflow.jobs.camera
+  assert.equal(job['runs-on'], '${{ matrix.os }}')
+  assert.equal(job.strategy['fail-fast'], false)
+  assert.deepEqual(job.strategy.matrix.include, [
+    { os: 'macos-15', arch: 'arm64' }, { os: 'macos-15-intel', arch: 'x86_64' },
+  ])
+  const step = job.steps.at(-1)
+  assert.equal(step.env.EXPECTED_ARCH, '${{ matrix.arch }}')
+  const commands = step.run.split(/\r?\n/).map(line => line.trim())
+    .filter(line => line && !line.startsWith('#'))
+  assert.deepEqual(commands, [
+    'echo "Native camera tests on $(uname -m)"',
+    'test "$(uname -m)" = "$EXPECTED_ARCH"',
+    'bash native/virtual-camera/macos/build.sh "$RUNNER_TEMP/camera-build" --universal',
+  ])
+})
+
 test('camera bundles use a shared team, separate sandbox entitlements and the exact host identifier', async () => {
   const { parse } = await import('plist')
   const load = file => parse(read(file).replaceAll('@TEAM@', team))
