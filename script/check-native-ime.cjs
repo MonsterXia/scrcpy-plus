@@ -1,5 +1,6 @@
 // Run with Node after build:renderer. Hidden renderer views, real menu commands
-// and a simulated USB session and in-memory clipboard per view.
+// and a simulated USB session and in-memory clipboard per view. Only the
+// manual GitHub-hosted job also uses the disposable runner's clipboard.
 if (process.type === 'renderer') {
   const { contextBridge, ipcRenderer } = require('electron')
   contextBridge.exposeInMainWorld('menuBridge', {
@@ -47,11 +48,12 @@ function installFixture() {
   const listeners = new Map(), inputs = [], errors = []
   window.addEventListener('error', event => errors.push(event.message))
   window.addEventListener('unhandledrejection', event => errors.push(String(event.reason)))
-  const clipboard = { reads: 0, text: '投屏 A1\nLine 👋' }
+  const clipboard = { reads: 0, trusted: 0, text: '投屏 A1\nLine 👋' }
   let pendingRead
-  Object.defineProperty(navigator, 'clipboard', { value: {
+  const mock = { configurable: true, value: {
     async readText() { clipboard.reads++; return pendingRead?.promise ?? clipboard.text },
-  } })
+  } }
+  Object.defineProperty(navigator, 'clipboard', mock)
   window.menuBridge.listen(key => listeners.get('clickContextMenu')(key))
   window.preload = { setTitle() {} }
   window.main = {
@@ -76,6 +78,9 @@ function installFixture() {
   let ended = false
   window.addEventListener('compositionend', () => { ended = true }, true)
   let area
+  window.addEventListener('paste', event => {
+    if (event.isTrusted && event.target === area) clipboard.trusted++
+  }, true)
   const key = (key, options) => area.dispatchEvent(new KeyboardEvent('keydown', { ...event, key, ...options }))
   const composition = (type, data) => area.dispatchEvent(new CompositionEvent(type, { ...event, data }))
   const input = (data, inputType, isComposing = false) => {
@@ -85,6 +90,11 @@ function installFixture() {
   window.probe = {
     errors,
     clipboard,
+    hasInput: () => inputs.length > 0,
+    systemClipboard(enabled) {
+      if (enabled) delete navigator.clipboard
+      else Object.defineProperty(navigator, 'clipboard', mock)
+    },
     paste(modifier, text = clipboard.text) {
       if (modifier && !key('v', { [modifier]: true })) throw Error('Shortcut blocked before paste')
       const data = new DataTransfer()
@@ -178,7 +188,8 @@ async function drawFrame(format, geometryEpoch) {
 }
 
 async function check() {
-  const { app, BrowserWindow, WebContentsView, Menu, ipcMain } = require('electron')
+  const { app, BrowserWindow, WebContentsView, Menu, ipcMain, clipboard } = require('electron')
+  const { withHostedPaste } = require('./lib/hosted-paste.cjs')
   const assert = require('node:assert/strict')
   const path = require('node:path')
   const { setTimeout: delay } = require('node:timers/promises')
@@ -341,7 +352,7 @@ async function check() {
         await wait(`document.body.innerText.includes(${JSON.stringify(notice)})`)
         await expect()
       }
-      const choosePaste = async () => {
+      const choosePaste = async (system = false) => {
         const before = await run('probe.clipboard.reads')
         await run('probe.clipboard.open = false')
         menus.delete(tile.doc)
@@ -351,7 +362,7 @@ async function check() {
         const [command] = menus.get(tile.doc).items
         assert.equal(command.label, platform === 'android' ? catalog.nativePasteAndroidMenu : catalog.screencastPasteHost)
         command.click()
-        await wait(`probe.clipboard.reads === ${before + 1}`)
+        if (!system) await wait(`probe.clipboard.reads === ${before + 1}`)
       }
       await choosePaste()
       await expect(paste)
@@ -370,6 +381,37 @@ async function check() {
         await expect(paste)
       }
       assert.deepEqual(await other.run('probe.take()'), [])
+      const sample = `投屏🙂\n${layout} ${platform} ${locale}`
+      const verified = await withHostedPaste(process.env, target, clipboard, sample, async route => {
+        assert.equal(await run('probe.hasInput()'), false)
+        assert.equal(await other.run('probe.hasInput()'), false)
+        const trusted = await run('probe.clipboard.trusted')
+        const peerTrusted = await other.run('probe.clipboard.trusted')
+        await run('probe.systemClipboard(true)')
+        try {
+          if (route === 'shortcut') {
+            const mac = process.platform === 'darwin'
+            const key = { key: 'v', code: 'KeyV', windowsVirtualKeyCode: 86, modifiers: mac ? 4 : 2 }
+            // macOS supplies the editing command along with the key event.
+            await driver.sendCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key, commands: mac ? ['paste'] : [] })
+            await driver.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+          } else if (route === 'edit') tile.doc.paste()
+          else await choosePaste(true)
+          await wait('probe.hasInput()')
+          // Let queued renderer work settle before draining this action alone.
+          await delay(35)
+          assert.equal(await other.run('probe.clipboard.trusted'), peerTrusted)
+          assert.ok(await run('document.activeElement instanceof HTMLTextAreaElement && !document.activeElement.value'))
+          return {
+            inputs: await run('probe.take()'),
+            otherCount: (await other.run('probe.take()')).length,
+            trusted: await run('probe.clipboard.trusted') - trusted,
+          }
+        } finally {
+          await run('probe.systemClipboard(false)')
+        }
+      })
+      if (verified) console.log('PASS hosted paste', layout, platform, locale)
       assert.equal(await run('probe.keys()'), true, 'Shift+Tab must focus tools')
       await expect({ type: 'text', text: 'a' }, ...(platform === 'android' ? [21] : []), 61)
       await run('probe.focus(); probe.begin(); probe.toggle()')

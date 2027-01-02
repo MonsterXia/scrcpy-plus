@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       verify_native_input:
-        description: Check IME and paste in isolated Electron views on Windows x64 and macOS arm64
+        description: Check IME and paste with the disposable Windows x64 and macOS arm64 runner clipboards
         type: boolean
         default: false
       verify_electron_runtime:
@@ -316,4 +316,5 @@ jobs:
       - name: Verify composition and paste with simulated USB sessions
         env:
           SCRCPY_PLUS_INPUT_TARGET: ${{ matrix.target }}
+          SCRCPY_PLUS_HOSTED_PASTE: '1'
         run: node script/check-native-ime.cjs
