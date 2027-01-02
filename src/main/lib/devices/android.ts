@@ -1007,6 +1007,9 @@ export class AndroidMirror {
         new AdbScrcpyOptions3_3_3({ scid, video: true, audio: false, control: true,
           // The device-side cleanup process restores the previous charging policy on disconnect.
           stayAwake: true, cleanup: true, clipboardAutosync: false,
+          // After a burst fills FrameGate, the default 10-second keyframe interval can
+          // outlast a workflow's fresh-frame wait on a low-FPS emulator.
+          videoCodecOptions: this.target.transport === 'emulator' ? 'i-frame-interval=1' : undefined,
           videoCodec: 'h264', ...androidPresets[this.preset], tunnelForward: true })).then(async client => {
         // The metadata read starts in Tango's constructor, including for a
         // late client returned while its sockets are being closed.
