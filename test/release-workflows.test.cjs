@@ -78,7 +78,11 @@ test('only the manual native-input job can use a disposable runner clipboard', a
   }
   const calls = []
   const clipboard = { writeText: text => calls.push(text), clear: () => calls.push('clear') }
-  const check = async () => calls.push('check')
+  const check = async route => {
+    const text = calls.at(-1)
+    calls.push('check')
+    return { inputs: [{ type: 'text', paste: true, text }], trusted: route === 'menu' ? 0 : 1, otherCount: 0 }
+  }
   await withHostedPaste({}, 'win32-x64', clipboard, 'fixture', check)
   for (const override of [
     { SCRCPY_PLUS_HOSTED_PASTE: 'true' }, { SCRCPY_PLUS_INPUT_TARGET: 'darwin-arm64' },
@@ -89,11 +93,25 @@ test('only the manual native-input job can use a disposable runner clipboard', a
   }
   assert.deepEqual(calls, [])
   await withHostedPaste(env, 'win32-x64', clipboard, 'fixture', check)
-  assert.deepEqual(calls, ['fixture', 'check', 'clear'])
+  assert.deepEqual(calls, ['fixture shortcut', 'check', 'fixture edit', 'check', 'fixture menu', 'check', 'clear'])
   calls.length = 0
   await assert.rejects(withHostedPaste({ ...env, SCRCPY_PLUS_INPUT_TARGET: 'darwin-arm64' },
     'darwin-arm64', clipboard, 'fixture', async () => { throw Error('probe failed') }), /probe failed/)
-  assert.deepEqual(calls, ['fixture', 'clear'])
+  assert.deepEqual(calls, ['fixture shortcut', 'clear'])
+  for (const issue of ['delayed duplicate', 'extra input', 'event mismatch', 'wrong pane']) {
+    calls.length = 0
+    await assert.rejects(withHostedPaste(env, 'win32-x64', clipboard, 'fixture', async route => {
+      const result = await check(route)
+      if (route === 'edit') {
+        if (issue === 'delayed duplicate') result.inputs[0].text = 'fixture shortcut'
+        if (issue === 'extra input') result.inputs.push(result.inputs[0])
+        if (issue === 'event mismatch') result.trusted++
+        if (issue === 'wrong pane') result.otherCount++
+      }
+      return result
+    }), assert.AssertionError)
+    assert.deepEqual(calls, ['fixture shortcut', 'check', 'fixture edit', 'check', 'clear'])
+  }
 })
 
 test('PR installers use the non-publishing MIT preflight and verify the CLI tarball', () => {

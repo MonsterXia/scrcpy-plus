@@ -382,34 +382,36 @@ async function check() {
       }
       assert.deepEqual(await other.run('probe.take()'), [])
       const sample = `投屏🙂\n${layout} ${platform} ${locale}`
-      await withHostedPaste(process.env, target, clipboard, sample, async () => {
+      const verified = await withHostedPaste(process.env, target, clipboard, sample, async route => {
+        assert.equal(await run('probe.hasInput()'), false)
+        assert.equal(await other.run('probe.hasInput()'), false)
         const trusted = await run('probe.clipboard.trusted')
-        const verify = async count => {
-          await wait('probe.hasInput()')
-          const [first, ...extra] = await run('probe.take()')
-          assert.ok(first?.paste && first.type === 'text' && first.text === sample, 'Unexpected clipboard payload')
-          assert.equal(extra.length, 0)
-          assert.equal((await other.run('probe.take()')).length, 0)
-          assert.equal(await run('probe.clipboard.trusted'), trusted + count)
-          assert.ok(await run('document.activeElement instanceof HTMLTextAreaElement && !document.activeElement.value'))
-        }
+        const peerTrusted = await other.run('probe.clipboard.trusted')
         await run('probe.systemClipboard(true)')
         try {
-          const mac = process.platform === 'darwin'
-          const key = { key: 'v', code: 'KeyV', windowsVirtualKeyCode: 86, modifiers: mac ? 4 : 2 }
-          // macOS supplies the editing command along with the key event.
-          await driver.sendCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key, commands: mac ? ['paste'] : [] })
-          await driver.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
-          await verify(1)
-          tile.doc.paste()
-          await verify(2)
-          await choosePaste(true)
-          await verify(2)
-          console.log('PASS hosted paste', layout, platform, locale)
+          if (route === 'shortcut') {
+            const mac = process.platform === 'darwin'
+            const key = { key: 'v', code: 'KeyV', windowsVirtualKeyCode: 86, modifiers: mac ? 4 : 2 }
+            // macOS supplies the editing command along with the key event.
+            await driver.sendCommand('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key, commands: mac ? ['paste'] : [] })
+            await driver.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+          } else if (route === 'edit') tile.doc.paste()
+          else await choosePaste(true)
+          await wait('probe.hasInput()')
+          // Let queued renderer work settle before draining this action alone.
+          await delay(35)
+          assert.equal(await other.run('probe.clipboard.trusted'), peerTrusted)
+          assert.ok(await run('document.activeElement instanceof HTMLTextAreaElement && !document.activeElement.value'))
+          return {
+            inputs: await run('probe.take()'),
+            otherCount: (await other.run('probe.take()')).length,
+            trusted: await run('probe.clipboard.trusted') - trusted,
+          }
         } finally {
           await run('probe.systemClipboard(false)')
         }
       })
+      if (verified) console.log('PASS hosted paste', layout, platform, locale)
       assert.equal(await run('probe.keys()'), true, 'Shift+Tab must focus tools')
       await expect({ type: 'text', text: 'a' }, ...(platform === 'android' ? [21] : []), 61)
       await run('probe.focus(); probe.begin(); probe.toggle()')
