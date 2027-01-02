@@ -50,6 +50,7 @@ test('current packaged update workflow uses CI artifacts and keeps the historica
   assert.equal(downloads[2].with.path, 'release/plus-update-input/client')
   assert.match(steps.find(step => step.name === 'Validate Release Build inputs').run, /head_branch.*master/)
   const acceptance = steps.find(step => step.run?.includes('script/check-plus-packaged-update.mjs'))
+  assert.ok(downloads.every(download => steps.indexOf(download) < steps.indexOf(acceptance)))
   assert.equal(workflow.on.workflow_dispatch.inputs.candidate_check_only.default, false)
   assert.ok(acceptance['timeout-minutes'] > 0 && acceptance['timeout-minutes'] < workflow.jobs.update['timeout-minutes'])
   assert.equal(acceptance.env.CANDIDATE_CHECK_ONLY, '${{ inputs.candidate_check_only }}')

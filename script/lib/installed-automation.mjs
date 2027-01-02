@@ -42,13 +42,14 @@ export function checkStandaloneClient(runtime, profile, run = execFileSync, plat
 
 // The release workspace may be newer than the installed app. Exercise the
 // actual universal archive from the candidate run without rebuilding it.
-export async function checkReleaseClient(runtime, profile, directory, sourceCommit, runId) {
+export async function checkReleaseClient(runtime, profile, directory, sourceCommit, env) {
   const { version } = runtime
   const name = path.basename(cliArchivePath(version))
   const root = path.join(directory, version)
   const report = JSON.parse(await readFile(path.join(root, 'verification-mac-arm64.json'), 'utf8'))
-  assert.match(runId ?? '', /^[1-9][0-9]{0,19}$/)
-  assert.equal(report.runUrl, 'https://github.com/MonsterXia/scrcpy-plus/actions/runs/' + runId)
+  assert.match(env.CANDIDATE_RUN ?? '', /^[1-9][0-9]{0,19}$/)
+  assert.ok(env.GITHUB_REPOSITORY, 'Missing candidate repository')
+  assert.equal(report.runUrl, `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/${env.CANDIDATE_RUN}`)
   assert.equal(report.sourceCommit, sourceCommit)
   assert.equal(report.version, version)
   assert.equal(report.architecture, 'arm64')

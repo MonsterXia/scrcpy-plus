@@ -309,7 +309,7 @@ export async function probe(executable, version, profile, expectations, report, 
         Object.assign(report[stage].automation, client)
       } else {
         const directory = path.resolve('release/plus-update-input', report.target === 'win-x64' ? 'client' : 'candidate')
-        const client = await checkReleaseClient(runtime, profile, directory, report.installers[1].sourceCommit, process.env.CANDIDATE_RUN)
+        const client = await checkReleaseClient(runtime, profile, directory, report.installers[1].sourceCommit, process.env)
         Object.assign(report[stage].automation, client)
       }
     }
