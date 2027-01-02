@@ -39,7 +39,9 @@
 
 装订会改变 DMG 字节。finalizer 使用锁文件对应的 `app-builder-lib` 重新生成 blockmap 和 `event.updateInfo`，随后 builder 才生成更新 YAML。发布模式禁止打包时直接上传，避免 builder 提前发出的旧 blockmap 事件上传旧字节。
 
-`check-macos-install.mjs --release` 在一次性 runner 上挂载 DMG、复制应用、卸载镜像，检查应用和 DMG 的信任状态，并运行隔离配置启动检查。脚本核对 DMG、更新 ZIP 的哈希、大小和 blockmap，解开 ZIP 并校验其中的签名及其与 DMG 应用的 CDHash 一致性。`verification-mac-arm64.json` 同时记录 DMG 和更新 ZIP 的摘要及尺寸。实际重启升级需要使用同一签名身份的两个安装版单独验证。
+`check-macos-install.mjs --release` 在一次性 runner 上挂载 DMG、复制应用、卸载镜像，检查应用和 DMG 的信任状态，并运行隔离配置启动检查。脚本核对 DMG、更新 ZIP 的哈希、大小和 blockmap，解开 ZIP 并校验其中的签名及其与 DMG 应用的 CDHash 一致性。更新清单只允许一个 ZIP 和一个 DMG。多余的 ZIP 会导致客户端无法确定下载目标。
+
+`verification-mac-arm64.json` 记录 DMG 和更新 ZIP 的摘要及尺寸，并保留 `latest-mac.yml`、DMG 公证报告和通用 CLI 归档的 SHA-256。安装步骤通过 `GITHUB_ENV` 将整份报告的 SHA-256 传给后续步骤，以便发现签名团队等字段被改写。生成上传清单前，[附件检查](../../script/check-release-attachments.mjs)重新核对报告、这些文件和两份 blockmap，确认报告来自本次构建，签名、公证、Gatekeeper、安装启动和清理均通过。实际重启升级需要使用同一签名身份的两个安装版单独验证。
 
 本机复现已有钥匙串身份时，完整 build 后设置 `CSC_NAME`、`APPLE_TEAM_ID`、`APPLE_KEYCHAIN_PROFILE`（独立钥匙串时另设 `APPLE_KEYCHAIN`），运行 `npm run pack -- --no-publish --release`。本机不运行限定 GitHub 托管 runner 的安装脚本，以免清理日常 HDC 服务。
 
