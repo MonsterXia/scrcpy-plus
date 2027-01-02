@@ -27,6 +27,27 @@ test('Windows HDC .cmd wrapper receives the exact snapshot endpoint and argv', {
  assert.deepEqual(JSON.parse(result), ['-s', '127.0.0.1:18742', '-t', 'fixture target & (USB)', 'file', 'recv', remote, destination])
 })
 
+// taskkill puts the target and its parent on the same line. A parent PID in
+// another process's error is not a failure to terminate the parent itself.
+function onlyWrapperFailed({ stdout, stderr }, foreground, wrapper, caller) {
+ const rows = report => report.split(/\r?\n/).map(line => line.match(/\d+/g)?.map(Number)).filter(Boolean)
+ const stopped = rows(stdout)
+ const failed = rows(stderr)
+ return failed.length === 1 && failed[0].length === 2 && failed[0][0] === wrapper && failed[0][1] === caller &&
+  stopped.some(([pid, parent]) => pid === foreground && parent === wrapper) &&
+  !stopped.some(([pid]) => pid === wrapper)
+}
+
+test('a taskkill failure mentioning the wrapper only as a parent is not a wrapper failure', () => {
+ const child = 'PID 13 (parent PID 12)'
+ const root = 'PID 12 (parent PID 11)'
+ const other = 'PID 14 (parent PID 12)'
+ assert.equal(onlyWrapperFailed({ stdout: child + '\r\n' + other, stderr: root }, 13, 12, 11), true)
+ assert.equal(onlyWrapperFailed({ stdout: child + '\r\n' + root, stderr: other }, 13, 12, 11), false)
+ assert.equal(onlyWrapperFailed({ stdout: child, stderr: other }, 13, 12, 11), false)
+ assert.equal(onlyWrapperFailed({ stdout: child, stderr: root + '\r\n' + other }, 13, 12, 11), false)
+})
+
 test('abort terminates the foreground child of a Windows HDC .cmd wrapper before returning', {
  skip: process.platform !== 'win32', timeout: 20_000,
 }, async t => {
@@ -108,8 +129,7 @@ const waiting = setInterval(() => {
   // Require that specific race, without depending on the language of Windows.
   assert.equal(tree.failure.code, 255)
   assert.equal(wrapperProcess.exitCode, 1)
-  assert.ok(tree.stdout.match(/\d+/g)?.includes(String(pid)))
-  assert.ok(tree.stderr.match(/\d+/g)?.includes(String(wrapperProcess.pid)))
+  assert.ok(onlyWrapperFailed(tree, pid, wrapperProcess.pid, process.pid))
   assert.equal(error?.code, 'OUTCOME_UNKNOWN')
   assert.deepEqual(transferStates, [true])
  } else {
@@ -124,8 +144,13 @@ const waiting = setInterval(() => {
  assert.equal(sibling.signalCode, null)
 })
 
-for (const expected of ['TIMEOUT', 'CANCELLED', 'OUTCOME_UNKNOWN']) {
- test(`Windows wrapper tree stop waits for confirmation and reports ${expected}`, {
+for (const [expected, failure] of [
+ ['TIMEOUT', null],
+ ['CANCELLED', null],
+ ['OUTCOME_UNKNOWN', new Error('taskkill failed')],
+ ['OUTCOME_UNKNOWN', Object.assign(new Error('taskkill failed'), { code: 255 })],
+]) {
+ test(`Windows wrapper tree stop waits for confirmation and reports ${expected}${failure?.code ? ' after exit 255' : ''}`, {
   skip: process.platform !== 'win32', timeout: 5000,
  }, async () => {
   const child = Object.assign(new EventEmitter(), {
@@ -163,11 +188,10 @@ for (const expected of ['TIMEOUT', 'CANCELLED', 'OUTCOME_UNKNOWN']) {
   await delay(0)
   assert.equal(settled, false)
   assert.deepEqual(transferStates, [true])
-  const confirmed = expected !== 'OUTCOME_UNKNOWN'
   if (treeFirst) child.emit('close', 1)
-  else complete(confirmed ? null : Object.assign(new Error('taskkill failed'), { code: 255 }))
+  else complete(failure)
   await assert.rejects(pending, { code: expected, outcome: 'unknown', retryable: false })
-  assert.deepEqual(transferStates, confirmed ? [true, false] : [true])
+  assert.deepEqual(transferStates, failure ? [true] : [true, false])
  })
 }
 
