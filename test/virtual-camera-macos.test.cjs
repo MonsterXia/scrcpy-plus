@@ -22,8 +22,13 @@ test('the camera PR runs synthetic frames on native Apple Silicon and Intel runn
   ])
   const step = job.steps.at(-1)
   assert.equal(step.env.EXPECTED_ARCH, '${{ matrix.arch }}')
-  assert.ok(step.run.includes('test "$(uname -m)" = "$EXPECTED_ARCH"'))
-  assert.match(step.run, /bash native\/virtual-camera\/macos\/build\.sh .* --universal/)
+  const commands = step.run.split(/\r?\n/).map(line => line.trim())
+    .filter(line => line && !line.startsWith('#'))
+  assert.deepEqual(commands, [
+    'echo "Native camera tests on $(uname -m)"',
+    'test "$(uname -m)" = "$EXPECTED_ARCH"',
+    'bash native/virtual-camera/macos/build.sh "$RUNNER_TEMP/camera-build" --universal',
+  ])
 })
 
 test('camera bundles use a shared team, separate sandbox entitlements and the exact host identifier', async () => {
