@@ -52,8 +52,11 @@ def android(work, output, bundle, unsigned):
     default = (home / 'Library/Android/sdk' if sys.platform == 'darwin' else
                home / 'AppData/Local/Android/Sdk' if WINDOWS else home / 'Android/Sdk')
     sdk = Path(os.getenv('ANDROID_HOME') or os.getenv('ANDROID_SDK_ROOT') or default)
-    jar = sdk / 'platforms/android-35/android.jar'
-    require(jar.is_file(), 'Set ANDROID_HOME and install platforms;android-35')
+    platform = os.getenv('ANDROID_PLATFORM') or '35'
+    require(re.fullmatch(r'[1-9][0-9]*(?:\.[0-9]+)?', platform),
+            'Set ANDROID_PLATFORM to an SDK platform number such as 35 or 36')
+    jar = sdk / 'platforms' / f'android-{platform}' / 'android.jar'
+    require(jar.is_file(), f'Set ANDROID_HOME and install platforms;android-{platform}')
     tools = sdk / 'build-tools'
     versions = [p.name for p in tools.glob('*') if re.fullmatch(r'\d+\.\d+\.\d+', p.name)]
     version = os.getenv('SP_ANDROID_BUILD_TOOLS') or max(

@@ -40,7 +40,7 @@ npm run verify:devices -- --plan
 
 | 平台 | 本机准备 | 包和签名 |
 | --- | --- | --- |
-| Android | JDK 17+、Android SDK Platform 35、Build Tools。可指定 `JAVA_HOME`、`ANDROID_HOME` 或 `ANDROID_SDK_ROOT`，`SP_ANDROID_BUILD_TOOLS` 默认取已安装的最新稳定版。 | `io.scrcpyplus.verify.android`，最低 API 26。1.0.0 和 1.0.1 共用本次临时签名，结束自动删除私钥。 |
+| Android | JDK 17+、Android SDK Platform、Build Tools。可指定 `JAVA_HOME`、`ANDROID_HOME` 或 `ANDROID_SDK_ROOT`。编译平台默认 35，与投屏服务共用 `ANDROID_PLATFORM`。例如只安装了 Platform 36 时，设置 `ANDROID_PLATFORM=36`。缺少所选平台会停止构建。`SP_ANDROID_BUILD_TOOLS` 默认取已安装的最新稳定版。 | `io.scrcpyplus.verify.android`，最低 API 26。1.0.0 和 1.0.1 共用本次临时签名，结束自动删除私钥。 |
 | iOS | macOS、完整 Xcode、iPhoneOS SDK。必要时设置 `DEVELOPER_DIR` 指向 Xcode 的 Contents/Developer。签名构建设置 `SP_IOS_TEAM` 为自己的团队 ID，提前在 Xcode 准备覆盖测试机和包名的开发描述文件。 | `io.scrcpyplus.verify.ios`，iPhone、iOS 17+。使用已有开发签名，不申请证书、更新描述文件或注册设备。真机另需[已运行的 WDA](../../docs/scrcpy-plus/ios-usb-wda.md)。建议使用 iOS 17.4+。 |
 | 鸿蒙 | DevEco Studio、HarmonyOS SDK 6.1.1 API 24、Hvigor。设置 `DEVECO_HOME` 指向含 tools、sdk 和 jbr 的目录，macOS 默认取应用的 Contents。可用 `DEVECO_SDK_HOME` 指定 SDK。 | `io.scrcpyplus.verify.harmony`，最低 API 19。签名时设置 `SP_HARMONY_PROFILE` 为本机已有的 build-profile.json5 绝对路径。使用严格 JSON 格式、名为 default 的签名配置和绝对材料路径。须已有匹配包名与测试设备的调试签名。 |
 

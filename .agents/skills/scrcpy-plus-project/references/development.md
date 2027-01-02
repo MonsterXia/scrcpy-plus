@@ -86,7 +86,7 @@ npm start
 | `npm run test:utilities -- cloneDeep` | 预先编译本地包，再运行指定工具库模块测试；省略模块名运行全部可用 Node 测试 |
 | `npm run test:utilities -- --fallback cloneDeep` | 在临时目录生成并验证指定模块的兼容实现，不改生产产物 |
 | `npm run verify:desktop` | 构建 main、preload 和 renderer 后，按[桌面验证技能](../../verify-scrcpy-plus/SKILL.md)执行真实 Electron 与模拟设备场景。可加 `-- doctor`、`-- appearance`、`-- mcp`、`-- overview`、`-- mirrors` 或 `-- workflows`。 |
-| `npm run build:test-apps` | 基于 [Android、iOS 和鸿蒙样本](../../../../test/device-apps/)构建 SP Check。用 `-- --unsigned` 只检查编译。按平台选择 SDK，本机签名材料不入库。 |
+| `npm run build:test-apps` | 基于 [Android、iOS 和鸿蒙样本](../../../../test/device-apps/)构建 SP Check。用 `-- --unsigned` 只检查编译。Android 默认使用 Platform 35，可通过 `ANDROID_PLATFORM` 选择本机已安装的编译平台。按平台选择 SDK，本机签名材料不入库。 |
 | `npm run verify:devices` | 先读[三端测试指南](../../../../test/device-regression/README.md)。`-- --plan` 离线查看。默认预检，显式 `-- --run` 才安装、操作、卸载测试应用。测试桌面以 `SCRCPY_PLUS_WDA_MODE=external` 使用已运行的 WDA，不准备或续签。单独传 `-- --run --platform ios --ios-stability` 验证 24 次旋转、状态事件和转屏后 30 分钟取帧。Android 的应用操作以预检用户为前提。多机自动化专项使用 `--run --workflows` 并显式指定至少两个不同的 `--platform`，只在 SP Check 内验证并行点击、断言、失败隔离和录制回放。更新后重建桌面、CLI 和样本。 |
 | `npm run lint` | ESLint 检查 `src` 下 ts/tsx；包括内置共享代码 |
 | `npm run build:main` | Vite 将主进程打为 `dist/main/index.js`，预先编译本地依赖并使用内置共享源码 |
