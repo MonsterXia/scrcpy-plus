@@ -16,12 +16,15 @@ for (const mode of ['clean installation', 'upgrade', 'release installation']) {
     const upgrade = mode === 'upgrade'
     const argv = mode === 'release installation' ? ['--release'] : []
     const env = {
+      GITHUB_ENV: 'fixture-environment',
       GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted', EXPECTED_ARCH: 'arm64',
       RUNNER_TEMP: path.resolve('fixture path'), SCRCPY_PLUS_UPGRADE_BASELINE: upgrade ? 'old.dmg' : '', APPLE_TEAM_ID: 'FIXTURE001',
     }
     const root = path.join(env.RUNNER_TEMP, 'scrcpy-harmony-dmg-000000')
     const helper = path.join(root, 'Installed Apps/Fixture App.app/Contents/Resources/ios-provisioning/device/ios-device')
     const calls = []
+    const { sha256 } = await import('../script/lib/cli-archive.mjs')
+    let receipt, exported
     const run = (failure, auditFailure) => vm.runInNewContext(`(async () => { ${mac} })()`, {
       assert, path, URL, constants: fs.constants,
       process: { platform: 'darwin', arch: 'arm64', argv, execPath: 'node', env },
@@ -31,7 +34,9 @@ for (const mode of ['clean installation', 'upgrade', 'release installation']) {
       mkdir() {}, access() {}, validateIosProvisioning() {}, stat: () => ({ size: 1 }),
       readFile: file => file instanceof URL ? '{"productName":"Fixture App","version":"1"}' : Buffer.from('icon'),
       verifyTrustedMacArtifact() {}, runSigningCommand: () => argv.includes('--release') ? 'CDHash=abcd' : 'Signature=adhoc',
-      verifyMacUpdateMetadata: () => ({ updateArchive: { file: 'update.zip' } }), writeFile() {},
+      verifyMacReleaseFiles: () => ({ updateArchive: { file: 'update.zip' }, cliSha256: 'a'.repeat(64) }),
+      sha256, writeFile(file, data) { receipt = data },
+      appendFile(file, data) { assert.equal(file, env.GITHUB_ENV); exported = data },
       execFileSync(command, args, options) {
         calls.push({ command, args: [...args], timeout: options.timeout })
         if (args[0] === 'script/audit-harmony-native.mjs' && auditFailure) throw auditFailure
@@ -40,6 +45,13 @@ for (const mode of ['clean installation', 'upgrade', 'release installation']) {
       },
     })
     await run()
+    if (argv.includes('--release')) {
+      assert.equal(JSON.parse(receipt).teamId, env.APPLE_TEAM_ID)
+      assert.equal(JSON.parse(receipt).cliSha256, 'a'.repeat(64))
+      assert.equal(exported, 'MAC_INSTALL_RECEIPT_SHA256=' + sha256(receipt) + '\n')
+    } else {
+      assert.equal(exported, undefined)
+    }
     const probe = calls.findIndex(c => c.command === helper)
     assert.deepEqual(calls[probe], { command: helper, args: [flag], timeout: 60_000 })
     assert.equal(calls.filter(c => c.command === helper).length, 1)

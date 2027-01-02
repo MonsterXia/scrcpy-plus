@@ -284,8 +284,10 @@ for (const [target, files] of [
     fs.mkdirSync(path.join(workspace, 'release', '1.2.2'), { recursive: true })
     fs.writeFileSync(path.join(workspace, 'release', '1.2.2', 'latest.yml'), 'previous build')
     const digest = createHash('sha256').update('fixture').digest('hex')
+    const { buildBlockMap } = await import('app-builder-lib/out/targets/blockmap/blockmap.js')
+    const runUrl = 'https://github.com/fixture/project/actions/runs/123'
+    const macReport = path.join(release, 'verification-mac-arm64.json')
     if (target === 'win-x64') {
-      const { buildBlockMap } = await import('app-builder-lib/out/targets/blockmap/blockmap.js')
       const name = files[0].replaceAll(' ', '-')
       const { sha512, size } = await buildBlockMap(path.join(release, files[0]), 'gzip', path.join(release, files[1]))
       fs.writeFileSync(path.join(release, 'latest.yml'), yaml.dump({
@@ -296,10 +298,35 @@ for (const [target, files] of [
         version: '1.2.3-dev.4', installer: files[0], signing: 'unsigned', sourceCommit: '1'.repeat(40),
         installationAndStartup: 'passed', ...entry, application: entry, uninstaller: entry,
       }))
+    } else {
+      const artifact = async file => {
+        const { sha512, size } = await buildBlockMap(file, 'gzip', file + '.blockmap')
+        return { file: path.basename(file), sha256: createHash('sha256').update(fs.readFileSync(file)).digest('hex'), sha512, size }
+      }
+      const dmg = await artifact(path.join(release, files[0]))
+      fs.writeFileSync(path.join(release, files[5]), 'zip data')
+      const zip = await artifact(path.join(release, files[5]))
+      const entries = [zip, dmg].map(({ file, size, sha512 }) => ({ url: file.replaceAll(' ', '-'), size, sha512 }))
+      const latest = yaml.dump({ version: '1.2.3-dev.4', path: entries[0].url, sha512: zip.sha512, files: entries })
+      const notary = JSON.stringify({ id: 'submission', status: 'Accepted' })
+      fs.writeFileSync(path.join(release, 'latest-mac.yml'), latest)
+      fs.writeFileSync(path.join(release, 'verification-notary-mac-arm64.json'), notary)
+      fs.writeFileSync(macReport, JSON.stringify({
+        version: '1.2.3-dev.4', architecture: 'arm64', installer: files[0], sourceCommit: '1'.repeat(40), runUrl, teamId: 'FIXTURE001',
+        developerIdSignature: 'passed', appNotarization: 'passed', dmgNotarization: 'passed',
+        gatekeeper: 'passed', installationAndStartup: 'passed', cleanup: 'passed',
+        sha256: dmg.sha256, sha512: dmg.sha512, size: dmg.size, updateArchive: zip, metadata: ['latest-mac.yml'],
+        cliSha256: digest, notarySha256: createHash('sha256').update(notary).digest('hex'),
+        latestMacSha256: createHash('sha256').update(latest).digest('hex'),
+      }))
     }
+    const receiptDigest = () => createHash('sha256').update(fs.readFileSync(macReport)).digest('hex')
+    const originalDigest = target === 'mac-arm64' ? receiptDigest() : undefined
     const check = (sha256 = digest) => spawnSync(process.execPath, [path.join(root, 'script/check-release-attachments.mjs'), target], {
       cwd: workspace, encoding: 'utf8',
       env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_SHA: '1'.repeat(40), WINDOWS_SIGNING: 'unsigned',
+        GITHUB_RUN_ID: '123', GITHUB_REPOSITORY: 'fixture/project',
+        MAC_INSTALL_RECEIPT_SHA256: originalDigest,
         CLI_ARCHIVE_SHA256: target === 'mac-arm64' ? sha256 : undefined },
     })
     const good = check()
@@ -330,10 +357,43 @@ for (const [target, files] of [
       assert.equal(check().status, 1)
       assert.equal(fs.existsSync(output), false)
       fs.writeFileSync(installer, 'fixture')
+    } else {
+      fs.rmSync(output)
+      const report = JSON.parse(fs.readFileSync(macReport))
+      const { verifyMacRelease } = await import('../script/lib/macos-release.mjs')
+      const env = { GITHUB_SHA: report.sourceCommit, GITHUB_RUN_ID: '123', GITHUB_REPOSITORY: 'fixture/project' }
+      const verify = (hash = receiptDigest()) => verifyMacRelease(path.join(release, files[0]), report.version,
+        { ...env, MAC_INSTALL_RECEIPT_SHA256: hash })
+      await verify()
+      await assert.rejects(verify(''), /receipt SHA-256/)
+      for (const mismatch of [
+        { sourceCommit: 'a'.repeat(40) }, { runUrl: runUrl + '4' }, { architecture: 'x64' }, { version: '1.2.2' },
+        { developerIdSignature: 'failed' }, { dmgNotarization: 'failed' }, { gatekeeper: 'failed' },
+        { sha256: 'a'.repeat(64) }, { updateArchive: { ...report.updateArchive, sha256: digest } }, { cliSha256: '' },
+      ]) {
+        fs.writeFileSync(macReport, JSON.stringify({ ...report, ...mismatch }))
+        await assert.rejects(verify())
+      }
+      fs.writeFileSync(macReport, JSON.stringify(report))
+      for (const [name, replacement] of [
+        ['verification-mac-arm64.json', JSON.stringify({ ...report, teamId: 'OTHERTEAM1' })],
+        [files[0], 'changed'], [files[5], 'bad data'], [files[6], 'bad map'],
+        ['latest-mac.yml', fs.readFileSync(path.join(release, 'latest-mac.yml'), 'utf8') + 'stagingPercentage: 0\n'],
+        ['verification-notary-mac-arm64.json', JSON.stringify({ id: 'other', status: 'Accepted' })],
+        ['verification-mac-arm64.json', JSON.stringify({ ...report, cleanup: 'failed' })],
+      ]) {
+        const file = path.join(release, name)
+        const original = fs.readFileSync(file)
+        fs.writeFileSync(file, replacement)
+        assert.equal(check().status, 1, 'Replaced ' + name + ' must block upload')
+        assert.equal(fs.existsSync(output), false)
+        fs.writeFileSync(file, original)
+      }
     }
     for (let i = 0; i < files.length; i++) {
       const name = files[i]
       const file = path.join(release, name)
+      const original = fs.readFileSync(file)
       if (i % 2) fs.writeFileSync(file, '')
       else fs.unlinkSync(file)
       fs.rmSync(output, { force: true })
@@ -341,7 +401,7 @@ for (const [target, files] of [
       assert.equal(bad.status, 1, bad.stderr)
       assert.ok(bad.stderr.includes('Missing or empty release attachment: ' + path.join('release', '1.2.3-dev.4', name)))
       assert.equal(fs.existsSync(output), false)
-      fs.writeFileSync(file, 'fixture')
+      fs.writeFileSync(file, original)
     }
     if (target === 'mac-arm64') {
       const archive = path.join(release, 'scrcpy-plus-cli-1.2.3-dev.4.tgz')
