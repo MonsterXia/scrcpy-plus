@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { list } from 'tar'
+import { checkServiceStatus } from './automation-package-check.mjs'
+import { cliArchivePath, sha256 } from './cli-archive.mjs'
 import { desktopProbeOptions } from './desktop-probe-profile.cjs'
 
 export function validateInstalledExample(runtime, profile, example, env, run = execFileSync) {
@@ -34,6 +38,49 @@ export function checkStandaloneClient(runtime, profile, run = execFileSync, plat
   assert.equal(report.cliAndMcpStatusMatch, true)
   assert.match(report.sha256, /^[a-f0-9]{64}$/)
   return { clientVersion: report.clientVersion, cliSha256: report.sha256, cliAndMcpStatusMatch: true }
+}
+
+// The release workspace may be newer than the installed app. Exercise the
+// actual universal archive from the candidate run without rebuilding it.
+export async function checkReleaseClient(runtime, profile, directory, sourceCommit, env) {
+  const { version } = runtime
+  const name = path.basename(cliArchivePath(version))
+  const root = path.join(directory, version)
+  const report = JSON.parse(await readFile(path.join(root, 'verification-mac-arm64.json'), 'utf8'))
+  assert.match(env.CANDIDATE_RUN ?? '', /^[1-9][0-9]{0,19}$/)
+  assert.ok(env.GITHUB_REPOSITORY, 'Missing candidate repository')
+  assert.equal(report.runUrl, `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/${env.CANDIDATE_RUN}`)
+  assert.equal(report.sourceCommit, sourceCommit)
+  assert.equal(report.version, version)
+  assert.equal(report.architecture, 'arm64')
+  assert.equal(report.installationAndStartup, 'passed')
+  const archive = path.join(root, name)
+  assert.ok((await lstat(archive)).isFile(), 'Expected a regular CLI archive')
+  const bytes = await readFile(archive)
+  assert.equal(sha256(bytes), report.cliSha256, 'Candidate CLI SHA-256 mismatch or missing receipt')
+
+  // Only materialize the two self-contained bins and their manifest. No
+  // dependency installation or lifecycle scripts are needed for service status.
+  const client = await mkdtemp(path.join(path.dirname(profile), 'client-'))
+  try {
+    const required = ['index.cjs', 'mcp.cjs', 'package.json']
+    await list({ input: [bytes], strict: true, async onEntry(entry) {
+      const file = required.find(file => entry.path === 'package/' + file)
+      if (!file) return
+      assert.equal(entry.type, 'File')
+      await writeFile(path.join(client, file), await entry.bytes(), { flag: 'wx' })
+    } })
+    const pkg = JSON.parse(await readFile(path.join(client, 'package.json'), 'utf8'))
+    assert.equal(pkg.name, 'scrcpy-plus-cli')
+    assert.equal(pkg.version, version, 'Independent package version mismatch')
+    assert.deepEqual(pkg.bin, { 'scrcpy-plus': 'index.cjs', 'scrcpy-plus-mcp': 'mcp.cjs' })
+    const status = await checkServiceStatus(client, profile)
+    assert.equal(status.version, version, 'Desktop service version mismatch')
+    assert.equal(status.pid, runtime.pid, 'Independent clients reached a different desktop')
+    return { clientVersion: pkg.version, cliSha256: report.cliSha256, clientRunUrl: report.runUrl, cliAndMcpStatusMatch: true }
+  } finally {
+    await rm(client, { recursive: true, force: true, maxRetries: 5 })
+  }
 }
 
 export async function checkInstalledAutomation(page, runtime, profile, env) {

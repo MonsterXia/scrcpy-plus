@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { _electron as electron } from 'playwright-core'
 import semver from 'semver'
 import { desktopProbeOptions } from './lib/desktop-probe-profile.cjs'
-import { checkInstalledAutomation, checkStandaloneClient } from './lib/installed-automation.mjs'
+import { checkInstalledAutomation, checkReleaseClient, checkStandaloneClient } from './lib/installed-automation.mjs'
 import { preflightInstallers, preflightOptions, preflightSummary, preparePreflight } from './lib/upgrade-preflight.mjs'
 
 const product = 'Scrcpy Plus'
@@ -307,6 +307,10 @@ export async function probe(executable, version, profile, expectations, report, 
         const client = checkStandaloneClient(runtime, profile)
         assert.equal(client.cliSha256, process.env.CLIENT_SHA256, 'Client changed since the fresh install')
         Object.assign(report[stage].automation, client)
+      } else {
+        const directory = path.resolve('release/plus-update-input', report.target === 'win-x64' ? 'client' : 'candidate')
+        const client = await checkReleaseClient(runtime, profile, directory, report.installers[1].sourceCommit, process.env)
+        Object.assign(report[stage].automation, client)
       }
     }
 
@@ -472,6 +476,8 @@ export async function cleanInstallation(root, report, {
       await assertRemoved(uninstaller)
       await assertRemoved(path.join(location, product + '.exe'))
       await assertRemoved(path.join(location, 'resources', 'app.asar'))
+      // Check the entire NSIS installation before removing the enclosing scratch directory.
+      await assertRemoved(location)
       report.cleanup.uninstall = 'NSIS currentuser'
     } else {
       assert.equal(platform, 'darwin')
