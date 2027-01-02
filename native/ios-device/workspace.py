@@ -320,9 +320,9 @@ async def process_rows(lockdown, udid, sampling=False):
         # does not establish a process-to-bundle identity for termination.
         try:
             payload = bounded(await pid_list(udid))
-        except DeviceServiceError as fallback:
-            # A generic relay failure says less about sampling than the original error.
-            if not sampling or str(fallback) != 'device-error':
+        except Exception as fallback:
+            # Malformed frames and service refusals can both become generic relay errors.
+            if not sampling or error_code(fallback, 'processes') != 'device-error':
                 raise
             if isinstance(error, (ConnectionError, TimeoutError)):
                 raise error
