@@ -7,6 +7,7 @@ enum CameraFormat {
     static let width = 640
     static let height = 360
     static let fps = 15
+    static let frameTimeoutMs = 800
     static let hostID = "com.monsterxia.scrcpyplus.camera"
     static let extensionID = hostID + ".extension"
 }

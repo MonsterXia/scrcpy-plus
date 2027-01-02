@@ -37,7 +37,8 @@ export async function connectCamera(child: ChildProcessWithoutNullStreams, signa
   const closed = Promise.withResolvers<boolean>()
   const ready = Promise.withResolvers<void>()
   let ack: typeof ready | undefined
-  let started = false, stopping = false, cleared = false, exited = false
+  let started = false, stopping = false, exited = false
+  let remaining: string | undefined
   let failure: CameraError | undefined
   let timer: NodeJS.Timeout
   function deadline(timeout: number) {
@@ -50,7 +51,10 @@ export async function connectCamera(child: ChildProcessWithoutNullStreams, signa
   function end() {
     if (stopping) return
     stopping = true
-    ready.reject(Error('cancelled'))
+    // EOF can race with the native startup or a pending write. Only accept
+    // the outstanding reply (if any) followed by one final clear.
+    remaining = !started ? 'RC' : ack ? 'AC' : 'C'
+    ready.reject(signal.reason)
     ack?.reject(Error('cancelled'))
     child.stdin.end()
     deadline(2000)
@@ -71,7 +75,7 @@ export async function connectCamera(child: ChildProcessWithoutNullStreams, signa
     for (const byte of data) {
       const code = String.fromCharCode(byte)
       if (stopping) {
-        if (code === 'C') cleared = true
+        remaining = remaining?.startsWith(code) ? remaining.slice(1) : undefined
       } else if (code === 'R' && !started) {
         clearTimeout(timer)
         started = true
@@ -88,13 +92,16 @@ export async function connectCamera(child: ChildProcessWithoutNullStreams, signa
     fail('failed')
     signal.removeEventListener('abort', end)
     clearTimeout(timer)
-    closed.resolve(code === 0 && cleared)
+    closed.resolve(code === 0 && remaining === '')
   })
   deadline(15000)
   signal.addEventListener('abort', end, { once: true })
   if (signal.aborted) end()
+  async function confirmClose() {
+    if (!await closed.promise && !failure) throw Error('Camera cleanup unconfirmed')
+  }
   try { await ready.promise }
-  catch (error) { await closed.promise; throw error }
+  catch (error) { await confirmClose(); throw error }
   return {
     async write(rgba) {
       if (stopping || ack || rgba.byteLength !== cameraBytes) throw Error('failed')
@@ -105,7 +112,7 @@ export async function connectCamera(child: ChildProcessWithoutNullStreams, signa
     },
     async close() {
       end()
-      if (!await closed.promise && !failure) throw Error('Camera cleanup unconfirmed')
+      await confirmClose()
     },
   }
 }

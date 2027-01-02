@@ -114,7 +114,10 @@ export class VirtualCamera {
     if (!job) return
     if (job.closing) return job.closing
     job.closing = Promise.resolve().then(async () => {
-      const output = await job.opening.catch(() => undefined)
+      const output = await job.opening.catch(error => {
+        // The helper may already have opened a stream before signalling readiness.
+        if (error !== job.controller.signal.reason) reason = failure(error)
+      })
       try { await output?.close() }
       catch { reason = 'failed' }
       try { job.source.indicate(false) } catch { /* document closed */ }

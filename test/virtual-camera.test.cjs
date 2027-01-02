@@ -2,6 +2,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { spawn } = require('node:child_process')
+const { once } = require('node:events')
 const { setTimeout: delay } = require('node:timers/promises')
 const load = require('./helpers/load-automation.cjs')
 const { VirtualCamera } = load('src/main/automation/virtualCamera.ts')
@@ -61,6 +62,42 @@ test('stop during startup closes even a late helper once without sharing or repl
   gate.resolve(output)
   await Promise.all([first, second, pending])
   assert.deepEqual(log, ['starting', 'stopping', 'closed', false, 'idle'])
+})
+
+test('cancelling before the helper is spawned does not report a cleanup error', async t => {
+  const { options, camera, log } = fixture(t)
+  options.open = async signal => { signal.throwIfAborted(); assert.fail('unexpected open') }
+  const pending = camera.handle(start)
+  await camera.stop()
+  await pending
+  assert.deepEqual(log, ['starting', 'stopping', false, 'idle'])
+})
+
+for (const [reply, code, state] of [
+  ['RC', 0, 'idle'], ['RE', 1, 'failed'], ['', 0, 'failed'], ['RC', 1, 'failed'],
+  ['C', 0, 'failed'], ['REC', 0, 'failed'], ['RCE', 0, 'failed'],
+]) test(`stop before readiness waits for clean shutdown (reply ${reply || 'none'}, exit ${code})`, async t => {
+  const { options, camera, log } = fixture(t)
+  // Both native helpers can have started a stream before writing R. Hold
+  // that reply until the controller has closed stdin, without sending pixels.
+  const opened = Promise.withResolvers()
+  let child
+  options.open = (signal, onError) => {
+    child = spawn(process.execPath, ['-e', `
+      process.stdin.on('data', () => process.exit(2))
+      process.stdin.on('end', () => { process.exitCode = ${code}; process.stdout.write('${reply}') })
+      process.stderr.write('opened')
+    `], { windowsHide: true })
+    opened.resolve(once(child.stderr, 'data'))
+    return connectCamera(child, signal, onError)
+  }
+  const pending = camera.handle(start)
+  await opened.promise
+  const stopped = await camera.handle({ command: 'stop' })
+  await pending
+  assert.equal(child.exitCode, code)
+  assert.equal(stopped.state, state)
+  assert.deepEqual(log, ['starting', 'stopping', false, state])
 })
 
 test('same IDs after a disconnect cannot revive an in-flight camera frame', async t => {
@@ -136,6 +173,23 @@ test('real child pipe checks frame length and byte fidelity, accepts only an ack
   await out.close()
   assert.equal(child.exitCode, 0)
   assert.deepEqual(failures, [])
+})
+
+test('stop during a pending write must receive the frame acknowledgement before clear', async t => {
+  for (const reply of ['AC', 'C', 'CA', 'ACC']) {
+    const { connected, child } = helper(t, `
+      let bytes = 0
+      process.stdin.on('data', data => { bytes += data.length })
+      process.stdin.on('end', () => process.stdout.write(bytes === 921600 ? '${reply}' : 'E'))
+      process.stdout.write('R')
+    `)
+    const out = await connected
+    const writing = assert.rejects(out.write(pixels), /cancelled/)
+    if (reply === 'AC') await out.close()
+    else await assert.rejects(out.close(), /unconfirmed/)
+    await writing
+    assert.equal(child.exitCode, 0)
+  }
 })
 
 test('real pipe reports rejection, revocation, protocol errors and missing clear', async t => {

@@ -2,8 +2,6 @@
 #include <windows.h>
 #include <iostream>
 #include <string>
-#include <fcntl.h>
-#include <io.h>
 #include <wrl/client.h>
 #include "host-session.h"
 
@@ -40,14 +38,13 @@ int run() {
         std::cout << failureCode(hr) << std::flush;
         return 1;
     }
-    return streamCamera(*camera.Get(), std::cin, std::cout);
+    return streamCamera(*camera.Get(), GetStdHandle(STD_INPUT_HANDLE), std::cout);
 }
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {
     if (argc != 2 || wcscmp(argv[1], L"--stream") ||
-        GetFileType(GetStdHandle(STD_INPUT_HANDLE)) != FILE_TYPE_PIPE ||
-        _setmode(_fileno(stdin), _O_BINARY) == -1) return 1;
+        GetFileType(GetStdHandle(STD_INPUT_HANDLE)) != FILE_TYPE_PIPE) return 1;
     // One publisher per desktop session. A second host must not reopen and
     // tear down the first caller's camera (MF keys cameras by parameters).
     HANDLE guard = CreateMutexW(nullptr, FALSE, L"Local\\ScrcpyPlusCamera.740928d2");
