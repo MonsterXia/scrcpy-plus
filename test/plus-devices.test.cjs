@@ -1491,15 +1491,16 @@ test('losing video recovers the panel before retry, and an unplugged controller 
   assert.deepEqual(writes, [['a', 0], ['a', 2], ['b', 0], ['b', 2]])
 })
 
+function retainedPowerHooks() {
+  let gui = new AbortController()
+  return { hasGui: () => !gui.signal.aborted, get guiSignal() { return gui.signal }, inUse: () => true,
+    guiOpened() { gui = new AbortController() },
+    closeRequested: () => { gui.abort(); return true }, input: (_, run) => run(() => {}),
+    state() {}, closed() {} }
+}
+
 test('automation retaining the mirror after GUI close still restores the phone display', async t => {
-  const { panes: [a], mirrors, writes } = await powerWindows(t, {
-    hooks: () => {
-      const gui = new AbortController()
-      return { hasGui: () => !gui.signal.aborted, guiSignal: gui.signal, inUse: () => true,
-        closeRequested: () => { gui.abort(); return true }, input: (_, run) => run(() => {}),
-        state() {}, closed() {} }
-    },
-  })
+  const { panes: [a], mirrors, writes } = await powerWindows(t, { hooks: retainedPowerHooks })
   assert.equal(await a.power('off'), true)
   await mirrors.stop(mirrors.list()[0].id, 'gui')
   assert.equal(a.client.closed, false)
@@ -1507,6 +1508,32 @@ test('automation retaining the mirror after GUI close still restores the phone d
   assert.equal(a.state(), 'on-accepted')
   await mirrors.dispose()
   assert.deepEqual(writes, [['a', 0], ['a', 2]])
+})
+
+test('a confirmed restore re-arms the recovery reminder on an automation-retained connection', async t => {
+  const { panes: [a], mirrors, notifications, discoverAndroid } = await powerWindows(t, {
+    hooks: retainedPowerHooks,
+  })
+  const id = mirrors.list()[0].id
+  const failedClose = async () => {
+    assert.equal(await a.power('off'), true)
+    a.client.cableLost = true
+    await mirrors.stop(id, 'gui')
+    assert.equal(a.client.closed, false)
+    assert.equal(a.state(), 'unconfirmed')
+  }
+  await failedClose()
+  assert.equal(notifications.length, 1)
+  assert.equal(notifications[0][1], 'androidDisplayRecovery')
+  const first = notifications.shift()
+  a.client.cableLost = false
+  await a.client.line.write('[server] INFO: Device display turned on')
+  await mirrors.start((await discoverAndroid())[0])
+  assert.equal(await a.power('on'), true)
+  assert.equal(a.state(), 'on-accepted')
+  await failedClose()
+  await mirrors.dispose()
+  assert.deepEqual(notifications, [first])
 })
 
 test('a disappearing main window cannot block USB display and transport cleanup', async t => {

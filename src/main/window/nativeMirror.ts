@@ -678,6 +678,9 @@ class NativeMirrors {
       backend = session.target.platform === 'android' ? new AndroidMirror(session.target, session.info.quality?.requested,
         (state, cleanup) => {
           if (session.backend !== backend) return
+          // Automation can keep the same control stream through several
+          // GUI visits. Suppress repeats only until this restore succeeds.
+          if (state === 'on-accepted') warned = false
           if (state === 'unconfirmed' && cleanup && !warned) {
             warned = true
             // Either document may already be closing. Delivery must never
