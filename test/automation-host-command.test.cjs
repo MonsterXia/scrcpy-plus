@@ -1,6 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path')
-const load=require('./helpers/load-automation.cjs'),{spawn}=require('node:child_process')
+const load=require('./helpers/load-automation.cjs'),{spawn, execFile}=require('node:child_process')
 const { EventEmitter, once } = require('node:events')
+const { renameSync } = require('node:fs')
 const { PassThrough } = require('node:stream')
 const { setTimeout: delay } = require('node:timers/promises')
 const host=()=>load('src/main/lib/hdc/hostCommand.ts',{'node:child_process':{spawn:(bin,args,options)=>spawn(process.execPath,[bin,...args],options)}})
@@ -27,6 +28,27 @@ test('Windows HDC .cmd wrapper receives the exact snapshot endpoint and argv', {
  assert.deepEqual(JSON.parse(result), ['-s', '127.0.0.1:18742', '-t', 'fixture target & (USB)', 'file', 'recv', remote, destination])
 })
 
+// taskkill puts the target and its parent on the same line. A parent PID in
+// another process's error is not a failure to terminate the parent itself.
+function onlyWrapperFailed({ stdout, stderr }, foreground, wrapper, caller) {
+ const rows = report => report.split(/\r?\n/).map(line => line.match(/\d+/g)?.map(Number)).filter(Boolean)
+ const stopped = rows(stdout)
+ const failed = rows(stderr)
+ return failed.length === 1 && failed[0].length === 2 && failed[0][0] === wrapper && failed[0][1] === caller &&
+  stopped.some(([pid, parent]) => pid === foreground && parent === wrapper) &&
+  !stopped.some(([pid]) => pid === wrapper)
+}
+
+test('a taskkill failure mentioning the wrapper only as a parent is not a wrapper failure', () => {
+ const child = 'PID 13 (parent PID 12)'
+ const root = 'PID 12 (parent PID 11)'
+ const other = 'PID 14 (parent PID 12)'
+ assert.equal(onlyWrapperFailed({ stdout: child + '\r\n' + other, stderr: root }, 13, 12, 11), true)
+ assert.equal(onlyWrapperFailed({ stdout: child + '\r\n' + root, stderr: other }, 13, 12, 11), false)
+ assert.equal(onlyWrapperFailed({ stdout: child, stderr: other }, 13, 12, 11), false)
+ assert.equal(onlyWrapperFailed({ stdout: child, stderr: root + '\r\n' + other }, 13, 12, 11), false)
+})
+
 test('abort terminates the foreground child of a Windows HDC .cmd wrapper before returning', {
  skip: process.platform !== 'win32', timeout: 20_000,
 }, async t => {
@@ -36,12 +58,24 @@ test('abort terminates the foreground child of a Windows HDC .cmd wrapper before
  const started = path.join(dir, 'started.pid')
  const release = path.join(dir, 'allow-write')
  const output = path.join(dir, 'capture.jpeg')
+ const workerDir = path.join(dir, 'worker')
+ await fs.mkdir(workerDir)
+ // Only this child holds the directory as its Windows working directory.
+ // A process that later receives its PID cannot keep the directory busy.
+ function workerActive() {
+  try { renameSync(workerDir, path.join(dir, 'released')); return false }
+  catch (error) {
+   if (error.code !== 'EBUSY') throw error
+   return true
+  }
+ }
  await fs.writeFile(wrapper, `@echo off\r\n@"${process.execPath}" "%~dp0foreground child.cjs" %*\r\n`)
  await fs.writeFile(path.join(dir, 'foreground child.cjs'), `
 const fs = require('node:fs')
 const path = require('node:path')
 const output = process.argv.at(-1)
 const release = path.join(__dirname, 'allow-write')
+process.chdir(path.join(__dirname, 'worker'))
 fs.writeFileSync(path.join(__dirname, 'pid.tmp'), String(process.pid))
 fs.renameSync(path.join(__dirname, 'pid.tmp'), path.join(__dirname, 'started.pid'))
 const deadline = setTimeout(() => process.exit(2), 15_000)
@@ -67,36 +101,72 @@ const waiting = setInterval(() => {
  }
  const controller = new AbortController()
  const transferStates = []
- const { runHostCommand } = load('src/main/lib/hdc/hostCommand.ts')
+ // Observe the real OS result independently of the error returned by the HDC client.
+ let wrapperProcess, tree
+ const { runHostCommand } = load('src/main/lib/hdc/hostCommand.ts', {
+  'cross-spawn': (...args) => (wrapperProcess = require('cross-spawn')(...args)),
+  'node:child_process': {
+   spawn,
+   execFile(file, args, options, complete) {
+    return execFile(file, args, options, (failure, stdout, stderr) => {
+     tree = { file, args, failure, stdout, stderr }
+     complete(failure, stdout, stderr)
+    })
+   },
+  },
+ })
  const pending = runHostCommand({ bin: wrapper, host: '127.0.0.1', port: 18742 }, 'fixture',
   ['file', 'recv', '/data/local/tmp/fixture.jpeg', output], {
    ...context(), deadline: Date.now() + 15_000, signal: controller.signal,
    reportSnapshotTransfer: active => transferStates.push(active),
   })
  const stopped = pending.then(() => null, error => error)
- const pid = Number(await waitForFile(started))
- assert.ok(Number.isSafeInteger(pid) && pid > 0)
- assert.deepEqual(transferStates, [true])
- controller.abort()
- const error = await stopped
+ let pid, error
+ try {
+  pid = Number(await waitForFile(started))
+  assert.ok(Number.isSafeInteger(pid) && pid > 0)
+  assert.deepEqual(transferStates, [true])
+  assert.equal(workerActive(), true)
+ } finally {
+  controller.abort()
+  error = await stopped
+ }
+ assert.ok(tree, 'must wait for the real tree termination result')
+ assert.equal(path.basename(tree.file), 'taskkill.exe')
+ assert.deepEqual(tree.args, ['/PID', String(wrapperProcess.pid), '/T', '/F'])
+ assert.notEqual(wrapperProcess.exitCode, null)
 
- // The worker can write only after the transfer has returned and this gate opens.
+ // Check liveness before yielding to the write that opens the late-write gate.
+ const survived = workerActive()
  await fs.writeFile(release, '')
- let survived = false
- try { survived = process.kill(pid, 0) }
- catch (error) { assert.equal(error.code, 'ESRCH') }
  if (survived) await waitForFile(output)
- assert.equal(error?.code, 'CANCELLED')
+ if (tree.failure) {
+  // cmd can exit with its foreground child before taskkill reaches the root.
+  // Require that specific race, without depending on the language of Windows.
+  assert.equal(tree.failure.code, 255)
+  assert.equal(wrapperProcess.exitCode, 1)
+  assert.ok(onlyWrapperFailed(tree, pid, wrapperProcess.pid, process.pid))
+  assert.equal(error?.code, 'OUTCOME_UNKNOWN')
+  assert.deepEqual(transferStates, [true])
+ } else {
+  assert.equal(error?.code, 'CANCELLED')
+  assert.deepEqual(transferStates, [true, false])
+ }
  assert.equal(error.outcome, 'unknown')
- assert.deepEqual(transferStates, [true, false])
+ assert.equal(error.retryable, false)
  await assert.rejects(fs.access(output), { code: 'ENOENT' })
  assert.equal(survived, false)
  assert.equal(sibling.exitCode, null)
  assert.equal(sibling.signalCode, null)
 })
 
-for (const confirmed of [true, false]) {
- test(`Windows wrapper tree stop waits for confirmation and reports ${confirmed ? 'TIMEOUT' : 'OUTCOME_UNKNOWN'}`, {
+for (const [expected, failure] of [
+ ['TIMEOUT', null],
+ ['CANCELLED', null],
+ ['OUTCOME_UNKNOWN', new Error('taskkill failed')],
+ ['OUTCOME_UNKNOWN', Object.assign(new Error('taskkill failed'), { code: 255 })],
+]) {
+ test(`Windows wrapper tree stop waits for confirmation and reports ${expected}${failure?.code ? ' after exit 255' : ''}`, {
   skip: process.platform !== 'win32', timeout: 5000,
  }, async () => {
   const child = Object.assign(new EventEmitter(), {
@@ -117,24 +187,27 @@ for (const confirmed of [true, false]) {
   let settled = false
   const pending = runHostCommand({ bin: 'fixture.cmd', host: '127.0.0.1', port: 18742 }, 'fixture', ['file', 'recv'],
    {
-    ...context(), deadline: Date.now() + (confirmed ? 30 : 3000), signal: controller.signal,
+    ...context(), deadline: Date.now() + (expected === 'TIMEOUT' ? 30 : 3000), signal: controller.signal,
     reportSnapshotTransfer: active => transferStates.push(active),
    })
   void pending.then(() => { settled = true }, () => { settled = true })
-  if (!confirmed) controller.abort()
+  if (expected !== 'TIMEOUT') controller.abort()
   const { file, args, options, complete } = await taskkill.promise
   assert.equal(path.basename(file), 'taskkill.exe')
   assert.deepEqual(args, ['/PID', String(child.pid), '/T', '/F'])
   assert.equal(options.shell, false)
   assert.equal(options.timeout, 5000)
-  // Closure of the wrapper is insufficient while the tree result is pending.
-  child.emit('close', 1)
+  // A confirmed stop needs both signals, in either order.
+  const treeFirst = expected === 'CANCELLED'
+  if (treeFirst) complete(null)
+  else child.emit('close', 1)
   await delay(0)
   assert.equal(settled, false)
   assert.deepEqual(transferStates, [true])
-  complete(confirmed ? null : new Error('taskkill failed'))
-  await assert.rejects(pending, { code: confirmed ? 'TIMEOUT' : 'OUTCOME_UNKNOWN', outcome: 'unknown', retryable: false })
-  assert.deepEqual(transferStates, confirmed ? [true, false] : [true])
+  if (treeFirst) child.emit('close', 1)
+  else complete(failure)
+  await assert.rejects(pending, { code: expected, outcome: 'unknown', retryable: false })
+  assert.deepEqual(transferStates, failure ? [true] : [true, false])
  })
 }
 
