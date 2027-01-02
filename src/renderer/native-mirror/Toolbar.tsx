@@ -3,11 +3,12 @@ import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import ToolbarIcon from 'share/renderer/components/ToolbarIcon'
 import { t } from 'common/util'
-import type { MirrorDisplay, MirrorSession } from 'common/types'
+import type { AndroidDisplayPowerState, MirrorDisplay, MirrorSession } from 'common/types'
 import MappedKeys from '../screencast/components/MappedKeys'
 import FloatingStyle from '../screencast/components/Toolbar.module.scss'
 import MirrorToolsPanel, { MirrorToolsSelect } from '../screencast/components/MirrorToolsPanel'
 import AndroidAudio from './AndroidAudio'
+import DisplayPower from './DisplayPower'
 import CopySelection from './CopySelection'
 import Quality, { type PaintCounter } from './AndroidQuality'
 import type { AndroidQuality } from 'common/androidQuality'
@@ -26,6 +27,8 @@ interface IosTools {
 
 interface AndroidTools {
   temporaryAndroid?: boolean
+  displayPower?: AndroidDisplayPowerState
+  usbDisplay: boolean
   quality: AndroidQuality
   qualityReset: number
   paints: RefObject<PaintCounter>
@@ -46,7 +49,8 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
   const temporaryAndroid = 'temporaryAndroid' in props && props.temporaryAndroid
   const { connected, toggle } = props
   const [copying, setCopying] = useState(false)
-  const busy = copying || !!ios?.busy
+  const [switching, setSwitching] = useState(false)
+  const busy = copying || switching || !!ios?.busy
   const mode = ios?.mode
   const panelId = ios ? 'ios-mirror-tools' : 'android-mirror-tools'
   const transitioning = busy || mode === 'video-starting'
@@ -82,7 +86,9 @@ export default observer(function Toolbar(props: (IosTools | AndroidTools) & {
         pointing={props.pointing} request={main.nativeMirrorMappedKeys} collapse={() => setExpanded(false)} />
       {temporaryAndroid ?
         <span className={FloatingStyle.modeHint}>{t('mirrorSelectionUnsupported')}</span> : <>{'onKey' in props ?
-      <><CopySelection active={expanded && connected} busy={copying} setBusy={setCopying} />
+      <>{props.usbDisplay && <DisplayPower active={expanded && connected} display={props.mappingDisplay}
+          state={props.displayPower} busy={switching} setBusy={setSwitching} />}
+        <CopySelection active={expanded && connected} busy={copying} setBusy={setCopying} />
         <AndroidAudio connected={connected} />
         <Quality key={props.qualityReset} quality={props.quality} paints={props.paints} connected={connected} expanded={expanded} /></> : ios && <>
       <span className={FloatingStyle.status} role="status"

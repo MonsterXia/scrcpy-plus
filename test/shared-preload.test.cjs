@@ -70,7 +70,7 @@ test('desktop methods keep their IPC channels and Android tool routing', async (
     cleanBundleData cleanBundleCache uninstallBundle getProcesses createShell activateShell writeShell
     killShell dumpLayout getTopBundle getWebviews openDeviceLogs closeDeviceLogs pauseDeviceLogs resumeDeviceLogs`.split(/\s+/)
   assert.deepEqual(Object.keys(bridge).sort(), [...fixedRequests.map(request => request.name), ...tools,
-    'analyzePackage', 'nativeMirrorSelection', 'runMirrorMedia', 'confirmMirrorMedia'].sort())
+    'analyzePackage', 'nativeMirrorSelection', 'androidDisplayPower', 'runMirrorMedia', 'confirmMirrorMedia'].sort())
   for (const { name, channel, args } of fixedRequests) {
     await checkInvoke(invoke, bridge[name], channel, args)
     await checkInvoke(invoke, bridge[name], channel, ['example', 23, { test: true }])
@@ -110,6 +110,48 @@ test('file drops resolve native File objects in preload and never trust a render
   assert.deepEqual(await bridge.analyzePackage('id', native), ['analyzePackage', 'id', '/picked/test.apk'])
   assert.equal((await bridge.analyzePackage('id', '/private/path.apk')).error, 'invalid')
   assert.equal((await bridge.analyzePackage('id', { path: '/private/path.apk' })).error, 'invalid')
+})
+
+test('display power consumes only a live, trusted click for that direction', async () => {
+  setup()
+  const invoke = mock.fn(async (...args) => args)
+  const electron = { ipcRenderer: { invoke } }
+  const capture = []
+  const bridge = load('src/preload/main.ts', {
+    electron, 'share/preload/main': { default: {}, __esModule: true },
+    'share/preload/util': load('src/share/preload/util.ts', { electron }),
+  }, { window: {
+    HTMLButtonElement: window.HTMLButtonElement,
+    addEventListener(name, listener, first) { if (name === 'click' && first) capture.push(listener) },
+  } }).default
+  const button = document.createElement('button')
+  const click = (options = {}) => capture.forEach(listener => listener({ target: button, isTrusted: true, eventPhase: 2, ...options }))
+  const off = () => bridge.androidDisplayPower('off', 7)
+  click()
+  assert.equal(await off(), false)
+  button.dataset.displayPower = 'on'
+  click()
+  button.dataset.displayPower = 'off'
+  assert.equal(await off(), false)
+  click({ eventPhase: 0 })
+  assert.equal(await off(), false)
+  click({ isTrusted: false })
+  assert.equal(await off(), false)
+  button.disabled = true
+  click()
+  assert.equal(await off(), false)
+  button.disabled = false
+  button.setAttribute('aria-disabled', 'true')
+  click()
+  assert.equal(await off(), false)
+  assert.equal(invoke.mock.callCount(), 0)
+  button.removeAttribute('aria-disabled')
+  click()
+  assert.deepEqual(await off(), ['androidDisplayPower', 'off', 7])
+  assert.equal(await off(), false)
+  button.dataset.displayPower = 'on'
+  click()
+  assert.deepEqual(await bridge.androidDisplayPower('on', 7), ['androidDisplayPower', 'on', 7])
 })
 
 test('reverse copy consumes one trusted click during dispatch and permits cancellation without a click', async () => {

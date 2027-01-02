@@ -24,7 +24,7 @@ import IosWebTools from './components/ios/IosWebTools'
 import Panel from './components/workspace/Panel'
 import DeviceSwitcher from './components/workspace/DeviceSwitcher'
 import { PanelLoading } from './components/common/loading'
-import { ClosedRecordingResults } from '../components/RecordingResult'
+import { ClosedMirrorNotices } from '../components/RecordingResult'
 import usePackageDrop from '../lib/usePackageDrop'
 
 const desktopTools: Record<ToolPage, ComponentType> = {
@@ -137,7 +137,7 @@ export default observer(function App() {
 
   return (
     <Workspace onOpenSettings={openSettings} onProject={setProjectJump} onShortcut={setShortcut}
-      feedback={<><DeviceFileRecoveryNotices /><ClosedRecordingResults /><CompatibilityHelp /></>}>
+      feedback={<><DeviceFileRecoveryNotices /><ClosedMirrorNotices /><CompatibilityHelp /></>}>
       {/* Keep one MCP card, refresh timer and pending connection test across both routes. */}
       <Panel id={panel === 'assistant' ? 'assistant' : 'settings'} active={panel === 'settings' || panel === 'assistant'}>
         <SettingsContent />

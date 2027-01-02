@@ -674,7 +674,22 @@ class NativeMirrors {
         if (!canRememberMirrorPreference(session.target)) session.info.preferenceStatus = 'temporary'
       }
       const proposed = session.pendingQuality
-      backend = session.target.platform === 'android' ? new AndroidMirror(session.target, session.info.quality?.requested)
+      let warned = false
+      backend = session.target.platform === 'android' ? new AndroidMirror(session.target, session.info.quality?.requested,
+        (state, cleanup) => {
+          if (session.backend !== backend) return
+          if (state === 'unconfirmed' && cleanup && !warned) {
+            warned = true
+            // Either document may already be closing. Delivery must never
+            // prevent the other notice or strand the original USB lease.
+            try { windows.sendTo('main', 'androidDisplayRecovery', session.target.mirrorTitle) }
+            catch { console.warn('Android display recovery notice unavailable') }
+          }
+          if (session.ready && !session.contents.isDestroyed()) {
+            try { session.contents.send('androidDisplayPowerState', state) }
+            catch { console.warn('Android display status unavailable') }
+          }
+        })
         : new IosMirror(session.target, session.existingWdaOnly)
       session.videoRetriesLeft = session.hasConnected || session.lastRunnerRecovery ? 3 : undefined
       session.backend = backend
@@ -786,7 +801,9 @@ class NativeMirrors {
       const display = session.androidDisplay ?? session.iosDisplay
       if (display) display.firstMirror = undefined
       if (session.info.cleanupOnly || !session.automation.closeRequested()) return session.automation.closeBackend()
-      return Promise.all([released, session.audio?.stop(), session.recording?.stop('closed')]).then(() => {})
+      // Automation may retain this backend after the last visible GUI closes.
+      const restore = session.backend instanceof AndroidMirror ? session.backend.restoreDisplayPower() : undefined
+      return Promise.all([released, restore, session.audio?.stop(), session.recording?.stop('closed')]).then(() => {})
     }
     const saved = session.recording?.stop('closed')
     const audio = session.audio?.stop()
@@ -1167,28 +1184,67 @@ class NativeMirrors {
         }
       }
     })
+    const pinAndroidPane = (session: Session) => {
+      const { backend, contents, window, target } = session
+      const frame = contents.mainFrame
+      const lifetime = session.automation?.guiSignal
+      const host = window.mirrorHost ?? window
+      // A single borderless mirror also has a focusMirrorTile callback. Its
+      // host belongs to the original window, not a shared arrangement.
+      const merged = window.mirrorHost !== window.presentation
+      const tile = merged ? pinMergedTile(session.info.deviceKey, 'selection') : undefined
+      if (merged && !tile) return
+      const current = () => this.sessions.get(session.info.id) === session && session.ready && inUse(session) &&
+        (session.automation?.hasGui() ?? session.gui) && session.info.state === 'running' && !session.androidWait &&
+        !lifetime?.aborted && session.backend === backend && session.target === target &&
+        !contents.isDestroyed() && contents.mainFrame === frame && contents.isFocused() &&
+        (window.mirrorHost ?? window) === host && (tile ? tile() : window.mirrorHost === window.presentation)
+      return { host, current }
+    }
     ipcMain.handle('nativeMirrorSelection', async (event, action: unknown): Promise<MirrorSelectionStatus> => {
       const session = this.owner(event)
       if (action === 'cancel') {
         session.selection?.cancel()
         return 'cancelled'
       }
-      const { backend, contents, window, target } = session
+      const { backend, target } = session
       if (action !== 'copy' || target.platform !== 'android' || target.transport !== 'usb' ||
           session.info.temporaryAndroid || !(backend instanceof AndroidMirror)) return 'unsupported'
-      const frame = contents.mainFrame
-      const host = window.mirrorHost ?? window
-      // A single borderless mirror also has a focusMirrorTile callback. Its
-      // host belongs to the original window, not a shared arrangement.
-      const merged = window.mirrorHost !== window.presentation
-      const tile = merged ? pinMergedTile(session.info.deviceKey, 'selection') : undefined
-      if (merged && !tile) return 'unavailable'
-      const current = () => this.sessions.get(session.info.id) === session && session.ready && inUse(session) &&
-        (session.automation?.hasGui() ?? session.gui) && session.info.state === 'running' && !session.androidWait &&
-        session.backend === backend && backend.canReadSelection && session.target === target &&
-        !contents.isDestroyed() && contents.mainFrame === frame && contents.isFocused() &&
-        (window.mirrorHost ?? window) === host && (tile ? tile() : window.mirrorHost === window.presentation)
-      return (session.selection ??= new SelectionCopy()).copy(host, current, signal => backend.readSelection(signal), clipboard)
+      const pane = pinAndroidPane(session)
+      if (!pane) return 'unavailable'
+      return (session.selection ??= new SelectionCopy()).copy(pane.host, () => pane.current() && backend.canReadSelection,
+        signal => backend.readSelection(signal), clipboard)
+    })
+    ipcMain.handle('androidDisplayPower', async (event, action: unknown, epoch: number) => {
+      const session = this.owner(event)
+      const { backend, contents, target } = session
+      if ((action !== 'off' && action !== 'on') || !Number.isSafeInteger(epoch) || epoch <= 0 ||
+          target.platform !== 'android' || target.transport !== 'usb' || target.ambiguousIdentity || target.transientIdentity ||
+          session.info.temporaryAndroid || !(backend instanceof AndroidMirror)) return false
+      const pane = pinAndroidPane(session)
+      if (!pane) return false
+      const { host } = pane
+      const expires = performance.now() + 3000
+      let left = false
+      const cancel = () => { left = true }
+      const current = () => !left && performance.now() < expires && pane.current() && !session.usbMissing &&
+        !host.isDestroyed() && host.isVisible() && !host.isMinimized() && host.isFocused() &&
+        session.androidDisplay?.painted === true && session.androidDisplay.geometryEpoch === epoch
+      if (!current()) return false
+      contents.once('blur', cancel)
+      host.once('blur', cancel)
+      host.once('hide', cancel)
+      const run = async (checkPresentation?: () => void) => backend.setDisplayPower(action, epoch, () => {
+        if (!current()) return false
+        checkPresentation?.()
+        return true
+      })
+      try { return await (session.automation ? session.automation.input(undefined, run) : run()) }
+      finally {
+        contents.off('blur', cancel)
+        host.off('blur', cancel)
+        host.off('hide', cancel)
+      }
     })
     const mappedTarget = (event: Electron.IpcMainInvokeEvent, display: MirrorDisplay) => {
       const session = this.owner(event)

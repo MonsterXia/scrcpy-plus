@@ -35,11 +35,28 @@ export const RecordingResult = observer(function RecordingResult({ result, dismi
   </div>
 })
 
-export const ClosedRecordingResults = observer(function ClosedRecordingResults() {
-  const [results, setResults] = useState<Finished[]>([])
-  useEffect(() => main.on('androidRecordingFinished', (result: Finished) => {
-    setResults(items => [...items, result].slice(-16))
-  }), [])
-  if (!results.length) return null
-  return <RecordingResult result={results[0]} dismiss={() => setResults(items => items.slice(1))} />
+// Share a single notice position when a recording and phone display both
+// need attention after their original mirror has closed.
+export const ClosedMirrorNotices = observer(function ClosedMirrorNotices() {
+  const [results, setResults] = useState<(Finished | { display: string })[]>([])
+  useEffect(() => {
+    const recording = main.on('androidRecordingFinished', (result: Finished) => {
+      setResults(items => [...items, result].slice(-16))
+    })
+    const recovery = main.on('androidDisplayRecovery', (display: string) => {
+      setResults(items => [{ display }, ...items].slice(0, 16))
+    })
+    return () => { recording(); recovery() }
+  }, [])
+  const result = results[0]
+  if (!result) return null
+  const dismiss = () => setResults(items => items.slice(1))
+  if ('display' in result) return <div className={Style.notice} role="alert" data-display-recovery="">
+    <div>
+      <strong>{result.display}</strong>
+      <p>{t('androidDisplayUnconfirmed')} {t('androidDisplayRecovery')}</p>
+    </div>
+    <button type="button" onClick={dismiss}>{t('close')}</button>
+  </div>
+  return <RecordingResult result={result} dismiss={dismiss} />
 })

@@ -220,6 +220,23 @@ async function confirmMirrorMedia(id: string) {
   return startMedia(id)
 }
 
+// Bind one direction to one trusted click. A page cannot turn a Restore
+// gesture into an off request or retain it for a replacement attachment.
+let displayClick: { event: MouseEvent; action: string | undefined } | undefined
+window.addEventListener('click', event => {
+  displayClick = event.isTrusted && event.target instanceof window.HTMLButtonElement &&
+    event.target.matches('button[data-display-power]:enabled:not([aria-disabled="true"])')
+    ? { event, action: event.target.dataset.displayPower } : undefined
+}, true)
+window.addEventListener('click', () => { displayClick = undefined })
+const changeDisplay = invoke<Desktop.IpcAndroidDisplayPower>('androidDisplayPower')
+const androidDisplayPower: Desktop.IpcAndroidDisplayPower = async (action, epoch) => {
+  const click = displayClick
+  displayClick = undefined
+  if (!click?.event.eventPhase || click.action !== action || (action !== 'off' && action !== 'on')) return false
+  return changeDisplay(action, epoch)
+}
+
 // Only the trusted click currently being dispatched can start one read.
 // Never leave transient user activation available for a later page callback.
 let selectionClick: MouseEvent | undefined
@@ -242,6 +259,7 @@ export default {
   ...named,
   runMirrorMedia,
   confirmMirrorMedia,
+  androidDisplayPower,
   nativeMirrorSelection,
   // Earlier desktop probes called these HDC-only methods by their unqualified names.
   /** @deprecated Use getHarmonyTargets for HDC or getDevices for the combined list. */
