@@ -89,6 +89,7 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
   }))
   const clients = [], authentications = []
   const api = load('src/main/lib/devices/android.ts', {
+    './androidDisplayPower': load('src/main/lib/devices/androidDisplayPower.ts'),
     './androidSelection': {},
     './media': media,
     './androidTarget': load('src/main/lib/devices/androidTarget.ts'),
@@ -114,7 +115,7 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
           // Simulate a live wireless video channel separately from ADB and control.
           const videoEnd = adb.transport.wireless ? Promise.withResolvers() : undefined
           const client = { serial: adb.serial, options: options.value, calls: [], closed: false, videoEnd,
-            output: { pipeTo: async () => {} }, videoStream: Promise.resolve({ width: 1000, height: 2000,
+            output: { pipeTo: async stream => { client.line = stream.getWriter() } }, videoStream: Promise.resolve({ width: 1000, height: 2000,
               metadata: {}, stream: devices.find(device => device.serial === adb.serial)?.video ??
                 { async *[Symbol.asyncIterator]() {
                   yield { type: 'configuration', data: config }
@@ -123,7 +124,9 @@ function androidFixture(directory, filesystem = fs.promises, localAdb = async ()
                 } } }),
             controller: { injectTouch: async input => client.calls.push(input), injectKeyCode: async input => client.calls.push(input), setClipboard: async input => client.calls.push(input) },
             async close() { this.closed = true; videoEnd?.resolve() },
-          }; clients.push(client); return client
+          }
+          client.controller.setScreenPowerMode = mode => client.power(mode)
+          clients.push(client); return client
         },
       },
     },
@@ -1374,6 +1377,194 @@ async function startPainted(mirror, onState = () => {}) {
   mirror.framePainted(geometryEpoch)
   return { width, height, rotation: 0, geometryEpoch }
 }
+async function powerWindows(t, options = {}) {
+  const f = androidFixture(directory(t))
+  const { EventEmitter } = require('node:events')
+  const focus = { current: 'a', revision: 0 }
+  const desktop = require('./helpers/native-mirror-window.cjs')({
+    pinMergedTile: () => {
+      const revision = focus.revision
+      return () => revision === focus.revision
+    },
+  }, Date, undefined, f.android, media)
+  const { nativeMirrors: mirrors, windows, invoke } = desktop
+  const host = Object.assign(new EventEmitter(), {
+    isFocused: () => true, isDestroyed: () => false, isVisible: () => true, isMinimized: () => false,
+  })
+  if (options.hooks) mirrors.setAutomationHooks(options.hooks)
+  t.after(() => mirrors.dispose())
+  for (const device of f.devices) {
+    device.raw.serialNumber = device.serial
+    device.video = new ReadableStream({ start(stream) {
+      device.stream = stream
+      stream.enqueue({ type: 'configuration', data: config })
+      stream.enqueue({ type: 'data', data: key, keyframe: true, pts: 10n })
+    } })
+  }
+  const targets = await f.discoverAndroid()
+  const writes = [], panes = []
+  for (const target of targets) {
+    const serial = target.connectionId
+    await mirrors.start(target)
+    const win = windows.at(-1)
+    win.mirrorHost = host
+    const contents = win.mirrorView.webContents
+    contents.isFocused = () => focus.current === serial
+    await invoke('nativeMirrorOpen', win)
+    await new Promise(setImmediate)
+    const client = f.clients.at(-1)
+    const [, frame] = win.frames.find(([name]) => name === 'nativeMirrorFrame')
+    const power = (action, epoch = frame.geometryEpoch) => invoke('androidDisplayPower', win, action, epoch)
+    client.power = async mode => {
+      assert.equal(client.closed, false)
+      writes.push([serial, mode])
+      if (client.cableLost) throw Error('connection lost')
+      await client.line.write('[server] INFO: Device display turned ' + (mode === 0 ? 'off' : 'on'))
+    }
+    assert.equal(await power('off'), false)
+    await invoke('nativeMirrorAck', win, frame.sequence, true)
+    panes.push({ win, client, contents, frame, power, state: () => win.frames.filter(([name]) => name === 'androidDisplayPowerState').at(-1)?.[1] })
+  }
+  return { ...f, ...desktop, mirrors, focus, host, panes, writes }
+}
+
+test('display control belongs to a painted, focused USB pane and leaves video, touch and charging policy intact', async t => {
+  const { panes: [a, b], handlers, focus, invoke, devices, writes, mirrors, notifications } = await powerWindows(t)
+  assert.equal(await b.power('off'), false)
+  assert.equal(await a.power('off', b.frame.geometryEpoch), false)
+  assert.equal(await a.power({ action: 'off', key: 'android:b' }), false)
+  await assert.rejects(handlers.get('androidDisplayPower')({ sender: a.contents, senderFrame: {} }, 'off', a.frame.geometryEpoch), /unavailable/)
+  assert.equal(await a.power('off'), true)
+  assert.equal(a.state(), 'off-accepted')
+  assert.equal(b.state(), undefined)
+  assert.equal(a.client.options.stayAwake, true)
+  assert.equal(a.client.options.cleanup, true)
+  assert.equal(a.client.options.powerOffOnClose, undefined)
+  const display = { width: a.frame.width, height: a.frame.height, rotation: 0, geometryEpoch: a.frame.geometryEpoch }
+  for (const action of ['down', 'up'])
+    await invoke('nativeMirrorInput', a.win, { type: 'touch', action, x: .3, y: .5, display })
+  assert.deepEqual(a.client.calls.map(call => call.action), [0, 1])
+  devices[0].stream.enqueue({ type: 'data', data: delta, keyframe: false, pts: 20n })
+  await new Promise(setImmediate)
+  assert.equal(a.win.frames.filter(([name]) => name === 'nativeMirrorFrame').length, 2)
+  assert.equal(await a.power('on'), true)
+  assert.equal(a.state(), 'on-accepted')
+  focus.current = 'b'
+  assert.equal(await b.power('off'), true)
+  assert.deepEqual(writes, [['a', 0], ['a', 2], ['b', 0]])
+  await mirrors.dispose()
+  assert.deepEqual(writes, [['a', 0], ['a', 2], ['b', 0], ['b', 2]])
+  assert.ok(a.client.closed && b.client.closed)
+  assert.deepEqual(notifications, [])
+})
+
+test('display power rechecks the pane, focus and USB generation after asynchronous discovery', async t => {
+  const { panes: [a], focus, host, devices, writes } = await powerWindows(t)
+  const open = devices[0].raw
+  for (const change of [() => focus.revision++, () => host.emit('blur'), () => a.contents.emit('blur'),
+    () => devices[0].raw = { ...open }]) {
+    const request = a.power('off')
+    // The IPC handler has entered asynchronous USB verification.
+    await Promise.resolve()
+    change()
+    assert.equal(await request, false)
+  }
+  assert.deepEqual(writes, [])
+})
+
+test('losing video recovers the panel before retry, and an unplugged controller sends a named warning', async t => {
+  const { panes: [a, b], focus, devices, mirrors, writes, notifications } = await powerWindows(t)
+  assert.equal(await a.power('off'), true)
+  devices[0].stream.close()
+  await new Promise(setImmediate)
+  assert.equal(a.state(), 'on-accepted')
+  focus.current = 'b'
+  assert.equal(await b.power('off'), true)
+  b.client.cableLost = true
+  const [, second] = mirrors.list()
+  await mirrors.reconcileAndroid(second.id, { complete: true, confirmed: true })
+  assert.equal(mirrors.list()[1].state, 'waiting')
+  assert.equal(b.state(), 'unconfirmed')
+  assert.equal(b.client.closed, true)
+  assert.deepEqual(notifications, [['main', 'androidDisplayRecovery', '#2 · Same model · Android']])
+  await mirrors.dispose()
+  assert.deepEqual(writes, [['a', 0], ['a', 2], ['b', 0], ['b', 2]])
+})
+
+function retainedPowerHooks() {
+  let gui = new AbortController()
+  return { hasGui: () => !gui.signal.aborted, get guiSignal() { return gui.signal }, inUse: () => true,
+    guiOpened() { gui = new AbortController() },
+    closeRequested: () => { gui.abort(); return true }, input: (_, run) => run(() => {}),
+    state() {}, closed() {} }
+}
+
+test('automation retaining the mirror after GUI close still restores the phone display', async t => {
+  const { panes: [a], mirrors, writes } = await powerWindows(t, { hooks: retainedPowerHooks })
+  assert.equal(await a.power('off'), true)
+  await mirrors.stop(mirrors.list()[0].id, 'gui')
+  assert.equal(a.client.closed, false)
+  assert.equal(await a.power('off'), false)
+  assert.equal(a.state(), 'on-accepted')
+  await mirrors.dispose()
+  assert.deepEqual(writes, [['a', 0], ['a', 2]])
+})
+
+test('a confirmed restore re-arms the recovery reminder on an automation-retained connection', async t => {
+  const { panes: [a], mirrors, notifications, discoverAndroid } = await powerWindows(t, {
+    hooks: retainedPowerHooks,
+  })
+  const id = mirrors.list()[0].id
+  const failedClose = async () => {
+    assert.equal(await a.power('off'), true)
+    a.client.cableLost = true
+    await mirrors.stop(id, 'gui')
+    assert.equal(a.client.closed, false)
+    assert.equal(a.state(), 'unconfirmed')
+  }
+  await failedClose()
+  assert.equal(notifications.length, 1)
+  assert.equal(notifications[0][1], 'androidDisplayRecovery')
+  const first = notifications.shift()
+  a.client.cableLost = false
+  await a.client.line.write('[server] INFO: Device display turned on')
+  await mirrors.start((await discoverAndroid())[0])
+  assert.equal(await a.power('on'), true)
+  assert.equal(a.state(), 'on-accepted')
+  await failedClose()
+  await mirrors.dispose()
+  assert.deepEqual(notifications, [first])
+})
+
+test('a disappearing main window cannot block USB display and transport cleanup', async t => {
+  const { panes: [a], mirrors, notifications, writes } = await powerWindows(t)
+  assert.equal(await a.power('off'), true)
+  a.client.cableLost = true
+  let notices = 0
+  notifications.push = () => { notices++; throw Error('main window closing') }
+  await mirrors.stop(mirrors.list()[0].id)
+  assert.equal(notices, 1)
+  assert.equal(a.client.closed, true)
+  assert.deepEqual(writes, [['a', 0], ['a', 2]])
+})
+
+test('a sender leaving during verification cannot switch off the display after its GUI is reclaimed', async t => {
+  let resume
+  const gui = new AbortController()
+  const { panes: [a], mirrors, writes } = await powerWindows(t, { hooks: () => ({
+    hasGui: () => true, guiSignal: gui.signal, inUse: () => true,
+    input: (_, run) => new Promise(resolve => { resume = () => resolve(run(() => {})) }),
+    state() {}, closed() {},
+  }) })
+  const queued = a.power('off')
+  await new Promise(setImmediate)
+  gui.abort()
+  resume()
+  assert.equal(await queued, false)
+  await mirrors.dispose()
+  assert.deepEqual(writes, [])
+})
+
 test('source Android sessions authenticate the selected serial, translate input and stop independently', async t => {
   const f = androidFixture(directory(t))
   const a = new f.AndroidMirror({ key: 'android:a', connectionId: 'a' })

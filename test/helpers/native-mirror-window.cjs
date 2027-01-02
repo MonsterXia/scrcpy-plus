@@ -14,6 +14,7 @@ module.exports = function fixture(provisioning = {}, clock = Date, loadPage = co
     async start(frame, state) { this.frame = frame; this.state = state; state('connected') }
     get canInstallApks() { return !this.closed }
     hasPaintedDisplay(display) { return display?.geometryEpoch === 1 }
+    restoreDisplayPower() {}
     closingSession() { return undefined }
     async close() { this.closed = true; this.finish?.() }
     async input(input, _display, _signal, onDispatch) { onDispatch?.(); this.inputs.push(input) }

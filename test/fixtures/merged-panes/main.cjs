@@ -97,6 +97,8 @@ async function exercise() {
   const { add, tiles, present } = require('./devices.cjs')(report)
   const a = add('android', 'Twins', [52, 143, 181])
   const b = add('android', 'Twins', [33, 146, 118])
+  Object.assign(a.target, { androidAttachment: 1, androidUsbSource: 'adb' })
+  Object.assign(b.target, { androidAttachment: 2, androidUsbSource: 'direct' })
   const h = add('harmony', 'Harmony', [193, 119, 42])
   const i = add('ios', 'iPhone', [137, 83, 164])
   const active = [...tiles]
@@ -177,6 +179,7 @@ async function exercise() {
 
   await check('initial', [a, b, h, i], undefined, true)
   await require('./selection.cjs')({ a, b, h, i, report, mouse, center, until, capturePane, labels })
+  await require('./power.cjs')({ a, b, h, i, report, mouse, center, until, capturePane, labels, tap })
   await require('./mapping.cjs')({ a, b, h, i, api, report, mouse, center, until, capturePane, labels })
   await drag(a, h)
   await check('drag-right', [b, h, a, i], a, true)

@@ -2,7 +2,7 @@ import { selectWorkflowEmulator } from '../../common/automation/workflowEmulator
 import { observer } from 'mobx-react-lite'
 import { AutomationFrameSource } from '../lib/AutomationFrameSource'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { MirrorSession, NativeMirrorFrame, NativeMirrorInfo, NativeMirrorInput } from 'common/types'
+import type { AndroidDisplayPowerState, MirrorSession, NativeMirrorFrame, NativeMirrorInfo, NativeMirrorInput } from 'common/types'
 import { t } from 'common/util'
 import H264Decoder from '../screencast/lib/H264Decoder'
 import MirrorCrop from '../screencast/components/MirrorCrop'
@@ -42,6 +42,8 @@ export default observer(function App() {
   const presented = useRef(false)
   const [info, setInfo] = useState<NativeMirrorInfo>()
   const [status, setStatus] = useState<MirrorSession['state']>('starting')
+  const [displayPower, setDisplayPower] = useState<AndroidDisplayPowerState>()
+  useEffect(() => main.on('androidDisplayPowerState', (state: AndroidDisplayPowerState) => setDisplayPower(state)), [])
   const [cleanupOnly, setCleanupOnly] = useState(false)
   const [error, setError] = useState('')
   const [connectionIssue, setConnectionIssue] = useState<MirrorSession['connectionIssue']>()
@@ -69,9 +71,10 @@ export default observer(function App() {
   const touchEpoch = useRef<number | undefined>(undefined)
   const touchCrop = useRef<string | undefined>(undefined)
   const lastPoint = useRef({ x: 0, y: 0 })
-  const android = info?.target.platform === 'android'
+  const target = info?.target
+  const android = target?.platform === 'android'
   const temporaryAndroid = !!info?.temporaryAndroid
-  const iosUsb = info?.target.platform === 'ios' && info.target.transport === 'usb'
+  const iosUsb = target?.platform === 'ios' && target.transport === 'usb'
   const interactive = android || iosUsb
   const canType = interactive && status === 'running' && !setupDialog && !cleanupOnly && error !== 'plusNativeDecodeError'
   useLayoutEffect(() => {
@@ -307,6 +310,7 @@ export default observer(function App() {
       if (active && session.id === id) {
         if (waitingForUsb.current && !session.cleanupOnly) return
         if (androidUsb && session.state === 'waiting' && !session.cleanupOnly) return waitForUsb()
+        if (androidUsb && session.state === 'starting') setDisplayPower(undefined)
         if (session.state !== 'running' || session.cleanupOnly) keyboard.current?.cancel()
         if (usbInput && (session.state === 'starting' || (session.state === 'running' && connectionState !== 'running'))) {
           touching.current = false; pointer.current = null
@@ -399,6 +403,7 @@ export default observer(function App() {
   }
   const mediaDrop = <MirrorMediaDrop platform={info?.target.platform} temporary={temporaryAndroid}
     connected={status === 'running' && !cleanupOnly} />
+  const recovery = displayPower === 'off-accepted' || displayPower === 'unconfirmed' ? ' ' + t('androidDisplayRecovery') : ''
   if (info && (cleanupOnly || (android && !temporaryAndroid && info.target.transport === 'usb' && status === 'waiting'))) {
     const stopping = status === 'stopping'
     const stop = () => {
@@ -411,8 +416,8 @@ export default observer(function App() {
       {mediaDrop}
       <div className={StatusStyle.statusOverlay}>
         {cleanupOnly ? <StatusCard title={t(stopping ? 'plusSessionStopping' : 'plusSessionStopFailed')}
-          description={stopping ? '' : t('plusStopFailed')} busy={stopping} setup={false} onRetry={stopping ? undefined : stop} /> :
-          <StatusCard title={t('plusAndroidUsbWaiting')} description={t('plusAndroidUsbWaitHint')} busy setup={false}
+          description={(stopping ? '' : t('plusStopFailed')) + recovery} busy={stopping} setup={false} onRetry={stopping ? undefined : stop} /> :
+          <StatusCard title={t('plusAndroidUsbWaiting')} description={t('plusAndroidUsbWaitHint') + recovery} busy setup={false}
             actions={<button className={StatusStyle.retryButton} type="button" data-action="cancel-usb-wait"
               onClick={stop}>{t('plusCancelWait')}</button>} />}
       </div>
@@ -454,7 +459,7 @@ export default observer(function App() {
       {interactive || status !== 'running' || decoding ? <StatusCard title={statusTitle}
         description={temporaryAndroid && failed ? t(info?.temporaryAndroid?.transport === 'emulator' ? 'plusEmulatorReselect' : 'plusWirelessReselect') : android && failed && quality.failure ?
           t(quality.failure === 'timeout' ? 'androidQualityTimeout' : 'androidQualityFailed', { name: presetLabel(quality.requested) }) :
-          decoding ? t('plusNativeDecodeError') : failed || status === 'authorizing' || status === 'waiting' ? statusLabel(status, connectionIssue, presented.current) : t('plusConnectionWaiting')}
+          decoding ? t('plusNativeDecodeError') + recovery : failed || status === 'authorizing' || status === 'waiting' ? statusLabel(status, connectionIssue, presented.current) + recovery : t('plusConnectionWaiting')}
         busy={!failed} setup={setup}
         recovery={<>
           {restore && restore !== 'default' && <button type="button" className={StatusStyle.retryButton} onClick={() => {
@@ -476,6 +481,9 @@ export default observer(function App() {
       {temporaryAndroid ? <span>{t(info?.temporaryAndroid?.transport === 'emulator' ? 'plusEmulatorReselect' : 'plusWirelessReselect')}</span> : <button className={StatusStyle.retryButton} type="button" onClick={() => void reconnect(true)}>{t('plusReconnectControl')}</button>}
     </div>}
     {android && <Toolbar temporaryAndroid={temporaryAndroid} capture={reportFrame} quality={quality} qualityReset={qualityReset} paints={paints} toggle={toolsToggle}
+      usbDisplay={target.transport === 'usb' && !!target.androidUsbSource && !!target.androidAttachment &&
+        !target.ambiguousIdentity && !target.transientIdentity}
+      displayPower={displayPower}
       mappingDisplay={mappingDisplay} pointing={pointing}
       preferenceStatus={preferenceStatus} resetting={resetting} resetPreference={resetPreference}
       connected={status === 'running'} onKey={keyCode => send({ type: 'key', keyCode })} />}

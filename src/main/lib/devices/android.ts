@@ -2,7 +2,7 @@ import { Adb, AdbDaemonTransport } from '@yume-chan/adb'
 import type { AdbCredentialStore, AdbPrivateKey, AdbSocket } from '@yume-chan/adb'
 import { AdbDaemonWebUsbDeviceManager } from '@yume-chan/adb-daemon-webusb'
 import type { AdbDaemonWebUsbDevice } from '@yume-chan/adb-daemon-webusb'
-import { h264ParseConfiguration, type AndroidKeyCode } from '@yume-chan/scrcpy'
+import { AndroidScreenPowerMode, h264ParseConfiguration, type AndroidKeyCode } from '@yume-chan/scrcpy'
 import { AdbScrcpyClient, AdbScrcpyOptions3_3_3 } from '@yume-chan/adb-scrcpy'
 import { ReadableStream, WritableStream } from '@yume-chan/stream-extra'
 import { createRequire } from 'node:module'
@@ -12,10 +12,11 @@ import type { FileHandle } from 'node:fs/promises'
 import { open, readFile, writeFile, mkdir, link, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { androidPresets, type AndroidPreset } from 'common/androidQuality'
-import type { DiagnosticStep, ITarget, MirrorDisplay, NativeMirrorInput } from 'common/types'
+import type { AndroidDisplayPowerState, DiagnosticStep, ITarget, MirrorDisplay, NativeMirrorInput } from 'common/types'
 import { getUserDataPath, resolveResources } from 'share/main/lib/util'
 import { DisplayChangedBeforeInput, H264Stream, type NativeFrame } from './media'
 import { readAndroidOverview } from './androidOverview'
+import { AndroidDisplayPower } from './androidDisplayPower'
 import { readAndroidSelection, type Selection } from './androidSelection'
 import { closeAndroidChannel, readAndroidShellOutput, waitForAndroidOperation } from './androidShell'
 import { connectLocalAdb, discoverLocalAdb, watchEmulator } from './androidServer'
@@ -899,8 +900,12 @@ export class AndroidMirror {
   private pendingInput = 0
   private touchGeneration = 0
   private releaseQueuedFor: number | undefined
+  private displayPower?: AndroidDisplayPower
+  private checkingPower?: AbortController
+  private restoringPower?: Promise<void>
   private readonly temporary: boolean
-  constructor(private target: ITarget, private preset: AndroidPreset = 'default') {
+  constructor(private target: ITarget, private preset: AndroidPreset = 'default',
+    private powerChanged?: (state: AndroidDisplayPowerState, cleanup: boolean) => void) {
     this.temporary = target.transport === 'network' || target.transport === 'emulator'
   }
   playbackAdb() {
@@ -908,9 +913,41 @@ export class AndroidMirror {
     if (this.temporary || !this.lease?.live()) throw Error('Android session unavailable')
     return this.lease.adb
   }
-  get busyForQuality() { return !!this.activeTouch || !!this.installs.size || !!this.pendingInput }
+  get busyForQuality() {
+    return !!this.activeTouch || !!this.installs.size || !!this.pendingInput ||
+      !!this.checkingPower || !!this.restoringPower || !!this.displayPower?.busy
+  }
+  async setDisplayPower(action: 'on' | 'off', epoch: number, current: () => boolean) {
+    const power = this.displayPower
+    const ready = () => !this.closed && !this.usbDisconnected && this.lease?.current() &&
+      this.matchesUsbIdentity(this.target) && epoch === this.lastPainted && epoch === this.geometryEpoch && current()
+    if (!power || this.checkingPower || this.restoringPower || power.busy || !ready()) return false
+    const checking = this.checkingPower = new AbortController()
+    try {
+      await this.verifiedAdb(AbortSignal.any([checking.signal, AbortSignal.timeout(2000)]))
+      if (checking.signal.aborted || !ready()) return false
+    } catch { return false }
+    finally { this.checkingPower = undefined }
+    const result = await power.request(action)
+    if (result === 'unavailable') return false
+    if (!this.closed && !this.restoringPower) this.powerChanged?.(result, false)
+    return true
+  }
+  restoreDisplayPower() {
+    this.checkingPower?.abort()
+    if (this.restoringPower) return this.restoringPower
+    // Never look up a replacement device to recover the old one. Even when
+    // discovery has failed we can still try the original control socket.
+    const restore = this.displayPower?.restore()
+    if (!restore) return
+    this.restoringPower = restore.then(result => {
+      if (result !== 'unavailable') this.powerChanged?.(result, true)
+    }).finally(() => { this.restoringPower = undefined })
+    return this.restoringPower
+  }
   get touching() { return !!this.activeTouch }
-  async mappedAdb(signal: AbortSignal) {
+  mappedAdb(signal: AbortSignal) { return this.verifiedAdb(signal) }
+  private async verifiedAdb(signal: AbortSignal) {
     const lease = this.lease
     if (!lease?.verifyAttachment || this.closed || this.usbDisconnected || this.target.ambiguousIdentity)
       throw new AndroidConnectionChanged()
@@ -979,7 +1016,12 @@ export class AndroidMirror {
       }))
       this.check()
       const client = this.client
-      void client.output.pipeTo(new WritableStream({ write() {} })).catch(() => {})
+      const controller = client.controller
+      if (this.usbIdentity && !this.temporary && controller?.setScreenPowerMode) {
+        this.displayPower = new AndroidDisplayPower(action =>
+          controller.setScreenPowerMode(action === 'off' ? AndroidScreenPowerMode.Off : AndroidScreenPowerMode.Normal))
+      }
+      void client.output.pipeTo(new WritableStream({ write: line => this.displayPower?.line(line) })).catch(() => {})
       const video = await this.startupStep(() => client.videoStream); this.check()
       this.pendingServerPath = undefined // The running scrcpy server unlinks its JAR.
       this.waitingForPaint = () => state('connected')
@@ -1015,7 +1057,10 @@ export class AndroidMirror {
         // still live. close() synchronously fences queued temporary input,
         // including touch releases, before publishing the terminal state.
         if (this.temporary) void this.close().catch(error => console.warn('Temporary video cleanup failed', error))
-        else this.clearPaintDeadline()
+        else {
+          this.clearPaintDeadline()
+          void this.restoreDisplayPower()
+        }
         state(terminal)
       })()
     } catch (error) { await this.close(); throw error }
@@ -1145,6 +1190,8 @@ export class AndroidMirror {
     this.clearPaintDeadline()
     this.closing = (async () => {
       this.lifetime.abort(new Error('Android session closed'))
+      const restore = this.restoreDisplayPower()
+      if (restore) await restore
       // Close partial startup sockets even before Tango returns a server client.
       let closeError: unknown
       try {

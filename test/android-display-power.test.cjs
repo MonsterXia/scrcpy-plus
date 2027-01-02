@@ -1,0 +1,173 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const load = require('./helpers/load-automation.cjs')
+const { AndroidDisplayPower } = load('src/main/lib/devices/androidDisplayPower.ts')
+const off = '[server] INFO: Device display turned off'
+const on = '[server] INFO: Device display turned on'
+
+function panel(write = async () => {}) {
+  const writes = []
+  const power = new AndroidDisplayPower(action => { writes.push(action); return write(action) })
+  return { power, writes }
+}
+
+test('scrcpy 3.3.3 writes display power, not a power key, and requires an exact reply on that client', async () => {
+  const { AndroidScreenPowerMode, ScrcpyControlMessageSerializer, ScrcpyOptions3_3_3 } = await import('@yume-chan/scrcpy')
+  const serializer = new ScrcpyControlMessageSerializer(new ScrcpyOptions3_3_3({}))
+  assert.deepEqual(Array.from(serializer.setDisplayPower(AndroidScreenPowerMode.Off)), [10, 0])
+  assert.deepEqual(Array.from(serializer.setDisplayPower(AndroidScreenPowerMode.Normal)), [10, 2])
+  const a = panel(), b = panel()
+  a.power.line(off)
+  const request = a.power.request('off')
+  assert.equal(await a.power.request('off'), 'unavailable')
+  assert.equal(await a.power.request('on'), 'unavailable')
+  for (const line of [on, 'noise ' + off, off + ' failed', 'Device display turned off']) a.power.line(line)
+  b.power.line(off)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(a.power.busy, true)
+  a.power.line(off + '\r')
+  assert.equal(await request, 'off-accepted')
+  assert.equal(await a.power.request('off'), 'unavailable')
+  const restore = a.power.request('on')
+  a.power.line(on)
+  assert.equal(await restore, 'on-accepted')
+  assert.equal(await a.power.restore(), undefined)
+  assert.equal(await b.power.restore(), undefined)
+  assert.deepEqual(a.writes, ['off', 'on'])
+  assert.deepEqual(b.writes, [])
+})
+
+test('a write error even after a receipt is uncertain and needs a restore', async () => {
+  const gate = Promise.withResolvers()
+  const { power, writes } = panel(() => writes.length === 1 ? gate.promise : Promise.resolve())
+  const request = power.request('off')
+  power.line(off)
+  gate.reject(Error('control closed'))
+  assert.equal(await request, 'unconfirmed')
+  const cleanup = power.restore()
+  power.line(on)
+  assert.equal(await cleanup, 'on-accepted')
+  const next = power.request('off')
+  power.line(off)
+  assert.equal(await next, 'off-accepted')
+  assert.deepEqual(writes, ['off', 'on', 'off'])
+})
+
+test('an ordered restore ends the old off attempt and permits a new one', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { power } = panel()
+  const first = power.request('off')
+  await Promise.resolve()
+  t.mock.timers.tick(1600)
+  assert.equal(await first, 'unconfirmed')
+  assert.equal(await power.request('off'), 'unavailable')
+  const recovery = power.request('on')
+  power.line(off)
+  power.line(on)
+  assert.equal(await recovery, 'on-accepted')
+  const next = power.request('off')
+  await Promise.resolve()
+  assert.equal(power.busy, true)
+  power.line(off)
+  assert.equal(await next, 'off-accepted')
+})
+
+test('late restore receipts are consumed once, before or during a retry', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const early of [false, true]) {
+    const { power } = panel()
+    const first = power.request('off')
+    power.line(off)
+    assert.equal(await first, 'off-accepted')
+    const missing = power.request('on')
+    await Promise.resolve()
+    t.mock.timers.tick(1600)
+    assert.equal(await missing, 'unconfirmed')
+    if (early) power.line(on)
+    const retry = power.request('on')
+    if (!early) power.line(on)
+    await Promise.resolve()
+    assert.equal(power.busy, true)
+    power.line(on)
+    t.mock.timers.tick(1600)
+    assert.equal(await retry, 'on-accepted')
+    assert.equal(power.restore(), undefined)
+  }
+})
+
+test('a missing reply cannot be reused by a later request and cleanup has a bounded wait', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { power, writes } = panel()
+  const request = power.request('off')
+  await Promise.resolve()
+  t.mock.timers.tick(2000)
+  assert.equal(await request, 'unconfirmed')
+  const restore = power.request('on')
+  power.line(off)
+  t.mock.timers.tick(2000)
+  assert.equal(await restore, 'unconfirmed')
+  const retry = power.restore()
+  power.line(on)
+  await Promise.resolve()
+  t.mock.timers.tick(1000)
+  assert.equal(await retry, 'unconfirmed')
+  assert.deepEqual(writes, ['off', 'on', 'on'])
+})
+
+test('stop queues a restore even behind a stalled off and concurrent cleanup shares it', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { power, writes } = panel(() => new Promise(() => {}))
+  const offPending = power.request('off')
+  const cleanup = power.restore()
+  const second = power.restore()
+  assert.deepEqual(writes, ['off', 'on'])
+  assert.equal(await offPending, 'unconfirmed')
+  power.line(off)
+  power.line(on)
+  t.mock.timers.tick(1000)
+  assert.equal(await cleanup, 'unconfirmed')
+  assert.equal(await second, 'unconfirmed')
+  assert.equal(power.busy, false)
+})
+
+test('close shares a user restore that is already on the wire', async () => {
+  const { power, writes } = panel()
+  const request = power.request('off')
+  power.line(off)
+  await request
+  const restore = power.request('on')
+  const closing = power.restore()
+  power.line(on)
+  assert.equal(await restore, 'on-accepted')
+  assert.equal(await closing, 'on-accepted')
+  assert.deepEqual(writes, ['off', 'on'])
+})
+
+test('new recording results never displace an undismissed display recovery notice', async t => {
+  const { setup, load } = require('./helpers/workspace-renderer.cjs')
+  const { act, createElement } = require('react')
+  const { EventEmitter } = require('node:events')
+  const events = new EventEmitter()
+  const root = setup()(document.body)
+  const { ClosedMirrorNotices } = load('src/renderer/components/RecordingResult.tsx', {
+    'common/util': { t: (key, value) => value?.path ?? key },
+  }, { main: { on(name, fn) { events.on(name, fn); return () => events.off(name, fn) } } })
+  t.after(async () => {
+    await act(() => root.unmount())
+    assert.deepEqual(events.eventNames(), [])
+  })
+  await act(() => root.render(createElement(ClosedMirrorNotices)))
+  await act(() => {
+    events.emit('androidDisplayRecovery', 'phone A')
+    events.emit('androidDisplayRecovery', 'phone B')
+    for (let i = 0; i < 20; i++)
+      events.emit('androidRecordingFinished', { phase: 'finished', file: 'video-' + i, duration: 1 })
+  })
+  const displays = []
+  for (let i = 0; i < 2; i++) {
+    displays.push(document.querySelector('[data-display-recovery] strong')?.textContent)
+    await act(() => document.querySelector('button').click())
+  }
+  assert.deepEqual(displays.sort(), ['phone A', 'phone B'])
+  assert.equal(document.querySelector('[data-recording] p').textContent, 'video-4')
+})
