@@ -16,7 +16,7 @@ const controls = { confirm: { android: { resourceId: 'org.demo:id/confirm' } } }
 const tree = Buffer.from('<hierarchy rotation="0"><node package="org.demo" resource-id="org.demo:id/confirm" ' +
   'class="android.widget.Button" enabled="true" clickable="true" bounds="[10,20][50,40]"/></hierarchy>')
 
-function setup(change = () => {}) {
+function setup(change = () => {}, createReader = visualCapture) {
   const calls = []
   const abort = new AbortController()
   const context = { clientId: 'workflow:private', deadline: Date.now() + 5000, signal: abort.signal }
@@ -58,10 +58,82 @@ function setup(change = () => {}) {
     change(op, n, result, abort)
     return result
   }
-  const read = visualCapture(call)
-  return { calls, context, fixed: () => read(session, context),
+  const read = createReader(call)
+  return { calls, context, cancel: () => abort.abort(), fixed: () => read(session, context),
     capture: (mappings, original = lease) => captureCheckpoint(call, original, context, read, mappings) }
 }
+
+function clocked(t, change, elapsed = ms => ms) {
+  const waits = []
+  const clock = { now: 10000 }
+  const reader = load('src/cli/visualCapture.ts', {
+    'node:timers/promises': {
+      async setTimeout(ms, _value, { signal }) {
+        assert.equal(signal, fixture.context.signal)
+        waits.push(ms)
+        clock.now += elapsed(ms)
+      },
+    },
+  })
+  t.mock.method(Date, 'now', () => clock.now)
+  const fixture = setup(change, reader.visualCapture)
+  return { ...fixture, clock, waits }
+}
+
+function aheadBy(ms) {
+  return (op, _n, result) => {
+    if (op === 'screen.capture') result.frame.capturedAt += ms
+  }
+}
+
+for (const lead of [1, 2]) {
+  test(`a ${lead} ms host clock lead waits locally and keeps the original frame time`, async t => {
+    const fixture = clocked(t, aheadBy(lead), ms => ms === lead ? ms + 1 : ms)
+    const { metadata, png } = await fixture.fixed()
+    assert.deepEqual(fixture.waits, [lead, 75, lead])
+    assert.deepEqual(fixture.calls, ['sessions.get', 'screen.capture', 'screen.capture', 'sessions.get'])
+    assert.equal(metadata.capturedAt, fixture.clock.now - 1)
+    assert.deepEqual([...png], [2])
+  })
+}
+
+for (const [lead, waits] of [[1, [1]], [2, [2]], [3, []]]) {
+  test(`a host frame still ${lead} ms in the future is unavailable without another request`, async t => {
+    const fixture = clocked(t, aheadBy(lead), () => 0)
+    await assert.rejects(fixture.fixed(), { code: 'UNAVAILABLE' })
+    assert.deepEqual(fixture.waits, waits)
+    assert.deepEqual(fixture.calls, ['sessions.get', 'screen.capture'])
+  })
+}
+
+test('no clock wait when the frame time would reach the deadline', async t => {
+  const fixture = clocked(t, aheadBy(2))
+  fixture.context.deadline = fixture.clock.now + 2
+  await assert.rejects(fixture.fixed(), { code: 'UNAVAILABLE' })
+  assert.deepEqual(fixture.waits, [])
+  assert.deepEqual(fixture.calls, ['sessions.get', 'screen.capture'])
+})
+
+for (const code of ['CANCELLED', 'TIMEOUT']) {
+  test(`clock recheck respects ${code} before requesting another frame`, async t => {
+    const fixture = clocked(t, aheadBy(1), () => {
+      if (code === 'TIMEOUT') return 5000
+      fixture.cancel()
+      throw new Error('timer aborted')
+    })
+    await assert.rejects(fixture.fixed(), { code })
+    assert.deepEqual(fixture.waits, [1])
+    assert.deepEqual(fixture.calls, ['sessions.get', 'screen.capture'])
+  })
+}
+
+test('a backwards clock adjustment during the final ownership check rejects a future frame', async t => {
+  const fixture = clocked(t, (op, n) => {
+    if (op === 'sessions.get' && n === 2) fixture.clock.now--
+  })
+  await assert.rejects(fixture.fixed(), { code: 'UNAVAILABLE' })
+  assert.deepEqual(fixture.waits, [75])
+})
 
 test('a new export is insufficient until sequence and host time advance past the checkpoint', async () => {
   const fixture = setup((op, n, result) => {

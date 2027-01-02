@@ -8,6 +8,7 @@ import {
 } from '../common/automation/protocol'
 
 const maxAgeMs = 2000
+const maxClockWaitMs = 2
 function positive(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 }
@@ -42,15 +43,23 @@ export function visualCapture(call: PhoneRequest): ReadCheckpoint {
         !result.bytes.byteLength || result.bytes.byteLength > MAX_IMAGE_BYTES) unavailable()
     const { sessionId, frameId, clock, mimeType, stale, sequence, capturedAt, generation, displayRevision,
       width, height, rotation, geometryEpoch } = result.frame
-    const now = Date.now()
     if (sessionId !== session || typeof frameId !== 'string' || !frameId.trim() ||
         clock !== 'host' || mimeType !== 'image/png' || stale !== false ||
         !positive(sequence) || !positive(generation) || !positive(displayRevision) ||
         !positive(width) || width > 16384 || !positive(height) || height > 16384 ||
         typeof rotation !== 'number' || ![0, 90, 180, 270].includes(rotation) ||
         (geometryEpoch !== undefined && !positive(geometryEpoch)) ||
-        typeof capturedAt !== 'number' || !Number.isFinite(capturedAt) ||
-        capturedAt > now || now - capturedAt > maxAgeMs) unavailable()
+        typeof capturedAt !== 'number' || !Number.isFinite(capturedAt)) unavailable()
+    // The desktop and CLI can read slightly different clocks on the same host.
+    // Wait once locally, without changing the timestamp or asking for a new frame.
+    let now = Date.now()
+    const waitMs = Math.ceil(capturedAt - now)
+    if (waitMs > 0 && waitMs <= maxClockWaitMs && now + waitMs < c.deadline) {
+      try { await delay(waitMs, undefined, { signal: c.signal }) }
+      finally { checkContext(c) }
+      now = Date.now()
+    }
+    if (capturedAt > now || now - capturedAt > maxAgeMs) unavailable()
     const metadata: FrameMetadata = {
       sequence, capturedAt, generation, width, height, rotation, ...(geometryEpoch !== undefined && { geometryEpoch }),
     }
@@ -75,7 +84,8 @@ export function visualCapture(call: PhoneRequest): ReadCheckpoint {
         const after = await owner(session, c)
         if (before.revision !== after.revision || before.device !== after.device || before.platform !== after.platform)
           throw new FrameGenerationChanged()
-        if (Date.now() - frame.capturedAt > maxAgeMs) unavailable()
+        const now = Date.now()
+        if (frame.capturedAt > now || now - frame.capturedAt > maxAgeMs) unavailable()
         return next
       }
       previous = frame
