@@ -93,7 +93,9 @@ export async function verifyMacReleaseFiles(file, version) {
 
 export async function verifyMacRelease(file, version, env) {
   const receipt = path.join(path.dirname(file), 'verification-mac-arm64.json')
-  const report = JSON.parse(await readFile(receipt, 'utf8'))
+  const bytes = await readFile(receipt)
+  assert.equal(sha256(bytes), env.MAC_INSTALL_RECEIPT_SHA256, 'macOS receipt SHA-256 mismatch or missing digest')
+  const report = JSON.parse(bytes.toString('utf8'))
   assert.equal(report.version, version)
   assert.equal(report.architecture, 'arm64')
   assert.equal(report.installer, path.basename(file))

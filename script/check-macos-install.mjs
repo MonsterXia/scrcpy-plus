@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { access, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { access, appendFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import path from 'node:path'
 import { validateIosProvisioning } from './ios-provisioning-resources.mjs'
+import { sha256 } from './lib/cli-archive.mjs'
 import { runSigningCommand, verifyTrustedMacArtifact, verifyMacReleaseFiles } from './lib/macos-release.mjs'
 
 assert.ok(
@@ -129,14 +130,18 @@ assert.equal(await realpath(root), root)
 await rm(root, { recursive: true, maxRetries: 5 })
 await assert.rejects(lstat(root), { code: 'ENOENT' })
 if (releaseMetadata) {
-  await writeFile(path.join(path.dirname(dmg), `verification-mac-${process.arch}.json`), JSON.stringify({
+  const receipt = JSON.stringify({
     sourceCommit: process.env.GITHUB_SHA,
     runUrl: `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
     installer: path.basename(dmg), version: pkg.version, architecture: process.arch,
     teamId: process.env.APPLE_TEAM_ID, ...releaseMetadata,
     developerIdSignature: 'passed', appNotarization: 'passed', dmgNotarization: 'passed',
     gatekeeper: 'passed', installationAndStartup: 'passed', cleanup: 'passed',
-  }, null, 2) + '\n')
+  }, null, 2) + '\n'
+  await writeFile(path.join(path.dirname(dmg), `verification-mac-${process.arch}.json`), receipt)
+  // Bind all fields, including the verified team, without passing signing
+  // credentials to the attachment step.
+  await appendFile(process.env.GITHUB_ENV, 'MAC_INSTALL_RECEIPT_SHA256=' + sha256(receipt) + '\n')
 }
 console.log('macOS install verified:', JSON.stringify({
   sourceCommit: process.env.GITHUB_SHA, version: pkg.version,
