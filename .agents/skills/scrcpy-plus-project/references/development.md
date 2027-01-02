@@ -259,7 +259,7 @@ Release Build 中 Windows 签名作业仅在封装步骤使用 `windows-release`
 
 ## 桌面异常退出后的投屏恢复
 
-`native-video-ownership.test.cjs` 覆盖持久记录、真实双进程争抢与认领者退出，`native-video-deployment.test.cjs` 覆盖恢复时设备 PID/starttime、转发归属和不完整 socket 清单；这些均不是设备验收。
+`node --test test/native-video-ownership.test.cjs` 覆盖持久记录、真实双进程争抢、进程编号复用和认领者退出。Windows 还会在改名前暂停第一个进程，核对另一个进程只能处理其他会话，并验证权限失败保留记录和改名前退出可重试。`native-video-deployment.test.cjs` 覆盖设备 PID、启动时间、转发归属和不完整的套接字清单。实机恢复另按下文验收。
 
 `check-static-screencast-start.cjs` 通过主进程 inspector 确认主窗口可见且文档已加载，再等待预加载接口就绪。当前构建用 `getHarmonyTargets`，仅当指定的安装版缺少该方法时才调用 `getTargets`。v1.0.4 只有旧列表。v1.0.5 和当前构建还要核对 `getDevices` 中的设备、就绪状态和连接代次。若旧预发布版提供双列表却缺失连接代次（如 `v1.0.5-dev.6`），脚本会停止并说明原因。视频重试在展开的投屏工具栏内根据中英文词条查找唯一可用按钮。
 

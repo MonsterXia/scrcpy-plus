@@ -1,6 +1,8 @@
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
 import path from 'node:path'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 
 export interface NativeOwner {
   name: string
@@ -27,8 +29,27 @@ function validate(value: NativeOwner, name: string) {
   }
 }
 
+// Windows can complete two moves of the same open file to different PID paths.
+// Reserve one pipe name for the claim only. It carries no data and the OS
+// releases it even if the claimant exits before publishing its PID.
+async function windowsClaimLock(source: string) {
+  const canonical = await realpath(source).catch(error => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  if (!canonical) return
+  const key = createHash('sha256').update(canonical.toLowerCase()).digest('hex')
+  const lock = createServer(socket => socket.destroy())
+  try {
+    lock.listen({ path: `\\\\.\\pipe\\scrcpy-plus-video-${key}`, exclusive: true })
+    await once(lock, 'listening')
+    return lock
+  } catch (error) {
+    lock.close()
+    if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
+  }
+}
+
 // A durable per-device journal, never inferred from a remote filename alone.
-// Claiming by atomic rename prevents another desktop process recovering it too.
 export class NativeVideoOwnership {
   constructor(private directory: string) {}
   private file(name: string) { return path.join(this.directory, `${name}.${process.pid}.json`) }
@@ -83,28 +104,37 @@ export class NativeVideoOwnership {
       if (!match) continue
       const claimant = Number(match[2])
       if (claimant !== process.pid && alive(claimant)) continue
-      const source = path.join(this.directory, file)
-      let contents: string
-      try { contents = await readFile(source, 'utf8') }
-      catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error }
+      const record = await this.claim(path.join(this.directory, file), match[1], claimant)
+      if (!record) continue
+      await cleanup(record.owner)
+      await rm(record.claimed)
+    }
+  }
+  private async claim(source: string, name: string, claimant: number) {
+    const lock = process.platform === 'win32' ? await windowsClaimLock(source) : undefined
+    if (process.platform === 'win32' && !lock) return
+    try {
+      const contents = await readFile(source, 'utf8')
       let owner: NativeOwner
-      try { owner = JSON.parse(contents); validate(owner, match[1]) }
+      try { owner = JSON.parse(contents); validate(owner, name) }
       catch {
         // Preserve corrupt data for diagnosis, never use it to authorize device
         // cleanup and never let it prevent processing other valid sessions.
-        try { await rename(source, source + `.${randomBytes(8).toString('hex')}.invalid`) }
-        catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
+        await rename(source, source + `.${randomBytes(8).toString('hex')}.invalid`)
         console.warn('Invalid native ownership record quarantined')
-        continue
+        return
       }
-      if (alive(owner.hostPid)) continue
+      if (alive(owner.hostPid)) return
+      // A retry can carry a different PID in its filename. It may have been
+      // reused since the initial directory scan.
+      if (claimant !== owner.hostPid && claimant !== process.pid && alive(claimant)) return
       const claimed = this.file(owner.name)
-      if (source !== claimed) {
-        try { await rename(source, claimed) }
-        catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error }
-      }
-      await cleanup(owner)
-      await rm(claimed)
+      if (source !== claimed) await rename(source, claimed)
+      return { owner, claimed }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    } finally {
+      lock?.close()
     }
   }
 }
